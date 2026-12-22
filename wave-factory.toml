@@ -1,0 +1,62 @@
+# Wave Factory's settings for this project. Every key: docs/config.md in Wave Factory's repository.
+
+[project]
+name = "wave-factory"
+main = "main"                     # the branch only the owner's yes changes
+language = "en"                   # the language the desk speaks with the owner
+
+[wave]
+size = "small"                    # what the desk suggests: small | lean | full; it asks before every wave
+worktrees = "../wave-factory-wt" # relative to the project, outside it; one folder per lane
+jobs = 0                          # cargo jobs per agent; 0 = a quarter of the cores, at least 2
+scout_model = ""                  # a cheaper model for read-only helpers, such as "sonnet"; empty = the session's
+
+# Who owns what. A lane works in one or more areas and edits only their paths. An area whose tests open ports gets a
+# range of its own: ports = [20000, 20099]
+[areas.wave-factory]
+paths = ["crates/wave-factory/"]
+
+[areas.wellenblick]
+paths = ["crates/wellenblick/"]
+
+[areas.plugin]
+paths = ["plugin/", ".claude-plugin/"]
+
+[areas.docs]
+paths = ["docs/", "README.md", "CONTRIBUTING.md"]
+
+# Quick, without tests; every lane runs it before its report. A warning is red.
+[[precheck]]
+name = "format"
+run = "cargo fmt --all --check"
+
+[[precheck]]
+name = "clippy"
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+# Part A: the same steps as in .github/workflows/ci.yml. There is no part B: nothing here is slow.
+[[gate.a]]
+name = "format"
+run = "cargo fmt --all --check"
+
+[[gate.a]]
+name = "clippy"
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+[[gate.a]]
+name = "documentation"
+run = "RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked"
+
+[[gate.a]]
+name = "tests"
+run = "cargo test --workspace --locked"
+
+[[gate.a]]
+name = "workflow"
+run = "node plugin/tests/wave-mock.mjs"
+
+[[gate.a]]
+name = "files"
+run = "node plugin/tests/files.mjs"
+
+[release]

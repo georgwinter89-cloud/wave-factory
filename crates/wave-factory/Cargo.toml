@@ -1,0 +1,18 @@
+[package]
+name = "wave-factory"
+description = "The desk's tool for building a Rust project with waves of parallel AI agents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+clap.workspace = true
+libc.workspace = true
+regex-lite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

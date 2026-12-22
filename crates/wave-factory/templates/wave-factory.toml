@@ -1,0 +1,60 @@
+# Wave Factory's settings for this project. Every key: docs/config.md in Wave Factory's repository.
+
+[project]
+name = "{{name}}"
+main = "{{main}}"                 # the branch only the owner's yes changes
+language = "en"                   # the language the desk speaks with the owner
+
+[wave]
+size = "small"                    # what the desk suggests: small | lean | full; it asks before every wave
+worktrees = "{{worktrees}}"       # relative to the project, outside it; one folder per lane
+jobs = 0                          # cargo jobs per agent; 0 = a quarter of the cores, at least 2
+scout_model = ""                  # a cheaper model for read-only helpers, such as "sonnet"; empty = the session's
+
+# Who owns what. A lane works in one or more areas and edits only their paths. An area whose tests open ports gets a
+# range of its own: ports = [20000, 20099]
+{{areas}}
+
+# Quick, without tests; every lane runs it before its report. A warning is red.
+[[precheck]]
+name = "format"
+run = "{{cargo}} fmt --all --check"
+
+[[precheck]]
+name = "clippy"
+run = "{{cargo}} clippy --workspace --all-targets -- -D warnings"
+
+[gate]
+min_free_gb = 10                  # the gate does not start with less free space than this
+
+# Part A: every fast test, on the branch that holds the wave's result.
+[[gate.a]]
+name = "clippy"
+run = "{{cargo}} clippy --workspace --all-targets -- -D warnings"
+
+[[gate.a]]
+name = "tests"
+run = "{{cargo}} test --workspace"
+
+# Part B: slow or timing-sensitive tests. The desk runs them alone, on a quiet computer.
+# [[gate.b]]
+# name = "end to end"
+# run = "{{cargo}} test --workspace -- --ignored"
+
+# An extra checker for full waves: one question that matters in this project.
+# [[lens]]
+# key = "protocol"
+# text = "Compare what the change does with RFC 9110, section by section."
+
+# A test device that several agents share, one at a time.
+# [[device]]
+# name = "pi"
+# note = "ssh pi; read the notes in AGENTS.md first"
+
+# Releases on GitHub; needs the program gh.
+# [release]
+# version_file = "Cargo.toml"     # [workspace.package] or [package] version
+# notes = "CHANGELOG.md"          # its section "## <version>" becomes the release's text
+# artifacts = []                  # files to attach, as globs; made by `build`
+# build = ""
+# forbid = []                     # more patterns for the secret scan

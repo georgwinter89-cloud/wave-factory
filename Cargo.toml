@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/wave-factory", "crates/wellenblick"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/georgwinter89-cloud/wave-factory"
+
+[workspace.dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "query"] }
+clap = { version = "4.6.7", features = ["derive"] }
+futures-util = { version = "0.3", default-features = false }
+libc = "0.2.190"
+regex-lite = "0.1.9"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+toml = "1.1.8"

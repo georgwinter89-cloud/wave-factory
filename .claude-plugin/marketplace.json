@@ -1,0 +1,13 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "wave-factory",
+  "description": "Build Rust projects with waves of parallel Claude Code agents",
+  "owner": { "name": "georgwinter89-cloud" },
+  "plugins": [
+    {
+      "name": "wave-factory",
+      "source": "./plugin",
+      "description": "Plan with one Claude Code session, build with waves of parallel agents that check each other, and decide yourself what is merged and released. For Rust projects on Linux."
+    }
+  ]
+}

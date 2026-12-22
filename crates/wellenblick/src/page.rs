@@ -1,0 +1,58 @@
+//! The page's files, built into the program.
+
+use axum::extract::Path;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+
+const HTML: &str = "text/html; charset=utf-8";
+const CSS: &str = "text/css; charset=utf-8";
+const JS: &str = "text/javascript; charset=utf-8";
+
+macro_rules! files {
+    ($($name:literal: $mime:expr,)*) => {
+        &[$(($name, $mime, include_str!(concat!("../web/", $name)))),*]
+    };
+}
+
+pub const FILES: &[(&str, &str, &str)] = files! {
+    "style.css": CSS,
+    "lang/en.js": JS,
+    "lang/de.js": JS,
+    "util.js": JS,
+    "words.js": JS,
+    "layout.js": JS,
+    "racks.js": JS,
+    "stations.js": JS,
+    "routes.js": JS,
+    "skeleton.js": JS,
+    "draw.js": JS,
+    "parts.js": JS,
+    "slots.js": JS,
+    "machines.js": JS,
+    "balls.js": JS,
+    "state.js": JS,
+    "ticker.js": JS,
+    "panels.js": JS,
+    "camera.js": JS,
+    "focus.js": JS,
+    "still.js": JS,
+    "live.js": JS,
+    "replay.js": JS,
+    "input.js": JS,
+    "app.js": JS,
+};
+
+pub async fn index() -> Response {
+    (
+        [(header::CONTENT_TYPE, HTML)],
+        include_str!("../web/index.html"),
+    )
+        .into_response()
+}
+
+pub async fn asset(Path(file): Path<String>) -> Response {
+    match FILES.iter().find(|(name, _, _)| *name == file) {
+        Some((_, mime, body)) => ([(header::CONTENT_TYPE, *mime)], *body).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}

@@ -1,0 +1,529 @@
+# Wave Factory: the specification
+
+Wave Factory is an open-source Claude Code plugin plus two Rust programs. It lets one person (the **owner**) build
+any Rust project with one long-lived Claude Code session (the **desk**) that plans work and runs **waves**: scripted
+runs of parallel agents that build, check, fix and join code. **Wellenblick** shows a wave live as a circuit board.
+
+This file is the contract between everything in this repository. Code and documents follow it; a change to a name, a
+path, a flag or a format changes this file in the same commit.
+
+## 1. Principles
+
+1. The owner decides. Nothing reaches the main branch, a release or the public without the owner's yes in the chat.
+   There is no setting that turns this off.
+2. Agents are stateless. What must hold is in a file they read or in the text the workflow gives them.
+3. Results are checked, not trusted: independent checkers, a verdict per finding, a file-scope table computed from
+   git, a gate with zero warnings.
+4. Nothing of one project leaks into another: every text an agent reads speaks of the project it works on, of Rust in
+   general and of nothing else. No war stories, no names of other projects.
+5. It starts small. The small size must be useful for a one-person crate on an ordinary subscription.
+6. The factory never widens permissions itself. It prints the settings it needs; the owner adds them.
+7. Linux only, and it says so (locks are read from /proc). Claude Code only, and it says so.
+
+## 2. Repository
+
+```
+.claude-plugin/marketplace.json     the marketplace "wave-factory" with the one plugin ./plugin
+plugin/.claude-plugin/plugin.json   name "wave-factory", version = the workspace version
+plugin/skills/<name>/SKILL.md       section 5
+plugin/workflows/wave.js            section 4, meta.name "wave"; one file, because a workflow script cannot import
+plugin/tests/wave-mock.mjs          runs wave.js against fake agents: node plugin/tests/wave-mock.mjs (with wave-args.mjs,
+                                    wave-texts.mjs, wave-resume.mjs, harness.mjs)
+plugin/tests/accepts.mjs            runs the args on its standard input, a real plan's, through wave.js, or a script that
+                                    `resume` wrote
+plugin/tests/journal.mjs            prints the journal of a full wave, for the program's tests of `resume`
+plugin/tests/desk-files.json        what is one of the desk's files (4.5) and what is not; holds program and script together
+plugin/tests/files.mjs              versions, skills and templates fit together: node plugin/tests/files.mjs
+crates/wave-factory/                the program `wave-factory` (section 3) and its library, which Wellenblick uses for
+                                    finding the project, its state, locks, secret patterns and Claude Code's transcripts
+crates/wave-factory/templates/      what `init` puts into a project (section 6), embedded by build.rs through files.txt
+crates/wellenblick/                 the program `wellenblick` (section 7); its tests also run both programs together and hold
+                                    every command that a text names against the programs' help
+wave-factory.toml AGENTS.md CLAUDE.md factory/   this repository is built with Wave Factory itself
+docs/                               guide.md (the whole method), config.md, wellenblick.md, images
+README.md CONTRIBUTING.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-APACHE .github/workflows/ci.yml
+```
+
+One Cargo workspace, edition 2024, version 0.1.0, license "MIT OR Apache-2.0", repository
+https://github.com/georgwinter89-cloud/wave-factory. Both programs install with
+`cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wellenblick`.
+Everything in the repository is English; only Wellenblick's page also speaks German.
+
+## 3. The program `wave-factory`
+
+Every command finds the project by walking up to `wave-factory.toml`, but not out of a git repository inside it: that one
+needs an `init` of its own. Exit codes: 0 good, 1 red or refused by a check,
+2 wrong use or a broken setup. Two exceptions: a run stopped by Ctrl-C, Ctrl-\, TERM or a closed terminal ends with 128
+and the signal's number, and `device hold` passes on the exit code of its command. Messages say what is wrong and what to
+do next. Prefix of its messages: `factory: `, further lines of the same message are set in by two spaces. The last line of
+`precheck`, `gate`, `reds check` and `release dry` starts with `GREEN: ` or `RED: ` instead, also when the check was
+refused or stopped in a step. Without such a line it came to no verdict, and the exit code says why: 2, or a stop while it
+waited for a lock.
+
+### 3.1 `wave-factory.toml` (committed in the project)
+
+```toml
+[project]
+name = "my-project"
+main = "main"                     # the branch only the owner's yes changes
+language = "en"                   # the language the desk speaks with the owner
+
+[wave]
+size = "small"                    # default size: small | lean | full
+worktrees = "../my-project-wt"    # relative to the project, outside it and not above it; one folder per lane below it
+jobs = 0                          # cargo jobs per agent; 0 = a quarter of the cores, at least 2
+scout_model = ""                  # empty = the session's model; e.g. "haiku", "sonnet"
+
+[areas.core]                      # who owns what; lanes work in one or more areas
+paths = ["crates/core/"]
+ports = [20000, 20099]            # optional, never overlapping
+
+[[precheck]]                      # quick, without tests; run by every lane before its report
+name = "format"
+run = "cargo fmt --all --check"
+
+[[gate.a]]                        # fast tests; the integrator runs part A once after the merge
+name = "tests"
+run = "cargo test --workspace"
+
+[[gate.b]]                        # optional: slow or timing-sensitive tests; the desk alone, on a quiet machine
+name = "end to end"
+run = "cargo test --workspace -- --ignored"
+
+[gate]
+min_free_gb = 10
+
+[[lens]]                          # optional extra checkers of a full wave
+key = "protocol"
+text = "Compare with RFC 9110 ..."
+
+[[device]]                        # optional shared test devices, one user at a time
+name = "pi"
+note = "ssh pi, read AGENTS.md first"
+
+[release]
+version_file = "Cargo.toml"       # [workspace.package] or [package] version
+notes = "CHANGELOG.md"            # the section "## <version>" becomes the release's text
+artifacts = []                    # globs, made by `build`
+build = ""
+forbid = []                       # extra regexes for the secret scan
+allow = []                        # regexes for lines that are false alarms of the scan
+```
+
+Only `[project] name` is required. Unknown keys are errors that name the key. `gate = ...` keys share the table `[gate]`
+(`min_free_gb`, `a`, `b`). `wave-factory.toml` lies at the root of the git checkout. docs/config.md explains every key.
+
+### 3.2 State (never committed)
+
+`${XDG_STATE_HOME:-~/.local/state}/wave-factory/<project name>-<8 hex of FNV-1a 64 of the canonical main checkout path>/`,
+the same for every worktree of the project, and open to its owner alone (mode 0700). The main checkout is the first
+entry of `git worktree list`, the name is the one in the main checkout's config, and the 8 hex are the first 8 of the
+hash written with 16 digits.
+
+- `locks/gate.lock`, `locks/device-<name>.lock`, `locks/release.lock` (releases and merges): taken with flock; the
+  holder writes the lines `pid=<n>`, `who=<text>`, `since=<unix seconds>`. Whether a lock is held is decided by the
+  kernel's lock, never by the file's presence or text. The steps and commands of a run inherit the lock, so a killed run
+  leaves nothing stuck, while a process that outlives its run keeps the lock until it ends; whoever waits or asks is
+  told its pid.
+- `results/<wave>/gate-<a|b>[-N]/run.json` and `run.log`; `results/<wave>/wave.json` (the args the wave ran with,
+  written by `wave-factory plan`). `run.json`: `{ "part", "commit", "branch", "dirty", "wave", "start", "end",
+  "exit", "steps": [{ "name", "run", "exit", "seconds", "warnings" }] }`, times in unix milliseconds, `end` and `exit`
+  null while it runs, written at the start and rewritten after every step (write beside, then rename). `branch` is null
+  when none is checked out; `exit` is 0 green, 1 red, 128 and the signal's number when stopped; `dirty` is true when the
+  worktree was no longer the commit at the end, which is red. The first step of part A is always `known reds`. A step
+  that ran as main has it (3.3) is named `<name> (as on <main>)`.
+- `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
+
+### 3.3 Commands
+
+| Command | What it does |
+|---|---|
+| `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, prints the permission proposal |
+| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, `wellenblick`, and `gh` when a release is configured; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wellenblick`, worktrees' folder or `Cargo.toml`, and builds when there are several workspaces), 2 when the config is broken |
+| `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
+| `plan <wave.json>` | checks a wave before it starts and prints the args for the workflow (4.1) |
+| `resume <wave> [--run wf_ID] [--claude-dir DIR]` | writes the script that goes on with a wave whose run stopped (4.6) |
+| `worktree add <lane-id> <wave> <from> [--integrator]` | makes a lane's folder `<worktrees>/<wave>-<id>` and its branch; says so when no plan names this lane |
+| `worktree list`, `worktree remove <wave>` | shows the lanes' worktrees; removes those of a wave that are merged and hold nothing that would be lost |
+| `precheck` | runs `[[precheck]]` in this worktree and counts warnings; a warning is red |
+| `gate <a\|b\|all> --wave W` | runs the gate's steps, one gate at a time, and records them |
+| `reds [list\|rerun\|overdue\|check]` | the known reds, section 3.4 |
+| `merge <wave> --owner-said '<text>'` | merges the wave's result into main when its gate is green. Commits on main since the wave began that touch more than `factory/` ask for another gate afterwards |
+| `device hold <name> --who W --minutes M -- <cmd...>` | runs the command while nobody else has the device; waits for it; stops the command when the minutes are over (counted from its start, exit 1) and says that what it started on the device itself may still run. No hold inside a hold; `WAVE_FACTORY_DEVICE` names the device to the command |
+| `device status` | one line per device: free, or who holds it, also when only a process of a killed run still does |
+| `release dry <version>` | checks and builds a release and prints what publishing would do; sets and sends nothing |
+| `release publish <version> --owner-said '<text>'` | the same checks again, then the release itself |
+
+**The desk's alone:** `gate b`, `gate all`, `resume`, `merge`, `release` and `init` refuse when `WAVE_FACTORY_AGENT` is set.
+`resume`, `merge`, `release` and `init` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
+wave's result, which is the integrator's, or in a small wave the only lane's. There its agent may run `gate a`. Every other
+worktree refuses the gate. This guards against mistakes; it is no sandbox, and the documents say so.
+
+**init** never changes an existing file; it says what to add there by hand. It derives the areas from the Cargo workspace
+and adds `.lane`, `/target/` and `.claude/settings.local.json` to `.git/info/exclude`. `target/` at a worktree's root is
+where the agents of a wave build, wherever the Cargo workspace lies (4.5); `worktree add` sets the first two again, for a
+clone. With no `Cargo.toml` at the root and one workspace in a folder below it (its `Cargo.toml` known to git or new), areas
+and steps are made for that one: `cd <folder> && cargo ...`. Several are named, and the owner adapts the file. To an
+`AGENTS.md` that does not name `factory/BUILD-RULES.md`, `init` prints the template's sections on hard rules, commands and
+files, filled in. A git repository is made only when there is none at or above the folder, and never in the home folder; a
+repository git cannot read is an error. Nothing is written before the config it would write has passed the program's own
+check. Without `--name` the project is called like its folder, with a dash for what a name cannot hold. For the one workspace
+`init` also says when git does not ignore its `target/`, or its `Cargo.lock` is missing or not yet known to git: a build
+would make a checkout dirty, and the gate refuses that. `doctor` looks at the same, also in a clone, where the lines in
+`.git/info/exclude` are missing. Of several workspaces it looks at each, and what it finds is a note, because only the owner
+knows which of them a step builds.
+
+**The permission proposal** that `init` prints is for `.claude/settings.local.json`, because it names folders of this
+computer. `init` makes the folder of the worktrees, because Claude Code passes over a folder in its settings that is not
+there; it leaves that when git knows worktrees in the missing folder (see `worktree`). When it cannot make the
+folder, it ends there (exit 2) and names the way out: another folder as `[wave] worktrees`, then `init` again. Every command
+the workflow tells an agent to type (4.5) is covered by the proposal.
+
+- It allows git in the worktrees and reading with git in the main checkout, where it also lets checkers make and remove a
+  throwaway copy in a folder of their own; `rm -rf` of one such folder; and cargo.
+- It keeps `merge`, `release publish`, `git push`, `cargo publish` and `gh` a question, and `device hold`, `reds rerun` and
+  `setsid` too, because these run any command; these three and the `kill` of a job are listed apart, for a wave that runs
+  while nobody is there.
+- A `*` in a rule fits any text. What else would fit an allowed rule is therefore asked about by rules of its own, which
+  count first: every form of a push; what throws work away (`reset`, `clean`, `checkout`, `restore`, `stash`, `rebase`,
+  `filter-branch`, `git rm` with force, a deleted branch or tag); a change of the remotes or of git's settings, which all
+  worktrees share with the main checkout; git led out of the worktree by `..`, a second `-C` with a path, `--git-dir` or
+  `--work-tree`; `rm -rf` of a second path, a pattern or anything with `..`. The price is a question now and then about
+  something harmless, such as a commit message with the word `push` on the command line; agents give the message in a file.
+- It guards against mistakes and is no sandbox: cargo runs code that the agents write.
+
+**plan**
+
+- Checked are the schema, unique ids, a known area for each lane, no owned path in two lanes unless listed in `shared`,
+  `after` without a cycle, a free wave name, and `wave-factory.toml` in the base. All errors come at once.
+- A name is used when a branch `int/<wave>` or `lane/<id>-<wave>` exists, a merge names it or a gate ran for it. A stored
+  plan alone may be replaced.
+- Standard output holds the args and nothing else. The table of lanes and the least and greatest number of agents (4.2) go
+  to standard error. The args are stored as `results/<wave>/wave.json`.
+
+**worktree**
+
+- The branch is `lane/<id>-<wave>`, with `--integrator` it is `int/<wave>`; the integrator's id is always `IN`. The folder
+  gets the file `.lane` with the lines `wave=<wave>` and `id=<id>`, and nothing else.
+- Already there with the right branch: `add` says so, exit 0. A branch without its worktree is checked out again with all
+  its commits if it comes from `<from>`.
+- `remove` names what it leaves and why, and is red then. Files that git ignores keep a worktree too, such as a local
+  database or `node_modules/`, but for `target/` and an ignored `Cargo.lock` beside a `Cargo.toml` and `.lane`: git itself
+  would delete them without a word. Folders of the agents beside the worktrees (4.5) are no lane's and stay. A branch without
+  a commit of its own stays while its wave is not merged: its lane may only just have started.
+- When somebody has deleted a folder by hand, `list` says so, `add` sets the lane up again, and `remove` clears git's entry
+  and leaves the branch. A folder without its `.git` is named and left alone. While the folder `worktrees` itself is missing,
+  perhaps on a disk that is not mounted, nothing is cleared.
+
+**gate**
+
+- `--wave` takes any name of the form in 4.1, also one that was never planned: outside a wave's worktree it only names the
+  record.
+- It waits for the gate's lock and says for whom. It refuses a dirty worktree, and too little space on the disk of the
+  worktree or of the state folder.
+- All steps run even after a red one. Red are also a warning and a worktree the run has changed. What a step leaves
+  running is stopped.
+- Steps of main's config that this worktree's config has changed, dropped or not yet got (compared by their `run` line) run
+  as well, and the last line names them: a wave cannot make its gate green by changing `wave-factory.toml`. What a step
+  calls (a script, a cargo alias, a test) is the branch's own; the desk reads what changed there. When a step of main has
+  to go, the owner changes it on main first.
+- The last line has the record's path. `all` runs every part that has steps; a part without steps is wrong use, not green.
+
+**Gate-green** is a commit when, for every part that has steps, the newest record on that commit is green.
+
+**merge**
+
+- It refuses unless the checkout is clean and on main, and the head of `int/<wave>` (or of the wave's one lane branch) is
+  gate-green. The parts of main and of the branch both count, and the records must hold every step that main has now.
+- It asks git for the result before it touches the checkout, and refuses on a conflict, or when an untracked file stands
+  where the merge puts one, also an ignored one, which git would overwrite.
+- Exactly the commit that was checked is merged, with `--no-ff` and without the user's own options for merges. The owner's
+  words go into the merge commit, which ends with `Wave: <wave>`: by that line the wave is known as merged. Words with
+  something the secret scan or `forbid` knows are refused, here and in `release publish`.
+- It names every one of the desk's files (4.5) that the branch changes.
+- A merge that fails, is stopped, lacks that line or holds other files than git said before (a hook changed them) is taken
+  back. `merge` and `release` wait for each other.
+
+**release**
+
+- Both commands ask: main clean and gate-green (whatever wave the record names; here a commit with the same files counts
+  too, because a merge commit itself is never gated); the version newer than the last tag `v...`; a text in the notes
+  under a line `## <version>`, which a date may follow; version file and notes tracked by git and no links; one address that git pushes to, of the form
+  host/owner/name; the secret scan clean over the tracked files and every commit since the last tag; the artifacts
+  built.
+- `publish` then sets the version (also in a tracked `Cargo.lock`), builds, commits, tags `v<version>`, pushes main and the
+  tag together (`--atomic`, to main's remote or `origin`), and runs `gh release create` for the repository it pushed to. A
+  version file that has the version already needs no commit.
+- Only what was checked goes out: a commit, or a change to the version files, that comes while it runs is refused, and so is
+  a commit that does not hold the new version.
+- The push is rehearsed first (`--dry-run`), so that a missing connection or right, or a hook's no, ends it with nothing sent.
+- What fails before the push is through is taken back: the run's own tag, commit and versions, never somebody else's
+  change, which is named and stays. After the push nothing is taken back, and the command that is left to run is shown.
+- When the push itself breaks off without the remote's no, and the remote does not show the tag, nobody knows whether the
+  version is out or will be: commit and tag stay, and the commands for both cases are shown.
+
+The owner's words stand in single quotes on the command line, with every `'` in them written as `'\''`. Between double
+quotes the shell would run what stands in backticks or `$(...)`.
+
+**Secret scan:** known token shapes (GitHub, AWS, Anthropic, OpenAI, Slack, private-key blocks, `password=`-like assignments
+with a real value) and `forbid`. A real value has 8 characters or more, a letter and a digit, no space, and is no
+placeholder; one of letters alone is not found. In source code (`.rs`, `.js`, `.py` and the like) it counts only in quotes,
+because without them it is an expression; everywhere else, commit messages included, it counts without quotes too, also as
+`ENV NAME value` in a Dockerfile and `password value` in a `.netrc`. The name may have an ending like `_PROD`, `_BASE` or a
+number. It prints file, line and the pattern's name, never the value. Commits count with their messages, author, committer,
+the names of their files and every line they add, merges included; so do the names of the tracked files, and the name and
+address git is set to here, because the release's own commit gets them. Lines that `allow` matches are skipped and counted;
+`forbid` is not applied to `wave-factory.toml`, which holds it.
+
+### 3.4 Known reds
+
+`factory/KNOWN-REDS.md` holds a table: `| test | message | class | owner | first | last | due | state |`; class load,
+race, bug or environment; state open or closed; `first` and `last` are dates, `due` is a wave name or a date yyyy-mm-dd;
+a `|` inside a cell is written `\|`. A row labels a red; it never turns a red gate green. `reds` alone lists the open
+rows. `reds rerun <command...>` runs a command three times while it holds the gate's lock, so that no gate runs beside
+it: green 3 of 3 means load (exit 0), else real (exit 1). A command that does not start, a cargo that gives up before the
+first test (the code does not compile), or a run in which no test ran (ignored ones did not) gives no verdict (exit 2). `reds overdue` lists open rows past their date or whose wave has a
+merged result, and is red when there is one. `reds check` holds the table's form (the gate's part A runs it first,
+always).
+
+## 4. The workflow `wave`
+
+Started by the desk with the Workflow tool, name `wave-factory:wave`, or, when the name is not found, by `scriptPath`
+`${CLAUDE_PLUGIN_ROOT}/workflows/wave.js` (the skill's text has the real path). One script does the whole wave; it calls
+no other workflow. Workflow scripts have no file access, no clock and no randomness: everything comes in `args`.
+
+### 4.1 Arguments (`wave-factory plan` makes them from a wave file with the fields marked *)
+
+```
+{ wave*: "001-parser" (lower-case letters, digits, dashes), size*: "small|lean|full", goal*: text,
+  base*: full commit (in the wave file any name git knows),
+  lanes*: [{ id*: "PA" (2 to 4 capitals or digits, a capital first; IN is the integrator's), title*, areas*: [..],
+            owned*: [folders and files, relative to the root; at least one],
+            text*: the whole task, after*: null | id of the lane whose finished branch it starts from,
+            shared*: [files edited together with other lanes], branch, worktree,
+            ports: [[low, high], ..] (those of its areas, may be empty) }],
+  project: { name, main, root, factory: "<root>/factory", language },
+  integrator: { id: "IN", branch, worktree } | null (size small: exactly one lane, no integrator),
+  scout_model ("" = the session's model), jobs (at least 1), lenses: [{ key, text }], devices: [{ name, note }], has_gate_b }
+```
+
+`size`, `after` and `shared` may be missing in the wave file; `size` is then the config's. In the args every field is
+there, empty when there is nothing to say. An owned path that lies in another lane's is an error unless both lanes list
+it in `shared`; paths are compared by their parts, so `crates/co` does not hold `crates/core`. `ports` has one range for
+each area of the lane that has ports; lanes in the same area share its range out among them.
+
+All paths are absolute except `owned` and `shared`. `branch` is `lane/<id>-<wave>` or `int/<wave>`; `worktree` ends in
+`/<wave>-<id>` and does not lie inside the project: the script refuses anything else, because agents write there.
+`plugin/tests/args-sample.json` is a full example; the program's tests and the script's both use it.
+
+Three more are optional, and only a wave that goes on after a stop has them (4.6): `have: { "<label>": answer }`,
+`lost: ["<label>", ..]`, `notes: { "<label>": text }`.
+
+### 4.2 Sizes
+
+| Size | Per lane | Joining |
+|---|---|---|
+| small | builder, one checker with all four lenses, a fixer if it found something | none: the lane's branch is the result; the builder runs gate part A after its last commit, a fixer that commits runs it again |
+| lean | the same | integrator (runs gate part A; a fixer that commits runs it again), one checker for wiring and integration, fixer |
+| full | scout, builder, four checkers (plus the project's lenses), fixer, a second look by each lens that found something | scout, integrator, the same four checkers, fixer, second looks, then two post checkers (wiring, integration), fixer, second looks |
+
+The project's own lenses run only in a full wave, and check the lanes, not the joining; small and lean waves say in the
+log that they leave them out.
+
+How many agents that is, as `plan` tells the owner (an agent that only reads may start twice, a builder, integrator or
+fixer once; L is the number of the project's lenses, which check lanes and not the joining):
+
+| Size | Per lane | Joining |
+|---|---|---|
+| small | 2 to 4 | none |
+| lean | 2 to 4 | 4 to 8 |
+| full | 6 + L to 20 + 4 L | 10 to 33 |
+
+### 4.3 Behaviour that must hold (the mock test proves each)
+
+- A lane starts as soon as the lane it comes `after` is done, from that lane's head; if that one is not done, it does
+  not start and says why.
+- A lost read-only agent is started once more, under a label of its own; a second loss is named `unchecked: <lens>` in the
+  status, never hidden. A lost builder or fixer is not repeated.
+- Checkers never run on a lane whose builder is not done. A finding always gets a verdict by number: fixed, rejected
+  (with a reason) or later. A finding the fixer passed over, rejected without a reason, or called fixed without a new
+  commit counts as later and stands in `open`.
+- `done` counts only with a `head` that is a commit (7 to 40 hex digits; white space around it is cut).
+- An agent that breaks off with an error (a limit, for example) counts as lost. The status holds the message of a builder,
+  integrator or fixer, the log that of every agent. It costs neither the reports and findings of others on the same item nor the other lanes.
+- One hand-off per item: the fixer's report tells the state of the branch (summary, test count, warnings, reds, head); its
+  lists are added to the builder's. A test that ran again counts with its later result.
+- The integrator gets every lane's hand-off and the file-scope table, computed from
+  `git -c core.quotePath=false diff --no-renames --name-only` (so that a file moved away is listed too, and one with an
+  umlaut under its own name) by a read-only helper that sees neither the goal nor an item. A row is a file that two lanes
+  changed, one that a lane lists neither in `owned` nor in `shared` (`outside`; never `Cargo.lock`), or one of the desk's
+  (4.5). Unfinished lanes are left out and named.
+- Post checkers run only when the integrator is done and its branch exists, which a second read-only helper asks git; what
+  git says the branch stands at counts, not the report. The same helper lists the files the branch changes: each of the
+  desk's among them stands in `open`, and so does one the post fixer reports to have changed later. (A small wave has no such helper; the skill `accept` looks for them after every wave.)
+  The returned head includes the last fixer's commits.
+- A lane's own work can be done while a red it did not cause remains; that red is reported as a row.
+- Bad arguments throw at once with the field's name.
+- Result: `{ wave, size, done, head, branch, lanes: [handoff...], integration, post, open: [...], for_owner: [...],
+  unchecked: [...] }`. `done`: the result branch is ready for the desk's acceptance (small: the lane is done; else: the
+  integrator and the post check are done). A lane that is not done does not make the wave undone; it stands in `open`.
+  `open`, `for_owner` and `unchecked` are lists of texts that begin with the lane's id, `IN` or `IN post`; `open` holds
+  what is not done, findings left for later, second-look points, reds that still stand, changed files of the desk's, and
+  change requests nobody took over.
+
+### 4.4 Labels (Wellenblick reads them; do not change one without the other)
+
+`scout ID`, `build ID`, `check ID <lens>`, `fix ID`, `second ID <lens>`, `scope IN`, `branch <name>`,
+`check IN post <lens>`, `fix IN post`, `second IN post <lens>`; a repeat adds ` retry`. Lens keys: `correctness`,
+`safety`, `tests`, `upkeep`, `all`, `wiring`, `integration`, `post`, or the project's own (lower-case letters, digits, dashes).
+Phases: Scout, Build, Check, Fix (with the second looks) for the lanes; Integrate for all of `IN`; Post for `branch` and `IN post`.
+
+### 4.5 What every agent is told
+
+The two helpers (`scope`, `branch`) are told only their commands and their label. Every other agent: its role, the project's
+name, the goal, the lanes with their areas, its item, the files to read first (`AGENTS.md`, `factory/BUILD-RULES.md`; the
+upkeep lens also `factory/UPKEEP.md`; `factory/DECISIONS.md` and `factory/CONTRACTS.md` by need), and these rules: a builder
+makes its own worktree with `wave-factory worktree add`, and keeps what an interrupted run left there, uncommitted work too;
+a scout, a checker and a second look change nothing (what a checker builds goes below `target/`); export
+`WAVE_FACTORY_AGENT=<label>` (the helpers too); whoever builds also exports `CARGO_BUILD_JOBS` and
+`CARGO_TARGET_DIR=<worktree>/target`; `nice -n 19` for every build and test; targeted tests only, never the gate (except
+part A for whoever writes on the branch that is the wave's result: the integrator, its fixers, and the one lane of a small
+wave); zero warnings; never skip or weaken a test; stay in your owned files, ask for the rest by a change request; never
+change **the desk's files**: `wave-factory.toml`, every `AGENTS.md` and `CLAUDE.md`, everything in a folder `.claude` or
+`.cargo`, every `clippy.toml`, `rustfmt.toml`, `rust-toolchain.toml` and `rust-toolchain`, and `BUILD-RULES.md`,
+`UPKEEP.md`, `DECISIONS.md`, `OPEN.md` in `factory/` (they steer the gate and every later agent; a change to them is a
+question for the owner); no git stash, no push, no merge into main, nothing that drops or rewrites work of others; stop only
+processes you started; no network or download unless the item says so (cargo may fetch what `Cargo.lock` names, and the
+crates the item names; what it writes into `Cargo.lock` may be committed by every lane and is no row of the file-scope table
+by itself); a device only under `wave-factory device hold`, a remote command with a shorter limit of its own; never end the
+turn while a job of yours runs; a detached job has a time limit and a process group of its own to stop it by; every script,
+log, exit file and scratch copy in a folder of the agent's own, made with `mktemp -d -p <the folder of the worktrees>` and
+removed again, never in one that agents share, and never run a file there that you did not write (two agents pick the same
+obvious file name, and one then runs the other's script); git with `-C <worktree>` in a command without `cd`, because Claude
+Code asks a person about the two together; a throwaway copy is made with `git -C <root> worktree add --detach` in that folder
+of one's own, with a target folder beside it; commit on your branch, with the message in a file (3.3); the integrator merges
+each lane by its own command, whose message `Merge lane/<id>-<wave>` Wellenblick reads; report reds as rows; the report
+claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, devices and
+waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).
+
+### 4.6 Going on after a stop
+
+The Workflow tool's own resume compares the calls in their order. Lanes that run side by side come back in another order, so
+agents that had finished would start again. A wave therefore goes on by label.
+
+**The script.** An agent whose label stands in `have` is not started: its answer is taken, if it fits the agent's schema
+(further fields do no harm); one that does not fit is named in the log, and the agent starts. A label in `lost` is not started
+either and counts as lost. A text in `notes` stands at the end of that agent's task and in no other. An agent that starts is
+told what it would have been told in the first run, so a wave cut at any point ends with the same result.
+
+**`wave-factory resume <wave>`** makes these args from the wave's run that changed last among this project's transcripts (found
+as in section 7), or from the one `--run` names:
+
+- It reads `subagents/workflows/<run>/journal.jsonl` (lines `started`, `result`, `failed`), the label also from
+  `agent-<id>.meta.json`, and the run's args from its record, from the desk's call or from the script that call names. A run
+  that itself went on from an earlier one brings that one's answers along; when its script cannot be read any more, it is
+  refused. The format is no promise: what is not understood is skipped and counted. A record or journal that is there and
+  cannot be read is an error with its path, and no proof that the run has ended. When no run is found, a plain message says
+  so and names the stored plan, or, for a name that was never planned, the waves that were (exit 1).
+- It looks at every run of the wave, whichever it goes on with. A newer one than the named one that is done ends the matter; of
+  any other newer one it says that its answers are not used, but one whose record or journal cannot be read may be done, and
+  is an error. A run without any file yet is as old as its folder.
+- An answer is taken over when everything it was built upon (the item's steps before it, the lanes the item comes after, all
+  lanes for `IN`) had its newest answer before it began; else it is dropped, and its agent starts again. A scout's map is only a
+  help and never counts for that. Whoever never answered starts again, except when the work went on without it: then it stays
+  `lost`, as it was.
+- It refuses while a run of the wave may be at work: when its folder changed in the last ten minutes and no record says it
+  has ended, or when a process with `WAVE_FACTORY_AGENT` runs in one of the wave's worktrees; it lists these by process
+  group, which `kill -- -<group>` stops as a whole. It also refuses a merged wave, a run whose result is done or that ended
+  with nobody to start again, and a worktree on another branch.
+- What a builder, fixer or integrator without an answer left uncommitted in its worktree becomes one commit,
+  `WIP: <label> of wave <wave> was cut off`, without hooks and signature; its successor's note names it: read it first, an
+  edit may be half done, do not start over. When the work went on without that agent, nobody takes over: the commit is named
+  instead. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of nobody known is
+  named and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the whole command
+  before anything is changed.
+- The script is `factory/waves/<wave>.<run>.resume.js`, named after the run it goes on from and readable by its owner alone.
+  So a script is only ever written again with the answers of the same run, and it stays the source for the run that began
+  with it. It is the plugin's `wave.js`, which the program holds, with the args inside in place of the tool's.
+  `.git/info/exclude` keeps it out of git. It has at most 512 KB, the tool's limit: above that the maps of scouts are left
+  out, the oldest first and before all others those whose builder has answered (they do not start again, nobody reads their
+  map any more); it says which. When that is not enough, it refuses, and says how the wave starts again from its stored
+  args; what lay uncommitted is committed by then.
+- It prints what is taken over, what starts again and why, what stays lost, and last the call `Workflow({ scriptPath: ... })`,
+  which needs no args.
+
+## 5. The plugin's skills
+
+| Skill | What the desk does with it |
+|---|---|
+| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what it is, how big the waves, what is dangerous on this machine, what is tested by hand), fills in AGENTS.md, areas, first decisions; shows the permission proposal |
+| `plan` | turns wishes and open items into a wave: reads the code first, asks the owner what only they can decide, cuts lanes that do not touch, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go. Never starts it |
+| `wave` | after the owner's go: starts the workflow, offers Wellenblick, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
+| `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; updates OPEN, DECISIONS, KNOWN-REDS |
+| `release` | dry, shows it, asks, publish |
+| `look` | starts `wellenblick` for this project in the background and gives the address |
+
+Each skill's description says when to use it. The desk speaks the owner's language in plain words, asks before every wave
+which size, never derives a standing rule without the owner's yes, never treats a question as an order.
+
+## 6. What `init` puts into a project
+
+`wave-factory.toml`, `AGENTS.md` (hard rules, commands, how to report), `CLAUDE.md` (one line, `@AGENTS.md`: the import that
+makes Claude Code load that file into every session), `factory/DECISIONS.md` (dated, the owner's words), `factory/OPEN.md`,
+`factory/CONTRACTS.md` (interfaces between areas), `factory/BUILD-RULES.md` (the numbered rules every builder follows, each
+with its reason in one general sentence), `factory/UPKEEP.md` (the maintainability lens), `factory/KNOWN-REDS.md`,
+`factory/waves/` (wave files). `factory/waves/README.md` says what a wave file is and keeps the folder in git. Templates use
+`{{name}}`, `{{main}}`, `{{areas}}`, `{{worktrees}}`, `{{cargo}}` only. `crates/wave-factory/templates/files.txt` lists
+`<template file> -> <path in the project>`, one per line; empty lines and lines with `#` at the start do not count.
+`{{areas}}` becomes the `[areas.<name>]` tables, one for each package of the Cargo workspace, `{{cargo}}` is `cargo`, or
+`cd <folder> && cargo` for a workspace below the root (3.3), written in `wave-factory.toml` as a TOML string needs it; any
+other `{{word}}` is an error. Files that exist keep their content, and an existing `wave-factory.toml` gives name, main
+branch and worktrees.
+
+## 7. The program `wellenblick`
+
+`wellenblick [--project DIR] [--port 8790] [--run wf_ID] [--lang en|de] [--claude-dir DIR]`, or
+`wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, read only, no CDN, no npm, page built into the
+program. `--port 0` takes a free port; the address is the one line it prints. Exit 2: wrong use, a port in use, a
+`--project` or `--claude-dir` that is no folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`.
+
+- Finds the project, its state folder and its locks, and asks git, with the library of `wave-factory`, so that both always mean
+  the same. Only the config is read by code of its own, because it is forgiving: Wellenblick also works without `wave-factory.toml` or with a broken one (defaults, a
+  note on the page; when `forbid` cannot be read, one that says so). Git is asked about that folder, whatever `GIT_DIR`
+  says. Transcripts: `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<path with every character except ASCII
+  letters and digits as ->/` of the project root and of every parent up to the git root's parent that has a folder
+  there; a name over 200 characters is cut there and found by its beginning.
+- A run is a wave when its arguments are a wave's (4.1) and one of its agents carries a label of section 4.4. Without such
+  arguments all its agents must carry one, and one is a `build` or only scouts have started. A label the journal does not
+  name comes from the agent's `agent-<id>.meta.json`. A run in a parent's folder counts only when its arguments or an
+  agent's task name this project.
+- Wave name, size, goal and lanes come from the stored `wave.json`, else from the arguments the desk started the
+  workflow with, else from the labels alone. The task's line `ITEM <ID>: <title>` names what an agent works on.
+- A run that goes on after a stop is shown as the same wave. The agents in its `have` that it did not start again stand on the
+  board as done from the beginning, those in `lost` as lost, both marked as of an earlier run: they have no times, steps or
+  phases here, because these are in the replay of that run.
+- Shows: owner, desk, the project's knowledge files as banks (section 6's files), the wave script, one rack per lane
+  with the agents that size has (a small wave has no empty slots for missing ones), the integrator, the gate (from
+  `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`, web, files, git.
+  Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run` lines.
+- The locks of the gate and of every device are shown, the one of releases and merges is not. A lock is free, held or
+  unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. Tokens: the
+  run's record once there is one, before it the sum of the agents' answers, each answer counted once.
+- Live over Server-Sent Events: the newest wave, which stays on the board for 12 hours after its last change. Replay of any
+  past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and
+  the page says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the
+  view has worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
+- `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay. It reads no
+  project and no transcripts.
+- Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
+  events with a key and values; every visible word is in `web/lang/en.js` and `web/lang/de.js`; a test holds both to the
+  same keys.
+- Redaction of secrets and of what `forbid` matches before anything leaves the program: everything the secret scan (3.3) finds
+  and more shapes, because a command line writes a secret in more ways than a file (values never shown); of a file or command that touches secrets, no output at all.
+  A name like `x.key` is taken for such a file unless the text shows a field of source code: a search for it, a numbered line
+  of another file, an assignment, a comparison or a call.
+- Answers only requests whose Host is `127.0.0.1` or `localhost` with its port, and its data only to its own page, not to
+  other sites; reads transcripts for one request at a time; a Content-Security-Policy allows only its own files;
+  whatever comes from a transcript is shown as text, never as HTML.
+- Transcripts are not a promised format: a line that is broken, or a message of unknown shape, is skipped and counted,
+  and the page says so; kinds of records that are no messages are passed over. It never crashes.

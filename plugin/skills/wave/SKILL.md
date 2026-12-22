@@ -1,0 +1,94 @@
+---
+name: wave
+description: Start a planned Wave Factory wave after the owner's go, stay reachable while it runs, and read its result. Use only when a wave file exists, "wave-factory plan" accepted it, and the owner clearly said to start; also when a running or finished wave needs to be looked after. Not for planning - that is wave-factory:plan.
+---
+
+# Run a wave
+
+## 1. Before the start
+
+- The owner said yes to **this** wave and its size, in this chat. A question, or a yes to something else, is not a go.
+- `wave-factory plan factory/waves/<wave>.json` ran for the file as it is now. It printed the args.
+- The main checkout is clean: agents read the project's rules there.
+- The computer is not running a gate. Two of them side by side make tests red that are not.
+
+## 2. Start
+
+Call the Workflow tool with the plugin's workflow by its name. `args` is the JSON object that `wave-factory plan` printed,
+exactly as printed, as an object and not as a text. Do not shorten the texts in it, they are all a builder knows:
+
+    Workflow({ name: "wave-factory:wave", args: { ...the object... } })
+
+If the tool does not know that name, use the file:
+
+    Workflow({ scriptPath: "${CLAUDE_PLUGIN_ROOT}/workflows/wave.js", args: { ...the object... } })
+
+If it throws `wave: args....`, the message names the field: correct the wave file, run `wave-factory plan` again, start
+again.
+
+**There is no Workflow tool?** Then no wave can run here. Tell the owner what can be the reason, and do not imitate a wave
+by hand with single agents: the checks that make it worth the effort would be missing.
+
+- Dynamic workflows need a paid Claude plan. On Pro they are turned on in `/config`, row **Dynamic workflows**.
+- They can be switched off: by `disableWorkflows` in the settings, by the variable `CLAUDE_CODE_DISABLE_WORKFLOWS`, or by
+  an organization's rules. Name the reason if you find it; the owner changes it.
+- Claude Code may be too old: `claude update`, then a new session.
+
+## 3. While it runs
+
+Tell the owner the wave is running and offer to show it live (skill `wave-factory:look`). You stay reachable: answer
+questions, plan the next wave, but do not edit files the lanes own, do not start a gate, and leave the wave's worktrees
+alone. Do not wait in a loop; you are told when it ends.
+
+## 4. After a stop
+
+If the run was stopped or broke off, ask the owner whether to go on. Then, in this session or in a new one:
+
+    wave-factory resume <wave>
+
+It refuses while something of the wave still runs, because two runs in one worktree spoil each other's work. Commands of agents
+that outlived the run it lists by process group: show them to the owner, after a yes stop each with `kill -- -<group>`, and
+repeat the command. It does not look into the throwaway copies of checkers, in the folders `tmp.*` beside the worktrees. This
+lists what agents still run, with label, group, age, command and folder:
+
+    grep -lsz '^WAVE_FACTORY_AGENT=' /proc/[0-9]*/environ | cut -d/ -f3 | while read -r p; do echo "$(tr '\0' '\n' < "/proc/$p/environ" | sed -n 's/^WAVE_FACTORY_AGENT=//p'): $(ps -o pid=,pgid=,etime=,args= -p "$p") IN $(readlink "/proc/$p/cwd")"; done
+
+Those in such a copy are leftovers when `git worktree list` shows the copy at a commit of this wave. Another project's wave can
+run beside this one: leave its processes alone, and every other one. After the owner's yes stop them the same way, and take the
+copies away with `git worktree remove --force <copy>`.
+
+`resume` finds the wave's last run in Claude Code's transcripts, takes over every answer that is there, commits what an
+agent left half done in its worktree, and writes a script. It says who starts again and why; tell the owner. Its last line
+is the call to make, with no args, because they are in the script:
+
+    Workflow({ scriptPath: "<the path it printed>" })
+
+- Do not use the tool's own `resumeFromRunId` for a wave. It goes by the order of the calls, which is another one each time
+  when lanes run side by side, so agents that had finished are started again.
+- **It says that the run still changes:** the workflow is still at work, or stopped only minutes ago. Stop it if the owner
+  wants that, else wait as long as it says.
+- **It finds no run:** Claude Code's folder may be another one (`--claude-dir`), or its transcripts are gone. Then start the
+  wave as in section 2 with its stored args, from the file it names. Do not run `wave-factory plan` again; it refuses a wave
+  that has started. Everybody starts again, and each builder finds its branch and goes on from what is there.
+- **It says that this run cannot be taken over,** because the answers are too large for a script: start the wave with its stored
+  args in the same way. What agents had left uncommitted is a `WIP:` commit on their branch by then, and the builders go on from
+  there.
+- **It says that uncommitted work holds a secret:** nothing was changed yet. Show the owner the places, never the values.
+  Take the secret out, or add a pattern for a false alarm to `allow` in `[release]`, and repeat the command.
+- **It says that the run came to its end:** go on with section 5; the result is in the file it names.
+
+## 5. Read the result, all of it
+
+- `done`, `branch`, `head`: whether there is something to accept, and where.
+- `lanes`: every lane's status, tests, warnings, findings with their verdicts. A rejected finding with a thin reason
+  deserves your own look.
+- `integration`, `post`: the same for the joined work; `integration.scope` lists files that two lanes changed,
+  that a lane did not declare, or that only the desk may change.
+- `open`: everything that is not settled. `for_owner`: questions only they can answer. `unchecked`: lenses that never
+  answered. Look at that part of the change with that lens yourself, and say so.
+
+Tell the owner in plain words what was built, what is not done, and their questions. Then:
+
+- `done` is true: go on with `wave-factory:accept`.
+- `done` is false: say why. A builder's work is on its branch even when it is not done; usually a small wave whose `base`
+  is that branch's commit, and whose text names only what is missing, finishes it. Plan it, and ask.

@@ -1,0 +1,74 @@
+// Holds the plugin's files and the project templates together: node plugin/tests/files.mjs
+// What it checks breaks silently otherwise: a version forgotten at a release, a template nobody lists, a skill whose name
+// is not its folder's, an example that no longer fits SPEC.md.
+import fs from 'node:fs'
+
+const root = new URL('../../', import.meta.url)
+const read = path => fs.readFileSync(new URL(path, root), 'utf8')
+const wrong = []
+const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${what}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+
+const workspace = read('Cargo.toml').match(/^\[workspace\.package\]\n(?:(?!\[).*\n)*?version = "([^"]+)"/m)[1]
+const plugin = JSON.parse(read('plugin/.claude-plugin/plugin.json'))
+same('the version of plugin.json, the workspace\'s being expected', plugin.version, workspace)
+if (!read('CHANGELOG.md').includes(`\n## ${workspace}\n`)) wrong.push(`CHANGELOG.md has no section for ${workspace}`)
+same('the plugin in marketplace.json', JSON.parse(read('.claude-plugin/marketplace.json')).plugins.map(p => [p.name, p.source]), [[plugin.name, './plugin']])
+
+const spec = read('SPEC.md')
+const section = (from, to) => spec.slice(spec.indexOf(from), spec.indexOf(to))
+const SKILLS = ['accept', 'look', 'plan', 'release', 'setup', 'wave']
+same('the skills', fs.readdirSync(new URL('plugin/skills/', root)).sort(), SKILLS)
+for (const s of SKILLS) {
+  const text = read(`plugin/skills/${s}/SKILL.md`)
+  for (const [, path] of text.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)) if (!fs.existsSync(new URL('plugin/' + path, root))) wrong.push(`the skill ${s} names ${path}, which the plugin does not have`)
+  // Claude Code puts a skill's arguments in the place of $0, $1 and so on, in a shell command too.
+  same(`texts in the skill ${s} that Claude Code would replace`, text.match(/\$\d/g) || [], [])
+  const head = text.match(/^---\nname: (.+)\ndescription: (.+)\n---\n/)
+  same(`the name in the skill ${s}`, head && head[1], s)
+}
+// Between double quotes the shell would run what stands in backticks in the owner's words.
+for (const file of ['SPEC.md', 'README.md', 'docs/guide.md', ...SKILLS.map(s => `plugin/skills/${s}/SKILL.md`)]) if (read(file).includes('--owner-said "')) wrong.push(`${file}: the owner's words stand between double quotes`)
+
+// The desk's files are named where agents are told, where the desk looks, and in the contract.
+// As a word of its own: rust-toolchain.toml does not name rust-toolchain.
+const names = (text, f) => text.split(/[^\w.-]+/).some(w => w === f || w === f + '.')
+const DESK_FILES = ['wave-factory.toml', 'AGENTS.md', 'CLAUDE.md', '.claude', '.cargo', 'clippy.toml', 'rustfmt.toml', 'rust-toolchain', 'rust-toolchain.toml', 'BUILD-RULES.md', 'UPKEEP.md', 'DECISIONS.md', 'OPEN.md']
+for (const [where, text] of Object.entries({
+  'wave.js': read('plugin/workflows/wave.js').match(/^const DESK_FILES = .*$/m)[0],
+  'the skill accept': read('plugin/skills/accept/SKILL.md').match(/^    git .*diff .*$/m)[0],
+  'the skill plan': read('plugin/skills/plan/SKILL.md').match(/^- No lane owns [\s\S]*?\n- /m)[0],
+  'the guide': read('docs/guide.md').match(/\*\*The desk's files\.\*\*[\s\S]*?\n\n/)[0],
+  'the template AGENTS.md': read('crates/wave-factory/templates/AGENTS.md').match(/^9\. [\s\S]*?\n\n[\s\S]*^## How/m)[0],
+  'SPEC 4.5': section('### 4.5', '## 5.').match(/\*\*the desk's files\*\*[^(]*/)[0],
+})) same(`the desk's files that ${where} does not name`, DESK_FILES.filter(f => !names(text, f)), [])
+
+const TEMPLATES = 'crates/wave-factory/templates/'
+const MARKS = ['{{name}}', '{{main}}', '{{areas}}', '{{worktrees}}', '{{cargo}}']
+const listed = read(TEMPLATES + 'files.txt').trim().split('\n').map(l => l.split(' -> '))
+same('the templates files.txt lists', listed.map(l => l[0]).sort(), fs.readdirSync(new URL(TEMPLATES, root)).filter(f => f !== 'files.txt').sort())
+for (const [file, target] of listed) {
+  if (!target || target.startsWith('/') || target.includes('..')) wrong.push(`files.txt: ${file} has no place inside the project`)
+  const unknown = (read(TEMPLATES + file).match(/\{\{.*?\}\}/g) || []).filter(m => !MARKS.includes(m))
+  same(`unknown marks in ${file}`, unknown, [])
+}
+const promised = [...new Set([...section('## 6.', '## 7.').matchAll(/`([\w/-]+\.(?:md|toml))`/g)].map(m => m[1]))]
+same('the places files.txt puts them, SPEC 6 being expected', listed.map(l => l[1]).sort(), promised.sort())
+same('the marks missing in wave-factory.toml', MARKS.filter(m => !read(TEMPLATES + 'wave-factory.toml').includes(m)), [])
+// The rules agents work by here are the ones a project gets, whatever this project adds to them.
+const ruleOf = file => new Map([...read(file).matchAll(/^(\d+)\. ([\s\S]*?)(?=\n\d+\. |\n\n|$(?![\s\S]))/gm)].map(m => [m[1], m[2].trim()]))
+const [given, ours] = [ruleOf(TEMPLATES + 'BUILD-RULES.md'), ruleOf('factory/BUILD-RULES.md')]
+if (given.size < 10) wrong.push(`the template BUILD-RULES.md has only ${given.size} numbered rules`)
+same('the rules of the template that factory/BUILD-RULES.md has not, or has in other words', [...given].filter(([n, text]) => ours.get(n) !== text).map(r => r[0]), [])
+for (const word of ['mktemp -d -p', 'scratchpad']) if (!read(TEMPLATES + 'BUILD-RULES.md').includes(word)) wrong.push(`the template BUILD-RULES.md says nothing of ${word}`)
+same('CLAUDE.md, an import and nothing else', read(TEMPLATES + 'CLAUDE.md'), '@AGENTS.md\n')
+
+// The example of a wave file has the fields SPEC 4.1 marks with a star.
+const example = JSON.parse(read(TEMPLATES + 'waves.md').match(/```json\n([\s\S]*?)```/)[1])
+const [, above, ofLane] = section('### 4.1', '### 4.2').match(/```\n([\s\S]*?lanes\*): \[\{([\s\S]*?)\}\],/)
+const starred = text => [...text.matchAll(/(\w+)\*/g)].map(m => m[1]).sort()
+same('the fields of the example in waves.md', Object.keys(example).sort(), starred(above))
+same('the fields of its lane', Object.keys(example.lanes[0]).sort(), starred(ofLane))
+if (!read(TEMPLATES + 'KNOWN-REDS.md').includes('\n| test | message | class | owner | first | last | due | state |\n')) wrong.push('KNOWN-REDS.md has not the table of SPEC 3.4')
+
+console.log(wrong.length ? wrong.join('\n') + `\nfiles: ${wrong.length} wrong` : 'files: green')
+process.exit(wrong.length ? 1 : 0)

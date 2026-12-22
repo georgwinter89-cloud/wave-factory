@@ -1,0 +1,71 @@
+{
+  "wave": "001-parser",
+  "size": "full",
+  "goal": "linkcheck reads Markdown files, collects every link and says which ones are broken. After this wave it understands reference links, checks many links at once, and prints its report as JSON.",
+  "base": "3f1c9a7be0d24c5586a1f0e97b3d2c4415ab60de",
+  "lanes": [
+    {
+      "id": "PA",
+      "title": "reference links in the parser",
+      "areas": ["parser"],
+      "owned": ["crates/linkcheck-parser/"],
+      "text": "Parse full, collapsed and shortcut reference links as CommonMark 0.31 section 6.3 describes them. A link whose definition is missing becomes a Link with target None and its line number. Tests: the examples of that section, a definition after its use, two definitions of one label (the first counts).",
+      "after": null,
+      "shared": ["Cargo.toml"],
+      "branch": "lane/PA-001-parser",
+      "worktree": "/home/alice/linkcheck-wt/001-parser-PA",
+      "ports": []
+    },
+    {
+      "id": "FE",
+      "title": "checking many links at once",
+      "areas": ["fetch"],
+      "owned": ["crates/linkcheck-fetch/"],
+      "text": "Check up to a chosen number of links at a time (option --parallel, default 8), never more than two per host. A host that does not answer costs one timeout, not one per link. Tests against a local server on the ports of this lane: slow answers, a redirect loop, a refused connection.",
+      "after": null,
+      "shared": ["Cargo.toml"],
+      "branch": "lane/FE-001-parser",
+      "worktree": "/home/alice/linkcheck-wt/001-parser-FE",
+      "ports": [[20100, 20199]]
+    },
+    {
+      "id": "RE",
+      "title": "the report as JSON",
+      "areas": ["cli"],
+      "owned": ["crates/linkcheck/"],
+      "text": "Add --format json next to the text report: one object per link with file, line, target, state and reason. A missing reference definition is the state undefined. The text report stays as it is. Tests: a golden file for each state, valid JSON when a target holds quotes or non-ASCII letters.",
+      "after": "PA",
+      "shared": [],
+      "branch": "lane/RE-001-parser",
+      "worktree": "/home/alice/linkcheck-wt/001-parser-RE",
+      "ports": [[20200, 20299]]
+    }
+  ],
+  "project": {
+    "name": "linkcheck",
+    "main": "main",
+    "root": "/home/alice/linkcheck",
+    "factory": "/home/alice/linkcheck/factory",
+    "language": "en"
+  },
+  "integrator": {
+    "id": "IN",
+    "branch": "int/001-parser",
+    "worktree": "/home/alice/linkcheck-wt/001-parser-IN"
+  },
+  "scout_model": "sonnet",
+  "jobs": 4,
+  "lenses": [
+    {
+      "key": "commonmark",
+      "text": "Compare what the change does with CommonMark 0.31, section by section. A difference that changes which links a real file has is a finding."
+    }
+  ],
+  "devices": [
+    {
+      "name": "pi",
+      "note": "a small ARM board, ssh pi"
+    }
+  ],
+  "has_gate_b": true
+}

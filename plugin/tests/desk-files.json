@@ -1,0 +1,40 @@
+{
+  "desk": [
+    "wave-factory.toml",
+    "AGENTS.md",
+    "crates/core/AGENTS.md",
+    "d\u00f6/AGENTS.md",
+    "CLAUDE.md",
+    "crates/core/CLAUDE.md",
+    ".claude/settings.json",
+    "crates/core/.claude/skills/x/SKILL.md",
+    "crates/core/.claude",
+    ".cargo/config.toml",
+    "crates/core/.cargo/config",
+    ".cargo",
+    "clippy.toml",
+    "crates/core/.clippy.toml",
+    "rustfmt.toml",
+    ".rustfmt.toml",
+    "rust-toolchain",
+    "rust-toolchain.toml",
+    "factory/BUILD-RULES.md",
+    "factory/UPKEEP.md",
+    "factory/DECISIONS.md",
+    "factory/OPEN.md"
+  ],
+  "lanes": [
+    "Cargo.toml",
+    "src/lib.rs",
+    "crates/core/wave-factory.toml",
+    "docs/MY-AGENTS.md",
+    "docs/AGENTS.md.old",
+    "docs/claude/notes.md",
+    "cargo/config.toml",
+    "docs/OPEN.md",
+    "factory/KNOWN-REDS.md",
+    "factory/CONTRACTS.md",
+    "factory/waves/001-parser.json",
+    "factory/old/OPEN.md"
+  ]
+}
