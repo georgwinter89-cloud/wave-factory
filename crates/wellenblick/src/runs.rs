@@ -117,6 +117,8 @@ impl Ctx {
 /// A run without its events.
 pub struct Found {
     pub run: RunInfo,
+    /// The arguments the workflow was started with.
+    pub args: Option<Value>,
     pub plan: Plan,
     pub agents: Vec<Agent>,
 }
@@ -131,8 +133,8 @@ pub fn describe(red: &Redactor, src: &dyn Source, now: i64) -> Found {
     if let Some(args) = &args {
         agents.extend(agents::earlier(red, args, &agents));
     }
-    let args = args.and_then(|a| Plan::read(&a));
-    let wave = args
+    let named = args.as_ref().and_then(Plan::read);
+    let wave = named
         .as_ref()
         .map(|p| p.wave.clone())
         .or_else(|| {
@@ -152,7 +154,7 @@ pub fn describe(red: &Redactor, src: &dyn Source, now: i64) -> Found {
         .and_then(|w| src.stored_plan(w));
     let mut plan = stored
         .and_then(|v| Plan::read(&v))
-        .or(args)
+        .or(named)
         .unwrap_or_else(|| Plan::from_agents(wave, &agents));
     plan.add_seen(&agents);
     let run = run_info(
@@ -164,7 +166,12 @@ pub fn describe(red: &Redactor, src: &dyn Source, now: i64) -> Found {
         launch.as_ref(),
         now,
     );
-    Found { run, plan, agents }
+    Found {
+        run,
+        args,
+        plan,
+        agents,
+    }
 }
 
 fn run_info(
@@ -312,6 +319,7 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
         mut run,
         plan,
         mut agents,
+        ..
     } = describe(&rules.red, src, now);
     let mut events = Vec::new();
     let (mut sums, mut skipped) = (Sums::default(), 0);
@@ -328,7 +336,7 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
     if run.end <= run.start {
         run.end = last.max(run.start);
     }
-    let from = run.start.min(first) - LEAD;
+    let from = since(run.start.min(first));
     let to = if run.live {
         now
     } else {
@@ -378,7 +386,7 @@ pub fn no_git(red: &Redactor, error: &str) -> Say {
     Say::new(Key::NoGit).with("error", red.line(error, 160))
 }
 
-/// When a live wave's events begin to count.
-pub fn live_since(run: &RunInfo) -> i64 {
-    run.start - LEAD
+/// From when on something counts to a wave that began at `start` (ms).
+pub fn since(start: i64) -> i64 {
+    start - LEAD
 }

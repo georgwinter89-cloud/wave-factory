@@ -84,6 +84,10 @@ struct Run {
 /// One test over all its runs, with its latest outcome.
 #[derive(Clone, Debug)]
 struct Test {
+    /// How the page names it.
+    krate: Arc<str>,
+    target: Arc<str>,
+    name: String,
     message: Option<String>,
     runs: u32,
     reds: u32,
@@ -95,7 +99,7 @@ struct Test {
 #[derive(Clone, Default)]
 pub struct Log {
     runs: Vec<Run>,
-    /// By crate, test program and name.
+    /// By crate, test program and name as they are: hidden, two names can look the same. They never leave the program.
     tests: BTreeMap<(Arc<str>, Arc<str>, String), Test>,
     /// The files that were read.
     seen: HashSet<String>,
@@ -160,11 +164,17 @@ impl Log {
             return false;
         }
         let who: Arc<str> = red.line(&r.agent, 80).into();
+        let (own_krate, own_target): (Arc<str>, Arc<str>) =
+            (r.krate.as_str().into(), r.target.as_str().into());
         let krate: Arc<str> = red.line(&r.krate, 100).into();
         let target: Arc<str> = red.line(&r.target, 100).into();
         for t in r.tests {
-            let key = (krate.clone(), target.clone(), red.line(&t.name, NAME));
+            let name = red.line(&t.name, NAME);
+            let key = (own_krate.clone(), own_target.clone(), t.name);
             let test = self.tests.entry(key).or_insert_with(|| Test {
+                krate: krate.clone(),
+                target: target.clone(),
+                name,
                 message: None,
                 runs: 0,
                 reds: 0,
@@ -210,12 +220,12 @@ impl Log {
         for r in &mut runs {
             r.agent = Writer::named(writers, &r.who, r.start / 1000).map(|w| w.id.clone());
         }
-        let tests = self.tests.iter().filter_map(|((krate, target, name), t)| {
+        let tests = self.tests.values().filter_map(|t| {
             let (time, outcome, who) = t.last.first()?;
             Some(TestInfo {
-                krate,
-                target,
-                name,
+                krate: &t.krate,
+                target: &t.target,
+                name: &t.name,
                 outcome: *outcome,
                 message: t.message.as_deref(),
                 who,

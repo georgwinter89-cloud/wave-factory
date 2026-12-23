@@ -620,7 +620,8 @@ program. It only reads, but for the settings page and the entry with which the l
   is the median of what Claude Code wrote down when it summed one up (`compactMetadata.preTokens`).
 - Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself changed,
   and what a writer at work has not committed yet. A commit's trailer `Wave-Agent: <label>` names who made it; without one it is
-  the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB. A binary file and one that
+  the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB, and what git
+  could not tell counts as cut too. A binary file and one that
   is taken for a file of secrets have no patch.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A record of another
   format or a broken one is skipped and counted.
@@ -636,7 +637,9 @@ program. It only reads, but for the settings page and the entry with which the l
   committed, and the answer says so. A value that redaction would touch is locked: neither shown nor written.
 - Settings are saved only for a request that names this page as its one Origin, comes from a program of the same user, is JSON and has
   at most 64 KB; 409 when a file has changed since the page read it, 422 with every wrong value. Started by an agent
-  (`WAVE_FACTORY_AGENT`), with a file that cannot be written or a machine.toml that cannot be read, it saves nothing.
+  (`WAVE_FACTORY_AGENT`), with a file that cannot be written, or one of the two or the list of known projects that cannot be
+  read, it saves nothing. A project whose shown folder is also another's, because `forbid` hides both names, is protected and
+  unprotected only by the command.
 - `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
   tests, documents and a computer of its own. It reads no project and no transcripts; settings saved there change the demo only.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends

@@ -118,10 +118,6 @@ impl Computer for Invented {
         }
     }
 
-    fn cores(&self) -> usize {
-        CORES
-    }
-
     fn defaults(&self) -> Defaults {
         Defaults {
             memory_gb: Some(LIMIT_GB),
@@ -159,12 +155,12 @@ impl Computer for Invented {
         Ok(all.into_iter().map(listed).collect())
     }
 
-    fn machine_text(&self) -> Option<String> {
-        Some(format!("{:?}", held(&self.settings)))
+    fn machine_text(&self) -> Result<Option<String>, String> {
+        Ok(Some(format!("{:?}", held(&self.settings))))
     }
 
-    fn config_text(&self) -> Option<String> {
-        Some(held(&self.config).clone())
+    fn config_text(&self) -> Result<Option<String>, String> {
+        Ok(Some(held(&self.config).clone()))
     }
 
     fn is_an_agents(&self) -> bool {
@@ -179,8 +175,8 @@ impl Computer for Invented {
         self.changed(change).map(|_| ())
     }
 
-    fn may_protect(&self, _: &Path) -> Result<(), String> {
-        Ok(())
+    fn may_protect(&self, folder: &Path) -> Result<PathBuf, String> {
+        Ok(folder.into())
     }
 
     fn set(&self, change: &Change) -> Result<Vec<String>, String> {

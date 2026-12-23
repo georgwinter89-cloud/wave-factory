@@ -1,9 +1,10 @@
 //! What an agent answered, in the form the page draws.
 
-use super::{Agent, Disk, RUN, T0, agent, args, rules};
+use super::{Agent, Disk, RUN, T0, agent, append, args, lines, rules, started};
 use crate::report;
+use crate::runs;
 use crate::secrets::HIDDEN;
-use crate::source::{Files, Source};
+use crate::source::Files;
 use serde_json::{Value, json};
 
 /// The report of agent `n` of a run with these agents, as the page gets it.
@@ -14,8 +15,9 @@ fn told(args: Value, agents: &[Agent], id: &str) -> Option<Value> {
     let ctx = d.ctx();
     let rd = ctx.runs().remove(0);
     let src = Files { ctx: &ctx, rd: &rd };
-    assert!(src.launch().is_some());
-    let r = report::of(&ctx.rules.red, &src, Some(&args), id)?;
+    let found = runs::describe(&ctx.rules.red, &src, T0);
+    assert_eq!(found.args, Some(args));
+    let r = report::of(&ctx.rules.red, &src, &found, id)?;
     Some(serde_json::to_value(r).unwrap())
 }
 
@@ -186,4 +188,40 @@ fn a_secret_in_an_answer_is_hidden() {
         format!("line one\nuses {HIDDEN} and {HIDDEN}")
     );
     assert!(rules().red.value(json!(T0)).is_number());
+}
+
+#[test]
+fn an_agent_that_was_started_again_has_not_answered_yet() {
+    let d = Disk::configured();
+    let args = wave();
+    d.launched(&d.root(), RUN, args);
+    let dir = d.run(
+        &d.root(),
+        RUN,
+        &[said(1, "scout PA", json!({ "map": "old" }))],
+    );
+    let ctx = d.ctx();
+    let report = || {
+        let rd = ctx.runs().remove(0);
+        let src = Files { ctx: &ctx, rd: &rd };
+        let found = runs::describe(&ctx.rules.red, &src, T0);
+        let r = report::of(&ctx.rules.red, &src, &found, "a0000001")?;
+        Some(serde_json::to_value(r).unwrap()["data"]["map"].clone())
+    };
+    assert_eq!(report(), Some(json!("old")));
+    let journal = dir.join("journal.jsonl");
+    append(&journal, &lines(&[started("a0000001", "scout PA")]));
+    assert_eq!(report(), None);
+    let new = json!({ "type": "result", "agentId": "a0000001", "result": { "map": "new" } });
+    append(&journal, &lines(&[new]));
+    assert_eq!(report(), Some(json!("new")));
+}
+
+#[test]
+fn the_board_and_the_report_agree_on_what_an_answer_is() {
+    // A text that holds JSON is that; one that holds nothing is no answer.
+    let r = told(wave(), &[said(1, "scout PA", json!("null"))], "a0000001");
+    assert!(r.is_none());
+    let r = told(wave(), &[said(1, "scout PA", json!("[1, 2]"))], "a0000001").unwrap();
+    assert_eq!((&r["kind"], &r["data"]), (&json!("other"), &json!([1, 2])));
 }

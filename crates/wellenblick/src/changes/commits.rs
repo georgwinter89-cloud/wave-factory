@@ -2,7 +2,7 @@
 
 use super::{Patch, Touched};
 use crate::git::{read_most, read_parts};
-use crate::gitlog::{base_of, rails};
+use crate::gitlog::{COMMITS, of_branch, rails};
 use crate::long::LONG;
 use crate::plan::Plan;
 use std::collections::HashSet;
@@ -10,8 +10,7 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-/// The most commits of one branch, and the most bytes of its log.
-const COMMITS: usize = 500;
+/// The most bytes of one branch's log.
 const LOG: usize = 16 << 20;
 
 /// The most bytes read of one patch: one more than the page gets, so that the text is cut at the end of a line.
@@ -59,12 +58,11 @@ pub struct Commits {
 pub fn commits(repo: &Path, plan: &Plan, since: i64) -> Result<Commits, String> {
     let (mut out, mut seen) = (Commits::default(), HashSet::new());
     for (rail, branch) in rails(repo, plan)? {
+        // A lane may work longer than the board shows: only where nothing else bounds the log the time does.
         let since = format!("--since=@{}", since / 1000);
-        let (found, cut) = match base_of(plan) {
-            Some(base) => log(repo, &format!("{base}..{branch}"), None)
-                .or_else(|_| log(repo, &branch, Some(&since)))?,
-            None => log(repo, &branch, Some(&since))?,
-        };
+        let (found, cut) = of_branch(plan, &branch, |range, is_whole| {
+            log(repo, range, is_whole.then_some(since.as_str()))
+        })?;
         out.cut |= cut;
         let new = found.into_iter().filter(|c| seen.insert(c.hash.clone()));
         out.list.extend(new.map(|c| Commit {
@@ -80,7 +78,9 @@ pub fn commits(repo: &Path, plan: &Plan, since: i64) -> Result<Commits, String> 
         .map(|c| &*c.hash)
         .collect();
     if !merges.is_empty() {
-        let own = own_of_merges(repo, &merges).unwrap_or_default();
+        // Without them the list is not whole, and says so.
+        let (own, cut) = own_of_merges(repo, &merges).unwrap_or((Vec::new(), true));
+        out.cut |= cut;
         for c in out.list.iter_mut().filter(|c| c.merge) {
             c.files = own
                 .iter()
@@ -105,9 +105,10 @@ fn log(repo: &Path, range: &str, since: Option<&str>) -> Result<(Vec<Commit>, bo
 }
 
 /// What a merge changed itself: its files against those the merge would have given without anybody's hand.
-fn own_of_merges(repo: &Path, merges: &[&str]) -> Result<Vec<Commit>, String> {
+fn own_of_merges(repo: &Path, merges: &[&str]) -> Result<(Vec<Commit>, bool), String> {
     let args = [&["log", "--no-walk=unsorted", "--remerge-diff"], merges].concat();
-    Ok(parse(&numbers(repo, &args)?.0))
+    let (text, short) = numbers(repo, &args)?;
+    Ok((parse(&text), short))
 }
 
 fn numbers(repo: &Path, args: &[&str]) -> Result<(Vec<u8>, bool), String> {
@@ -177,10 +178,17 @@ pub fn patch_of(repo: &Path, c: &Commit, path: &OsStr) -> Option<Patch> {
     first_file(read_most(repo, &args, ONE).ok()?)
 }
 
-/// The path may since have become a folder, and then git names every file in it.
+/// The part of the first path. That may since have become a folder, and then git names every file in it. A file that
+/// became a link has two parts, one that goes and one that comes.
 pub fn first_file((bytes, cut): (Vec<u8>, bool)) -> Option<Patch> {
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim_start_matches('\n');
-    let end = text.find("\ndiff --git ").map_or(text.len(), |at| at + 1);
-    (!text.is_empty()).then(|| (text[..end].to_string(), cut && end == text.len()))
+    let head = text.lines().next()?;
+    let other = text
+        .match_indices("\ndiff --git ")
+        .map(|(at, _)| at + 1)
+        // Where the text is cut in the middle of a head, nobody can say whose it is.
+        .find(|at| text[*at..].lines().next() != Some(head));
+    let is_cut = cut && other.is_none_or(|at| !text[at..].contains('\n'));
+    Some((text[..other.unwrap_or(text.len())].to_string(), is_cut))
 }

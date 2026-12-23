@@ -4,6 +4,7 @@
 mod agents;
 mod args;
 mod changes;
+mod changes_git;
 mod changes_limits;
 mod commands;
 mod computer;
@@ -28,6 +29,7 @@ mod report;
 mod routes;
 mod settings;
 mod settings_file;
+mod settings_projects;
 mod snapshot;
 mod testlog;
 mod tokens;

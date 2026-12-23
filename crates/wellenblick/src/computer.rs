@@ -13,6 +13,7 @@ pub const GB: u64 = 1 << 30;
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct Defaults {
     pub memory_gb: Option<u64>,
+    /// The number of cores.
     pub slots: usize,
     pub reserve_gb: u64,
 }
@@ -20,22 +21,22 @@ pub struct Defaults {
 /// Every error is a sentence for the owner.
 pub trait Computer: Send + Sync {
     fn state(&self) -> State;
-    fn cores(&self) -> usize;
     fn defaults(&self) -> Defaults;
     /// What machine.toml says.
     fn settings(&self) -> Result<Settings, String>;
     fn projects(&self) -> Result<Vec<Listed>, String>;
     /// The text of machine.toml, None without one.
-    fn machine_text(&self) -> Option<String>;
+    fn machine_text(&self) -> Result<Option<String>, String>;
     /// The text of the project's wave-factory.toml, None without one.
-    fn config_text(&self) -> Option<String>;
+    fn config_text(&self) -> Result<Option<String>, String>;
     /// Whether an agent started this program: then it changes nothing.
     fn is_an_agents(&self) -> bool;
     /// Whether both files can be written, as far as that can be told without writing.
     fn can_write(&self) -> bool;
     /// What would be wrong with a change; nothing is written.
     fn check(&self, change: &Change) -> Result<(), String>;
-    fn may_protect(&self, folder: &Path) -> Result<(), String>;
+    /// Whether the folder is a project that can be protected; gives it back without links, as the list has it.
+    fn may_protect(&self, folder: &Path) -> Result<PathBuf, String>;
     fn set(&self, change: &Change) -> Result<Vec<String>, String>;
     fn protect(&self, folder: &Path) -> Result<Vec<String>, String>;
     fn unprotect(&self, folder: &Path) -> Result<Vec<String>, String>;
@@ -64,10 +65,6 @@ impl Computer for Here {
         machine::state()
     }
 
-    fn cores(&self) -> usize {
-        std::thread::available_parallelism().map_or(1, |n| n.get())
-    }
-
     fn defaults(&self) -> Defaults {
         let d = Settings::default();
         Defaults {
@@ -85,11 +82,11 @@ impl Computer for Here {
         said(machine::projects())
     }
 
-    fn machine_text(&self) -> Option<String> {
-        file::text(&Settings::file().ok()?)
+    fn machine_text(&self) -> Result<Option<String>, String> {
+        file::text(&said(Settings::file())?)
     }
 
-    fn config_text(&self) -> Option<String> {
+    fn config_text(&self) -> Result<Option<String>, String> {
         file::text(&self.config())
     }
 
@@ -105,7 +102,7 @@ impl Computer for Here {
         said(machine::check(change)).map(|_| ())
     }
 
-    fn may_protect(&self, folder: &Path) -> Result<(), String> {
+    fn may_protect(&self, folder: &Path) -> Result<PathBuf, String> {
         let folder = folder
             .canonicalize()
             .map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -122,7 +119,7 @@ impl Computer for Here {
                 root.display()
             ));
         }
-        Ok(())
+        Ok(folder)
     }
 
     fn set(&self, change: &Change) -> Result<Vec<String>, String> {
@@ -138,7 +135,7 @@ impl Computer for Here {
     }
 
     fn write_config(&self, old: &str, new: &str) -> Result<(), String> {
-        if self.config_text().as_deref() != Some(old) {
+        if self.config_text()?.as_deref() != Some(old) {
             return Err(format!("{FILE} was changed a moment ago"));
         }
         file::replace(&self.config(), new).map_err(|e| format!("cannot write {FILE}: {e}"))

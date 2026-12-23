@@ -1,13 +1,13 @@
 //! Changing one value of wave-factory.toml. The file is its owner's: comments, order and every other key stay as they are.
 
-use super::config::{Entry, Setting, read};
+use super::config::{Entry, Key, Setting, read};
 use toml_edit::{
     Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, TableLike, Value, value,
 };
 use wave_factory::config::Config;
 
 /// The text with the new value. It has passed `wave-factory`'s own reader, and nothing else in it has another value.
-pub fn edit(text: &str, key: &str, new: &Setting) -> Result<String, String> {
+pub fn edit(text: &str, key: &Key, new: &Setting) -> Result<String, String> {
     let shape = Shape::of(text);
     let mut doc: DocumentMut = shape
         .plain
@@ -20,21 +20,31 @@ pub fn edit(text: &str, key: &str, new: &Setting) -> Result<String, String> {
     apply(&mut doc, key, new).ok_or(odd)?;
     let edited = shape.back(&doc.to_string());
     Config::parse(&edited)?;
-    let (before, after) = (read(text), read(&edited));
-    let is_right = after.as_ref().and_then(|c| Setting::of(c, key)).as_ref() == Some(new);
-    let rest = |c: &Option<Config>| {
-        let others = super::config::KEYS.iter().filter(|k| **k != key);
-        let page: Vec<_> = others.map(|k| Setting::of(c.as_ref()?, k)).collect();
-        let c = c.as_ref()?;
-        Some(format!(
-            "{page:?} {:?} {:?} {:?} {:?} {:?}",
-            c.project, c.wave.worktrees, c.areas, c.lens, c.release
-        ))
-    };
-    if !is_right || rest(&before) != rest(&after) {
+    let is_right = read(&edited).and_then(|c| Setting::of(&c, key)).as_ref() == Some(new);
+    let (before, after) = (without(text, key), without(&edited, key));
+    if !is_right || before.is_none() || before != after {
         return Err(odd.into());
     }
     Ok(edited)
+}
+
+/// Everything in the file but this key. A table that then holds nothing says as much as none.
+fn without(text: &str, key: &Key) -> Option<toml::Table> {
+    let mut all: toml::Table = text.parse().ok()?;
+    match key.table {
+        None => {
+            all.remove(key.entry);
+        }
+        Some(name) => {
+            if let Some(toml::Value::Table(table)) = all.get_mut(name) {
+                table.remove(key.entry);
+                if table.is_empty() {
+                    all.remove(name);
+                }
+            }
+        }
+    }
+    Some(all)
 }
 
 /// What `toml_edit` does not keep about a text: the mark at its beginning, its line ends, and a last line without one.
@@ -85,38 +95,33 @@ impl Shape {
     }
 }
 
-fn apply(doc: &mut DocumentMut, key: &str, new: &Setting) -> Option<()> {
-    match (key, new) {
-        ("size" | "scout_model", Setting::Word(s)) => scalar(doc, "wave", key, s.as_str().into()),
-        ("jobs", Setting::Number(n)) => scalar(doc, "wave", key, i64::try_from(*n).ok()?.into()),
-        ("min_free_gb", Setting::Number(n)) => {
-            scalar(doc, "gate", key, i64::try_from(*n).ok()?.into())
+fn apply(doc: &mut DocumentMut, key: &Key, new: &Setting) -> Option<()> {
+    match new {
+        Setting::Word(s) => put(holder(doc, key, false)?, key.entry, s.as_str().into()),
+        Setting::Number(n) => {
+            let n = i64::try_from(*n).ok()?;
+            put(holder(doc, key, false)?, key.entry, n.into());
         }
-        ("precheck", Setting::Steps(all)) => entries(doc, None, "precheck", "run", all),
-        ("gate_a", Setting::Steps(all)) => entries(doc, Some("gate"), "a", "run", all),
-        ("gate_b", Setting::Steps(all)) => entries(doc, Some("gate"), "b", "run", all),
-        ("devices", Setting::Devices(all)) => entries(doc, None, "device", "note", all),
-        _ => None,
+        Setting::List(second, all) => entries(doc, key, second, all)?,
     }
+    Some(())
 }
 
-/// The table of this name, made at the end where there is none.
-fn table<'a>(
+/// The table that holds the key, made at the end where there is none.
+fn holder<'a>(
     doc: &'a mut DocumentMut,
-    name: &str,
+    key: &Key,
     implicit: bool,
 ) -> Option<&'a mut dyn TableLike> {
+    let Some(name) = key.table else {
+        return Some(doc.as_table_mut());
+    };
     if !doc.contains_key(name) {
         let mut new = Table::new();
         new.set_implicit(implicit);
         doc.insert(name, Item::Table(new));
     }
     doc.get_mut(name)?.as_table_like_mut()
-}
-
-fn scalar(doc: &mut DocumentMut, table_name: &str, key: &str, new: Value) -> Option<()> {
-    put(table(doc, table_name, false)?, key, new);
-    Some(())
 }
 
 /// Sets a value and keeps what stands around it on its line.
@@ -178,27 +183,18 @@ fn compare(old: &[Entry], new: &[Entry]) -> Steps {
     Steps { stay, add }
 }
 
-fn entries(
-    doc: &mut DocumentMut,
-    parent: Option<&str>,
-    key: &str,
-    second: &str,
-    new: &[Entry],
-) -> Option<()> {
-    let is_inline = parent.is_some_and(|p| doc.get(p).is_some_and(Item::is_inline_table));
-    let holder: &mut dyn TableLike = match parent {
-        Some(name) => table(doc, name, true)?,
-        None => doc.as_table_mut(),
-    };
-    if !holder.contains_key(key) {
+fn entries(doc: &mut DocumentMut, key: &Key, second: &str, new: &[Entry]) -> Option<()> {
+    let is_inline = (key.table).is_some_and(|p| doc.get(p).is_some_and(Item::is_inline_table));
+    let holder = holder(doc, key, true)?;
+    if !holder.contains_key(key.entry) {
         let empty = if is_inline {
             value(Array::new())
         } else {
             Item::ArrayOfTables(ArrayOfTables::new())
         };
-        holder.insert(key, empty);
+        holder.insert(key.entry, empty);
     }
-    let left = match holder.get_mut(key)? {
+    let left = match holder.get_mut(key.entry)? {
         Item::ArrayOfTables(all) => in_tables(all, second, new)?,
         Item::Value(Value::Array(all)) => {
             in_array(all, second, new)?;
@@ -266,8 +262,10 @@ fn about_more(above: &str, is_first: bool) -> &str {
 /// Puts a comment above the next table after a place in the file, else at the file's end.
 fn leave(doc: &mut DocumentMut, position: isize, comment: &str) {
     let mut next = None;
-    positions(doc.as_table(), &mut |p| {
-        if p > position && next.is_none_or(|n| p < n) {
+    each_table(doc.as_table_mut(), &mut |t| {
+        // A table that is only the name before a dot has no line of its own.
+        let place = t.position().filter(|_| !t.is_implicit() && !t.is_dotted());
+        if let Some(p) = place.filter(|p| *p > position && next.is_none_or(|n| *p < n)) {
             next = Some(p);
         }
     });
@@ -288,27 +286,6 @@ fn leave(doc: &mut DocumentMut, position: isize, comment: &str) {
             t.decor_mut().set_prefix(above(&old));
         }
     });
-}
-
-fn positions(t: &Table, each: &mut dyn FnMut(isize)) {
-    for (_, item) in t.iter() {
-        match item {
-            Item::Table(t) => {
-                // A table that is only the name before a dot has no line of its own.
-                if !t.is_implicit() && !t.is_dotted() {
-                    t.position().into_iter().for_each(&mut *each);
-                }
-                positions(t, each);
-            }
-            Item::ArrayOfTables(all) => {
-                for t in all.iter() {
-                    t.position().into_iter().for_each(&mut *each);
-                    positions(t, each);
-                }
-            }
-            _ => {}
-        }
-    }
 }
 
 fn each_table(t: &mut Table, each: &mut dyn FnMut(&mut Table)) {

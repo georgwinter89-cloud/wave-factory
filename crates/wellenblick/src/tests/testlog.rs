@@ -1,7 +1,8 @@
 //! The records of test runs that `wave-factory` leaves in the state folder.
 
-use super::{Agent, Disk, RUN, T0, agent, append, args, rules};
+use super::{Agent, Disk, RUN, T0, agent, append, args, changed_at, rules};
 use crate::changes::Writer;
+use crate::live::{Shared, Watch};
 use crate::redact::Redactor;
 use crate::runs;
 use crate::secrets::HIDDEN;
@@ -10,6 +11,8 @@ use crate::testlog::Logs;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tokio::sync::broadcast;
 
 /// A record as `wave-factory slot` writes it, `t` seconds after `T0`; the tests as (name, outcome, message).
 pub fn record(t: i64, agent: &str, tests: &[(&str, &str, &str)]) -> Value {
@@ -222,6 +225,35 @@ fn a_secret_in_a_test_s_words_is_hidden() {
 }
 
 #[test]
+fn two_tests_are_never_taken_for_one() {
+    let (r, mut f) = (rules(), Folder::new());
+    let said = "thread 'token::tests::b' panicked at src/token.rs:12:5:\nboom";
+    let tests = [
+        ("token::tests::a", "ok", ""),
+        ("token::tests::b", "failed", said),
+        ("token::tests::c", "ok", ""),
+        // Their names are hidden, and look the same then.
+        ("internal-1", "failed", "one"),
+        ("internal-2", "ok", ""),
+    ];
+    f.write("1.json", &record(1, "build PA", &tests).to_string());
+    let (v, _) = f.look(&r.red, &[]);
+    let all: Vec<[&str; 3]> = (v["tests"].as_array().unwrap().iter())
+        .map(|t| ["name", "outcome", "message"].map(|k| t[k].as_str().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        all,
+        [
+            [HIDDEN, "failed", "one"],
+            [HIDDEN, "ok", ""],
+            ["token::tests::a", "ok", ""],
+            ["token::tests::b", "failed", said],
+            ["token::tests::c", "ok", ""],
+        ]
+    );
+}
+
+#[test]
 fn a_broken_record_counts_like_a_broken_line() {
     let d = Disk::configured();
     d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
@@ -237,4 +269,21 @@ fn a_broken_record_counts_like_a_broken_line() {
         runs::snapshot(&ctx.rules, &src, 0, T0 + 3_600_000).skipped,
         1
     );
+}
+
+#[test]
+fn the_live_board_counts_a_broken_record_too() {
+    let d = Disk::configured();
+    d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
+    let dir = d.run(&d.root(), RUN, &[agent(1, "build PA", "Build", 0, 60)]);
+    changed_at(&dir, crate::live::now_ms());
+    let ctx = d.ctx();
+    d.write(&ctx.project.results().join("002-search/tests/1.json"), "{");
+    let (tx, mut rx) = broadcast::channel(256);
+    let shared = Mutex::new(Shared::default());
+    let mut watch = Watch::new(Arc::new(ctx), None);
+    (0..12).for_each(|_| watch.step(&shared, &tx));
+    assert_eq!(shared.lock().unwrap().skipped, 1);
+    let told = std::iter::from_fn(|| rx.try_recv().ok()).filter(|m| m.0 == "skipped");
+    assert_eq!(told.count(), 1);
 }

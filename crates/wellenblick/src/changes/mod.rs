@@ -10,10 +10,9 @@ pub use folder::{Folder, folders, patch_in};
 pub use who::{Writer, writers};
 
 use crate::long::{self, LONG};
-use crate::model::Agent;
-use crate::plan::Plan;
 use crate::project::Project;
 use crate::redact::Redactor;
+use crate::runs::{self, Found};
 use crate::secrets;
 use crate::source::Source;
 use serde::Serialize;
@@ -101,16 +100,12 @@ pub struct Wave {
 }
 
 impl Wave {
-    /// `since` bounds the search only where the wave's first commit is not known.
-    pub fn read(
-        project: &Project,
-        src: &dyn Source,
-        plan: &Plan,
-        agents: &[Agent],
-        live: bool,
-        since: i64,
-    ) -> Wave {
-        let writers = writers(src, agents, live);
+    pub fn read(project: &Project, src: &dyn Source, found: &Found) -> Wave {
+        let (run, plan) = (&found.run, &found.plan);
+        let writers = writers(src, &found.agents, run.live);
+        // A run that nothing names the start of began with its first agent.
+        let first = writers.iter().map(|w| w.start).filter(|t| *t > 0).min();
+        let start = Some(run.start).filter(|t| *t > 0).or(first);
         let at_work: Vec<&str> = writers
             .iter()
             .filter(|w| w.end == i64::MAX)
@@ -119,8 +114,14 @@ impl Wave {
         let inside = project.root.strip_prefix(&project.checkout);
         let inside = inside.map_or(String::new(), |p| p.to_string_lossy().into_owned());
         Wave {
-            // A repository that git cannot read has no changes; the board says so in a note of its own.
-            commits: src.commits(plan, since).unwrap_or_default(),
+            // Git may fail here although it told the board its commits. The list is empty then, and says that something is
+            // missing.
+            commits: src
+                .commits(plan, start.map_or(0, runs::since))
+                .unwrap_or_else(|_| Commits {
+                    cut: true,
+                    ..Commits::default()
+                }),
             folders: src.folders(plan, &at_work),
             writers,
             inside: if inside.is_empty() {
@@ -139,7 +140,7 @@ impl Wave {
             out.extend(c.files.iter().map(|file| Change {
                 agent: agent.clone(),
                 who: who.clone(),
-                time: Some(c.time * 1000),
+                time: c.time.checked_mul(1000),
                 path: self.shown(red, file),
                 file,
                 at: At::Commit(c),
@@ -174,9 +175,14 @@ impl Wave {
         }
     }
 
+    /// Whether git had more to tell than was read.
+    fn is_cut(&self) -> bool {
+        self.commits.cut || self.folders.iter().any(|f| f.cut)
+    }
+
     pub fn files(&self, red: &Redactor) -> FileList {
         let mut all: BTreeMap<String, FileInfo> = BTreeMap::new();
-        let mut cut = self.commits.cut || self.folders.iter().any(|f| f.cut);
+        let mut cut = self.is_cut();
         for c in self.changes(red) {
             if all.len() >= FILES && !all.contains_key(&c.path) {
                 cut = true;
@@ -216,7 +222,7 @@ impl Wave {
         let wanted = |c: &Change| {
             file.is_none_or(|f| c.path == f) && agent.is_none_or(|a| c.agent.as_deref() == Some(a))
         };
-        let (mut out, mut size, mut cut) = (Vec::new(), 0, self.commits.cut);
+        let (mut out, mut size, mut cut) = (Vec::new(), 0, self.is_cut());
         for c in self.changes(red).into_iter().filter(wanted) {
             if out.len() >= CHANGES || size >= ANSWER {
                 cut = true;
@@ -224,7 +230,7 @@ impl Wave {
             }
             let name = c.file.path.to_string_lossy();
             let is_binary = c.file.added.is_none();
-            let patch = (!is_binary && !secrets::touches(&name))
+            let patch = (!is_binary && !secrets::is_secret_file(&name))
                 .then(|| match c.at {
                     At::Commit(commit) => src.patch(commit, &c.file.path),
                     At::Folder(folder) => src.open_patch(folder, &c.file.path),

@@ -1,7 +1,8 @@
 //! Changing wave-factory.toml: the value alone changes, every other byte stays.
 
 use super::{CONFIG, Disk, rules};
-use crate::settings::config::{Setting, shown};
+use crate::computer::{Computer, Here};
+use crate::settings::config::{Key, Setting, shown};
 use crate::settings::edit::edit;
 use crate::settings::file::{can_write, replace, text};
 use serde_json::{Value, json};
@@ -47,6 +48,7 @@ forbid = ["internal-[0-9]+"]   # never public
 "#;
 
 fn change(text: &str, key: &str, v: Value) -> Result<String, String> {
+    let key = Key::named(key)?;
     edit(text, key, &Setting::sent(key, &v)?)
 }
 
@@ -269,11 +271,17 @@ fn a_file_is_replaced_whole_with_its_mode_and_behind_its_link() {
     symlink(&file, &link).unwrap();
     replace(&link, "new").unwrap();
     assert!(link.is_symlink());
-    assert_eq!(text(&link).as_deref(), Some("new"));
+    assert_eq!(text(&link), Ok(Some("new".into())));
     assert_eq!(
         fs::metadata(&file).unwrap().permissions().mode() & 0o777,
         0o640
     );
+    // What is there and is no text is no missing file.
+    fs::write(&file, b"\xff\xfe").unwrap();
+    assert!(text(&link).is_err() && text(&d.base()).is_err());
+    fs::write(&file, vec![b'#'; (1 << 20) + 1]).unwrap();
+    assert!(text(&link).is_err());
+    assert_eq!(text(&d.base().join("none.toml")), Ok(None));
     let left = fs::read_dir(d.base()).unwrap().flatten();
     assert!(
         !left
@@ -297,5 +305,16 @@ fn whether_a_file_can_be_written_is_told_without_writing() {
     fs::set_permissions(&folder, Permissions::from_mode(0o555)).unwrap();
     assert!(!can_write(&file));
     fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(text(&file).as_deref(), Some("x"));
+    assert_eq!(text(&file), Ok(Some("x".into())));
+}
+
+#[test]
+fn a_file_that_changed_a_moment_ago_is_not_written_over() {
+    let d = Disk::configured();
+    let file = d.root().join(wave_factory::config::FILE);
+    let here = Here { root: d.root() };
+    assert!(here.write_config("what the page read", "new").is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), CONFIG);
+    here.write_config(CONFIG, "new").unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "new");
 }

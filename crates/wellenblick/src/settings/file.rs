@@ -10,10 +10,19 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// The most bytes of a settings file. A larger one is none.
 const MOST: u64 = 1 << 20;
 
-/// The file's text; nothing without a file, or for one that is no text.
-pub fn text(path: &Path) -> Option<String> {
-    let m = fs::metadata(path).ok()?;
-    (m.is_file() && m.len() <= MOST).then(|| fs::read_to_string(path).ok())?
+/// The file's text, None where there is no file. One that is there and cannot be read is an error, a sentence for the
+/// owner.
+pub fn text(path: &Path) -> Result<Option<String>, String> {
+    let m = match fs::metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        m => m.map_err(|e| format!("cannot read {}: {e}", path.display()))?,
+    };
+    if !m.is_file() || m.len() > MOST {
+        return Err(format!("{} is no settings file", path.display()));
+    }
+    let text = fs::read_to_string(path);
+    text.map(Some)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 
 /// Whether the file could be replaced, or made where there is none: asked without writing anything.

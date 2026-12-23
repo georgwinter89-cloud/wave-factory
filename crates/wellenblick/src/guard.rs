@@ -5,7 +5,7 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 
 /// Only this program's own files run, and nothing leaves for another host.
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
@@ -41,7 +41,7 @@ pub async fn guard(State(port): State<u16>, request: Request, next: Next) -> Res
     } else if matches!(*request.method(), Method::GET | Method::HEAD) {
         None
     } else {
-        may_change(&request)
+        may_change(&request, port)
     };
     let mut response = match refusal {
         Some(status) => status.into_response(),
@@ -74,7 +74,7 @@ fn is_own_page(request: &Request, port: u16) -> bool {
 /// Why a request may not change anything; nothing when it may. It has to come from this very page, which says so itself,
 /// and from a program of the same user: a command that is saved here runs later as that user, and every user of this
 /// computer reaches the port.
-fn may_change(request: &Request) -> Option<StatusCode> {
+fn may_change(request: &Request, port: u16) -> Option<StatusCode> {
     let one = |name: HeaderName| {
         let mut all = request.headers().get_all(name).iter();
         let first = all.next()?.to_str().ok()?;
@@ -84,9 +84,10 @@ fn may_change(request: &Request) -> Option<StatusCode> {
     let is_page = origin.is_some() && origin == one(header::HOST);
     let mut sites = request.headers().get_all("sec-fetch-site").iter();
     let peer = request.extensions().get::<ConnectInfo<SocketAddr>>();
+    let own = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     if !is_page
         || !sites.all(|site| site == "same-origin")
-        || !peer.is_some_and(|p| peer::is_same_user(p.0))
+        || !peer.is_some_and(|p| peer::is_same_user(p.0, own))
     {
         return Some(StatusCode::FORBIDDEN);
     }

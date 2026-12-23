@@ -4,12 +4,13 @@ use std::fs;
 use std::net::{IpAddr, SocketAddr};
 use std::os::unix::fs::MetadataExt;
 
-/// Whether the program at the other end belongs to the user of this one. What cannot be told counts as no.
-pub fn is_same_user(peer: SocketAddr) -> bool {
+/// Whether the program at the other end of the connection between `peer` and this server's `own` address belongs to the
+/// user of this one. What cannot be told counts as no.
+pub fn is_same_user(peer: SocketAddr, own: SocketAddr) -> bool {
     let lists = ["/proc/net/tcp", "/proc/net/tcp6"];
     let mut found = lists
         .iter()
-        .filter_map(|list| owner(&fs::read_to_string(list).ok()?, peer));
+        .filter_map(|list| owner(&fs::read_to_string(list).ok()?, peer, own));
     found.next().is_some_and(|user| Some(user) == me())
 }
 
@@ -18,17 +19,19 @@ pub fn me() -> Option<u32> {
     Some(fs::metadata("/proc/self").ok()?.uid())
 }
 
-/// The user of the connection whose own end is `at`.
-pub fn owner(list: &str, at: SocketAddr) -> Option<u32> {
-    let names = names(at);
+/// An open connection. The kernel lists one that was closed as the root user's, whoever had it.
+const OPEN: &str = "01";
+
+/// The user of the connection from `peer` to `own`. Both ends count: connections of several users can begin at the same
+/// address and port when they lead to different ones.
+pub fn owner(list: &str, peer: SocketAddr, own: SocketAddr) -> Option<u32> {
+    let (peer, own) = (names(peer), names(own));
     let line = |l: &str| {
-        let mut fields = l.split_whitespace();
-        let own = fields.nth(1)?;
-        // Behind it: the other end, the state, the queues, a timer, the repeats, and then the user.
-        names
-            .iter()
-            .any(|n| n == own)
-            .then(|| fields.nth(5)?.parse().ok())?
+        let mut fields = l.split_whitespace().skip(1);
+        let (from, to, state) = (fields.next()?, fields.next()?, fields.next()?);
+        let is = |names: &[String], name: &str| names.iter().any(|n| n == name);
+        // Behind them: the queues, a timer, the repeats, and then the user.
+        (is(&peer, from) && is(&own, to) && state == OPEN).then(|| fields.nth(3)?.parse().ok())?
     };
     list.lines().skip(1).find_map(line)
 }

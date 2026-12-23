@@ -1,7 +1,7 @@
 //! The one request that changes something, and everybody it is refused to.
 
 use super::computer::{Test, Trouble};
-use super::web::{Server, of_ctx, of_demo};
+use super::web::{Server, of_ctx, of_demo, of_strangers};
 use super::{CONFIG, Disk};
 use crate::computer::Computer;
 use serde_json::{Value, json};
@@ -47,7 +47,7 @@ fn the_page_itself_can_save() {
         (&json!(["jobs"]), &json!(7))
     );
     assert_eq!(p.s.json(PATH)["seen"], v["seen"]);
-    assert!(p.c.config_text().unwrap().contains("jobs = 7"));
+    assert!(p.c.config().contains("jobs = 7"));
     assert_eq!(p.s.post(PATH, &headers, &text).0, 409, "seen is old now");
     let wrong = json!({ "seen": v["seen"], "project": { "size": "huge" } }).to_string();
     let (status, answer) = p.s.post(PATH, &headers, &wrong);
@@ -103,6 +103,18 @@ fn everybody_else_is_refused_and_nothing_is_written() {
     assert!(p.c.written.lock().unwrap().is_empty());
 }
 
+/// A saved step runs later with the owner's rights, and every user of this computer reaches the port.
+#[test]
+fn a_program_that_is_not_known_to_be_the_owner_s_is_refused() {
+    let d = Disk::configured();
+    let c = Arc::new(Test::new(&d.root(), CONFIG, Trouble::default()));
+    let s = of_strangers(&d, d.ctx_on(c.clone()));
+    let (status, _) = s.post(PATH, &format!("{}{JSON}", own(&s)), &body(&s, 7));
+    assert_eq!(status, 403);
+    assert!(c.written.lock().unwrap().is_empty());
+    assert_eq!(c.config(), CONFIG);
+}
+
 #[test]
 fn an_agent_s_page_changes_nothing() {
     let p = place(Trouble {
@@ -119,6 +131,9 @@ fn an_agent_s_page_changes_nothing() {
 #[test]
 fn the_demo_changes_only_itself() {
     let s = of_demo();
+    let mut open = s.live();
+    let first = open.wait_for(&["\"machine\":{"]);
+    assert!(first.contains("\"slots\":8"), "{first}");
     let text = json!({ "seen": s.json(PATH)["seen"], "machine": { "slots": 3 }, "project": { "size": "small" } });
     let (status, answer) = s.post(PATH, &format!("{}{JSON}", own(&s)), &text.to_string());
     assert_eq!(status, 200, "{answer}");
@@ -130,7 +145,8 @@ fn the_demo_changes_only_itself() {
         ),
         (&json!(3), &json!("small"))
     );
-    // The computer that the stream tells of is the same one.
+    // The computer that the stream tells of is the same one, also on a page that is open already.
+    open.wait_for(&["event: machine", "\"slots\":3"]);
     s.live().wait_for(&["\"slots\":3"]);
     assert_eq!(of_demo().json(PATH)["machine"]["values"]["slots"], 0);
 }

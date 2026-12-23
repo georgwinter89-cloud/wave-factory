@@ -82,8 +82,10 @@ fn a_wave_without_a_base_or_a_repository_does_no_harm() {
     );
     fs::remove_dir_all(m.d.root().join(".git")).unwrap();
     m.d.write(&m.d.root().join(".git"), "gitdir: /nowhere\n");
-    let (list, _) = m.ask(&ctx, None, None);
-    assert_eq!(list, json!({ "files": [], "cut": false }));
+    // Nothing can be read: that is no wave without changes.
+    let (list, v) = m.ask(&ctx, None, None);
+    assert_eq!(list, json!({ "files": [], "cut": true }));
+    assert_eq!(v, json!({ "changes": [], "cut": true }));
 }
 
 #[test]

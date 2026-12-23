@@ -106,7 +106,8 @@ not at all when an agent started Wellenblick.
 | a note that the live view hit an error | it has started again by itself. The note goes away once the view has worked for five minutes. If it comes back, please report it, with what the terminal shows |
 | a lock that is "unknown" | `/proc/locks` or the lock's file cannot be read, so nobody can say whether it is held |
 | a note about skipped lines | some lines of the transcripts were broken or of a shape Wellenblick does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
-| settings that cannot be saved | an agent started this Wellenblick, or one of the two files cannot be written or read. Start it yourself in a terminal, or repair the file |
+| settings that cannot be saved | an agent started this Wellenblick, or one of the two files cannot be written or read, or Wave Factory's list of known projects (`projects.json` in its state folder) is broken. Start it yourself in a terminal, or repair the file |
+| a project that cannot be protected or freed here | several projects look the same on the page because `forbid` hides their names. Use `wave-factory machine protect` or `unprotect` with the folder |
 | an agent that waits for long | nothing came from it for a while: a long build, or it hangs. The desk can tell |
 | "cannot listen on 127.0.0.1:8790" | the port is taken, perhaps by a Wellenblick you started before; use `--port 0` |
 

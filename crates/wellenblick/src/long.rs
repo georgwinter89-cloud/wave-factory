@@ -2,7 +2,7 @@
 //! line, and what reaches over several lines is found first.
 
 use crate::redact::Redactor;
-use crate::secrets::HIDDEN;
+use crate::secrets::{HIDDEN, NAMES};
 use regex_lite::Regex;
 use serde_json::{Map, Value};
 use std::sync::OnceLock;
@@ -130,9 +130,9 @@ fn patterns() -> &'static Patterns {
         Patterns {
             begin: re("-----BEGIN [A-Z0-9 ]*-----"),
             end: re("-----END [A-Z0-9 ]*-----"),
-            open: re(
-                r#"(?i)(?:token|password|passwd|passphrase|secret|psk|api_?key)["']?\s*(?:=>|:=|=|:)\s*[|>\\]?-?\s*$"#,
-            ),
+            open: re(&format!(
+                r#"(?i)(?:{NAMES})["']?\s*(?:=>|:=|=|:)\s*[|>\\]?-?\s*$"#
+            )),
         }
     })
 }

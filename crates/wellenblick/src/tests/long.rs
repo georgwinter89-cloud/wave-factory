@@ -161,3 +161,60 @@ fn every_pattern_has_its_word_in_the_quick_check() {
     }
     assert!(!may_hold("fn main() { println!(\"hello\"); }"));
 }
+
+/// The scan of `wave-factory` is another crate's. Whoever teaches it a new shape or name is told here that the quick check has
+/// to let it through.
+#[test]
+fn the_quick_check_lets_everything_through_that_the_scan_knows() {
+    use crate::secrets::may_hold;
+    use wave_factory::secrets::Patterns;
+    let source = include_str!("../../../wave-factory/src/secrets.rs");
+    let part = |from: &str, to: &str| -> &str {
+        let rest = source.split_once(from).unwrap().1;
+        rest.split_once(to).unwrap().0
+    };
+    // The first letters of what each shape finds, without a digit: that alone would pass.
+    let letters = |n: usize| "aBcDeFgH".chars().cycle().take(n).collect::<String>();
+    let known = [
+        (
+            r"\bgh[pousr]_[A-Za-z0-9]{36,}",
+            vec!["ghp_", "gho_", "ghu_", "ghs_", "ghr_"],
+        ),
+        (r"\bgithub_pat_[A-Za-z0-9_]{40,}", vec!["github_pat_"]),
+        (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", vec!["AKIA", "ASIA"]),
+        (r"\bsk-ant-[A-Za-z0-9_-]{20,}", vec!["sk-ant-"]),
+        (
+            r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,}",
+            vec!["sk-", "sk-proj-"],
+        ),
+        (
+            r"\bxox[abeoprs]-[A-Za-z0-9-]{10,}",
+            vec!["xoxa-", "xoxb-", "xoxs-"],
+        ),
+        (
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----",
+            vec!["-----BEGIN PRIVATE"],
+        ),
+    ];
+    let shapes = part("const SHAPES", "];");
+    let named: Vec<&str> = shapes
+        .split("r\"")
+        .skip(1)
+        .map(|s| s.split('"').next().unwrap())
+        .collect();
+    assert_eq!(named, known.each_ref().map(|(shape, _)| *shape));
+    for start in known.iter().flat_map(|(_, starts)| starts) {
+        assert!(may_hold(&format!("{start}{}", letters(12))), "{start}");
+    }
+    let names = part("const SECRET_NAME: &str = r\"(?:", ")\"");
+    let scan = Patterns::new(&[], &[]).unwrap();
+    for name in names.split('|') {
+        for between in ["", "_"] {
+            let name = name.replace("[_-]?", between).replace("[_-]", "_");
+            let value = "aB1".repeat(4);
+            let line = format!("{name} = \"{value}\"");
+            assert_eq!(scan.secrets(&line, Writing::Code).len(), 1, "{line}");
+            assert!(may_hold(&format!("{name} = x")), "{name}");
+        }
+    }
+}

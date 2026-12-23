@@ -4,7 +4,6 @@ use super::{AgentQ, S, json, on_run};
 use crate::changes::{Wave, writers};
 use crate::discover::valid_agent;
 use crate::documents;
-use crate::launch;
 use crate::live::now_ms;
 use crate::report as reports;
 use crate::runs;
@@ -18,8 +17,9 @@ pub async fn report(State(app): S, Query(q): Query<AgentQ>) -> Response {
         return StatusCode::BAD_REQUEST.into_response();
     }
     on_run(app, q.run, move |ctx, src| {
-        let args = launch::args_of(src.record().as_ref(), src.launch().as_ref());
-        match reports::of(&ctx.rules.red, src, args.as_ref(), &q.id) {
+        let red = &ctx.rules.red;
+        let found = runs::describe(red, src, now_ms());
+        match reports::of(red, src, &found, &q.id) {
             Some(report) => json(&report),
             None => StatusCode::NOT_FOUND.into_response(),
         }
@@ -37,10 +37,7 @@ pub struct ChangesQ {
 pub async fn changes(State(app): S, Query(q): Query<ChangesQ>) -> Response {
     on_run(app, q.run, move |ctx, src| {
         let red = &ctx.rules.red;
-        let found = runs::describe(red, src, now_ms());
-        let (run, agents) = (&found.run, &found.agents);
-        let since = runs::live_since(run);
-        let wave = Wave::read(&ctx.project, src, &found.plan, agents, run.live, since);
+        let wave = Wave::read(&ctx.project, src, &runs::describe(red, src, now_ms()));
         if q.file.is_none() && q.id.is_none() {
             return json(&wave.files(red));
         }

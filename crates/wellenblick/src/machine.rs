@@ -85,8 +85,16 @@ impl Machine {
         }
     }
 
-    /// Whether the pages have to hear of it: something else changed than a few bytes.
-    pub fn is_news(&self, sent: &Machine) -> bool {
+    /// Whether the pages have to hear of it: something else changed than a few bytes, or it can be read only now, or not
+    /// any more.
+    pub fn is_news(now: &Option<Machine>, sent: &Option<Machine>) -> bool {
+        match (now, sent) {
+            (Some(now), Some(sent)) => now.differs(sent),
+            (now, sent) => now.is_some() != sent.is_some(),
+        }
+    }
+
+    fn differs(&self, sent: &Machine) -> bool {
         let bytes = |m: &Machine| -> Vec<Option<u64>> {
             let shares = m.used_by.iter().map(|u| Some(u.bytes));
             [m.used, m.available].into_iter().chain(shares).collect()

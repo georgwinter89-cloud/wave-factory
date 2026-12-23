@@ -71,10 +71,8 @@ fn of_demo(ctx: Arc<Ctx>) -> impl Stream<Item = String> + Send + 'static {
             for _ in 0..PING.as_secs() / LOOK.as_secs() {
                 tokio::time::sleep(LOOK).await;
                 let now = Machine::read(&ctx);
-                if let (Some(new), Some(old)) = (&now, &sent)
-                    && new.is_news(old)
-                {
-                    let text = serde_json::to_string(new).unwrap_or_default();
+                if Machine::is_news(&now, &sent) {
+                    let text = serde_json::to_string(&now).unwrap_or_default();
                     return Some((frame("machine", &text), (None, now, ctx)));
                 }
             }

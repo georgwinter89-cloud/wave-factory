@@ -1,22 +1,63 @@
 //! The project's values that the page may change, as wave-factory.toml has them.
 
 use crate::redact::Redactor;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use wave_factory::config::Config;
+use wave_factory::config::{Config, Device, Step};
 
-/// The keys of the page, in its order. That an owner's yes comes before a merge and a release is no key: it cannot be
-/// named here.
-pub const KEYS: [&str; 8] = [
-    "size",
-    "scout_model",
-    "jobs",
-    "min_free_gb",
-    "precheck",
-    "gate_a",
-    "gate_b",
-    "devices",
+/// What stands at a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Word,
+    Number,
+    Steps,
+    Devices,
+}
+
+/// A value that the page may change, and where the file has it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Key {
+    /// The page's name of it.
+    pub name: &'static str,
+    /// The table in the file, None for the file itself, and the entry in it.
+    pub table: Option<&'static str>,
+    pub entry: &'static str,
+    pub kind: Kind,
+}
+
+const fn key(
+    name: &'static str,
+    table: Option<&'static str>,
+    entry: &'static str,
+    kind: Kind,
+) -> Key {
+    Key {
+        name,
+        table,
+        entry,
+        kind,
+    }
+}
+
+/// Every key, in the page's order. That an owner's yes comes before a merge and a release is no key: it cannot be named
+/// here.
+pub static KEYS: [Key; 8] = [
+    key("size", Some("wave"), "size", Kind::Word),
+    key("scout_model", Some("wave"), "scout_model", Kind::Word),
+    key("jobs", Some("wave"), "jobs", Kind::Number),
+    key("min_free_gb", Some("gate"), "min_free_gb", Kind::Number),
+    key("precheck", None, "precheck", Kind::Steps),
+    key("gate_a", Some("gate"), "a", Kind::Steps),
+    key("gate_b", Some("gate"), "b", Kind::Steps),
+    key("devices", None, "device", Kind::Devices),
 ];
+
+impl Key {
+    pub fn named(name: &str) -> Result<&'static Key, String> {
+        let known = KEYS.iter().find(|k| k.name == name);
+        known.ok_or_else(|| "this page cannot change that".into())
+    }
+}
 
 /// A step of the quick checks or the gate, or a device with its note.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,95 +70,69 @@ pub struct Entry {
 pub enum Setting {
     Word(String),
     Number(u64),
-    /// Steps, whose second field is `run`.
-    Steps(Vec<Entry>),
-    /// Devices, whose second field is `note`.
-    Devices(Vec<Entry>),
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Step {
-    name: String,
-    run: String,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Device {
-    name: String,
-    #[serde(default)]
-    note: String,
+    /// Entries, and what the file calls their second field.
+    List(&'static str, Vec<Entry>),
 }
 
 impl Setting {
-    /// The value of a key as the file has it, without the defaults that depend on the computer.
-    pub fn of(config: &Config, key: &str) -> Option<Setting> {
-        let steps = |all: &[wave_factory::config::Step]| {
-            let entry = |s: &wave_factory::config::Step| Entry {
-                name: s.name.clone(),
-                text: s.run.clone(),
-            };
-            Setting::Steps(all.iter().map(entry).collect())
-        };
-        Some(match key {
-            "size" => Setting::Word(config.wave.size.word().into()),
-            "scout_model" => Setting::Word(config.wave.scout_model.clone()),
-            "jobs" => Setting::Number(config.wave.jobs as u64),
-            "min_free_gb" => Setting::Number(config.gate.min_free_gb),
-            "precheck" => steps(&config.precheck),
-            "gate_a" => steps(&config.gate.a),
-            "gate_b" => steps(&config.gate.b),
-            "devices" => {
-                let entry = |d: &wave_factory::config::Device| Entry {
-                    name: d.name.clone(),
-                    text: d.note.clone(),
-                };
-                Setting::Devices(config.device.iter().map(entry).collect())
-            }
-            _ => return None,
-        })
+    /// The value of a key in what [`read`] gives.
+    pub fn of(config: &Value, key: &Key) -> Option<Setting> {
+        let table = key.table.map_or(Some(config), |table| config.get(table))?;
+        Setting::from(key.kind, table.get(key.entry)?).ok()
     }
 
     /// What the page sent for a key.
-    pub fn sent(key: &str, v: &Value) -> Result<Setting, String> {
-        let list = "want a list of entries with a name";
-        Ok(match key {
-            "size" | "scout_model" => Setting::Word(v.as_str().ok_or("want a text")?.trim().into()),
-            "jobs" | "min_free_gb" => {
+    pub fn sent(key: &Key, v: &Value) -> Result<Setting, String> {
+        let bare = |s: String| s.trim().to_string();
+        Ok(match Setting::from(key.kind, v)? {
+            Setting::Word(s) => Setting::Word(bare(s)),
+            Setting::Number(n) => Setting::Number(n),
+            Setting::List(second, all) => {
+                let entry = |e: Entry| Entry {
+                    name: bare(e.name),
+                    text: bare(e.text),
+                };
+                Setting::List(second, all.into_iter().map(entry).collect())
+            }
+        })
+    }
+
+    fn from(kind: Kind, v: &Value) -> Result<Setting, String> {
+        let no_list = |_| "want a list of entries with a name";
+        Ok(match kind {
+            Kind::Word => Setting::Word(v.as_str().ok_or("want a text")?.into()),
+            Kind::Number => {
+                // The file's numbers have a sign, and with it no room for the greatest ones.
                 let n = v.as_u64().filter(|n| i64::try_from(*n).is_ok());
                 Setting::Number(n.ok_or("want a whole number that is not negative")?)
             }
-            "precheck" | "gate_a" | "gate_b" => {
-                let all: Vec<Step> = Vec::deserialize(v).map_err(|_| list)?;
+            Kind::Steps => {
+                let all: Vec<Step> = Vec::deserialize(v).map_err(no_list)?;
                 let entry = |s: Step| Entry {
-                    name: s.name.trim().into(),
-                    text: s.run.trim().into(),
+                    name: s.name,
+                    text: s.run,
                 };
-                Setting::Steps(all.into_iter().map(entry).collect())
+                Setting::List("run", all.into_iter().map(entry).collect())
             }
-            "devices" => {
-                let all: Vec<Device> = Vec::deserialize(v).map_err(|_| list)?;
+            Kind::Devices => {
+                let all: Vec<Device> = Vec::deserialize(v).map_err(no_list)?;
                 let entry = |d: Device| Entry {
-                    name: d.name.trim().into(),
-                    text: d.note.trim().into(),
+                    name: d.name,
+                    text: d.note,
                 };
-                Setting::Devices(all.into_iter().map(entry).collect())
+                Setting::List("note", all.into_iter().map(entry).collect())
             }
-            _ => return Err("this page cannot change that".into()),
         })
     }
 
     pub fn json(&self) -> Value {
-        let all = |list: &[Entry], text: &str| -> Value {
-            let one = |e: &Entry| json!({ "name": e.name, text: e.text });
-            list.iter().map(one).collect()
-        };
         match self {
             Setting::Word(s) => s.as_str().into(),
             Setting::Number(n) => (*n).into(),
-            Setting::Steps(list) => all(list, "run"),
-            Setting::Devices(list) => all(list, "note"),
+            Setting::List(second, all) => {
+                let one = |e: &Entry| json!({ "name": e.name, *second: e.text });
+                all.iter().map(one).collect()
+            }
         }
     }
 
@@ -127,9 +142,7 @@ impl Setting {
         match self {
             Setting::Word(s) => plain(s),
             Setting::Number(n) => plain(&n.to_string()),
-            Setting::Steps(list) | Setting::Devices(list) => {
-                list.iter().all(|e| plain(&e.name) && plain(&e.text))
-            }
+            Setting::List(_, all) => all.iter().all(|e| plain(&e.name) && plain(&e.text)),
         }
     }
 }
@@ -140,19 +153,20 @@ pub fn shown(red: &Redactor, text: Option<&str>) -> (Map<String, Value>, Vec<&'s
     // A file that `wave-factory` refuses says nothing for certain: the defaults are shown, and nothing can be changed.
     let config = text.filter(|t| Config::parse(t).is_ok()).and_then(read);
     let holds = config.clone().or_else(|| read("project.name = 'x'"));
-    for key in KEYS {
+    for key in &KEYS {
         let value = holds.as_ref().and_then(|c| Setting::of(c, key));
         let value = value.filter(|v| v.is_plain(red));
         if config.is_none() || value.is_none() {
-            locked.push(key);
+            locked.push(key.name);
         }
-        values.insert(key.into(), value.map_or(Value::Null, |v| v.json()));
+        values.insert(key.name.into(), value.map_or(Value::Null, |v| v.json()));
     }
     (values, locked)
 }
 
 /// The file's own values. `Config::parse` fills in what depends on the computer, and the page has to tell that from what
 /// somebody wrote.
-pub fn read(text: &str) -> Option<Config> {
-    toml::from_str(text).ok()
+pub fn read(text: &str) -> Option<Value> {
+    let config: Config = toml::from_str(text).ok()?;
+    serde_json::to_value(config).ok()
 }

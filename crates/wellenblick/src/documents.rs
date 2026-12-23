@@ -86,7 +86,7 @@ pub fn open(root: &Path, file: &str) -> Option<Text> {
     let root = root.canonicalize().ok()?;
     let real = root.join(file).canonicalize().ok()?;
     let inside = real.strip_prefix(&root).ok()?;
-    if secrets::touches(&inside.to_string_lossy()) || !fs::metadata(&real).ok()?.is_file() {
+    if secrets::is_secret_file(&inside.to_string_lossy()) || !fs::metadata(&real).ok()?.is_file() {
         return None;
     }
     let mut bytes = Vec::new();

@@ -1,11 +1,12 @@
 //! What an agent answered, whole: the page shows each kind in a form of its own.
 
-use crate::agents::{self, answer_of};
+use crate::agents::answer_of;
 use crate::discover::entries;
 use crate::json::list;
 use crate::labels::{self, LENSES};
 use crate::model::Agent;
 use crate::redact::Redactor;
+use crate::runs::Found;
 use crate::source::Source;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -35,32 +36,20 @@ pub struct Report {
 }
 
 /// The report of one agent of a run; nothing while it has not answered.
-pub fn of(red: &Redactor, src: &dyn Source, args: Option<&Value>, id: &str) -> Option<Report> {
-    let journal = src.journal();
-    let mut all = agents::agents(red, &journal, &src.metas());
-    if let Some(args) = args {
-        all.extend(agents::earlier(red, args, &all));
-    }
-    let entries: Vec<Value> = entries(&journal).collect();
-    let answer = |a: &Agent| answer_of(&entries, args, a).map(as_value);
+pub fn of(red: &Redactor, src: &dyn Source, found: &Found, id: &str) -> Option<Report> {
+    let all = &found.agents;
+    let entries: Vec<Value> = entries(&src.journal()).collect();
+    let answer = |a: &Agent| answer_of(&entries, found.args.as_ref(), a);
     let agent = all.iter().find(|a| a.id == id)?;
     let data = answer(agent)?;
     let kind = form(&agent.role, &data);
-    let given = (kind == Form::Fix).then(|| findings_for(agent, &all, &answer));
+    let given = (kind == Form::Fix).then(|| findings_for(agent, all, &answer));
     Some(Report {
         kind,
         earlier: agent.earlier,
         data: red.value(data),
         findings_for: given.flatten().map(|f| red.value(f)),
     })
-}
-
-/// An answer may be a JSON text; any other text is an answer too.
-fn as_value(v: Value) -> Value {
-    match v.as_str().map(serde_json::from_str::<Value>) {
-        Some(Ok(parsed)) if parsed.is_object() => parsed,
-        _ => v,
-    }
 }
 
 #[derive(Clone, Copy)]

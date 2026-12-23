@@ -1,6 +1,6 @@
 use super::rules;
 use crate::redact::cap;
-use crate::secrets::{HIDDEN, touches};
+use crate::secrets::{HIDDEN, is_secret_file, touches};
 
 /// Tokens are put together here, so that no scanner takes this file for a leak.
 fn token(start: &str, n: usize) -> String {
@@ -163,9 +163,63 @@ fn ordinary_text_stays_as_it_is() {
         "0 failed; 214 passed",
         "mkdir -p target/x; mysql notes",
         "echo done | tee log",
+        // A Rust path assigns nothing, whatever its module is called.
+        "test lexer::token::tests::reads_a_number ... FAILED",
+        "thread 'lexer::token::tests::reads' (12) panicked at src/token.rs:12:5:",
+        "api_key::tests::ends, password::tests::is_long",
     ] {
         assert_eq!(red.redact(text), text);
     }
+    // But what is assigned behind one is hidden all the same.
+    for text in [
+        "token::parse(secret=hunter2)",
+        "store::password::set token=hunter2",
+    ] {
+        let shown = red.redact(text);
+        assert!(
+            !shown.contains("hunter2") && shown.contains("::"),
+            "{shown}"
+        );
+    }
+}
+
+#[test]
+fn a_file_of_secrets_is_known_by_its_path() {
+    for path in [
+        "certs/server.key",
+        "01-ca.key",
+        "2024-server.key",
+        "1-certs/server.key",
+        "12:ca.key",
+        "deploy/.env",
+    ] {
+        assert!(is_secret_file(path), "{path}");
+    }
+    for path in ["src/key.rs", "01-keys.md", "src/token/mod.rs"] {
+        assert!(!is_secret_file(path), "{path}");
+    }
+}
+
+#[test]
+fn a_long_line_of_quotes_ends_neither_the_program_nor_its_patience() {
+    let line = format!("\"authorization\": \"{}", "\\\"".repeat(100_000));
+    // As much stack as a thread of the server has.
+    let small = std::thread::Builder::new().stack_size(2 << 20);
+    let shown = small
+        .spawn(move || {
+            [
+                rules().red.text(&line),
+                rules().red.text(&(line + "\" end")),
+            ]
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    assert_eq!(shown[0], format!("\"authorization\": {HIDDEN}"));
+    assert_eq!(shown[1], format!("\"authorization\": {HIDDEN} end"));
+    // Many names, each with a path behind it.
+    let paths = "token::".repeat(20_000);
+    assert_eq!(rules().red.redact(&paths), paths);
 }
 
 #[test]

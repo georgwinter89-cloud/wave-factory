@@ -174,7 +174,7 @@ impl Watch {
         }
         self.tell(shared, tx);
         if let Some((info, _)) = &self.info {
-            let since = runs::live_since(info);
+            let since = runs::since(info.start);
             new.retain(|e| e.t >= since);
         }
         let locks = locks::read(
@@ -272,6 +272,7 @@ impl Watch {
             mut run,
             plan,
             mut agents,
+            ..
         } = runs::describe(&self.ctx.rules.red, &src, now);
         let mut sums = runs::Sums::default();
         for a in &mut agents {
@@ -311,11 +312,7 @@ impl Watch {
     fn machine(&self, shared: &Mutex<Shared>, tx: &broadcast::Sender<Msg>) {
         let now = Machine::read(&self.ctx);
         let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        let is_news = match (&now, &s.machine) {
-            (Some(now), Some(sent)) => now.is_news(sent),
-            (now, sent) => now.is_some() != sent.is_some(),
-        };
-        if is_news {
+        if Machine::is_news(&now, &s.machine) {
             send(tx, "machine", &now);
             s.machine = now;
         }
@@ -346,7 +343,7 @@ impl Watch {
             return;
         }
         let (red, checkout) = (&self.ctx.rules.red, &self.ctx.project.checkout);
-        let logs = match gitlog::logs(checkout, plan, runs::live_since(info), now) {
+        let logs = match gitlog::logs(checkout, plan, runs::since(info.start), now) {
             Ok(logs) => logs,
             Err(e) => {
                 self.no_git = Some(runs::no_git(red, &e));

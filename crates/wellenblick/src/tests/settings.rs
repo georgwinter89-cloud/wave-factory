@@ -7,19 +7,19 @@ use crate::settings::{Desk, Refusal, save};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
-struct Page {
-    d: Disk,
-    c: Test,
+pub struct Page {
+    pub d: Disk,
+    pub c: Test,
 }
 
 impl Page {
-    fn new(trouble: Trouble) -> Page {
+    pub fn new(trouble: Trouble) -> Page {
         let d = Disk::configured();
         let c = Test::new(&d.root(), CONFIG, trouble);
         Page { d, c }
     }
 
-    fn get(&self) -> Value {
+    pub fn get(&self) -> Value {
         self.with(|desk| serde_json::to_value(desk.answer()).unwrap())
     }
 
@@ -35,7 +35,7 @@ impl Page {
     }
 
     /// Saves these parts with what the page has seen.
-    fn save(&self, parts: Value) -> Result<Value, Refusal> {
+    pub fn save(&self, parts: Value) -> Result<Value, Refusal> {
         let mut body = json!({ "seen": self.get()["seen"] });
         body.as_object_mut()
             .unwrap()
@@ -48,7 +48,7 @@ impl Page {
     }
 
     /// The keys that were refused, in order; nothing may have been written.
-    fn wrong(&self, parts: Value) -> Vec<String> {
+    pub fn wrong(&self, parts: Value) -> Vec<String> {
         let before = self.c.files();
         let refused = self.save(parts.clone());
         assert_eq!(self.c.files(), before);
@@ -150,7 +150,7 @@ fn saving_changes_every_kind_at_once_and_says_what_it_did() {
     assert_eq!(done["uncommitted"], true);
     assert_eq!(done["said"].as_array().unwrap().len(), 2);
     assert_ne!(done["seen"], before["seen"]);
-    let config = p.c.config_text().unwrap();
+    let config = p.c.config();
     assert!(
         config.starts_with("\n[project]\nname = \"notes\"\n[wave]\nworktrees = \"../notes-wt\"\n"),
         "{config}"
@@ -260,7 +260,7 @@ fn a_value_that_is_hidden_is_locked() {
     );
     p.save(json!({ "project": { "jobs": 5 } })).unwrap();
     assert!(
-        p.c.config_text().unwrap().contains("internal-12"),
+        p.c.config().contains("internal-12"),
         "the others can be changed"
     );
 }
@@ -288,6 +288,20 @@ fn who_may_not_write_changes_nothing() {
                 ..Trouble::default()
             },
             "settings.broken",
+        ),
+        (
+            Trouble {
+                no_list: true,
+                ..Trouble::default()
+            },
+            "settings.broken",
+        ),
+        (
+            Trouble {
+                no_text: true,
+                ..Trouble::default()
+            },
+            "settings.file",
         ),
     ] {
         let p = Page::new(trouble);

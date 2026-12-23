@@ -89,7 +89,7 @@ fn names_secrets(tool: &str, input: &Value) -> bool {
     };
     ["file_path", "notebook_path", "path", "glob"]
         .iter()
-        .any(|k| secrets::touches(text(input, k)))
+        .any(|k| secrets::is_secret_file(text(input, k)))
         || secrets::touches(&pattern)
 }
 

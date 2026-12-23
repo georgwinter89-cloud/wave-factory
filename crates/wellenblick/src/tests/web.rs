@@ -16,6 +16,11 @@ pub struct Server {
 }
 
 pub fn serve(stage: web::Stage, info: web::Info) -> Server {
+    serve_to(stage, info, true)
+}
+
+/// Without `tells` the server cannot say who is at the other end of a connection.
+fn serve_to(stage: web::Stage, info: web::Info, tells: bool) -> Server {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -26,8 +31,12 @@ pub fn serve(stage: web::Stage, info: web::Info) -> Server {
         .unwrap();
     let addr = listener.local_addr().unwrap();
     let app = web::router(stage, info, addr.port());
-    let app = app.into_make_service_with_connect_info::<SocketAddr>();
-    rt.spawn(async move { axum::serve(listener, app).await });
+    if tells {
+        let app = app.into_make_service_with_connect_info::<SocketAddr>();
+        rt.spawn(async move { axum::serve(listener, app).await });
+    } else {
+        rt.spawn(async move { axum::serve(listener, app.into_make_service()).await });
+    }
     Server { addr, _rt: rt }
 }
 
@@ -36,12 +45,23 @@ pub fn of_project(d: &Disk) -> Server {
 }
 
 pub fn of_ctx(d: &Disk, ctx: Ctx) -> Server {
+    let (stage, info) = stage(d, ctx);
+    serve(stage, info)
+}
+
+/// A server that nobody can tell its peers' users.
+pub fn of_strangers(d: &Disk, ctx: Ctx) -> Server {
+    let (stage, info) = stage(d, ctx);
+    serve_to(stage, info, false)
+}
+
+fn stage(d: &Disk, ctx: Ctx) -> (web::Stage, web::Info) {
     let ctx = Arc::new(ctx);
     let (_, notes) = crate::setup(&ctx.project, &d.base());
     let args = crate::parse(std::iter::empty()).ok().unwrap();
     let info = info(&args, &ctx.project, &ctx.rules, notes);
     let live = live::start(ctx.clone(), None);
-    serve(web::Stage::Project { ctx, live }, info)
+    (web::Stage::Project { ctx, live }, info)
 }
 
 pub fn of_demo() -> Server {

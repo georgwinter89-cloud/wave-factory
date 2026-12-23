@@ -1,70 +1,16 @@
 //! How this computer is, as the board gets it.
 
+use super::computer::Test;
 use super::{Disk, RUN, agent, args};
-use crate::computer::{Computer, GB};
-use crate::demo::Invented;
+use crate::computer::GB;
 use crate::live::{Shared, Watch};
 use crate::machine::Machine;
 use crate::secrets::HIDDEN;
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
-use wave_factory::machine::{Change, Listed, Owner, Settings, Share, State, Work};
-
-/// A computer that says of itself what a test puts here. For the rest it is the demo's.
-struct Said {
-    state: Arc<Mutex<State>>,
-    rest: Invented,
-}
-
-impl Computer for Said {
-    fn state(&self) -> State {
-        self.state.lock().unwrap().clone()
-    }
-    fn cores(&self) -> usize {
-        self.rest.cores()
-    }
-    fn defaults(&self) -> crate::computer::Defaults {
-        self.rest.defaults()
-    }
-    fn settings(&self) -> Result<Settings, String> {
-        self.rest.settings()
-    }
-    fn projects(&self) -> Result<Vec<Listed>, String> {
-        self.rest.projects()
-    }
-    fn machine_text(&self) -> Option<String> {
-        self.rest.machine_text()
-    }
-    fn config_text(&self) -> Option<String> {
-        self.rest.config_text()
-    }
-    fn is_an_agents(&self) -> bool {
-        false
-    }
-    fn can_write(&self) -> bool {
-        true
-    }
-    fn check(&self, change: &Change) -> Result<(), String> {
-        self.rest.check(change)
-    }
-    fn may_protect(&self, folder: &Path) -> Result<(), String> {
-        self.rest.may_protect(folder)
-    }
-    fn set(&self, change: &Change) -> Result<Vec<String>, String> {
-        self.rest.set(change)
-    }
-    fn protect(&self, folder: &Path) -> Result<Vec<String>, String> {
-        self.rest.protect(folder)
-    }
-    fn unprotect(&self, folder: &Path) -> Result<Vec<String>, String> {
-        self.rest.unprotect(folder)
-    }
-    fn write_config(&self, old: &str, new: &str) -> Result<(), String> {
-        self.rest.write_config(old, new)
-    }
-}
+use wave_factory::machine::{Owner, Share, State, Work};
 
 fn work(name: &str, root: PathBuf, agent: Option<&str>) -> Work {
     Work {
@@ -117,10 +63,8 @@ fn busy(d: &Disk) -> State {
 #[test]
 fn the_board_hears_who_builds_and_who_waits() {
     let d = Disk::configured();
-    let said = Said {
-        state: Arc::new(Mutex::new(busy(&d))),
-        rest: Invented::new(&d.root(), super::CONFIG),
-    };
+    let state = Arc::new(Mutex::new(busy(&d)));
+    let said = Test::saying(&d.root(), super::CONFIG, state);
     let ctx = d.ctx_on(Arc::new(said));
     let m = serde_json::to_value(Machine::read(&ctx)).unwrap();
     assert_eq!(
@@ -151,10 +95,7 @@ fn the_limit_is_known_before_the_first_build_and_a_mute_computer_says_nothing() 
         limit: None,
         ..busy(&d)
     }));
-    let said = Said {
-        state: state.clone(),
-        rest: Invented::new(&d.root(), super::CONFIG),
-    };
+    let said = Test::saying(&d.root(), super::CONFIG, state.clone());
     let ctx = d.ctx_on(Arc::new(said));
     let read = || serde_json::to_value(Machine::read(&ctx)).unwrap();
     assert!(read()["limit"].as_u64().is_some_and(|n| n > 0));
@@ -166,10 +107,7 @@ fn the_limit_is_known_before_the_first_build_and_a_mute_computer_says_nothing() 
 fn only_news_of_the_computer_is_sent_and_another_run_does_not_forget_it() {
     let d = Disk::configured();
     let state = Arc::new(Mutex::new(busy(&d)));
-    let said = Said {
-        state: state.clone(),
-        rest: Invented::new(&d.root(), super::CONFIG),
-    };
+    let said = Test::saying(&d.root(), super::CONFIG, state.clone());
     let (tx, mut rx) = broadcast::channel(256);
     let shared = Mutex::new(Shared::default());
     let mut watch = Watch::new(Arc::new(d.ctx_on(Arc::new(said))), None);

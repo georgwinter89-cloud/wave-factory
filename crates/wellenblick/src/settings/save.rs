@@ -1,18 +1,18 @@
 //! Saving what the owner changed on the page. Everything is checked before anything is written, and when a later step
 //! fails all the same, the earlier ones are taken back.
 
-use super::config::{KEYS, Setting, shown};
+use super::config::{KEYS, Key, Setting, shown};
 use super::edit::edit;
 use super::{Answer, Desk, Seen};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::PathBuf;
-use wave_factory::machine::Change;
+use wave_factory::machine::{Change, Listed};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Sent {
-    seen: SentSeen,
+    seen: Seen,
     #[serde(default)]
     machine: Map<String, Value>,
     #[serde(default)]
@@ -21,13 +21,6 @@ struct Sent {
     protect: Vec<String>,
     #[serde(default)]
     unprotect: Vec<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SentSeen {
-    machine: String,
-    project: String,
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -76,24 +69,24 @@ pub fn save(desk: &Desk, body: &[u8]) -> Result<Saved, Refusal> {
         key: key.into(),
         text: desk.red.line(&text, 300),
     };
-    if let Some(why) = desk.why_not() {
+    let listed = desk.computer.projects();
+    if let Some(why) = desk.why_not(&listed) {
         return Err(Refusal::Never(vec![wrong("", why.into())]));
     }
+    let listed = listed.map_err(|e| Refusal::Never(vec![wrong("", e)]))?;
     let sent: Sent = serde_json::from_slice(body).map_err(|e| {
         Refusal::Wrong(vec![wrong(
             "",
             format!("this is no change of the settings: {e}"),
         )])
     })?;
-    let seen = Seen {
-        machine: sent.seen.machine.clone(),
-        project: sent.seen.project.clone(),
-    };
-    if seen != desk.seen() {
+    if sent.seen != desk.seen() {
         return Err(Refusal::Stale);
     }
     let mut errors = Vec::new();
-    let work = check(desk, &sent, &mut |key, text| errors.push(wrong(key, text)));
+    let work = check(desk, &sent, &listed, &mut |key, text| {
+        errors.push(wrong(key, text));
+    });
     if !errors.is_empty() {
         return Err(Refusal::Wrong(errors));
     }
@@ -109,7 +102,7 @@ pub fn save(desk: &Desk, body: &[u8]) -> Result<Saved, Refusal> {
     })
 }
 
-fn check(desk: &Desk, sent: &Sent, wrong: &mut dyn FnMut(&str, String)) -> Work {
+fn check(desk: &Desk, sent: &Sent, listed: &[Listed], wrong: &mut dyn FnMut(&str, String)) -> Work {
     let mut work = Work {
         machine: Change::default(),
         machine_keys: sent.machine.keys().cloned().collect(),
@@ -120,7 +113,7 @@ fn check(desk: &Desk, sent: &Sent, wrong: &mut dyn FnMut(&str, String)) -> Work 
     };
     machine(desk, sent, &mut work, wrong);
     project(desk, sent, &mut work, wrong);
-    folders(desk, sent, &mut work, wrong);
+    folders(desk, sent, listed, &mut work, wrong);
     work
 }
 
@@ -157,17 +150,24 @@ fn project(desk: &Desk, sent: &Sent, work: &mut Work, wrong: &mut dyn FnMut(&str
     if sent.project.is_empty() {
         return;
     }
-    let before = desk.computer.config_text().unwrap_or_default();
+    let before = match desk.computer.config_text() {
+        // Without a file every key is locked.
+        Ok(text) => text.unwrap_or_default(),
+        Err(e) => return wrong("", e),
+    };
     let (_, locked) = shown(desk.red, Some(&before));
     let mut text = before.clone();
     // In the page's order, whatever the order of the request.
-    let known = KEYS.iter().filter_map(|k| sent.project.get_key_value(*k));
+    let known = KEYS
+        .iter()
+        .filter_map(|k| sent.project.get_key_value(k.name));
     let others = sent
         .project
         .iter()
-        .filter(|(k, _)| !KEYS.contains(&k.as_str()));
+        .filter(|(name, _)| Key::named(name).is_err());
     for (key, v) in known.chain(others) {
-        let new = Setting::sent(key, v).and_then(|new| {
+        let new = Key::named(key).and_then(|k| {
+            let new = Setting::sent(k, v)?;
             if locked.contains(&key.as_str()) {
                 return Err("this can only be changed in wave-factory.toml itself".into());
             }
@@ -176,7 +176,7 @@ fn project(desk: &Desk, sent: &Sent, work: &mut Work, wrong: &mut dyn FnMut(&str
                     "this looks like something to hide, and wave-factory.toml is committed".into(),
                 );
             }
-            edit(&text, key, &new)
+            edit(&text, k, &new)
         });
         match new {
             Ok(edited) => text = edited,
@@ -186,34 +186,40 @@ fn project(desk: &Desk, sent: &Sent, work: &mut Work, wrong: &mut dyn FnMut(&str
     work.config = Some((before, text));
 }
 
-fn folders(desk: &Desk, sent: &Sent, work: &mut Work, wrong: &mut dyn FnMut(&str, String)) {
-    if sent.protect.is_empty() && sent.unprotect.is_empty() {
-        return;
-    }
-    let listed = match desk.computer.projects() {
-        Ok(listed) => listed,
-        Err(e) => return wrong("", e),
-    };
+fn folders(
+    desk: &Desk,
+    sent: &Sent,
+    listed: &[Listed],
+    work: &mut Work,
+    wrong: &mut dyn FnMut(&str, String),
+) {
     for path in &sent.protect {
-        let known = |p: &PathBuf| listed.iter().any(|l| l.protected && l.path == *p);
-        match desk.meant(&listed, path) {
-            _ if sent.unprotect.contains(path) => {
-                wrong(path, "both with and without protection".into());
+        let named = desk.listed_as(listed, path, false).and_then(|l| {
+            l.map(|l| l.path.clone())
+                .or_else(|| desk.typed(path))
+                .ok_or_else(|| "want a folder from / or ~/ on".to_string())
+        });
+        // From here on without links: what is protected already must be known as that, or taking back a save that failed
+        // would end a protection that was there before.
+        match named.and_then(|folder| desk.computer.may_protect(&folder)) {
+            Err(e) => wrong(path, e),
+            Ok(p) if listed.iter().any(|l| l.protected && l.path == p) => {
+                wrong(path, "this project is protected already".into());
             }
-            None => wrong(path, "want a folder from / or ~/ on".into()),
-            Some(p) if known(&p) => wrong(path, "this project is protected already".into()),
-            Some(p) => match desk.computer.may_protect(&p) {
-                Ok(()) => work.protect.push((path.clone(), p)),
-                Err(e) => wrong(path, e),
-            },
+            Ok(p) if work.protect.iter().any(|(_, other)| *other == p) => {
+                wrong(path, "this project is named twice".into());
+            }
+            Ok(p) => work.protect.push((path.clone(), p)),
         }
     }
     for path in &sent.unprotect {
-        let is_it =
-            |l: &&wave_factory::machine::Listed| l.protected && desk.shown(&l.path) == *path;
-        match listed.iter().find(is_it) {
-            Some(l) => work.unprotect.push((path.clone(), l.path.clone())),
-            None => wrong(path, "this project is not protected".into()),
+        match desk.listed_as(listed, path, true) {
+            Err(e) => wrong(path, e),
+            Ok(None) => wrong(path, "this project is not protected".into()),
+            Ok(Some(l)) if work.unprotect.iter().any(|(_, other)| *other == l.path) => {
+                wrong(path, "this project is named twice".into());
+            }
+            Ok(Some(l)) => work.unprotect.push((path.clone(), l.path.clone())),
         }
     }
 }

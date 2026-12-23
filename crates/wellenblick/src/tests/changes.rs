@@ -106,14 +106,7 @@ impl Made {
         let rd = ctx.runs().remove(0);
         let src = Files { ctx, rd: &rd };
         let found = runs::describe(&ctx.rules.red, &src, crate::live::now_ms());
-        let wave = Wave::read(
-            &ctx.project,
-            &src,
-            &found.plan,
-            &found.agents,
-            found.run.live,
-            T0,
-        );
+        let wave = Wave::read(&ctx.project, &src, &found);
         let red = &ctx.rules.red;
         (
             serde_json::to_value(wave.files(red)).unwrap(),

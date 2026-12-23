@@ -10,7 +10,7 @@ pub use save::{Refusal, save};
 
 use crate::computer::{Computer, Defaults};
 use crate::redact::Redactor;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -71,13 +71,14 @@ struct ProjectSettings {
 }
 
 /// What both files said when the page read them.
-#[derive(Serialize, PartialEq)]
+#[derive(Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 struct Seen {
     machine: String,
     project: String,
 }
 
-fn mark(text: Option<&str>) -> String {
+fn mark(text: Result<Option<String>, String>) -> String {
     let mut h = DefaultHasher::new();
     text.hash(&mut h);
     format!("{:016x}", h.finish())
@@ -86,19 +87,20 @@ fn mark(text: Option<&str>) -> String {
 impl Desk<'_> {
     fn seen(&self) -> Seen {
         Seen {
-            machine: mark(self.computer.machine_text().as_deref()),
-            project: mark(self.computer.config_text().as_deref()),
+            machine: mark(self.computer.machine_text()),
+            project: mark(self.computer.config_text()),
         }
     }
 
-    /// Why nothing can be changed here, as a word of the page.
-    fn why_not(&self) -> Option<&'static str> {
+    /// Why nothing can be changed here, as a word of the page. `listed` is what the computer says of its projects: that needs
+    /// machine.toml too, so its error stands for every file of the computer that is broken.
+    fn why_not(&self, listed: &Result<Vec<Listed>, String>) -> Option<&'static str> {
         let c = self.computer;
         if c.is_an_agents() {
             Some("settings.agent")
-        } else if !c.can_write() {
+        } else if !c.can_write() || c.config_text().is_err() {
             Some("settings.file")
-        } else if c.settings().is_err() {
+        } else if listed.is_err() {
             Some("settings.broken")
         } else {
             None
@@ -115,11 +117,28 @@ impl Desk<'_> {
         self.red.redact(&short)
     }
 
-    /// The folder that a path of the page means: one the page was given, or one that the owner typed.
-    fn meant(&self, listed: &[Listed], path: &str) -> Option<PathBuf> {
-        if let Some(p) = listed.iter().find(|p| self.shown(&p.path) == path) {
-            return Some(p.path.clone());
+    /// The project that the page names by this path, among those with or without protection. Two whose names are hidden can
+    /// look the same: then nobody can say which one is meant.
+    fn listed_as<'a>(
+        &self,
+        listed: &'a [Listed],
+        path: &str,
+        protected: bool,
+    ) -> Result<Option<&'a Listed>, String> {
+        let is_it = |p: &&Listed| p.protected == protected && self.shown(&p.path) == path;
+        let mut all = listed.iter().filter(is_it);
+        let first = all.next();
+        if all.next().is_some() {
+            let word = if protected { "unprotect" } else { "protect" };
+            return Err(format!(
+                "several projects look like this here, because their names are hidden: use `wave-factory machine {word} <folder>`"
+            ));
         }
+        Ok(first)
+    }
+
+    /// The folder that the owner typed.
+    fn typed(&self, path: &str) -> Option<PathBuf> {
         let full = match path.strip_prefix("~/") {
             Some(inside) => self.home.join(inside),
             None => path.into(),
@@ -131,16 +150,23 @@ impl Desk<'_> {
         let c = self.computer;
         // Read first: what changes from here on is noticed when the page comes back with these.
         let seen = self.seen();
-        let (values, locked) = config::shown(self.red, c.config_text().as_deref());
-        // A file that cannot be read counts as the defaults, as it does for every build; `why_not` tells of it.
+        let listed = c.projects();
+        // Of a file that cannot be read, `why_not` tells here and below; until then the defaults are shown.
+        let why_not = self.why_not(&listed);
+        let listed = listed.unwrap_or_default();
+        let config = c.config_text().unwrap_or_default();
+        let (values, locked) = config::shown(self.red, config.as_deref());
         let settings = c.settings().unwrap_or_default();
         let state = c.state();
-        let info = |p: Listed| ProjectInfo {
-            used: state
-                .shares
-                .iter()
-                .find(|s| s.name == p.name)
-                .map(|s| s.bytes),
+        // A share has only a name. Where two projects or two shares have the same one, nobody can say whose it is.
+        let used = |name: &str| {
+            let mut shares = state.shares.iter().filter(|s| s.name == name);
+            let share = shares.next().filter(|_| shares.next().is_none())?;
+            let is_one = listed.iter().filter(|p| p.name == name).count() == 1;
+            is_one.then_some(share.bytes)
+        };
+        let info = |p: &Listed| ProjectInfo {
+            used: used(&p.name),
             slots: state
                 .holding
                 .iter()
@@ -151,7 +177,7 @@ impl Desk<'_> {
             protected: p.protected,
             building_outside: p.building_outside,
         };
-        let why_not = self.why_not();
+        let defaults = c.defaults();
         Answer {
             machine: MachineSettings {
                 values: Values {
@@ -159,15 +185,10 @@ impl Desk<'_> {
                     slots: settings.slots,
                     reserve_gb: settings.reserve_gb,
                 },
-                defaults: c.defaults(),
-                cores: c.cores(),
+                cores: defaults.slots,
+                defaults,
                 total: state.total,
-                projects: c
-                    .projects()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(info)
-                    .collect(),
+                projects: listed.iter().map(info).collect(),
             },
             project: ProjectSettings {
                 name: self.red.line(self.name, 60),

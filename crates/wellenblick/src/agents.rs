@@ -133,16 +133,18 @@ pub fn answer_of(journal: &[Value], args: Option<&Value>, a: &Agent) -> Option<V
         });
         last?.get("result")?.clone()
     };
-    Some(answer).filter(|v| !v.is_null())
+    Some(unpacked(&answer)).filter(|v| !v.is_null())
+}
+
+/// An answer as it was meant: it may be a text that holds JSON. Any other text is an answer too.
+fn unpacked(v: &Value) -> Value {
+    let parsed = v.as_str().and_then(|t| serde_json::from_str(t).ok());
+    parsed.unwrap_or_else(|| v.clone())
 }
 
 /// What an agent's answer says, in one phrase.
 pub fn outcome(v: &Value) -> Say {
-    // An answer may be a JSON text; any other text is an answer too.
-    let parsed = v
-        .as_str()
-        .map(|t| serde_json::from_str(t).unwrap_or(Value::Bool(true)));
-    let v = parsed.as_ref().unwrap_or(v);
+    let v = &unpacked(v);
     let list = |k: &str| v.get(k).and_then(Value::as_array).map(|a| a.len() as i64);
     let flag = |k: &str| v.get(k).and_then(Value::as_bool);
     if v.is_null() {
