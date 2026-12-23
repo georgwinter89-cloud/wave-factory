@@ -1,31 +1,40 @@
-//! The HTTP side: the page, the run list, replays, one agent's timeline and the live event stream.
+//! The HTTP side: the page, the run list, replays, one agent's timeline and the live event stream. What a wave left
+//! behind is in `web/wave.rs`, the settings are in `web/settings.rs`.
 
+mod settings;
+mod stream;
+mod wave;
+
+use crate::demo::Demo;
 use crate::discover::{self, valid_agent, valid_run};
 use crate::guard;
 use crate::live::{Live, now_ms};
 use crate::model::RunInfo;
 use crate::page;
-use crate::runs::{self, Ctx, Snapshot};
-use crate::source::Files;
-use crate::sse::{frame, ping};
+use crate::runs::{self, Ctx};
+use crate::source::{Files, Source};
 use axum::Router;
-use axum::body::Body;
-use axum::extract::{Query, State};
+use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::convert::Infallible;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 use tokio::sync::Semaphore;
-use tokio::sync::broadcast::error::RecvError;
 
 /// What is shown: a project, live and past, or the invented wave.
 pub enum Stage {
     Project { ctx: Arc<Ctx>, live: Live },
-    Demo(Box<Snapshot>),
+    Demo { ctx: Arc<Ctx>, wave: Box<Demo> },
+}
+
+impl Stage {
+    fn ctx(&self) -> &Ctx {
+        match self {
+            Stage::Project { ctx, .. } | Stage::Demo { ctx, .. } => ctx,
+        }
+    }
 }
 
 /// What the page asks for first.
@@ -78,7 +87,14 @@ pub fn router(stage: Stage, info: Info, port: u16) -> Router {
         .route("/api/runs", get(list_runs))
         .route("/api/replay", get(replay))
         .route("/api/agent", get(agent))
-        .route("/api/live", get(live_stream))
+        .route("/api/live", get(stream::live))
+        .route("/api/report", get(wave::report))
+        .route("/api/changes", get(wave::changes))
+        .route("/api/tests", get(wave::tests))
+        .route("/api/document", get(wave::document))
+        .route("/api/settings", get(settings::read).post(settings::save))
+        // Of all requests only a change of the settings has a body.
+        .layer(DefaultBodyLimit::max(64 << 10))
         .with_state(Arc::new(app))
         .layer(axum::middleware::from_fn_with_state(port, guard::guard))
 }
@@ -116,7 +132,7 @@ async fn info_json(State(app): S) -> Response {
 
 async fn list_runs(State(app): S) -> Response {
     off_thread(&app.clone(), move || match &app.stage {
-        Stage::Demo(snap) => json(&[&snap.run]),
+        Stage::Demo { ctx, wave } => json(&[wave.snapshot(&ctx.rules).run]),
         Stage::Project { ctx, .. } => json(&runs_of(&app, ctx)),
     })
     .await
@@ -158,8 +174,8 @@ struct ReplayQ {
 
 async fn replay(State(app): S, Query(q): Query<ReplayQ>) -> Response {
     off_thread(&app.clone(), move || match &app.stage {
-        Stage::Demo(snap) if snap.run.id == q.run => json(snap),
-        Stage::Demo(_) => StatusCode::NOT_FOUND.into_response(),
+        Stage::Demo { ctx, wave } if wave.id() == q.run => json(&wave.snapshot(&ctx.rules)),
+        Stage::Demo { .. } => StatusCode::NOT_FOUND.into_response(),
         Stage::Project { ctx, .. } => replay_of(&app, ctx, &q),
     })
     .await
@@ -208,49 +224,28 @@ struct AgentQ {
 }
 
 async fn agent(State(app): S, Query(q): Query<AgentQ>) -> Response {
-    off_thread(&app.clone(), move || {
-        let Stage::Project { ctx, .. } = &app.stage else {
-            return StatusCode::NOT_FOUND.into_response();
-        };
-        if !valid_agent(&q.id) {
-            return StatusCode::BAD_REQUEST.into_response();
-        }
-        match find(ctx, &q.run) {
-            Some(rd) => json(&runs::parse_agent(&ctx.rules, &Files { ctx, rd: &rd }, &q.id).1),
-            None => StatusCode::NOT_FOUND.into_response(),
-        }
+    if !valid_agent(&q.id) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    on_run(app, q.run, move |ctx, src| {
+        json(&runs::parse_agent(&ctx.rules, src, &q.id).1)
     })
     .await
 }
 
-async fn live_stream(State(app): S) -> Response {
-    let Stage::Project { live, .. } = &app.stage else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    // Subscribed under the lock: no event is both in the snapshot and in the stream.
-    let (snap, rx) = {
-        let s = live.shared.lock().unwrap_or_else(PoisonError::into_inner);
-        (
-            serde_json::to_string(&*s).unwrap_or_default(),
-            live.tx.subscribe(),
-        )
-    };
-    let first = frame("snapshot", &snap);
-    let stream = futures_util::stream::unfold((Some(first), rx), |(first, mut rx)| async move {
-        if let Some(f) = first {
-            return Some((Ok::<String, Infallible>(f), (None, rx)));
-        }
-        let out = match tokio::time::timeout(Duration::from_secs(15), rx.recv()).await {
-            Err(_) => ping(),
-            Ok(Ok(m)) => frame(&m.0, &m.1),
-            Ok(Err(RecvError::Lagged(_))) => frame("reload", "true"),
-            Ok(Err(RecvError::Closed)) => return None,
-        };
-        Some((Ok(out), (None, rx)))
-    });
-    (
-        [(header::CONTENT_TYPE, "text/event-stream")],
-        Body::from_stream(stream),
-    )
-        .into_response()
+/// Answers from what is kept of one run; 404 when there is no such run.
+async fn on_run(
+    app: Arc<App>,
+    run: String,
+    answer: impl FnOnce(&Ctx, &dyn Source) -> Response + Send + 'static,
+) -> Response {
+    off_thread(&app.clone(), move || match &app.stage {
+        Stage::Demo { ctx, wave } if wave.id() == run => answer(ctx, &**wave),
+        Stage::Demo { .. } => StatusCode::NOT_FOUND.into_response(),
+        Stage::Project { ctx, .. } => match find(ctx, &run) {
+            Some(rd) => answer(ctx, &Files { ctx, rd: &rd }),
+            None => StatusCode::NOT_FOUND.into_response(),
+        },
+    })
+    .await
 }

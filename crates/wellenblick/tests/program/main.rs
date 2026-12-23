@@ -3,4 +3,5 @@
 mod commands;
 mod harness;
 mod serve;
+mod settings;
 mod together;

@@ -2,8 +2,12 @@
 
 mod agents;
 mod bash;
+mod changes;
 mod classify;
+mod computer;
+mod context;
 mod demo;
+mod documents;
 mod factory;
 mod fields;
 mod gates;
@@ -12,19 +16,25 @@ mod gitlog;
 mod guard;
 mod live;
 mod locks;
+mod long;
+mod machine;
 mod model;
 mod page;
+mod peer;
 mod plan;
 mod project;
 mod redact;
+mod report;
 mod rules;
 mod runs;
 mod say;
 mod scripts;
 mod secrets;
+mod settings;
 mod shell;
 mod source;
 mod sse;
+mod testlog;
 mod tokens;
 mod transcript;
 mod waits;
@@ -33,6 +43,7 @@ mod web;
 #[cfg(test)]
 mod tests;
 
+use computer::Computer;
 use project::Project;
 use redact::Redactor;
 use rules::Rules;
@@ -160,7 +171,10 @@ async fn serve(args: &Args) -> Result<(), String> {
     })?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     println!("wellenblick: http://{addr}/");
-    axum::serve(listener, web::router(stage, info, addr.port()))
+    // Who is on the other end of a connection decides whether it may change anything.
+    let service =
+        web::router(stage, info, addr.port()).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service)
         .await
         .map_err(|e| e.to_string())
 }
@@ -182,9 +196,11 @@ fn info(args: &Args, p: &Project, rules: &Rules, notes: Vec<say::Say>) -> Info {
 }
 
 fn demo_stage(args: &Args) -> (Stage, Info) {
-    let (project, rules) = demo::project();
-    let info = info(args, &project, &rules, Vec::new());
-    (Stage::Demo(Box::new(demo::snapshot(rules))), info)
+    let ctx = demo::ctx();
+    let info = info(args, &ctx.project, &ctx.rules, Vec::new());
+    let wave = Box::new(demo::wave());
+    let ctx = Arc::new(ctx);
+    (Stage::Demo { ctx, wave }, info)
 }
 
 fn project_stage(args: &Args) -> Result<(Stage, Info), String> {
@@ -196,7 +212,17 @@ fn project_stage(args: &Args) -> Result<(Stage, Info), String> {
     let project = Project::find(&args.project, &state_home)?;
     let (rules, notes) = setup(&project, &home);
     let info = info(args, &project, &rules, notes);
-    let ctx = Arc::new(runs::Ctx::new(project, rules, claude));
+    let here = Arc::new(computer::Here {
+        root: project.root.clone(),
+    });
+    // The settings page offers every project that was shown once. An agent leaves no trace of it.
+    if !here.is_an_agents()
+        && project.checkout.join(".git").exists()
+        && let Err(e) = wave_factory::machine::remember(&project.checkout)
+    {
+        eprintln!("wellenblick: cannot remember this project for the settings page: {e}");
+    }
+    let ctx = Arc::new(runs::Ctx::new(project, rules, claude, home, here));
     if let Some(id) = &args.run
         && !ctx.runs().iter().any(|r| &r.id == id && ctx.is_ours(r))
     {

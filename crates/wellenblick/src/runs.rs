@@ -2,6 +2,8 @@
 //! (agents, the desk in the same window, commits, gate records).
 
 use crate::agents;
+use crate::computer::Computer;
+use crate::context::median;
 use crate::discover::{self, Folder, RunDir};
 use crate::gates;
 use crate::gitlog;
@@ -16,6 +18,7 @@ use crate::redact::Redactor;
 use crate::rules::Rules;
 use crate::say::{Key, Say};
 use crate::source::{Files, Source};
+use crate::testlog::Logs;
 use crate::transcript::Parser;
 use serde::Serialize;
 use serde_json::Value;
@@ -40,15 +43,27 @@ pub struct Ctx {
     /// Claude Code's folder, usually ~/.claude.
     pub claude: PathBuf,
     pub launches: Mutex<Launches>,
+    pub tests: Mutex<Logs>,
+    pub home: PathBuf,
+    pub computer: Arc<dyn Computer>,
 }
 
 impl Ctx {
-    pub fn new(project: Project, rules: Rules, claude: PathBuf) -> Self {
+    pub fn new(
+        project: Project,
+        rules: Rules,
+        claude: PathBuf,
+        home: PathBuf,
+        computer: Arc<dyn Computer>,
+    ) -> Self {
         Ctx {
             project,
             rules: Arc::new(rules),
             claude,
             launches: Mutex::default(),
+            tests: Mutex::default(),
+            home,
+            computer,
         }
     }
 
@@ -102,6 +117,8 @@ impl Ctx {
 /// A run without its events.
 pub struct Found {
     pub run: RunInfo,
+    /// The arguments the workflow was started with.
+    pub args: Option<Value>,
     pub plan: Plan,
     pub agents: Vec<Agent>,
 }
@@ -116,8 +133,8 @@ pub fn describe(red: &Redactor, src: &dyn Source, now: i64) -> Found {
     if let Some(args) = &args {
         agents.extend(agents::earlier(red, args, &agents));
     }
-    let args = args.and_then(|a| Plan::read(&a));
-    let wave = args
+    let named = args.as_ref().and_then(Plan::read);
+    let wave = named
         .as_ref()
         .map(|p| p.wave.clone())
         .or_else(|| {
@@ -137,7 +154,7 @@ pub fn describe(red: &Redactor, src: &dyn Source, now: i64) -> Found {
         .and_then(|w| src.stored_plan(w));
     let mut plan = stored
         .and_then(|v| Plan::read(&v))
-        .or(args)
+        .or(named)
         .unwrap_or_else(|| Plan::from_agents(wave, &agents));
     plan.add_seen(&agents);
     let run = run_info(
@@ -149,7 +166,12 @@ pub fn describe(red: &Redactor, src: &dyn Source, now: i64) -> Found {
         launch.as_ref(),
         now,
     );
-    Found { run, plan, agents }
+    Found {
+        run,
+        args,
+        plan,
+        agents,
+    }
 }
 
 fn run_info(
@@ -193,6 +215,7 @@ fn run_info(
         integrator: plan.integrator.clone(),
         lenses: plan.lenses.iter().map(|l| red.line(l, 40)).collect(),
         tokens: u64::try_from(n("totalTokens")).unwrap_or(0),
+        context_full: None,
         live,
     }
 }
@@ -205,11 +228,14 @@ pub fn parse_agent(rules: &Arc<Rules>, src: &dyn Source, id: &str) -> (Parser, V
     (p, ev)
 }
 
-/// Fills in an agent's times and tool count from its parser, and a state when it never answered.
+/// Fills in an agent's times, tool count and context from its parser, and a state when it never answered.
 pub fn finish(a: &mut Agent, p: &Parser, changed: i64, run_live: bool, now: i64) {
     a.start = p.first.unwrap_or(0);
     a.end = p.last.unwrap_or(0);
     a.tools = p.tools;
+    a.context = p.context.now();
+    a.context_at = p.context.curve();
+    a.compacted = p.context.compacted().to_vec();
     if matches!(a.state, State::Done | State::Lost) {
         return;
     }
@@ -224,17 +250,33 @@ pub fn finish(a: &mut Agent, p: &Parser, changed: i64, run_live: bool, now: i64)
     a.outcome = key.into();
 }
 
+/// What the agents' transcripts tell about the run as a whole.
+#[derive(Default)]
+pub struct Sums {
+    tokens: u64,
+    /// The size of every context that was summed up.
+    full: Vec<u64>,
+}
+
+impl Sums {
+    pub fn add(&mut self, p: &Parser) {
+        self.tokens = self.tokens.saturating_add(p.tokens);
+        self.full.extend(p.context.full());
+    }
+}
+
 /// Completes a run with what its agents' transcripts tell, once each agent is finished: their order, the wave's start
-/// where nothing else names it, and the sum of their tokens where the run has no record yet.
-pub fn complete(run: &mut RunInfo, agents: &mut [Agent], tokens: u64, now: i64) {
+/// where nothing else names it, what they were summed up at, and the sum of their tokens where the run has no record yet.
+pub fn complete(run: &mut RunInfo, agents: &mut [Agent], sums: Sums, now: i64) {
     agents.sort_by_key(|a| (a.start, a.id.clone()));
     supersede(agents);
     if run.start == 0 {
         run.start = first_start(agents).unwrap_or(now);
     }
     if run.tokens == 0 {
-        run.tokens = tokens;
+        run.tokens = sums.tokens;
     }
+    run.context_full = median(sums.full);
 }
 
 fn first_start(agents: &[Agent]) -> Option<i64> {
@@ -265,7 +307,7 @@ pub struct Snapshot {
     pub events: Vec<Event>,
     pub from: i64,
     pub to: i64,
-    /// Transcript lines that could not be read.
+    /// Transcript lines and records of test runs that could not be read.
     pub skipped: u32,
     /// What is missing in this replay, and why.
     pub notes: Vec<Say>,
@@ -277,23 +319,24 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
         mut run,
         plan,
         mut agents,
+        ..
     } = describe(&rules.red, src, now);
     let mut events = Vec::new();
-    let (mut tokens, mut skipped) = (0_u64, 0);
+    let (mut sums, mut skipped) = (Sums::default(), 0);
     for a in &mut agents {
         let (p, ev) = parse_agent(rules, src, &a.id);
         finish(a, &p, src.changed(&a.id), run.live, now);
-        tokens = tokens.saturating_add(p.tokens);
+        sums.add(&p);
         skipped += p.skipped;
         events.extend(ev);
     }
-    complete(&mut run, &mut agents, tokens, now);
+    complete(&mut run, &mut agents, sums, now);
     let first = first_start(&agents).unwrap_or(run.start);
     let last = agents.iter().map(|a| a.end).max().unwrap_or(now);
     if run.end <= run.start {
         run.end = last.max(run.start);
     }
-    let from = run.start.min(first) - LEAD;
+    let from = since(run.start.min(first));
     let to = if run.live {
         now
     } else {
@@ -316,6 +359,7 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
         for (name, record) in src.gates(&plan.wave) {
             events.extend(gates::events(&rules.red, &name, &record));
         }
+        skipped += src.tests(&plan.wave).broken();
     }
     events.retain(|e| (from..=to).contains(&e.t));
     events.sort_by_key(|e| e.t);
@@ -342,7 +386,7 @@ pub fn no_git(red: &Redactor, error: &str) -> Say {
     Say::new(Key::NoGit).with("error", red.line(error, 160))
 }
 
-/// When a live wave's events begin to count.
-pub fn live_since(run: &RunInfo) -> i64 {
-    run.start - LEAD
+/// From when on something counts to a wave that began at `start` (ms).
+pub fn since(start: i64) -> i64 {
+    start - LEAD
 }

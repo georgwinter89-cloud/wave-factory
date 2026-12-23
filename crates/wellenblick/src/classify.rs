@@ -1,5 +1,6 @@
 //! A tool call becomes a `Call`: which machine or bank it talks to and what it does.
 
+use crate::documents::BANKS;
 use crate::fields;
 use crate::json::text;
 use crate::model::Kind;
@@ -48,15 +49,6 @@ impl Call {
 
 /// The bank a path belongs to, if it is one of the project's knowledge files.
 pub fn bank_of(path: &str) -> Option<&'static str> {
-    const FACTORY: [(&str, &str); 7] = [
-        ("DECISIONS.md", "b:decisions"),
-        ("OPEN.md", "b:open"),
-        ("CONTRACTS.md", "b:contracts"),
-        ("BUILD-RULES.md", "b:rules"),
-        ("UPKEEP.md", "b:upkeep"),
-        ("KNOWN-REDS.md", "b:reds"),
-        ("waves", "b:waves"),
-    ];
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     let last = *parts.last()?;
     if matches!(last, "AGENTS.md" | "CLAUDE.md") {
@@ -67,7 +59,12 @@ pub fn bank_of(path: &str) -> Option<&'static str> {
         None if parts.len() == 1 && last != "waves" => last,
         None => return None,
     };
-    FACTORY.iter().find(|(f, _)| *f == name).map(|(_, b)| *b)
+    let is_it = |file: &str| {
+        file.strip_prefix("factory/")
+            .map(|f| f.trim_end_matches('/'))
+            == Some(name)
+    };
+    BANKS.iter().find(|(_, f)| is_it(f)).map(|(part, _)| *part)
 }
 
 pub fn base_name(rules: &Rules, p: &str) -> String {
@@ -92,7 +89,7 @@ fn names_secrets(tool: &str, input: &Value) -> bool {
     };
     ["file_path", "notebook_path", "path", "glob"]
         .iter()
-        .any(|k| secrets::touches(text(input, k)))
+        .any(|k| secrets::is_secret_file(text(input, k)))
         || secrets::touches(&pattern)
 }
 

@@ -5,6 +5,7 @@ use crate::discover::{self, RunDir};
 use crate::gates;
 use crate::gitlog;
 use crate::locks::{self, Lock};
+use crate::machine::Machine;
 use crate::model::{Agent, Event, RunInfo};
 use crate::plan::Plan;
 use crate::runs::{self, Ctx};
@@ -23,6 +24,9 @@ use tokio::sync::broadcast;
 /// One message to the pages: an SSE event name and its JSON.
 pub type Msg = Arc<(String, String)>;
 
+/// How many messages wait for a page that is slow. An agent's curve makes some of them large; a page that misses one loads
+/// anew.
+const WAITING: usize = 512;
 /// How much of the desk's large transcript is read at the start.
 const DESK_TAIL: u64 = 4 << 20;
 /// A finished wave stays on the board this long: the gate, the merge and the release come after it.
@@ -40,6 +44,7 @@ pub struct Shared {
     /// Every event of the wave: the page counts from them, so a page that opens late must get them all.
     pub events: Vec<Event>,
     pub locks: Vec<Lock>,
+    pub machine: Option<Machine>,
     pub skipped: u32,
     /// What is missing on the board right now, and why.
     pub notes: Vec<Say>,
@@ -59,7 +64,7 @@ pub fn now_ms() -> i64 {
 pub fn start(ctx: Arc<Ctx>, follow: Option<String>) -> Live {
     let live = Live {
         shared: Arc::new(Mutex::new(Shared::default())),
-        tx: broadcast::channel(4096).0,
+        tx: broadcast::channel(WAITING).0,
     };
     let (shared, tx) = (live.shared.clone(), live.tx.clone());
     std::thread::spawn(move || {
@@ -108,6 +113,8 @@ pub struct Watch {
     tick: u64,
     /// The watch before this one broke.
     broke: bool,
+    /// Records of test runs that could not be read.
+    bad_tests: u32,
     /// Why git has no commits to show.
     no_git: Option<Say>,
 }
@@ -125,6 +132,7 @@ impl Watch {
             seen: HashSet::new(),
             tick: 0,
             broke: false,
+            bad_tests: 0,
             no_git: None,
         }
     }
@@ -144,7 +152,7 @@ impl Watch {
         }
     }
 
-    /// One look: the run every 10 s, its agents and gate records every 2 s, commits every 10 s, new lines always.
+    /// One look: the run every 10 s, its agents, gate records and this computer every 2 s, commits every 10 s, new lines always.
     pub fn step(&mut self, shared: &Mutex<Shared>, tx: &broadcast::Sender<Msg>) {
         let now = now_ms();
         if self.tick.is_multiple_of(20) {
@@ -159,13 +167,14 @@ impl Watch {
         if self.tick.is_multiple_of(4) {
             self.refresh(now, shared, tx);
             self.gates(&mut new);
+            self.machine(shared, tx);
         }
         if self.tick % 20 == 2 {
             self.commits(now, &mut new);
         }
         self.tell(shared, tx);
         if let Some((info, _)) = &self.info {
-            let since = runs::live_since(info);
+            let since = runs::since(info.start);
             new.retain(|e| e.t >= since);
         }
         let locks = locks::read(
@@ -173,12 +182,8 @@ impl Watch {
             &self.ctx.project.locks(),
             &self.devices,
         );
-        let skipped = self
-            .tails
-            .values()
-            .chain(&self.desk)
-            .map(|(_, p)| p.skipped)
-            .sum();
+        let parsers = self.tails.values().chain(&self.desk);
+        let skipped = self.bad_tests + parsers.map(|(_, p)| p.skipped).sum::<u32>();
         let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
         if s.locks != locks {
             send(tx, "locks", &locks);
@@ -239,6 +244,7 @@ impl Watch {
         self.run = chosen;
         self.info = None;
         self.no_git = None;
+        self.bad_tests = 0;
         self.tails.clear();
         self.seen.clear();
         let rules = self.ctx.rules.clone();
@@ -251,6 +257,7 @@ impl Watch {
         let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
         *s = Shared {
             locks: std::mem::take(&mut s.locks),
+            machine: s.machine.take(),
             ..Shared::default()
         };
         drop(s);
@@ -265,8 +272,9 @@ impl Watch {
             mut run,
             plan,
             mut agents,
+            ..
         } = runs::describe(&self.ctx.rules.red, &src, now);
-        let mut tokens = 0_u64;
+        let mut sums = runs::Sums::default();
         for a in &mut agents {
             let (tail, parser) = self.tails.entry(a.id.clone()).or_insert_with(|| {
                 let file = rd.dir.join(format!("agent-{}.jsonl", a.id));
@@ -276,9 +284,9 @@ impl Watch {
                 )
             });
             runs::finish(a, parser, discover::mtime_ms(&tail.path), run.live, now);
-            tokens = tokens.saturating_add(parser.tokens);
+            sums.add(parser);
         }
-        runs::complete(&mut run, &mut agents, tokens, now);
+        runs::complete(&mut run, &mut agents, sums, now);
         if run.live {
             run.end = 0; // it moves with every look and says nothing yet
         }
@@ -292,7 +300,22 @@ impl Watch {
             s.run = Some(run.clone());
         }
         drop(s);
+        self.bad_tests = if plan.wave.is_empty() {
+            0
+        } else {
+            src.tests(&plan.wave).broken()
+        };
         self.info = Some((run, plan));
+    }
+
+    /// Tells how this computer is, when there is news of it.
+    fn machine(&self, shared: &Mutex<Shared>, tx: &broadcast::Sender<Msg>) {
+        let now = Machine::read(&self.ctx);
+        let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        if Machine::is_news(&now, &s.machine) {
+            send(tx, "machine", &now);
+            s.machine = now;
+        }
     }
 
     fn gates(&mut self, out: &mut Vec<Event>) {
@@ -320,7 +343,7 @@ impl Watch {
             return;
         }
         let (red, checkout) = (&self.ctx.rules.red, &self.ctx.project.checkout);
-        let logs = match gitlog::logs(checkout, plan, runs::live_since(info), now) {
+        let logs = match gitlog::logs(checkout, plan, runs::since(info.start), now) {
             Ok(logs) => logs,
             Err(e) => {
                 self.no_git = Some(runs::no_git(red, &e));

@@ -3,24 +3,41 @@
 
 mod agents;
 mod args;
+mod changes;
+mod changes_git;
+mod changes_limits;
 mod commands;
+mod computer;
+mod context;
 mod demo;
 mod discover;
+mod documents;
 mod gates;
 mod gitlog;
 mod launch;
 mod live;
 mod locks;
+mod long;
+mod machine;
 mod page;
+mod peer;
+mod post;
 mod privacy;
 mod project;
 mod redact;
+mod report;
+mod routes;
+mod settings;
+mod settings_file;
+mod settings_projects;
 mod snapshot;
+mod testlog;
 mod tokens;
 mod transcript;
 mod waits;
 mod web;
 
+use crate::computer::Computer;
 use crate::project::Project;
 use crate::redact::Redactor;
 use crate::rules::Rules;
@@ -172,9 +189,14 @@ impl Disk {
     }
 
     pub fn ctx(&self) -> Ctx {
+        let config = fs::read_to_string(self.root().join(FILE)).unwrap_or_default();
+        self.ctx_on(Arc::new(crate::demo::Invented::new(&self.root(), &config)))
+    }
+
+    pub fn ctx_on(&self, computer: Arc<dyn Computer>) -> Ctx {
         let p = self.project();
         let (rules, _) = crate::setup(&p, &self.base());
-        Ctx::new(p, rules, self.claude())
+        Ctx::new(p, rules, self.claude(), self.base(), computer)
     }
 
     /// The desk's session.

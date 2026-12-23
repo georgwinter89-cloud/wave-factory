@@ -17,6 +17,21 @@ fn iso(t: i64) -> String {
     format!("2026-01-05T{h:02}:{m:02}:{s:02}.{:03}Z", ms % 1000)
 }
 
+/// A test run of an actor, as `wave-factory` would write it down.
+pub struct TestRun {
+    pub who: String,
+    pub krate: String,
+    /// In milliseconds.
+    pub start: i64,
+    pub end: i64,
+    pub pass: u32,
+    pub fail: u32,
+}
+
+/// The context at which this story's Claude Code sums up, and what is left of it then.
+const FULL: u64 = 168_000;
+const SUMMARY: u64 = 21_000;
+
 pub struct Actor {
     pub id: String,
     pub label: String,
@@ -26,7 +41,10 @@ pub struct Actor {
     pub answer: Value,
     /// Minutes into the day: where the actor's work has got to.
     pub t: f64,
+    pub runs: Vec<TestRun>,
     calls: u32,
+    /// How many tokens the context holds.
+    context: u64,
 }
 
 impl Actor {
@@ -40,7 +58,9 @@ impl Actor {
             lines: Vec::new(),
             answer: Value::Null,
             t: start,
+            runs: Vec::new(),
             calls: 0,
+            context: 24_000,
         }
     }
 
@@ -76,12 +96,21 @@ impl Actor {
         self.calls += 1;
         let id = format!("toolu_{}{:04}", &self.id[9..], self.calls);
         let asked = iso(at(self.t));
+        // What a tool says fills the context the more the longer it is.
+        let seen = 6_800 + (answer.len() as u64 * 3) % 5_000 + (minutes * 900.0) as u64;
+        if self.context + seen > FULL {
+            self.sum_up();
+        }
+        let before = self.context;
+        self.context += seen;
         self.line(json!({
             "type": "assistant", "timestamp": asked,
             "message": {
                 "role": "assistant",
                 "content": [{ "type": "tool_use", "id": id, "name": name, "input": input }],
-                "usage": { "input_tokens": 1800, "output_tokens": 420, "cache_creation_input_tokens": 2600 },
+                "id": format!("msg_{id}"),
+                "usage": { "input_tokens": 1800, "output_tokens": 420, "cache_creation_input_tokens": 2600,
+                           "cache_read_input_tokens": before },
             },
         }));
         self.t += minutes;
@@ -93,6 +122,22 @@ impl Actor {
             ] },
         }));
         self.think(0.12)
+    }
+
+    /// Claude Code replaces the context by its summary.
+    fn sum_up(&mut self) {
+        let t = iso(at(self.t));
+        self.line(json!({
+            "type": "system", "subtype": "compact_boundary", "timestamp": t,
+            "compactMetadata": { "trigger": "auto", "preTokens": self.context },
+        }));
+        self.context = SUMMARY;
+    }
+
+    /// A long look at something large.
+    pub fn study(&mut self, minutes: f64, tokens: u64) -> &mut Self {
+        self.context += tokens;
+        self.think(minutes)
     }
 
     pub fn read(&mut self, path: &str) -> &mut Self {
@@ -138,6 +183,27 @@ impl Actor {
         )
     }
 
+    /// Runs tests, and leaves their record.
+    pub fn test(&mut self, minutes: f64, cmd: &str, pass: u32, fail: u32) -> &mut Self {
+        let start = at(self.t);
+        let krate = cmd.split_once("-p ").map_or("inkwell", |(_, rest)| {
+            rest.split_whitespace().next().unwrap_or("inkwell")
+        });
+        self.runs.push(TestRun {
+            who: self.label.clone(),
+            krate: krate.into(),
+            start,
+            end: start + (minutes * 60_000.0) as i64,
+            pass,
+            fail,
+        });
+        if fail > 0 {
+            self.red(minutes, cmd, &tests(pass, fail))
+        } else {
+            self.sh(minutes, cmd, &tests(pass, fail))
+        }
+    }
+
     /// Any other tool.
     pub fn tool(&mut self, minutes: f64, name: &str, input: &Value, answer: &str) -> &mut Self {
         self.call(name, input, minutes, answer, false)
@@ -152,7 +218,7 @@ impl Actor {
 }
 
 /// Cargo's line about a test run.
-pub fn tests(pass: u32, fail: u32) -> String {
+fn tests(pass: u32, fail: u32) -> String {
     let word = if fail == 0 { "ok" } else { "FAILED" };
     format!("test result: {word}. {pass} passed; {fail} failed; 0 ignored; finished in 0.41s")
 }
