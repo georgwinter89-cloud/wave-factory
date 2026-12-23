@@ -102,6 +102,7 @@ fn parts(name: &str) -> Option<(u64, u32, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::steps::record::Record as GateRecord;
 
     #[test]
     fn the_newest_records_stay_and_nothing_else_is_touched() {
@@ -127,21 +128,37 @@ mod tests {
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), KEPT + 4);
     }
 
+    /// Reads the example below that heading as a record: it has every field, and the table there names each.
+    fn documented<T: Serialize + serde::de::DeserializeOwned>(heading: &str) -> (T, &'static str) {
+        let text = include_str!("../../../../docs/formats.md");
+        let (_, section) = text.split_once(&format!("### {heading}\n")).unwrap();
+        let (section, _) = section.split_once("\n#").unwrap();
+        let (_, example) = section.split_once("```json\n").unwrap();
+        let (example, _) = example.split_once("```").unwrap();
+        let record: T = serde_json::from_str(example).unwrap();
+        let again = serde_json::to_value(&record).unwrap();
+        let shown: serde_json::Value = serde_json::from_str(example).unwrap();
+        assert_eq!(again, shown, "every field is there, and no other");
+        for field in shown.as_object().unwrap().keys() {
+            assert!(section.contains(&format!("| `{field}` |")), "{field}");
+        }
+        (record, section)
+    }
+
     /// Whoever reads the records goes by that document.
     #[test]
     fn the_example_in_the_document_is_a_record() {
-        let text = include_str!("../../../../docs/formats.md");
-        let (_, section) = text.split_once("### The test record\n").unwrap();
-        let (_, example) = section.split_once("```json\n").unwrap();
-        let (example, _) = example.split_once("```").unwrap();
-        let record: Record = serde_json::from_str(example).unwrap();
+        let (record, _) = documented::<Record>("The test record");
         assert_eq!(record.format, FORMAT);
-        let again = serde_json::to_value(&record).unwrap();
-        let shown: serde_json::Value = serde_json::from_str(example).unwrap();
-        assert_eq!(again, shown, "every field is there");
-        let (fields, _) = section.split_once("\n#").unwrap();
-        for field in shown.as_object().unwrap().keys() {
-            assert!(fields.contains(&format!("| `{field}` |")), "{field}");
+    }
+
+    #[test]
+    fn the_example_of_the_gate_is_a_record_too() {
+        let (record, section) = documented::<GateRecord>("The gate's record");
+        let steps = section.lines().find(|l| l.starts_with("| `steps` |"));
+        let step = serde_json::to_value(&record.steps[0]).unwrap();
+        for field in step.as_object().unwrap().keys() {
+            assert!(steps.unwrap().contains(&format!("`{field}`")), "{field}");
         }
     }
 }

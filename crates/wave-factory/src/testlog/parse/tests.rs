@@ -1,9 +1,14 @@
 //! The texts are what libtest of Rust 1.99 prints, some of them mixed with what a test or its programs print.
 
+use super::super::hide::NAME;
 use super::*;
 
 fn read(text: &str, exit: i32) -> Found {
-    let mut parser = Parser::default();
+    read_as(false, text, exit)
+}
+
+fn read_as(is_quiet: bool, text: &str, exit: i32) -> Found {
+    let mut parser = Parser::new(is_quiet);
     parser.feed(text.as_bytes());
     parser.finish(exit)
 }
@@ -92,6 +97,55 @@ fn with_q_only_failures_have_a_name() {
     assert_eq!(told(&found), ["b_bad failed"]);
 }
 
+/// One test that runs a program with names of its own: as many as the sums count.
+#[test]
+fn with_q_no_line_names_a_test() {
+    for printed in [
+        "test other ... ok\n".to_string(),
+        "half a line test other ... ok\n".into(),
+        format!("\nrunning 1 test\ntest other ... ok\n{}", end(1, 0, 0)),
+    ] {
+        let begun = format!("\nrunning 1 test\n{printed}");
+        let found = read_as(true, &format!("{begun}.\n{}", end(1, 0, 0)), 0);
+        assert_eq!(sums_of(&found), Some((1, 0, 0)), "{printed}");
+        assert!(!found.names && found.tests.is_empty(), "{printed}");
+        let found = read_as(true, &begun, 134);
+        assert!(found.is_libtest && !found.names, "{printed}");
+        assert_eq!((sums_of(&found), told(&found)), (None, vec![]), "{printed}");
+    }
+}
+
+#[test]
+fn the_arguments_say_whether_libtest_prints_dots() {
+    for (args, is_quiet) in [
+        ("", false),
+        ("quiet --exact", false),
+        ("-q", true),
+        ("lexer --quiet --test-threads=1", true),
+        ("--format terse", true),
+        ("--format=terse", true),
+        ("-q --format pretty", false),
+        ("--format=pretty --quiet", false),
+        ("-- -q", false),
+    ] {
+        let words: Vec<_> = args.split(' ').map(std::ffi::OsString::from).collect();
+        assert_eq!(asks_for_dots(&words), is_quiet, "{args}");
+    }
+}
+
+/// What `--show-output` adds stands where results could stand as well.
+#[test]
+fn the_output_of_passing_tests_is_no_result() {
+    let text = format!(
+        "\nrunning 2 tests\ntest a ... ok\ntest b ... FAILED\n\nsuccesses:\n\n---- a stdout ----\ntest fake ... ok\n\n\n\
+         successes:\n    a\n\nfailures:\n\n---- b stdout ----\nwords\n\n\nfailures:\n    b\n{}",
+        end(1, 1, 0)
+    );
+    let found = read(&text, 101);
+    assert!(found.names);
+    assert_eq!(told(&found), ["a ok", "b failed [words]"]);
+}
+
 #[test]
 fn output_may_stand_before_the_outcome() {
     // One thread and --nocapture: the outcome is glued to what the test printed last.
@@ -129,6 +183,20 @@ fn a_line_that_only_looks_like_a_result_is_no_test() {
         assert_eq!(told(&found), ["b failed"], "{lines}");
         assert!(!found.names, "nobody can tell which name is the false one");
     }
+    // The real one was pushed out of its place, and the false one alone would fit the sums.
+    let text = format!(
+        "\nrunning 1 test\ntest other ... ok\nhalftest fake ... ok\n{}",
+        end(1, 0, 0)
+    );
+    let found = read(&text, 0);
+    assert!(!found.names && found.tests.is_empty());
+    // Two ways to fit: the real one stands in the middle of a line or behind the start of another program.
+    let text = format!(
+        "\nrunning 1 test\nhalftest a ... ok\nrunning 1 test\ntest b ... ok\n{}",
+        end(1, 0, 0)
+    );
+    let found = read(&text, 0);
+    assert!(!found.names && found.tests.is_empty());
     // A false list of failures does no harm, because the last one counts, and neither does the name of a real test.
     let text = format!(
         "\nrunning 2 tests\ntest a ... ok\ntest b ... FAILED\nfailures:\n    a\n{failures}{}",
@@ -249,6 +317,36 @@ fn a_message_has_an_end_and_no_secret() {
     );
     let said = message(&"ä€\n".repeat(MESSAGE));
     assert!(said.len() <= MESSAGE && said.len() > MESSAGE - 8);
+}
+
+#[test]
+fn a_name_has_no_secret_and_still_finds_its_message() {
+    let token = format!("gh{}_{}", "p", "a1B2c3D4".repeat(5));
+    // Killed, so nothing checks the names; the second token lies across the cut.
+    let long = "x ".repeat(NAME / 2 - 5);
+    let text =
+        format!("\nrunning 3 tests\ntest login with {token} ... ok\ntest {long}{token} ... ok\n");
+    let found = read(&text, 137);
+    assert_eq!(found.tests[0].name, "login with •••");
+    assert!(
+        !found.tests[1].name.contains("gh"),
+        "{}",
+        found.tests[1].name
+    );
+    for (is_quiet, line) in [
+        (false, format!("test b {token} ... FAILED")),
+        (true, format!("b {token} --- FAILED")),
+    ] {
+        let begun = format!("\nrunning 1 test\n{line}\n");
+        assert_eq!(told(&read_as(is_quiet, &begun, 137)), ["b ••• failed"]);
+        let text = format!(
+            "{begun}\nfailures:\n\n---- b {token} stdout ----\nwords\n\n\nfailures:\n    b {token}\n{}",
+            end(0, 1, 0)
+        );
+        let found = read_as(is_quiet, &text, 101);
+        assert_eq!(told(&found), ["b ••• failed [words]"]);
+        assert_eq!(found.names, !is_quiet);
+    }
 }
 
 #[test]

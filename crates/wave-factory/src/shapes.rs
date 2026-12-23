@@ -124,7 +124,7 @@ fn open(lines: &[(usize, &str)]) -> Vec<(usize, String)> {
 }
 
 fn contracts(lines: &[(usize, &str)]) -> Vec<(usize, String)> {
-    let mut table = lines.iter().skip_while(|(_, line)| *line != CONTRACT);
+    let mut table = lines.iter().skip_while(|(_, line)| !is_head(line));
     let Some(_) = table.next() else {
         return vec![(1, format!("no table with the head {CONTRACT}"))];
     };
@@ -140,6 +140,15 @@ fn contracts(lines: &[(usize, &str)]) -> Vec<(usize, String)> {
             (*n, what)
         })
         .collect()
+}
+
+/// Whether it is the head of the contracts, however wide its cells are.
+fn is_head(line: &str) -> bool {
+    let cells = |line: &str| -> Vec<String> {
+        let cells = line.split('|').map(|cell| cell.trim().to_lowercase());
+        cells.collect()
+    };
+    cells(line) == cells(CONTRACT)
 }
 
 /// The bars that divide cells.
@@ -222,6 +231,40 @@ mod tests {
         found.into_iter().map(|(n, _)| n).collect()
     }
 
+    /// Each file is looked at, and with the check that is its own.
+    #[test]
+    fn an_entry_of_another_form_is_named_in_every_file() {
+        let head = include_str!("../templates/KNOWN-REDS.md");
+        let head = head.lines().find(|l| l.starts_with("| test |")).unwrap();
+        let bad = [
+            ("BUILD-RULES.md", "# R\n1. No bold.\n".to_string(), 2),
+            (
+                "CONTRACTS.md",
+                format!("{CONTRACT}\n|---|---|---|---|---|\n| a | b |\n"),
+                3,
+            ),
+            ("DECISIONS.md", "# D\n\n## No date\n- x\n".into(), 3),
+            ("OPEN.md", "# O\n\n\n- Nowhere\n".into(), 4),
+            ("UPKEEP.md", "2. **Not the first.**\n".into(), 1),
+            (
+                "KNOWN-REDS.md",
+                format!("{head}\n|---|---|---|---|---|---|---|---|\n| a |\n"),
+                3,
+            ),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("factory")).unwrap();
+        for (name, text, _) in &bad {
+            std::fs::write(dir.path().join("factory").join(name), text).unwrap();
+        }
+        let hints = wrong(dir.path()).unwrap();
+        assert_eq!(hints.len(), bad.len(), "{hints:?}");
+        for (hint, (name, _, line)) in hints.iter().zip(&bad) {
+            let start = format!("factory/{name}:{line}: ");
+            assert!(hint.starts_with(&start), "{hint}");
+        }
+    }
+
     #[test]
     fn a_decision_has_a_title_a_date_and_bullets() {
         let text = "# Decisions\n\nWords.\n\n## Storage (2027-03-04)\n- One file,\n  no database.\n\n## Search\n- Later.\n\n\
@@ -244,6 +287,10 @@ mod tests {
         );
         assert_eq!(at(contracts(&lines(&text))), [6, 7]);
         assert_eq!(at(contracts(&lines("# Contracts\n"))), [1]);
+        // As a formatter writes it.
+        let wide = CONTRACT.replace(" |", "    |").to_uppercase();
+        let text = format!("{wide}\n|---|---|---|---|---|\n| a | b | c | d |\n");
+        assert_eq!(at(contracts(&lines(&text))), [3]);
     }
 
     #[test]

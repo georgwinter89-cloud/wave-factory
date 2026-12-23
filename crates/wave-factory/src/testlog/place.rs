@@ -82,12 +82,20 @@ fn wave(folder: &Path, branch: Option<&str>) -> Res<Option<String>> {
 }
 
 /// The wave and the part of the gate that holds the lock; None when `reds rerun` does, which belongs to whoever called it.
-/// `gate.rs` writes `gate <a|b|all> of wave <wave> in <folder>` there.
+/// `gate.rs` writes `gate <a|b|all> of wave <wave> in <folder>` there. Any other text is an error: a record without the gate
+/// would pass for one of a person.
 fn of_gate(lock: &Path, results: &Path) -> Res<Option<(String, String)>> {
     let who = locks::holder(lock).map(|h| h.who).unwrap_or_default();
     let words: Vec<&str> = who.split(' ').collect();
-    let ["gate", part, "of", "wave", wave, ..] = words[..] else {
-        return Ok(None);
+    let (part, wave) = match words[..] {
+        ["gate", part, "of", "wave", wave, ..] => (part, wave),
+        ["reds", "rerun", ..] => return Ok(None),
+        _ => {
+            return Err(broken(format!(
+                "{} does not say which gate runs",
+                lock.display()
+            )));
+        }
     };
     wave_name(wave).map_err(broken)?;
     let part = match part {

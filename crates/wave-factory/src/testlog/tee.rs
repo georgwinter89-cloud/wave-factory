@@ -47,7 +47,9 @@ impl<'a> Tee<'a> {
     }
 
     /// Passes on until the program has closed its output or has ended. What it leaves running may hold the pipe for ever and
-    /// is not waited for. When the caller is gone the pipe is closed, so that the program meets what it would meet alone.
+    /// is not waited for: it finds the pipe closed, and its next write there usually ends it. When the caller is gone the
+    /// pipe is closed as well, so that the program meets what it would meet alone. An error means that output is lost for
+    /// another reason, a full disk for example; the program may still run then.
     /// The command is dropped by now: it holds the pipe's other end.
     pub fn pass_on(mut self, has_ended: impl Fn() -> io::Result<bool>) -> io::Result<()> {
         let mut buffer = vec![0; 64 * 1024];
@@ -65,8 +67,9 @@ impl<'a> Tee<'a> {
                 match self.to.write(&buffer[waiting.start..end]) {
                     Ok(n) => waiting.start += n,
                     Err(e) if is_for_now(&e) => {}
-                    // The caller is gone, or its disk is full: nothing more gets there.
-                    Err(_) => return Ok(()),
+                    // The caller is gone.
+                    Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return Ok(()),
+                    Err(e) => return Err(e),
                 }
             } else if from != 0 {
                 let most = left.map_or(buffer.len(), |left: usize| left.min(buffer.len()));

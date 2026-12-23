@@ -13,14 +13,14 @@ use crate::clock;
 use crate::fail::Res;
 use crate::machine::{forget, note_once};
 use hide::{cut, hide};
-use parse::Parser;
+use parse::{Parser, asks_for_dots};
 use place::Place;
 use record::Record;
 use std::ffi::OsString;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Command, ExitStatus};
 
-/// The target of a doc test. rustdoc calls each such program `rust_out`.
+/// The target of a doc test, where one is shown.
 pub const DOCUMENTATION: &str = "documentation";
 
 /// The key of the note that a record could not be written.
@@ -36,15 +36,22 @@ pub struct Program {
     /// Its name without cargo's hash.
     pub target: String,
     pub args: Vec<String>,
+    /// rustdoc made it.
+    is_doc_test: bool,
+    /// Asked to print dots.
+    is_quiet: bool,
 }
 
 impl Program {
-    pub fn new(package: Option<String>, target: String, args: &[OsString]) -> Program {
+    /// `target` is None for a doc test: rustdoc calls each such program the same.
+    pub fn new(package: Option<String>, target: Option<String>, args: &[OsString]) -> Program {
         let shown = |arg: &OsString| cut(&hide(&arg.to_string_lossy()).text, ARG).to_string();
         Program {
             package: package.unwrap_or_default(),
-            target,
+            is_doc_test: target.is_none(),
+            target: target.unwrap_or_else(|| DOCUMENTATION.into()),
             args: args.iter().take(ARGS).map(shown).collect(),
+            is_quiet: asks_for_dots(args),
         }
     }
 
@@ -69,9 +76,9 @@ pub fn begin(program: Program) -> Option<Log> {
     }
     let place = said(Place::here())??;
     Some(Log {
+        parser: Parser::new(program.is_quiet),
         program,
         place,
-        parser: Parser::default(),
         start: clock::now_ms(),
     })
 }
@@ -89,7 +96,7 @@ impl Log {
         let exit = status.code().unwrap_or_else(by_signal);
         let found = self.parser.finish(exit);
         // rustdoc makes a program of its own for some doc tests. It says nothing, and there can be hundreds.
-        if self.program.target == DOCUMENTATION && !found.is_libtest {
+        if self.program.is_doc_test && !found.is_libtest {
             return;
         }
         let record = Record::new(self.program, &self.place, (self.start, exit), found);

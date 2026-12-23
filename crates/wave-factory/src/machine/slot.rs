@@ -1,7 +1,7 @@
 //! `slot`: runs one compiler or test program when a slot is free. cargo calls it for each of them, so a command never waits
 //! as a whole: Claude Code ends a command after ten minutes.
 
-use super::child;
+use super::child::{self, Ended};
 use super::kept;
 use super::memory;
 use super::owner::Owner;
@@ -120,7 +120,7 @@ fn crate_of(words: &[OsString]) -> String {
 }
 
 fn test_of(words: &[OsString]) -> String {
-    let name = target(words);
+    let name = target(words).unwrap_or_else(|| DOCUMENTATION.into());
     match package() {
         Some(package) if package.replace('-', "_") != name => format!("test {name} of {package}"),
         _ => format!("test {name}"),
@@ -132,12 +132,11 @@ fn tests(words: &[OsString]) -> Program {
     Program::new(package(), target(words), words.get(1..).unwrap_or_default())
 }
 
-fn target(words: &[OsString]) -> String {
+/// The target's name. None for a doc test, which rustdoc calls `rust_out` whatever it tests.
+fn target(words: &[OsString]) -> Option<String> {
     let stem = stem(words);
-    match without_hash(&stem).unwrap_or(&stem) {
-        "rust_out" => DOCUMENTATION.into(),
-        name => name.into(),
-    }
+    let name = without_hash(&stem).unwrap_or(&stem);
+    (name != "rust_out").then(|| name.into())
 }
 
 fn stem(words: &[OsString]) -> String {
@@ -245,7 +244,7 @@ fn run_in(words: &[OsString], what: &str, tests: Option<Program>, lock: Lock) ->
     program.env(INSIDE, "1");
     let mut log = tests.and_then(testlog::begin);
     let output = log.as_mut().and_then(|log| log.listen(&mut program));
-    let status = child::run(program, output).or_broken(|| cannot_start(words))?;
+    let Ended { status, lost } = child::run(program, output).or_broken(|| cannot_start(words))?;
     let after = ends();
     drop(lock);
     if let Some(log) = log {
@@ -255,6 +254,13 @@ fn run_in(words: &[OsString], what: &str, tests: Option<Program>, lock: Lock) ->
         && let Some(why) = before.zip(after).and_then(|(b, a)| why_killed(b, a))
     {
         out::note(format!("{what} was ended because {why}"));
+    }
+    if let Some(e) = lost {
+        out::note(format!("cannot pass on the output of {what}: {e}"));
+        // A green end would say that the caller has all of it.
+        if status.success() {
+            return Ok(1);
+        }
     }
     end_like(status)
 }

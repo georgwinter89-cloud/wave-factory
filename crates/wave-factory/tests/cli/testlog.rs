@@ -1,9 +1,10 @@
 //! The records of test programs that ran in a slot, and the agent that a merge keeps.
 
 mod output;
+mod place;
 
 use crate::harness::{PLAIN, Ran, World, finish, pid_in, send, spawn, write};
-use crate::machine::{PROGRAM, cargo, package, protected, ran};
+use crate::machine::{cargo, package, protected, ran};
 use serde_json::{Value, json};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
@@ -181,51 +182,6 @@ fn a_program_that_is_killed_leaves_what_was_seen() {
 }
 
 #[test]
-fn the_wave_comes_from_the_variable_the_worktree_or_the_branch() {
-    let w = World::new(PLAIN);
-    // Nobody knows a wave here, so nothing is written.
-    ran(&mut bare(&w, &w.root, "echo x")).expect(0, &["x\n"]);
-    assert!(!w.state().join("results").exists());
-
-    w.plan(WAVE, "small", &[("PA", "src/")]).expect(0, &[]);
-    w.run(&["worktree", "add", "PA", WAVE, "main"])
-        .expect(0, &[]);
-    let lane = w.worktree(WAVE, "PA");
-    ran(&mut bare(&w, &lane.join("src"), "echo x")).expect(0, &[]);
-    assert_eq!(only(&w)["agent"], "");
-    std::fs::remove_file(lane.join(".lane")).unwrap();
-    ran(&mut bare(&w, &lane, "echo x")).expect(0, &[]);
-    w.git(&lane, &["checkout", "--quiet", "--detach"]);
-    ran(&mut bare(&w, &lane, "echo x")).expect(0, &[]);
-    assert_eq!(records(&w).len(), 2, "a copy without a branch is nobody's");
-    ran(slot(&w, "echo x").current_dir(&lane)).expect(0, &[]);
-    assert_eq!(records(&w).len(), 3);
-
-    // It becomes a part of the path. That it is wrong is said once.
-    let mut wrong = bare(&w, &w.root, "echo x");
-    wrong.env("WAVE_FACTORY_WAVE", "../../x");
-    let said = ran(&mut wrong).expect(0, &["the wave name", "../../x"]);
-    assert_eq!(said.out, "x\n");
-    assert_eq!(ran(&mut wrong).err, "");
-    assert!(!w.state().join("x").exists() && !w.state().join("../x").exists());
-}
-
-#[test]
-fn without_git_the_record_has_no_commit() {
-    let w = World::new(PLAIN);
-    let mut command = slot(&w, "echo x");
-    command
-        .current_dir(w.dir.path())
-        .env("WAVE_FACTORY_PROJECT", &w.root);
-    assert_eq!(ran(&mut command).expect(0, &["x\n"]).err, "");
-    let record = only(&w);
-    assert_eq!(
-        (&record["commit"], &record["dirty"]),
-        (&json!(""), &json!(true))
-    );
-}
-
-#[test]
 fn programs_side_by_side_have_a_record_each() {
     let w = World::new(PLAIN);
     let all: Vec<_> = (0..6)
@@ -254,6 +210,13 @@ fn a_record_that_cannot_be_written_changes_nothing() {
         "",
         "said once"
     );
+    // It is said again when it had worked in between.
+    std::fs::remove_file(folder(&w)).unwrap();
+    ran(&mut slot(&w, "exit 7")).expect(7, &[]);
+    assert_eq!(only(&w)["exit"], 7);
+    std::fs::remove_dir_all(folder(&w)).unwrap();
+    write(&folder(&w), "in the way");
+    ran(&mut slot(&w, "exit 7")).expect(7, &["no record of this test program is kept"]);
 }
 
 #[test]
@@ -277,6 +240,40 @@ fn old_records_make_room_and_a_question_leaves_none() {
     assert!(records(&w).is_empty());
 }
 
+/// What a program started by a test prints must not pass for a test, though the sums would fit.
+#[test]
+fn with_q_the_record_names_no_test() {
+    let w = World::new(PLAIN);
+    let script = "printf '\\nrunning 1 test\\ntest other ... ok\\n.\\n\\ntest result: ok. 1 passed; 0 failed; 0 ignored; \
+                  0 measured; 0 filtered out\\n'";
+    for (word, names) in [("--quiet", false), ("--nocapture", true)] {
+        let mut command = w.program(&w.root, &["slot", "sh", "-c", script, "sh", word]);
+        ran(command.env("WAVE_FACTORY_WAVE", WAVE)).expect(0, &[]);
+        let record = only(&w);
+        assert_eq!(sums(&record), json!([1, 0, 0, names, 0]), "{word}");
+        assert_eq!(tests(&record).len(), usize::from(names), "{word}");
+        std::fs::remove_dir_all(folder(&w)).unwrap();
+    }
+}
+
+/// rustdoc's programs are told by their name, and a target may be called like the word that stands for them.
+#[test]
+fn a_harness_called_documentation_has_a_record() {
+    let w = World::new(PLAIN);
+    for (name, count) in [("documentation-49278ba82886ae27", 1), ("rust_out", 0)] {
+        w.fake(name, "exit 3");
+        let program = w.dir.path().join("bin").join(name);
+        let mut command = w.program(&w.root, &["slot", program.to_str().unwrap()]);
+        ran(command.env("WAVE_FACTORY_WAVE", WAVE)).expect(3, &[]);
+        let all = records(&w);
+        assert_eq!(all.len(), count, "{name}");
+        assert!(all.iter().all(|r| r["target"] == "documentation"));
+        if count > 0 {
+            std::fs::remove_dir_all(folder(&w)).unwrap();
+        }
+    }
+}
+
 /// Put together at run time: written out here, it would be a hit of the scan itself.
 #[test]
 fn a_secret_that_a_test_prints_is_not_kept() {
@@ -293,47 +290,15 @@ fn a_secret_that_a_test_prints_is_not_kept() {
         !record.to_string().contains(&token),
         "not in the arguments either"
     );
-}
-
-#[test]
-fn in_a_gate_the_record_names_the_gate() {
-    let step = |part: &str| format!("[[gate.{part}]]\nname = \"tests\"\nrun = \"probe\"\n");
-    let w = World::new(&format!("{}{}", step("a"), step("b")));
-    w.fake("probe", &format!("exec '{PROGRAM}' slot echo tested"));
-    let agents = || -> Vec<String> {
-        let all = records(&w);
-        let agents = all
-            .iter()
-            .map(|r| r["agent"].as_str().unwrap().into())
-            .collect();
-        std::fs::remove_dir_all(folder(&w)).unwrap();
-        agents
-    };
-    // No variable and no branch names the wave here.
-    w.run(&["gate", "all", "--wave", WAVE])
-        .expect(0, &["GREEN"]);
-    assert_eq!(agents(), ["gate a", "gate b"]);
-    w.run(&["gate", "b", "--wave", WAVE]).expect(0, &["GREEN"]);
-    assert_eq!(agents(), ["gate b"]);
-
-    // Of the integrator's own runs its gate is told apart, and a rerun is its own.
-    let wave = "002-lexer";
-    w.plan(wave, "small", &[("PA", "src/")]).expect(0, &[]);
-    w.run(&["worktree", "add", "PA", wave, "main"])
-        .expect(0, &[]);
-    let lane = w.worktree(wave, "PA");
-    w.run_as_agent(&lane, &["gate", "a", "--wave", wave])
-        .expect(0, &["GREEN"]);
-    w.run_as_agent(&lane, &["reds", "rerun", "probe"])
-        .expect(0, &["load"]);
-    let files = std::fs::read_dir(w.state().join("results").join(wave).join("tests")).unwrap();
-    let mut files: Vec<PathBuf> = files.map(|f| f.unwrap().path()).collect();
-    files.sort();
-    let agent = |file: &PathBuf| -> Value {
-        serde_json::from_slice::<Value>(&std::fs::read(file).unwrap()).unwrap()["agent"].take()
-    };
-    let agents: Vec<Value> = files.iter().map(agent).collect();
-    assert_eq!(agents, ["gate a", "build PA", "build PA", "build PA"]);
+    std::fs::remove_dir_all(folder(&w)).unwrap();
+    // Killed, so there are no sums that a name has to fit.
+    let script = "printf '\\nrunning 2 tests\\ntest login with %s ... ok\\n' $1; kill -KILL $$";
+    let mut command = w.program(&w.root, &["slot", "sh", "-c", script, "sh", &token]);
+    let killed = command.env("WAVE_FACTORY_WAVE", WAVE).output().unwrap();
+    assert_eq!(killed.status.signal(), Some(libc::SIGKILL));
+    let record = only(&w);
+    assert_eq!(tests(&record), [("login with •••", "ok", "")]);
+    assert!(!record.to_string().contains(&token));
 }
 
 /// As the integrator is told to merge.

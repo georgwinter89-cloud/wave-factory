@@ -137,24 +137,19 @@ hash written with 16 digits.
   `<name> (as on <main>)`.
 - `results/<wave>/tests/<start in unix ms>-<pid>.json`: the **test record** of one test program, written once when it has
   ended. `slot` (3.5) makes it, so there are records only of protected projects. The newest 500 of a wave stay.
-
-docs/formats.md has the fields of both records. For the test record these rules hold:
-
-- `slot` hears standard output on its way to the caller, who gets every byte as it was written and as soon as it was. Standard
-  error is not touched, except when both lead to the same place: then they share one way, which keeps the order of the lines. A
-  terminal is left alone, and the record then has no names and no sums. What a program leaves running is not waited for; its
-  later output is lost. When the caller is gone, the program meets a closed pipe, as it would alone.
-- The wave and the agent come from the gate that holds the lock (`gate a`, `gate b`), else the agent from
-  `WAVE_FACTORY_AGENT` and the wave from `WAVE_FACTORY_WAVE`, from `.lane` in the worktree, or from the branch. Without a wave
-  there is no record. Commit and `dirty` are asked before the program starts; a git that does not answer leaves the commit empty.
-- The names come from libtest's usual output. A test can print a line that looks like a result, so the list of failures and the
-  sums at the end decide: names that do not add up to them are dropped, `names` is false, and only the failures stay.
-- Messages and arguments go through the secret patterns (3.3), a line as a whole and before it is cut.
-- No record: compilers, what `cargo run` starts, a call with `--list`, cargo-nextest (it would leave one for each test), a doc
-  test that is a program of its own, and a program that runs because the queue cannot be used.
-- A record that cannot be written changes neither the output nor the end of the program; one line on standard error says so, once.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
 - `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5).
+
+docs/formats.md has the fields of both records, and says when there is a test record and what it leaves out. While `slot` hears
+the output of a test program, these rules hold:
+
+- The caller gets every byte as it was written and as soon as it was. Standard error is not touched, except when both lead to
+  the same place: then they share one way, which keeps the order of the lines. A terminal is left alone.
+- What a program leaves running is not waited for. It finds the output closed, and its next write there usually ends it: a test
+  that starts something meant to outlive it has to give it an output of its own.
+- When the caller is gone, the program meets a closed pipe, as it would alone. When its output cannot be written for another
+  reason, such as a full disk, one line on standard error says so, and a program that ended with 0 counts as 1.
+- A record that cannot be written changes neither the output nor the end of the program; one line on standard error says so, once.
 
 Beside these folders lie `projects.json`, the main checkouts where `init`, `plan`, `machine protect` or Wellenblick has run,
 and `machine.lock`, held while that list or `machine.toml` changes.

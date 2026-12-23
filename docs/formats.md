@@ -153,11 +153,14 @@ There is one for each test program, benchmark and bundle of doc tests that cargo
 `WAVE_FACTORY_WAVE`, from the lane's worktree, or from its branch. There is none for `--list`, for cargo-nextest, for a doc
 test that rustdoc makes a program of its own from, for a test program that a test starts, and while the queue cannot be used.
 
+What a test leaves running is not waited for. Its next write to the output it inherited usually ends it, so a test that starts
+something meant to outlive it has to give it an output of its own.
+
 | Field | What it holds |
 |---|---|
 | `format` | `wave-factory/tests/1` |
 | `wave` | the wave |
-| `agent` | the agent's label, `gate a` or `gate b` in a gate, `""` for a person |
+| `agent` | the agent's label from `WAVE_FACTORY_AGENT`, `gate a` or `gate b` in a gate, `""` for a person |
 | `commit` | the full commit the worktree stood at when the program started, `""` when git did not say it |
 | `dirty` | whether there were uncommitted changes; true as well when git did not say it |
 | `crate` | the package, `""` when cargo did not start the program |
@@ -172,14 +175,14 @@ test that rustdoc makes a program of its own from, for a test program that a tes
 | `names` | whether `tests` names every test that the three sums count |
 | `tests` | each test with its `name`, its `outcome` (`ok`, `failed` or `ignored`) and the `message`: the first lines of a failure, at most 2000 bytes, else `""` |
 
-- `names` is false when libtest prints dots (`-q`), when a test printed a line that cannot be told from a result, and with
-  more than 20000 tests. Then `tests` holds only the failures that have a name.
+- `names` is false when libtest prints dots (`-q`, `--format terse`), when a test printed a line that cannot be told from a
+  result, and with more than 20000 tests. Then `tests` holds only the failures that have a name.
 - A harness of its own (`harness = false`) has no sums and no names; its exit code tells. So it is when the output went to a
   terminal, which is left alone.
 - When the program was killed or a test ended it, `tests` and the sums hold what was seen until then; with `-q` the sums are
   `null`.
 - Benchmarks are neither in `tests` nor in the sums. There is no time for a single test: stable cargo does not tell it.
-- What looks like a secret is replaced by `•••`, in messages and arguments.
+- What looks like a secret is replaced by `•••`, in names, messages and arguments.
 
 ```json
 {

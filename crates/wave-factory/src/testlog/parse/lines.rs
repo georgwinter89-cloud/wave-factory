@@ -1,6 +1,7 @@
-//! The forms of libtest's lines.
+//! The forms of libtest's lines, and of the arguments that choose between them.
 
 use super::{Outcome, Sums};
+use std::ffi::OsString;
 
 /// What a line says about a test.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8,6 +9,30 @@ pub enum Said {
     Outcome(Outcome),
     /// A benchmark was measured. It neither passed nor failed.
     Measured,
+}
+
+/// Whether libtest prints dots instead of names when it is called with these arguments. A format that is named decides, as
+/// it does in libtest.
+pub fn asks_for_dots(args: &[OsString]) -> bool {
+    let mut args = args.iter().map(|arg| arg.to_string_lossy());
+    let mut is_quiet = false;
+    while let Some(arg) = args.next() {
+        let format = match &*arg {
+            "--" => break,
+            "-q" | "--quiet" => {
+                is_quiet = true;
+                continue;
+            }
+            "--format" => args.next(),
+            glued => glued
+                .strip_prefix("--format=")
+                .map(|f| f.to_string().into()),
+        };
+        if let Some(format) = format {
+            return format == "terse";
+        }
+    }
+    is_quiet
 }
 
 /// `running 3 tests`

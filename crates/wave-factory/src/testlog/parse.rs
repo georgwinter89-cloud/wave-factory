@@ -5,16 +5,15 @@
 
 mod lines;
 
-use super::hide::{cut, hide};
+use super::hide::{hide, kept_name};
 use crate::steps::warnings::plain;
+pub use lines::asks_for_dots;
 use lines::{Said, is_header, output_of, result, test_line};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
 /// Kept of a line. What is longer is no line of libtest.
 const LINE: usize = 64 * 1024;
-/// Kept of a test's name.
-const NAME: usize = 1000;
 /// Kept of a failure's text.
 const MESSAGE: usize = 2000;
 /// Kept of the texts of all failures.
@@ -95,6 +94,8 @@ enum Part {
 
 #[derive(Default)]
 pub struct Parser {
+    /// libtest prints dots, so a line that names a test is not its own.
+    is_quiet: bool,
     line: Vec<u8>,
     is_libtest: bool,
     part: Part,
@@ -118,6 +119,14 @@ pub struct Parser {
 }
 
 impl Parser {
+    /// `is_quiet` is what [`asks_for_dots`] says about the call.
+    pub fn new(is_quiet: bool) -> Parser {
+        Parser {
+            is_quiet,
+            ..Parser::default()
+        }
+    }
+
     pub fn feed(&mut self, bytes: &[u8]) {
         for piece in bytes.split_inclusive(|b| *b == b'\n') {
             let room = LINE - self.line.len();
@@ -166,7 +175,7 @@ impl Parser {
             }
         } else if let Some(name) = line.strip_suffix(" --- FAILED") {
             if self.quiet_failures.len() < TESTS {
-                self.quiet_failures.push(cut(name, NAME).into());
+                self.quiet_failures.push(kept_name(name));
             }
         } else if let Some((name, said)) = line.rfind("test ").and_then(|at| test_line(&line[at..]))
             && said.is_some()
@@ -191,8 +200,8 @@ impl Parser {
     }
 
     fn see(&mut self, name: &str, said: Option<Said>, at: At) -> Option<usize> {
-        let name = cut(name, NAME);
-        if let Some(index) = self.by_name.get(name).copied() {
+        let name = kept_name(name);
+        if let Some(index) = self.by_name.get(&name).copied() {
             let seen = &mut self.seen[index];
             // What stands at its place counts before the same name somewhere else.
             if at == At::Start || seen.at != At::Start {
@@ -205,12 +214,8 @@ impl Parser {
             return None;
         }
         let index = self.seen.len();
-        self.by_name.insert(name.into(), index);
-        self.seen.push(Seen {
-            name: name.into(),
-            at,
-            said,
-        });
+        self.by_name.insert(name.clone(), index);
+        self.seen.push(Seen { name, at, said });
         Some(index)
     }
 
@@ -232,11 +237,11 @@ impl Parser {
             }
             ("failures:", false) => self.outputs(true),
             (_, false) => {}
-            (_, true) => match output_of(line).map(|name| cut(name, NAME)) {
-                Some(name) if !self.messages.contains_key(name) => {
+            (_, true) => match output_of(line).map(kept_name) {
+                Some(name) if !self.messages.contains_key(&name) => {
                     if self.messages.len() < TESTS {
-                        self.messages.insert(name.into(), String::new());
-                        self.current = Some(name.into());
+                        self.messages.insert(name.clone(), String::new());
+                        self.current = Some(name);
                     }
                 }
                 _ => self.message_line(line),
@@ -273,7 +278,7 @@ impl Parser {
     fn list_line(&mut self, line: &str) {
         if let Some(name) = line.strip_prefix("    ") {
             if self.list.len() < TESTS {
-                self.list.push(cut(name, NAME).into());
+                self.list.push(kept_name(name));
             }
         } else if line == "failures:" {
             self.list.clear();
@@ -307,13 +312,22 @@ impl Parser {
             Some(Said::Outcome(Outcome::Ignored)) => Some(Outcome::Ignored),
             _ => Some(Outcome::Ok),
         };
-        let all = [
-            &[At::Start][..],
-            &[At::Start, At::Middle],
-            &[At::Start, At::Inner],
-        ];
-        let mut all = all.iter().map(|places| self.tests(places, outcome));
-        let whole = all.find(|tests| !self.has_too_many && sums(tests) == result.sums);
+        let fitting = |places: &[At]| {
+            let tests = self.tests(places, outcome);
+            (sums(&tests) == result.sums).then_some(tests)
+        };
+        let whole = if self.is_quiet || self.has_too_many {
+            None
+        } else if let Some(tests) = fitting(&[At::Start]) {
+            // A name in the middle of a line may be a real one whose place a printed line has taken.
+            let is_only_one = self.tests(&[At::Middle], outcome).is_empty();
+            is_only_one.then_some(tests)
+        } else {
+            let middle = fitting(&[At::Start, At::Middle]);
+            let inner = fitting(&[At::Start, At::Inner]);
+            // Both fit with different names: nobody can tell which ones are real.
+            middle.xor(inner)
+        };
         Found {
             is_libtest: true,
             sums: Some(result.sums),
@@ -328,7 +342,8 @@ impl Parser {
             Some(Said::Outcome(outcome)) => Some(outcome),
             Some(Said::Measured) | None => None,
         };
-        let is_quiet = self.seen.is_empty();
+        // The arguments do not always tell: rustdoc writes them into a bundle of doc tests.
+        let is_quiet = self.is_quiet || self.seen.is_empty();
         let tests = if is_quiet {
             self.failures(&self.quiet_failures)
         } else {

@@ -1,9 +1,12 @@
 //! The caller of a test program must see the same as without the record.
 
-use super::{WAVE, only, slot};
+use super::{WAVE, only, slot, sums};
 use crate::harness::{PLAIN, World, finish, spawn, until, wait_for, write};
+use crate::machine::ran;
 use serde_json::json;
+use std::fs::File;
 use std::io::Read;
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Command, Stdio};
 
@@ -83,11 +86,71 @@ fn what_a_program_leaves_running_is_not_waited_for() {
     let w = World::new(PLAIN);
     let go = w.dir.path().join("go");
     let waits = until(go.to_str().unwrap());
+    let file = |name: &str| w.dir.path().join(name);
+    let (after, over) = (file("after"), file("over"));
     // It holds the output open, and writes on.
-    let script = format!("({waits}; echo late) 2>/dev/null & head -c 100000 /dev/zero; echo end");
+    let script = format!(
+        "( ({waits}; echo late; echo x > '{}'); echo x > '{}') 2>/dev/null & head -c 100000 /dev/zero; echo end",
+        after.display(),
+        over.display()
+    );
     let done = finish(spawn(&mut slot(&w, &script))).expect(0, &["end\n"]);
     assert_eq!(done.out.len(), 100_004);
     assert!(!go.exists());
     assert_eq!(only(&w)["exit"], 0);
+    // SPEC.md says so: whoever outlives the test needs an output of its own.
     write(&go, "");
+    wait_for("its end", || over.exists().then_some(()));
+    assert!(!after.exists(), "its next write has ended it");
+}
+
+/// A pseudo terminal: the side of whoever looks at it, and the program's.
+fn terminal() -> (File, File) {
+    let (mut seen, mut own) = (0, 0);
+    let none = std::ptr::null_mut();
+    // SAFETY: two valid ints for the two descriptors; name, settings and size may be left out.
+    let done = unsafe { libc::openpty(&mut seen, &mut own, none, none.cast(), none.cast()) };
+    assert_eq!(done, 0, "{}", std::io::Error::last_os_error());
+    // SAFETY: both were just opened, and nobody else has them.
+    unsafe {
+        (
+            OwnedFd::from_raw_fd(seen).into(),
+            OwnedFd::from_raw_fd(own).into(),
+        )
+    }
+}
+
+/// Someone who runs `cargo test` by hand wants its colours.
+#[test]
+fn a_terminal_is_left_alone() {
+    let w = World::new(PLAIN);
+    let (mut seen, own) = terminal();
+    let mut command = slot(
+        &w,
+        "test -t 1 && printf '\\nrunning 1 test\\ntest a ... ok\\n'",
+    );
+    let ended = command.stdout(own).status().unwrap();
+    assert!(ended.success(), "the program sees no terminal");
+    let mut text = [0; 100];
+    let n = seen.read(&mut text).unwrap();
+    let text = String::from_utf8_lossy(&text[..n]);
+    assert!(text.contains("running 1 test"), "{text:?}");
+    assert_eq!(sums(&only(&w)), json!([null, null, null, false, 0]));
+}
+
+#[test]
+fn an_output_that_cannot_be_written_is_said() {
+    let w = World::new(PLAIN);
+    let full = || File::options().write(true).open("/dev/full").unwrap();
+    // Alone, `echo` would have told it.
+    let mut command = slot(&w, "echo x");
+    let said = ran(command.stdout(full()));
+    said.expect(
+        1,
+        &["cannot pass on the output of sh", "No space left on device"],
+    );
+    assert_eq!(only(&w)["exit"], 0, "the program itself was fine");
+    // Its own red stays what it is, and its end is waited for.
+    let mut command = slot(&w, "echo x; sleep 0.2; exit 7");
+    ran(command.stdout(full())).expect(7, &["cannot pass on the output of sh"]);
 }

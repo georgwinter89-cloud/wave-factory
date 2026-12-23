@@ -137,6 +137,8 @@ impl World {
             "RUSTC_WRAPPER",
             "CARGO_BUILD_RUSTC_WRAPPER",
             "RUSTC_WORKSPACE_WRAPPER",
+            // Set when nextest runs these tests; a test program then leaves no record.
+            "NEXTEST",
         ] {
             command.env_remove(key);
         }

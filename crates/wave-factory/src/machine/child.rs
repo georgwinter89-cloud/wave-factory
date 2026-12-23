@@ -37,8 +37,14 @@ extern "C" fn pass_on(signal: libc::c_int, info: *mut libc::siginfo_t, _: *mut l
     }
 }
 
+pub struct Ended {
+    pub status: ExitStatus,
+    /// Why some of the output has not reached the caller.
+    pub lost: Option<io::Error>,
+}
+
 /// Runs the program to its end. No thread may start for that: a signal has to find this one, and the program goes with it.
-pub fn run(mut command: Command, output: Option<Tee>) -> io::Result<ExitStatus> {
+pub fn run(mut command: Command, output: Option<Tee>) -> io::Result<Ended> {
     let own = std::process::id() as i32;
     let priority = own_oom_priority().max(FIRST_TO_GO).to_string();
     // From here to the start of the child a signal waits: it would find nobody to go to.
@@ -71,13 +77,15 @@ pub fn run(mut command: Command, output: Option<Tee>) -> io::Result<ExitStatus> 
     restore(&before)?;
     let mut child = started?;
     drop(command);
-    if let Some(output) = output {
-        output.pass_on(|| has_ended(child.id(), libc::WNOHANG))?;
-    }
+    // The program has started, so whatever goes wrong with its output, its end is waited for.
+    let passed_on = output.map(|output| output.pass_on(|| has_ended(child.id(), libc::WNOHANG)));
     while !has_ended(child.id(), 0)? {}
     // It has ended, but its number is its own until it is waited for.
     CHILD.store(0, Ordering::Relaxed);
-    child.wait()
+    Ok(Ended {
+        status: child.wait()?,
+        lost: passed_on.and_then(Result::err),
+    })
 }
 
 /// Ends this process by the signal that ended the program; comes back when that signal ends nobody.

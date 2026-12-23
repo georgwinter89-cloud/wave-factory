@@ -5,6 +5,10 @@ use std::sync::OnceLock;
 
 /// Stands for what was hidden, as on Wellenblick's page.
 const HIDDEN: &str = "•••";
+/// What the patterns call the first line of a private key.
+const KEY: &str = "private key";
+/// Kept of a test's name.
+pub const NAME: usize = 1000;
 
 pub struct Hidden {
     pub text: String,
@@ -21,12 +25,18 @@ pub fn hide(line: &str) -> Hidden {
     let mut is_key = false;
     for hit in patterns.secrets(line, Writing::Text).iter().rev() {
         // The key itself may stand on the same line, with its line ends written as \n.
-        let is_begin = line[hit.at.clone()].starts_with("-----BEGIN");
+        let is_begin = hit.name == KEY;
         let end = if is_begin { text.len() } else { hit.at.end };
         text.replace_range(hit.at.start..end, HIDDEN);
         is_key |= is_begin;
     }
     Hidden { text, is_key }
+}
+
+/// A test's name as it is kept. A program can make names of what it works with, so secrets go here too, before the cut. Every place
+/// that reads a name has to use this, or the names do not match each other.
+pub fn kept_name(name: &str) -> String {
+    cut(&hide(name).text, NAME).to_string()
 }
 
 /// At most so many bytes, cut between two characters.
