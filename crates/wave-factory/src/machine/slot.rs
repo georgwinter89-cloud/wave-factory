@@ -8,7 +8,7 @@ use super::owner::Owner;
 use super::queue::Queue;
 use super::runtime::{self, RUN_LINK, RUSTC_LINK, note_once};
 use super::settings::Settings;
-use super::slice::Slice;
+use super::slice::{Ends, Slice};
 use crate::desk;
 use crate::fail::{OrBroken, Res};
 use crate::locks::{Lock, Task};
@@ -20,10 +20,13 @@ use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Set for everything that runs in a slot: a compiler that a test starts would else wait for the test to end.
 const INSIDE: &str = "WAVE_FACTORY_SLOT";
+
+/// How old the settings may be that a waiting one goes by.
+const NEWS: Duration = Duration::from_secs(1);
 
 /// The exit code when the program was called by one of the names that cargo gets, None when by its own.
 pub fn called_as_link(words: &[OsString]) -> Option<Res<u8>> {
@@ -37,9 +40,15 @@ pub fn called_as_link(words: &[OsString]) -> Option<Res<u8>> {
 
 /// `wave-factory slot <program> <args...>`, for whatever is not started by cargo.
 pub fn slot(words: &[OsString]) -> Res<u8> {
-    if !words.first().is_some_and(|program| is_compiler(program)) {
+    if words.first().is_some_and(|program| is_compiler(program)) {
+        compiler(words)
+    } else {
         in_slot(words, stem(words))
-    } else if asks_only(words) {
+    }
+}
+
+fn compiler(words: &[OsString]) -> Res<u8> {
+    if asks_only(words) {
         become_program(words)
     } else {
         in_slot(words, crate_of(words))
@@ -49,19 +58,14 @@ pub fn slot(words: &[OsString]) -> Res<u8> {
 /// cargo calls `<wrapper> <rustc> <args>`, and for clippy `<wrapper> <clippy-driver> <rustc> <args>`.
 fn compile(words: &[OsString]) -> Res<u8> {
     let kept: Vec<OsString> = kept::wrapper().into_iter().collect();
-    let words = [&kept, words].concat();
-    if asks_only(&words) {
-        become_program(&words)
-    } else {
-        in_slot(&words, crate_of(&words))
-    }
+    compiler(&[&kept, words].concat())
 }
 
 /// cargo calls `<runner> <program> <args>` for tests, benchmarks and doc tests, but for `cargo run` as well. That one may
 /// be a server that runs for hours, so it takes no slot.
 fn run(words: &[OsString]) -> Res<u8> {
     let started = words.first().map(Path::new).unwrap_or(Path::new(""));
-    let all = [kept::runner(started), words.to_vec()].concat();
+    let all = [kept::runner(started)?, words.to_vec()].concat();
     if is_built_to_run(started) {
         become_program(&all)
     } else {
@@ -194,7 +198,7 @@ fn in_slot(words: &[OsString], what: String) -> Res<u8> {
 fn wait(what: &str) -> Res<Lock> {
     let folder = runtime::folder()?;
     // What is wrong in the file `shell` has said.
-    let settings = Settings::load().unwrap_or_default();
+    let settings = || Settings::in_force().settings;
     let owner = Owner::here();
     let task = Task {
         project: owner.as_ref().map(|o| o.name.clone()).unwrap_or_default(),
@@ -202,36 +206,61 @@ fn wait(what: &str) -> Res<Lock> {
         what: what.into(),
     };
     let slice = Slice::shared().ok().filter(Slice::holds_me);
-    let has_room = || {
+    let has_room = |reserve: u64| {
         let left = slice
             .as_ref()
             .and_then(|s| Some(s.limit()?.saturating_sub(s.used()?)));
         // What cannot be read does not count: without a slice only the computer's memory does.
         let least = [memory::available(), left].into_iter().flatten().min();
-        least.is_none_or(|free| free >= settings.reserve())
+        least.is_none_or(|free| free >= reserve)
+    };
+    // The owner may change the settings while this one waits, and it holds up everybody behind it.
+    let (mut now, mut read) = (settings(), Instant::now());
+    let may_start = |held: usize| {
+        if read.elapsed() > NEWS {
+            (now, read) = (settings(), Instant::now());
+        }
+        held < now.slot_count() && has_room(now.reserve())
     };
     let _watch = Watch::parent();
     let agent = desk::agent().unwrap_or_default();
-    Queue::new(folder, settings.slot_count()).take(&agent, &task, has_room)
+    Queue::new(folder).take(&agent, &task, may_start)
 }
 
 /// The one place where a program in a slot is started and waited for.
 fn run_in(words: &[OsString], what: &str, lock: Lock) -> Res<u8> {
     let slice = Slice::shared().ok().filter(Slice::holds_me);
-    let killed = || slice.as_ref().and_then(Slice::killed);
-    let before = killed();
+    let ends = || slice.as_ref().and_then(Slice::ends);
+    let before = ends();
     let mut program = command(words);
     program.env(INSIDE, "1");
     let status = child::run(program).or_broken(|| cannot_start(words))?;
-    let after = killed();
+    let after = ends();
     drop(lock);
-    if status.signal() == Some(libc::SIGKILL) && before.is_some() && after > before {
-        out::note(format!(
-            "{what} was ended because all projects together reached the shared memory limit. The code is not the reason: \
-             run it again. `wave-factory machine` shows what else is running"
-        ));
+    if status.signal() == Some(libc::SIGKILL)
+        && let Some(why) = before.zip(after).and_then(|(b, a)| why_killed(b, a))
+    {
+        out::note(format!("{what} was ended because {why}"));
     }
     end_like(status)
+}
+
+/// What the kernel's counters say about a program that was killed between the two; None when it was not the kernel.
+fn why_killed(before: Ends, after: Ends) -> Option<&'static str> {
+    if after.killed <= before.killed {
+        None
+    } else if after.at_limit > before.at_limit {
+        Some(
+            "all projects together reached the shared memory limit. The code is not the reason: run it again. \
+             `wave-factory machine` shows what else is running",
+        )
+    } else {
+        Some(
+            "the whole computer ran out of memory, though the shared memory limit was not reached. The code is not the \
+             reason: run it again. When it happens often, a lower limit or fewer slots leave more for everything else: \
+             `wave-factory machine set`",
+        )
+    }
 }
 
 /// Ends as the program did, so that cargo and a shell see and say the same as without a slot.
@@ -310,6 +339,20 @@ mod tests {
             crate_name(&words("rustc --crate-name=probe -")).unwrap(),
             "probe"
         );
+    }
+
+    #[test]
+    fn a_killed_program_hears_which_memory_ran_out() {
+        let ends = |killed, at_limit| Ends { killed, at_limit };
+        let why = |after| why_killed(ends(2, 5), after);
+        assert_eq!(why(ends(2, 5)), None, "somebody else killed it");
+        assert_eq!(why(ends(2, 6)), None);
+        assert!(
+            why(ends(3, 6))
+                .unwrap()
+                .contains("the shared memory limit. The code")
+        );
+        assert!(why(ends(3, 5)).unwrap().contains("the whole computer"));
     }
 
     #[test]

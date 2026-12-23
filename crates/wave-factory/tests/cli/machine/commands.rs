@@ -37,6 +37,11 @@ fn a_change_is_written_and_what_cannot_be_is_refused() {
     w.run(&["machine", "set"]).expect(2, &["nothing to set"]);
     w.run(&["machine", "set", "--memory-gb", "900000"])
         .expect(1, &["this computer has only"]);
+    // Above the 70 percent that hold without a limit of one's own there would never be room.
+    let total = wave_factory::machine::state().total.unwrap() >> 30;
+    let most = (total * 9 / 10).max(1).to_string();
+    let zero = ["machine", "set", "--memory-gb", "0", "--reserve-gb", &most];
+    w.run(&zero).expect(1, &["never be room"]);
     w.run(&["machine", "set", "--slots", "5000"])
         .expect(1, &["1024 at most"]);
     for args in [
@@ -91,7 +96,7 @@ fn the_gate_uses_the_queue_and_part_b_names_who_else_builds() {
     w.write("wave-factory.toml", &steps);
     w.commit("Another gate");
     // A red step shows its output.
-    let wrapper = format!("run/wave-factory/rustc-slot project={}", w.root.display());
+    let wrapper = format!("/rustc-slot project={}", w.root.display());
     w.run(&["gate", "a", "--wave", "001-parser"])
         .expect(1, &[&wrapper]);
     let quiet = w.run(&["gate", "b", "--wave", "001-parser"]).expect(0, &[]);
@@ -111,6 +116,42 @@ fn the_gate_uses_the_queue_and_part_b_names_who_else_builds() {
     w.run(&["gate", "a", "--wave", "001-parser"])
         .expect(1, &["wrapper= project=\n"]);
     ran(&mut shell(&w, "true")).expect(0, &[]);
+}
+
+/// The two other commands that build, also when a person starts them in a terminal.
+#[test]
+fn precheck_and_a_rerun_use_the_queue_as_well() {
+    let w = protected("");
+    let seen = "echo wrapper=$RUSTC_WRAPPER; exit 1";
+    let config = format!(
+        "[project]\nname = \"parser\"\n[gate]\nmin_free_gb = 0\n[[precheck]]\nname = \"where\"\nrun = \"{seen}\"\n"
+    );
+    w.write("wave-factory.toml", &config);
+    for args in [&["precheck"][..], &["reds", "rerun", "sh", "-c", seen]] {
+        let ran = w.run(args).expect(1, &["wrapper=/", "/rustc-slot"]);
+        assert!(!ran.out.contains("wrapper=\n"), "{}", ran.out);
+    }
+}
+
+/// Somebody may keep the settings in another folder and only link to them.
+#[test]
+fn a_linked_file_of_settings_stays_a_link() {
+    let w = protected("slots = 7");
+    let (link, kept) = (
+        settings_file(&w),
+        w.dir.path().join("dotfiles/machine.toml"),
+    );
+    std::fs::create_dir(kept.parent().unwrap()).unwrap();
+    std::fs::rename(&link, &kept).unwrap();
+    std::os::unix::fs::symlink(&kept, &link).unwrap();
+    w.run(&["machine", "set", "--slots", "3"]).expect(0, &[]);
+    w.run(&["machine", "unprotect", "."]).expect(0, &[]);
+    assert!(link.is_symlink());
+    let text = std::fs::read_to_string(&kept).unwrap();
+    assert!(
+        text.contains("slots = 3") && !text.contains("[[project]]"),
+        "{text}"
+    );
 }
 
 #[test]

@@ -1,10 +1,12 @@
 //! Small work with files that several commands share.
 
+use crate::clock;
 use crate::fail::{OrBroken, Res};
 use std::fs::Permissions;
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Makes the folder and what is missing above it.
 pub fn make_folder(path: &Path) -> Res<()> {
@@ -25,41 +27,74 @@ pub fn make_private_folder(path: &Path) -> Res<()> {
     Ok(())
 }
 
-/// Puts a file in place in one step: beside, then renamed, so that a reader never sees half of it.
+/// Removes a file; that it is gone already is fine.
+pub fn remove(path: &Path) -> Res<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(e).or_broken(|| format!("cannot remove {}", path.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Puts a file of the factory in place in one step: beside, then renamed, so that a reader never sees half of it.
 pub fn replace(path: &Path, text: &str) -> Res<()> {
-    replace_with(path, text, 0o666, false)
+    replace_own(path, text, 0o666)
 }
 
 /// The same for a file that only its owner may read.
 pub fn replace_private(path: &Path, text: &str) -> Res<()> {
-    replace_with(path, text, 0o600, false)
+    replace_own(path, text, 0o600)
 }
 
-/// The same with exactly this mode.
-pub fn replace_as(path: &Path, text: &str, mode: u32) -> Res<()> {
-    replace_with(path, text, mode, true)
-}
-
-/// `mode` holds from the first byte on, less what the user's umask takes away; `exactly` gives that back at the end.
-fn replace_with(path: &Path, text: &str, mode: u32, exactly: bool) -> Res<()> {
+/// `mode` is that of a new file, less what the user's umask takes away.
+fn replace_own(path: &Path, text: &str, mode: u32) -> Res<()> {
     let beside = path.with_extension("new");
-    let doing = || format!("cannot write {}", path.display());
     // One that a stopped run left would keep its own mode.
-    match std::fs::remove_file(&beside) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).or_broken(doing),
-        _ => {}
-    }
-    let mut new = std::fs::OpenOptions::new();
-    let new = new.write(true).create_new(true).mode(mode).open(&beside);
-    new.and_then(|mut file| {
-        file.write_all(text.as_bytes())?;
-        if exactly {
-            file.set_permissions(Permissions::from_mode(mode))?;
+    remove(&beside)?;
+    write_new(&beside, text, mode, false)
+        .and_then(|()| std::fs::rename(&beside, path))
+        .or_broken(|| format!("cannot write {}", path.display()))
+}
+
+/// The same, with exactly this mode, in a folder where others keep files too: the name beside is one that nobody else has,
+/// and nothing is removed that this call did not make.
+pub fn replace_as(path: &Path, text: &str, mode: u32) -> Res<()> {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let beside = path.with_file_name(format!(
+        ".{name}.wave-factory-{}-{}-{}",
+        std::process::id(),
+        clock::now_ms(),
+        COUNT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let doing = || format!("cannot write {}", path.display());
+    let done = write_new(&beside, text, mode, true).and_then(|()| std::fs::rename(&beside, path));
+    match done {
+        // What was there under that name is somebody else's.
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+            remove(&beside)?;
+            Err(e).or_broken(doing)
         }
-        Ok(())
-    })
-    .or_broken(doing)?;
-    std::fs::rename(&beside, path).or_broken(doing)
+        done => done.or_broken(doing),
+    }
+}
+
+/// `mode` holds from the first byte on; `exactly` also gives back what the user's umask has taken away.
+fn write_new(path: &Path, text: &str, mode: u32, exactly: bool) -> std::io::Result<()> {
+    let mut new = std::fs::OpenOptions::new();
+    let mut file = new.write(true).create_new(true).mode(mode).open(path)?;
+    file.write_all(text.as_bytes())?;
+    if exactly {
+        file.set_permissions(Permissions::from_mode(mode))?;
+    }
+    Ok(())
+}
+
+/// The mode of a file, None when there is none.
+pub fn mode(path: &Path) -> Option<u32> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some(meta.permissions().mode() & 0o7777)
 }
 
 /// A file's text, None when there is no such file.

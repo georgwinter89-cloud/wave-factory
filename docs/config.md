@@ -246,11 +246,11 @@ path = "/home/alice/csvlite"
 |---|---|---|
 | `memory_gb` | `0` | In whole gigabytes, for the commands of all protected projects together. 0 means 70 percent of the computer's memory. It must be above `reserve_gb`. |
 | `slots` | `0` | Compilers and test programs that run at the same time, of all protected projects together. 0 means the number of cores. |
-| `reserve_gb` | `2` | A new one starts only when the computer and the limit each have this much left. One always runs. 0 turns the look at the memory off. |
+| `reserve_gb` | `2` | On a computer with less than 8 GB the default is a quarter of its memory. A new one starts only when the computer and the limit each have this much left. One always gets on. 0 turns the look at the memory off. |
 | `[[project]]` `path` | none | The main checkout of a protected project. |
 
 Usually nobody edits the file: `wave-factory machine set --memory-gb 24 --slots 12` changes the values, and
 `wave-factory machine protect <folder>` and `wave-factory machine unprotect <folder>` the list. They write the file anew, so comments
-of your own are lost. A limit that you change by hand holds once no command of a protected project runs any more;
-`wave-factory machine set` gives it to the running ones at once. An unknown key is an error in `wave-factory doctor`; the commands of
+of your own are lost. A limit that you change by hand holds from the next command of a protected project on, also for those that
+run by then; `wave-factory machine set` gives it to them at once. An unknown key is an error in `wave-factory doctor`; the commands of
 your sessions go on with the defaults and say so once.

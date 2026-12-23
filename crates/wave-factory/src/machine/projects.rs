@@ -67,9 +67,16 @@ pub fn remember(root: &Path) -> Res<()> {
         return Ok(());
     }
     let _lock = changing()?;
-    // Read again: another session may have added one while this one waited.
+    add_known(&root)
+}
+
+/// The caller holds [`changing`]; `root` is canonical.
+fn add_known(root: &Path) -> Res<()> {
     let mut list = known()?;
-    list.push(root);
+    if list.iter().any(|known| known == root) {
+        return Ok(());
+    }
+    list.push(root.into());
     list.retain(|root| root.is_dir());
     list.sort();
     list.dedup();
@@ -78,7 +85,7 @@ pub fn remember(root: &Path) -> Res<()> {
 }
 
 fn known_file() -> Res<PathBuf> {
-    Ok(project::state_home()?.join("wave-factory/projects.json"))
+    Ok(project::state_root()?.join("projects.json"))
 }
 
 fn known() -> Res<Vec<PathBuf>> {
@@ -112,21 +119,21 @@ fn builders_outside() -> Res<Vec<PathBuf>> {
         processes::all().filter(|pid| BUILDERS.contains(&processes::name(*pid).as_str()));
     let outside = builders.filter(|pid| slice.holds(*pid) == Some(false));
     // Of other users' processes the folder cannot be read.
-    Ok(outside
-        .filter_map(|pid| std::fs::read_link(format!("/proc/{pid}/cwd")).ok())
-        .collect())
+    Ok(outside.filter_map(processes::folder).collect())
 }
 
 /// Puts the project on the list and the entry into its settings for Claude Code. What it says is for the owner.
 pub fn protect(folder: &Path) -> Res<Vec<String>> {
     desk::not_an_agent("wave-factory machine protect")?;
     let root = main_checkout(folder)?;
-    let owner = Owner::of(&root);
+    let owner = Owner::named(&root)?;
     let _lock = changing()?;
     // Everything that can be wrong is asked before anything is written.
     let mut settings = Settings::load()?;
     claude::may_add(&owner)?;
     let tracked = git::tracks(&root, claude::SETTINGS)?;
+    // It stays known when the protection ends, and can be offered again.
+    add_known(&root)?;
     claude::write_script(&owner)?;
     let added = claude::add(&owner)?;
     let listed = settings.protects(&root);

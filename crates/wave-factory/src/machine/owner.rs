@@ -1,8 +1,9 @@
 //! The project that a command belongs to, as the slice and the queue know it.
 
 use crate::config::FILE;
-use crate::fail::Res;
-use crate::init;
+use crate::fail::{OrBroken, Res};
+use crate::files;
+use crate::names;
 use crate::project;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -14,6 +15,7 @@ pub const PROJECT: &str = "WAVE_FACTORY_PROJECT";
 /// The longest name that still fits into a unit's, with every letter of it escaped.
 const LONGEST: usize = 40;
 
+/// A project on this computer that a command, a slot or memory belongs to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owner {
     pub name: String,
@@ -32,26 +34,42 @@ struct Name {
 }
 
 impl Owner {
-    /// The project with this main checkout. One without a readable wave-factory.toml is called like its folder: a
-    /// protected project need not use the factory, and a mistake in that file must not stop its commands.
-    pub fn of(root: &Path) -> Owner {
-        let text = std::fs::read_to_string(root.join(FILE)).ok();
-        let named = text.and_then(|text| toml::from_str::<Named>(&text).ok());
-        let name = named.map(|n| n.project.name).filter(|n| !n.is_empty());
-        let name = name.unwrap_or_else(|| {
-            let folder = root.file_name().unwrap_or_default().to_string_lossy();
-            Some(init::plain_name(&folder))
-                .filter(|name| !name.is_empty())
-                .unwrap_or_else(|| "project".into())
-        });
-        Owner {
+    /// The project with this main checkout, to run its commands: a mistake in wave-factory.toml must not stop them, so it
+    /// is then called like its folder.
+    pub(super) fn of(root: &Path) -> Owner {
+        Owner::named(root).unwrap_or_else(|_| Owner::like_its_folder(root))
+    }
+
+    /// The same, to write into its state folder: the name decides which one that is, so it has to be a good one. A project
+    /// without the file is called like its folder, because a protected project need not use the factory.
+    pub(super) fn named(root: &Path) -> Res<Owner> {
+        let file = root.join(FILE);
+        let Some(text) = files::text(&file)? else {
+            return Ok(Owner::like_its_folder(root));
+        };
+        let doing = || file.display().to_string();
+        let name = toml::from_str::<Named>(&text)
+            .or_broken(doing)?
+            .project
+            .name;
+        names::file_name("[project] name", &name).or_broken(doing)?;
+        Ok(Owner {
             name,
+            root: root.into(),
+        })
+    }
+
+    fn like_its_folder(root: &Path) -> Owner {
+        let folder = root.file_name().unwrap_or_default().to_string_lossy();
+        let name = Some(names::plain_name(&folder)).filter(|name| !name.is_empty());
+        Owner {
+            name: name.unwrap_or_else(|| "project".into()),
             root: root.into(),
         }
     }
 
     /// The project of the current command.
-    pub fn here() -> Option<Owner> {
+    pub(super) fn here() -> Option<Owner> {
         if let Some(root) = std::env::var_os(PROJECT).filter(|root| !root.is_empty()) {
             return Some(Owner::of(Path::new(&root)));
         }
@@ -60,7 +78,7 @@ impl Owner {
     }
 
     /// The name and what tells it apart from another project of the same name.
-    pub fn id(&self) -> String {
+    pub(super) fn id(&self) -> String {
         let name: String = self.name.chars().take(LONGEST).collect();
         let folder = project::state_dir(Path::new(""), &name, &self.root);
         let id = folder.file_name().unwrap_or_default();
@@ -68,7 +86,7 @@ impl Owner {
     }
 
     /// Its state folder, which `init` and the script for Claude Code share.
-    pub fn state(&self) -> Res<PathBuf> {
+    pub(super) fn state(&self) -> Res<PathBuf> {
         let home = project::state_home()?;
         Ok(project::state_dir(&home, &self.name, &self.root))
     }

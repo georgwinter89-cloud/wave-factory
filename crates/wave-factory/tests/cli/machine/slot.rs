@@ -1,205 +1,10 @@
 //! `slot`, and cargo sent through it by `shell`.
 
-use super::{holds, list, protected, protected_in, ran, runtime, shell, shows};
-use crate::harness::{Ran, World, finish, pid_in, runs, send, spawn, wait_for, write};
-use std::path::{Path, PathBuf};
+use super::{
+    PROGRAM, cargo, holds, link, most, notes, package, protected, protected_in, ran, shell,
+};
+use crate::harness::{Ran, finish, pid_in, send, spawn, write};
 use std::process::Command;
-use std::time::Duration;
-
-const PROGRAM: &str = env!("CARGO_BIN_EXE_wave-factory");
-
-/// A line with cargo, which finds no settings and no crates of the developer.
-fn cargo(w: &World, line: &str) -> Command {
-    let mut command = shell(w, line);
-    command
-        .env("CARGO_HOME", w.dir.path().join("cargo"))
-        .env("CARGO_NET_OFFLINE", "true");
-    command
-}
-
-fn started(w: &World, name: &str) -> bool {
-    w.dir.path().join(format!("{name}.pid")).exists()
-}
-
-/// Waits until that many stand in the queue: only then the next one is behind them.
-#[track_caller]
-fn waiting(w: &World, n: usize) {
-    shows(w, &[&format!(", {n} waiting")]);
-    // The first of them has the queue's lock, the others wait for it in the kernel.
-    let line = runtime(w).join("queue.lock");
-    let inode = std::os::unix::fs::MetadataExt::ino(&line.metadata().unwrap());
-    wait_for("the kernel's list", || {
-        let locks = std::fs::read_to_string("/proc/locks").unwrap();
-        let blocked = locks
-            .lines()
-            .filter(|l| l.contains("->") && l.contains(&format!(":{inode} ")));
-        (blocked.count() + 1 >= n).then_some(())
-    });
-}
-
-/// A package that needs no other one.
-fn package(folder: &Path, files: &[(&str, &str)]) {
-    write(
-        &folder.join("Cargo.toml"),
-        "[package]\nname = \"tiny\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace]\n",
-    );
-    for (name, text) in files {
-        write(&folder.join(name), text);
-    }
-}
-
-/// A wrapper or a runner that writes down when a program starts and ends.
-fn notes(w: &World, name: &str) -> (PathBuf, PathBuf) {
-    let (script, log) = (
-        w.dir.path().join(name),
-        w.dir.path().join(format!("{name}.log")),
-    );
-    let text = format!(
-        "case \"$*\" in *-vV*|*___*) exec \"$@\";; esac\n\
-         echo \"start $*\" >> '{0}'; sleep 0.05; \"$@\"; code=$?; echo end >> '{0}'; exit $code",
-        log.display()
-    );
-    w.script(&script, &text);
-    (script, log)
-}
-
-/// How many ran at the same time at most, and how many there were.
-fn most(log: &Path) -> (i32, usize) {
-    let text = std::fs::read_to_string(log).unwrap();
-    let (mut now, mut most) = (0, 0);
-    for line in text.lines() {
-        now += if line == "end" { -1 } else { 1 };
-        most = most.max(now);
-    }
-    assert_eq!(now, 0, "each has ended:\n{text}");
-    (most, text.lines().filter(|l| *l != "end").count())
-}
-
-#[test]
-fn two_cargos_together_never_have_more_than_the_slots() {
-    let w = protected("slots = 2\nreserve_gb = 0");
-    let (wrapper, log) = notes(&w, "sccache");
-    let other = w.root.parent().unwrap().join("other");
-    for root in [&w.root, &other] {
-        let members = ["a", "b", "c", "d"];
-        write(
-            &root.join("Cargo.toml"),
-            "[workspace]\nresolver = \"3\"\nmembers = [\"a\", \"b\", \"c\", \"d\"]\n",
-        );
-        for name in members {
-            let toml =
-                format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n");
-            write(&root.join(name).join("Cargo.toml"), &toml);
-            write(&root.join(name).join("src/lib.rs"), "#[test]\nfn t() {}\n");
-        }
-    }
-    let line = "cargo test -q --lib --workspace";
-    let key = format!(
-        "CARGO_TARGET_{}_UNKNOWN_LINUX_GNU_RUNNER",
-        std::env::consts::ARCH.to_uppercase()
-    );
-    let both = [&w.root, &other].map(|root| {
-        let mut command = cargo(&w, line);
-        // The same script for both, so that tests count beside compilers.
-        command
-            .current_dir(root)
-            .env("WAVE_FACTORY_PROJECT", &w.root);
-        spawn(command.env("RUSTC_WRAPPER", &wrapper).env(&key, &wrapper))
-    });
-    for child in both {
-        finish(child).expect(0, &["1 passed"]);
-    }
-    let (most, all) = most(&log);
-    assert_eq!(
-        all, 16,
-        "a compiler and a test program for each crate, all through the wrapper that was set"
-    );
-    assert_eq!(most, 2);
-}
-
-#[test]
-fn who_came_first_is_served_first_and_a_killed_one_gives_its_slot_back() {
-    let w = protected("slots = 1\nreserve_gb = 0");
-    let (mut first, _) = holds(&w, "first");
-    let program = pid_in(&w.dir.path().join("first.pid"));
-    let (second, second_go) = holds(&w, "second");
-    waiting(&w, 1);
-    let (mut gone, _) = holds(&w, "gone");
-    waiting(&w, 2);
-    let (last, last_go) = holds(&w, "last");
-    waiting(&w, 3);
-    let seen = shows(
-        &w,
-        &[
-            "holds: parser, first: sh (pid ",
-            "waits: parser, second: sh",
-        ],
-    );
-    assert!(
-        seen.contains(&format!("(pid {}, since", first.id())),
-        "{seen}"
-    );
-    assert!(!started(&w, "second"));
-
-    // One that is killed while it waits holds nobody up.
-    send(gone.id(), "KILL");
-    gone.wait().unwrap();
-    send(first.id(), "KILL");
-    first.wait().unwrap();
-    pid_in(&w.dir.path().join("second.pid"));
-    wait_for("the end of the killed one's program", || {
-        (!runs(program)).then_some(())
-    });
-    assert!(!started(&w, "last") && !started(&w, "gone"));
-    std::fs::write(second_go, "").unwrap();
-    finish(second).expect(0, &[]);
-    pid_in(&w.dir.path().join("last.pid"));
-    std::fs::write(last_go, "").unwrap();
-    finish(last).expect(0, &[]);
-    let left = std::fs::read_dir(runtime(&w)).unwrap();
-    let left = left.filter(|f| {
-        f.as_ref()
-            .unwrap()
-            .file_name()
-            .to_string_lossy()
-            .starts_with("wait-")
-    });
-    assert_eq!(left.count(), 0, "nobody's place in the queue stays");
-}
-
-#[test]
-fn without_room_nothing_new_starts_but_one_always_does() {
-    let kb = |name: &str| -> u64 {
-        let text = std::fs::read_to_string("/proc/meminfo").unwrap();
-        let line = text.lines().find(|l| l.starts_with(name)).unwrap();
-        line.split_whitespace().nth(1).unwrap().parse().unwrap()
-    };
-    // As much as may be asked for: a computer that runs this test has less free.
-    let reserve = (kb("MemTotal:") * 1024).div_ceil(1 << 30) - 1;
-    if kb("MemAvailable:") >> 20 >= reserve {
-        eprintln!("not tested: nearly all of this computer's memory is free");
-        return;
-    }
-    let w = protected(&format!("slots = 8\nreserve_gb = {reserve}"));
-    let (first, first_go) = holds(&w, "first");
-    pid_in(&w.dir.path().join("first.pid"));
-    let (second, second_go) = holds(&w, "second");
-    waiting(&w, 1);
-    // Many looks of the one that waits.
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(!started(&w, "second"));
-    std::fs::write(first_go, "").unwrap();
-    finish(first).expect(0, &[]);
-    pid_in(&w.dir.path().join("second.pid"));
-    // With room the next one starts beside it.
-    list(&w, "slots = 8\nreserve_gb = 0");
-    let (third, third_go) = holds(&w, "third");
-    pid_in(&w.dir.path().join("third.pid"));
-    for (child, go) in [(second, second_go), (third, third_go)] {
-        std::fs::write(go, "").unwrap();
-        finish(child).expect(0, &[]);
-    }
-}
 
 #[test]
 fn a_question_and_cargo_run_need_no_slot() {
@@ -216,7 +21,7 @@ fn a_question_and_cargo_run_need_no_slot() {
     for line in ["cargo run -q", "cargo run -q --example shown"] {
         finish(spawn(&mut cargo(&w, line))).expect(0, &["it runs"]);
     }
-    let link = runtime(&w).join("rustc-slot");
+    let link = link(&w, "rustc-slot");
     for question in ["-vV", "--print=cfg"] {
         let mut command = w.program(&w.root, &["slot", "rustc", question]);
         finish(spawn(&mut command)).expect(0, &[]);
@@ -273,6 +78,59 @@ fn clippy_and_doc_tests_go_through_the_queue_with_what_was_set() {
     assert!(!compiled.exists());
 }
 
+/// cargo's settings may lie in a file that another one includes, or in the folder cargo was started in and not in that of
+/// the workspace, or in the environment. A runner may have a condition that only the compiler knows.
+#[test]
+fn what_was_set_for_cargo_is_found_wherever_cargo_finds_it() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    let (included, included_log) = notes(&w, "included");
+    let (nearer, nearer_log) = notes(&w, "nearer");
+    let (runner, tested) = notes(&w, "runner");
+    let include = format!(
+        "[build]\nrustc-wrapper = \"{}\"\n[target.'cfg(target_has_atomic = \"8\")']\nrunner = \"{}\"\n\
+         [target.'cfg(invented)']\nrunner = \"/nowhere/runner\"\n",
+        included.display(),
+        runner.display()
+    );
+    package(
+        &w.root,
+        &[
+            ("src/lib.rs", "#[test]\nfn t() {}\n"),
+            (
+                ".cargo/config.toml",
+                "include = [\"../inc/first.toml\", { path = \"../inc/last.toml\" }]\n",
+            ),
+            (
+                "inc/first.toml",
+                "[build]\nrustc-wrapper = \"/nowhere/wrapper\"\n",
+            ),
+            ("inc/last.toml", &include),
+            (
+                "sub/.cargo/config.toml",
+                &format!("[build]\nrustc-wrapper = \"{}\"\n", nearer.display()),
+            ),
+        ],
+    );
+    finish(spawn(&mut cargo(&w, "cargo test -q --lib"))).expect(0, &["1 passed"]);
+    assert_eq!((most(&included_log).1, most(&tested).1), (1, 1));
+    finish(spawn(&mut cargo(&w, "cd sub && cargo build -q"))).expect(0, &[]);
+    assert_eq!((most(&included_log).1, most(&nearer_log).1), (1, 1));
+    // The environment counts before the files.
+    let mut set = cargo(&w, "cargo build -q --release");
+    set.env("CARGO_BUILD_RUSTC_WRAPPER", &nearer);
+    finish(spawn(&mut set)).expect(0, &[]);
+    assert_eq!((most(&included_log).1, most(&nearer_log).1), (1, 2));
+}
+
+/// Usual for an agent of a protected session: it runs `wave-factory precheck`, and that sends cargo to the queue again.
+#[test]
+fn a_command_of_the_program_inside_a_line_builds_once_through_the_queue() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    package(&w.root, &[("src/lib.rs", "#[test]\nfn t() {}\n")]);
+    let line = format!("'{PROGRAM}' shell -- 'cargo test -q --lib'");
+    finish(spawn(&mut cargo(&w, &line))).expect(0, &["1 passed"]);
+}
+
 #[test]
 fn a_program_in_a_slot_ends_as_it_would_alone() {
     let w = protected("");
@@ -308,42 +166,20 @@ fn a_program_in_a_slot_ends_as_it_would_alone() {
     send(child.id(), "TERM");
     finish(child).expect(5, &["asked"]);
 
+    // What was ignored before, as by `nohup`, stays ignored: bit 0 is that of HUP.
+    let line = format!("trap '' HUP; exec '{PROGRAM}' slot grep SigIgn /proc/self/status");
+    let ignored = ran(&mut shell(&w, &line)).expect(0, &[]).out;
+    let ignored = ignored.trim().trim_start_matches("SigIgn:").trim();
+    assert_eq!(
+        u64::from_str_radix(ignored, 16).unwrap() & 1,
+        1,
+        "{ignored}"
+    );
+
     let adj = ran(&mut slot("cat /proc/self/oom_score_adj; ulimit -c")).out;
     let first: i32 = adj.lines().next().unwrap().parse().unwrap();
     assert!(first >= 800, "a build is the first to go: {first}");
     ran(&mut w.program(&w.root, &["slot", "/nowhere/program"])).expect(2, &["cannot start"]);
-}
-
-#[test]
-fn a_slot_ends_with_its_program_and_a_waiting_one_with_its_cargo() {
-    let w = protected("slots = 1\nreserve_gb = 0");
-    // What a program leaves running has no slot.
-    let daemon = w.dir.path().join("daemon");
-    let script = format!(
-        "setsid sleep 60 >/dev/null 2>&1 & echo $! > '{}'",
-        daemon.display()
-    );
-    ran(&mut w.program(&w.root, &["slot", "sh", "-c", &script])).expect(0, &[]);
-    let left = pid_in(&daemon);
-    assert!(runs(left));
-    shows(&w, &["slots: 1, 0 held"]);
-    send(left, "KILL");
-
-    let (holder, go) = holds(&w, "holder");
-    pid_in(&w.dir.path().join("holder.pid"));
-    // As cargo starts it, which is then killed.
-    let never = w.dir.path().join("never");
-    let script = format!("'{PROGRAM}' slot touch '{}'; true", never.display());
-    let mut command = Command::new("sh");
-    w.prepare(command.current_dir(&w.root).args(["-c", &script]));
-    let mut parent = spawn(&mut command);
-    waiting(&w, 1);
-    send(parent.id(), "KILL");
-    parent.wait().unwrap();
-    shows(&w, &[", 0 waiting"]);
-    std::fs::write(go, "").unwrap();
-    finish(holder).expect(0, &[]);
-    assert!(!never.exists());
 }
 
 #[test]

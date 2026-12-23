@@ -4,7 +4,7 @@
 
 use super::kept::{self, RUSTC_WRAPPER};
 use super::owner::{Owner, PROJECT};
-use super::runtime::{self, RUN_LINK, RUSTC_LINK, note_once};
+use super::runtime::{self, RUN_LINK, RUSTC_LINK, forget, note_once};
 use super::settings::Settings;
 use super::slice::Slice;
 use crate::fail::{OrBroken, Res};
@@ -38,43 +38,45 @@ pub fn enter(root: &Path) {
 /// Moves this process into the slice, and gives the variables that send cargo's programs to the queue. A project that is
 /// not on the owner's list gets neither. The list is read each time, because a session keeps the prefix it began with.
 fn protect(owner: &Owner) -> Variables {
-    let settings = match Settings::load() {
-        Ok(settings) if settings.protects(&owner.root) => settings,
-        Ok(_) => return Vec::new(),
-        // Nobody knows whether the project is on the list. The defaults protect more than they cost.
-        Err(e) => {
-            note_once(
-                "settings",
-                &format!("{e}\nuntil that is repaired the defaults hold"),
-            );
-            Settings::default()
-        }
-    };
+    let settings = Settings::in_force();
+    if !settings.protects(&owner.root) {
+        return Vec::new();
+    }
+    match &settings.wrong {
+        Some(wrong) => note_once("settings", wrong),
+        None => forget("settings"),
+    }
     let joined = Slice::shared().and_then(|slice| {
         if slice.holds_me() {
             return Ok(());
         }
-        slice.join(&owner.id(), settings.limit())
+        slice.join(&owner.id(), settings.settings.limit())
     });
-    if let Err(e) = joined {
-        note_once(
+    match joined {
+        Ok(()) => forget("slice"),
+        Err(e) => note_once(
             "slice",
             &format!(
                 "the shared memory limit does not hold here, the commands run without it: {e}"
             ),
-        );
+        ),
     }
-    variables(owner).unwrap_or_else(|e| {
-        note_once(
-            "slots",
-            &format!("compilers and tests do not wait for each other here: {e}"),
-        );
-        Vec::new()
-    })
+    match variables(owner) {
+        Ok(variables) => {
+            forget("slots");
+            variables
+        }
+        Err(e) => {
+            note_once(
+                "slots",
+                &format!("compilers and tests do not wait for each other here: {e}"),
+            );
+            Vec::new()
+        }
+    }
 }
 
 fn variables(owner: &Owner) -> Res<Variables> {
-    let folder = runtime::folder()?;
     let mut all = vec![(PROJECT.to_string(), owner.root.clone().into_os_string())];
     // What was set already is kept beside, and runs inside the slot. Ours is there in a command that a command starts.
     let mut put = |key: String, link: &Path| {
@@ -83,9 +85,9 @@ fn variables(owner: &Owner) -> Res<Variables> {
         }
         all.push((key, link.as_os_str().into()));
     };
-    let link = runtime::link(&folder, RUSTC_LINK)?;
+    let link = runtime::link(RUSTC_LINK)?;
     put(RUSTC_WRAPPER.into(), &link);
-    let link = runtime::link(&folder, RUN_LINK)?;
+    let link = runtime::link(RUN_LINK)?;
     // cargo takes this value apart at each space, and has no way to write one that belongs to a path.
     if link
         .as_os_str()

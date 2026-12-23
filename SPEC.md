@@ -310,23 +310,28 @@ of all **protected** projects share one memory limit, and their compilers and te
 there is no daemon. Only what is on the owner's list is protected; everything else runs as if this did not exist.
 
 **`machine.toml`** in `${XDG_CONFIG_HOME:-~/.config}/wave-factory/`: `memory_gb` (0 or missing: 70 percent of the computer's
-memory), `slots` (0 or missing: the number of cores), `reserve_gb` (missing: 2), and a `[[project]]` with `path`, the main
-checkout, for each protected project. Unknown keys and values that cannot work are errors. `machine set`, `protect` and
-`unprotect` write the file anew. `shell` and `slot` take a broken file for the defaults, and every project for a protected one.
+memory), `slots` (0 or missing: the number of cores), `reserve_gb` (missing: 2, or a quarter of the computer's memory when that
+is less), and a `[[project]]` with `path`, the main checkout, for each protected project. Unknown keys and values that cannot
+work are errors, such as a reserve that is not below the limit. `machine set`, `protect` and `unprotect` write the file anew; a
+link to it stays one. `shell` and `slot` take a broken file for the defaults, and every project for a protected one.
 
 **`shell <line>`** is what `CLAUDE_CODE_SHELL_PREFIX` leads to. It becomes `bash -c <line>` by exec, with the same process
 number, streams, descriptors and folder, and so with the same end. Before that, when the project is on the list:
 
 - It moves itself into a scope of its own in the slice `app-wavefactory-<project>.slice`, by a call to the user's systemd.
   That slice lies in `app-wavefactory.slice`, which has the limit (`MemoryMax`, no swap) and lies in `app.slice` beside the
-  apps. The first command gives it the limit. The project's slice has none and is there to be counted. In a command that is in
-  the slice already it does nothing. When the limit is reached, the kernel ends one program, not the whole command
-  (`OOMPolicy=continue`). `systemd-oomd`, which acts for the whole computer, chooses among single commands, not the slice.
-- It sets `RUSTC_WRAPPER` and `CARGO_TARGET_<host>_RUNNER` to two links to this program, `rustc-slot` and `run-slot` in the
-  runtime folder, and `WAVE_FACTORY_PROJECT` to the main checkout. What the two were set to before is kept in
+  apps. The first command gives it the limit, and so does the next one after a change of the settings; the slice stays until the
+  user logs out. The project's slice has none and is there to be counted. In a command that is in the slice already it does
+  nothing. When the limit is reached, the kernel ends one program, not the whole command (`OOMPolicy=continue`; before version
+  253 systemd has no such property for a scope, and it is left out). `systemd-oomd`, which acts for the whole computer,
+  chooses among single commands, not the slice.
+- It sets `RUSTC_WRAPPER` and `CARGO_TARGET_<host>_RUNNER` to two links to this program, `rustc-slot` and `run-slot`, and
+  `WAVE_FACTORY_PROJECT` to the main checkout. The links lie in the runtime folder, for each program file in a folder of its
+  own (8 hex of its path's hash, as in 3.2), so that another copy cannot turn them. What the two were set to before is kept in
   `WAVE_FACTORY_KEPT_<name>`.
 - It never stops the line. Without systemd, in a container, with a broken file, the line runs with what is left of the
-  protection, and one note on standard error, once per login and reason, says what is missing.
+  protection, and one note on standard error says what is missing: once for each reason, and again when it had worked in
+  between. systemd gets 2 seconds for an answer; when none comes, no command asks it for the next 30.
 
 The project is the one that `WAVE_FACTORY_PROJECT` names, else the one of the current folder. The list is read at every call,
 because a session keeps the prefix it began with.
@@ -336,17 +341,25 @@ signals are passed on, and it ends as the program did, also by a signal.
 
 - Slots are the files `slot-<n>.lock` in `$XDG_RUNTIME_DIR/wave-factory/` (mode 0700), taken with flock, with the lines of 3.2
   and `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along; what a program leaves
-  running has no slot. Whoever waits stands in a `wait-<pid>.lock` and blocks on `queue.lock`, so that who came first is served
-  first, across projects. One whose cargo is gone gives up.
+  running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
+  lock while an older `wait-` file is held gives it back. So who came first is served first, across projects. One whose cargo is
+  gone gives up.
 - A slot is given when one is free and the computer and the slice each have `reserve_gb` of memory free. Without room nothing
-  new starts, except when no slot is held: one always runs. Files that the kernel only keeps in memory count as free.
+  new starts, except when no slot is held. Files that the kernel only keeps in memory count as free. Changed settings count
+  within a second, also for those that wait.
+- One program always gets on. A test may hold a slot while its own cargo waits for a build folder, and the cargo that has the
+  folder waits for a slot. So when none of those that hold a slot has used the processor for 10 seconds, with all they
+  started (half a second does not count), the first in the queue starts beside them, whatever the number and the room.
+  `standstill.json` keeps what was seen, so that the next one need not wait as long again.
 - Compilers wait, also clippy's and those of build scripts that use `RUSTC_WRAPPER`; questions such as `rustc -vV` do not. Test
   programs, benchmarks and doc tests wait; what `cargo run` starts does not. A program that runs in a slot takes no second one,
   whatever it starts (`WAVE_FACTORY_SLOT`).
-- A wrapper or a runner that was set, in the environment or in cargo's `config.toml`, gets its call inside the slot.
+- A wrapper or a runner that was set, in the environment or in cargo's `config.toml` and what that includes, gets its call
+  inside the slot. For a runner under `cfg(...)` the compiler is asked what holds; when it does not answer, the program does
+  not start, because the runner may be there to lock it in.
 - The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
-  while the slice's counter of such ends rises, one line on standard error says that the memory limit was the reason and not
-  the code.
+  while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
+  the shared limit when the slice was at it, else the memory of the whole computer.
 - Outside the queue: compilers that nobody calls through cargo's wrapper, such as a C compiler or the ones inside `rustdoc`,
   and commands that set the two variables themselves. The memory limit holds for them all the same.
 
@@ -357,6 +370,8 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
 - Nothing else in the settings changes, not a byte, nor the file's mode; it is replaced as a whole. A file that is no valid
   JSON, a prefix that is not ours, a key that is there twice, and a link out of the project are refused. It says so when git
   tracks the file. The entry works from the session's next start.
+- The project's name becomes part of the script's path. A `wave-factory.toml` without a readable, valid name is therefore
+  refused here, while `shell` then calls the project like its folder.
 - The script names the project, because a command may start in a worktree elsewhere. When the program is gone, or an older one
   without `shell` has taken its place, it runs `bash -c` itself. Claude Code takes the value apart at its last ` -`: a state
   folder with that in its path is refused.

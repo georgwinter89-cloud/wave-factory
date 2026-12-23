@@ -32,7 +32,7 @@ pub fn print() -> Res<u8> {
             shown(limit)
         ),
         (None, Some(limit)) => format!(
-            "limit: {} for all protected projects together, from their next command on; none of them runs one now",
+            "limit: {} for all protected projects together, from their next command on; none has run one since the login",
             shown(limit)
         ),
         (None, None) => "limit: unknown".into(),
@@ -93,11 +93,7 @@ pub fn print() -> Res<u8> {
 
 /// One holder of a slot, or one that waits.
 pub fn said(work: &Work) -> String {
-    let project = if work.project.is_empty() {
-        "no project"
-    } else {
-        &work.project
-    };
+    let project = work.project.as_ref().map_or("no project", |p| &p.name);
     let agent = work.agent.as_ref().map(|agent| format!(", {agent}"));
     format!(
         "{project}{}: {} (pid {}, since {})",
@@ -110,7 +106,7 @@ pub fn said(work: &Work) -> String {
 
 /// What `init` says: the one line for Claude Code's settings, and the command that writes it after the owner's yes.
 pub fn propose(root: &std::path::Path) -> Res<()> {
-    let owner = Owner::of(root);
+    let owner = Owner::named(root)?;
     let protects = Settings::load()?.protects(root);
     if protects && claude::entry(root)? == claude::Entry::Ours {
         return Ok(());

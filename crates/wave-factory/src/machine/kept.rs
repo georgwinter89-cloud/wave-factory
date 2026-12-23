@@ -5,7 +5,9 @@
 mod cfg;
 
 use super::runtime;
+use crate::fail::Res;
 use crate::processes;
+use cfg::Facts;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};
@@ -46,20 +48,24 @@ pub fn wrapper() -> Option<OsString> {
     found.filter(|w| !w.is_empty() && !runtime::is_own(w))
 }
 
-/// The words to put before the program that cargo would run.
-pub fn runner(started: &Path) -> Vec<OsString> {
+/// The words to put before the program that cargo would run. An error when nobody can say which: a runner may be there to
+/// lock the program in, so it is never left out by a guess.
+pub fn runner(started: &Path) -> Res<Vec<OsString>> {
     let target = target_of(started);
     let words = match std::env::var_os(name(&runner_key(&target))) {
         Some(set) => {
             let set = set.to_string_lossy();
             set.split_whitespace().map(OsString::from).collect()
         }
-        None => configured_runner(&target, &configs()).unwrap_or_default(),
+        None => {
+            let configs = configs();
+            configured_runner(&target, &configs, || cfg::of(&target, &configs))?.unwrap_or_default()
+        }
     };
-    match words.first() {
+    Ok(match words.first() {
         Some(first) if !runtime::is_own(first) => words,
         _ => Vec::new(),
-    }
+    })
 }
 
 /// With `--target` its name is a folder in the program's path; without, the program is for this computer.
@@ -73,16 +79,36 @@ fn target_of(started: &Path) -> String {
     }
 }
 
-/// The table of the target itself counts before one with `cfg(...)`.
-fn configured_runner(target: &str, configs: &[(PathBuf, Table)]) -> Option<Vec<OsString>> {
-    let of = |fits: &dyn Fn(&str) -> bool| {
-        configs.iter().find_map(|(folder, config)| {
-            let targets = config.get("target")?.as_table()?;
-            let mut runners = targets.iter().filter(|(name, _)| fits(name));
-            runners.find_map(|(_, table)| words(folder, table.get("runner")?))
-        })
+/// The table of the target itself counts before one with `cfg(...)`. `facts` asks the compiler, which takes a moment, so
+/// it is only called when there is such a table with a runner.
+fn configured_runner(
+    target: &str,
+    configs: &[Config],
+    facts: impl FnOnce() -> Res<Facts>,
+) -> Res<Option<Vec<OsString>>> {
+    let mut runners = Vec::new();
+    for (folder, config) in configs {
+        let targets = config.get("target").and_then(Value::as_table);
+        for (name, table) in targets.into_iter().flatten() {
+            if let Some(words) = table.get("runner").and_then(|r| words(folder, r)) {
+                runners.push((name, words));
+            }
+        }
+    }
+    if let Some((_, words)) = runners.iter().find(|(name, _)| *name == target) {
+        return Ok(Some(words.clone()));
+    }
+    runners.retain(|(name, _)| cfg::is_condition(name));
+    let Some((first, _)) = runners.first() else {
+        return Ok(None);
     };
-    of(&|name| name == target).or_else(|| of(&|name| cfg::holds(name, target)))
+    let facts = facts().map_err(|e| {
+        e.after(&format!(
+            "cannot tell whether the runner of [target.{first:?}] is meant, so the program does not start"
+        ))
+    })?;
+    let mut runners = runners.into_iter();
+    Ok(runners.find_map(|(name, words)| cfg::holds(name, &facts).then_some(words)))
 }
 
 /// A runner is one text with spaces or a list of words.
@@ -110,9 +136,12 @@ fn program(folder: &Path, value: &str) -> OsString {
     }
 }
 
-/// The config files that count where cargo runs, the nearest first, each with the folder its paths begin at. One that
-/// cannot be read is left out: cargo has refused it before it called anybody.
-fn configs() -> Vec<(PathBuf, Table)> {
+/// A config file's content, with the folder its paths begin at.
+type Config = (PathBuf, Table);
+
+/// The config files that count where cargo runs, the nearest first. One that cannot be read is left out: cargo has refused
+/// it before it called anybody.
+fn configs() -> Vec<Config> {
     let Some(from) = cargo_s_folder() else {
         return Vec::new();
     };
@@ -122,23 +151,55 @@ fn configs() -> Vec<(PathBuf, Table)> {
         .or_else(|| Some(Path::new(&set("HOME")?).join(".cargo")));
     let mut folders: Vec<PathBuf> = from.ancestors().map(|a| a.join(".cargo")).collect();
     folders.extend(home.filter(|home| !folders.contains(home)));
-    let read = |folder: PathBuf| {
+    let mut all = Vec::new();
+    for folder in folders {
         let mut files = ["config", "config.toml"]
             .map(|name| folder.join(name))
             .into_iter();
-        let text = files.find_map(|file| std::fs::read_to_string(file).ok())?;
-        Some((folder.parent()?.into(), text.parse().ok()?))
+        if let Some(file) = files.find(|file| file.is_file()) {
+            read(&file, 0, &mut all);
+        }
+    }
+    all
+}
+
+/// Deeper than anybody nests; cargo itself refuses a circle.
+const DEEPEST: usize = 16;
+
+/// Adds the file and what it includes. As for cargo the file itself counts before those, and of those the last one first.
+fn read(file: &Path, depth: usize, all: &mut Vec<Config>) {
+    let text = std::fs::read_to_string(file).ok();
+    let table = text.and_then(|text| text.parse::<Table>().ok());
+    let (Some(table), Some(folder)) = (table, file.parent()) else {
+        return;
     };
-    folders.into_iter().filter_map(read).collect()
+    let included: Vec<PathBuf> = match table.get("include") {
+        Some(Value::Array(list)) => list.iter().filter_map(included).collect(),
+        Some(one) => included(one).into_iter().collect(),
+        None => Vec::new(),
+    };
+    // Paths in a config begin at the folder that holds the file's own folder, which is usually `.cargo`.
+    all.push((folder.parent().unwrap_or(folder).into(), table));
+    if depth < DEEPEST {
+        for path in included.iter().rev() {
+            read(&folder.join(path), depth + 1, all);
+        }
+    }
+}
+
+/// An entry of `include`: a path, or a table that has it as `path`.
+fn included(entry: &Value) -> Option<PathBuf> {
+    let path = entry.as_str().or_else(|| entry.get("path")?.as_str())?;
+    Some(path.into())
 }
 
 /// cargo gives rustc and the tests folders of their own, so its own is asked for. For `cargo run` it is this process that
 /// was cargo, and the folder is still the same.
 fn cargo_s_folder() -> Option<PathBuf> {
     let parent = std::os::unix::process::parent_id();
-    let cargo = (processes::name(parent) == "cargo").then(|| format!("/proc/{parent}/cwd"));
+    let cargo = (processes::name(parent) == "cargo").then_some(parent);
     cargo
-        .and_then(|link| std::fs::read_link(link).ok())
+        .and_then(processes::folder)
         .or_else(|| std::env::current_dir().ok())
 }
 
@@ -151,7 +212,8 @@ mod tests {
             .iter()
             .map(|text| (PathBuf::from("/home/alice/parser"), text.parse().unwrap()))
             .collect();
-        let words = configured_runner("x86_64-unknown-linux-gnu", &configs)?;
+        let facts = || Ok(["unix", "target_os=\"linux\""].map(String::from).into());
+        let words = configured_runner("x86_64-unknown-linux-gnu", &configs, facts).unwrap()?;
         Some(
             words
                 .into_iter()
@@ -176,5 +238,28 @@ mod tests {
         let cfg = Some(vec!["sudo-less".into(), "a b".into()]);
         assert_eq!(runner_in(&[other, list]), cfg);
         assert_eq!(runner_in(&[other, "[target.x]\nlinker = \"cc\"\n"]), None);
+    }
+
+    #[test]
+    fn the_compiler_is_asked_only_when_it_matters_and_no_answer_is_an_error() {
+        let ask = |text: &str| {
+            let configs = [(PathBuf::from("/"), text.parse().unwrap())];
+            configured_runner("x86_64-unknown-linux-gnu", &configs, || {
+                Err(crate::fail::broken("no rustc"))
+            })
+        };
+        for fine in [
+            "",
+            "[target.'cfg(unix)']\nlinker = \"cc\"\n",
+            "[target.x86_64-unknown-linux-gnu]\nrunner = \"r\"\n[target.'cfg(unix)']\nrunner = \"r\"\n",
+        ] {
+            ask(fine).unwrap();
+        }
+        let why = ask("[target.'cfg(unix)']\nrunner = \"r\"\n").unwrap_err();
+        let why = why.to_string();
+        assert!(
+            why.contains("cfg(unix)") && why.contains("no rustc"),
+            "{why}"
+        );
     }
 }

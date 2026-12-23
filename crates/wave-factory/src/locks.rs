@@ -214,7 +214,7 @@ pub fn is_held(path: &Path) -> Res<bool> {
         Err(e) => return Err(e).or_broken(|| format!("cannot read {}", path.display())),
     };
     let (locks, device) = table(path)?;
-    Ok(names(&locks, device, meta.ino()))
+    Ok(names(&locks, device, meta.ino()) || holder(path).is_some_and(|h| has_lock(h.pid, path)))
 }
 
 /// The files directly in `folder` that are locked, by name, with what each says; the kernel is asked once for all.
@@ -229,16 +229,19 @@ pub fn held_in(folder: &Path) -> Res<Vec<(String, Option<Holder>)>> {
     let mut held = Vec::new();
     for file in files {
         let file = file.or_broken(doing)?;
-        if names(&locks, device, file.ino()) {
-            let name = file.file_name().to_string_lossy().into_owned();
-            held.push((name, holder(&file.path())));
+        let holder = holder(&file.path());
+        let has_it = |h: &Holder| has_lock(h.pid, &file.path());
+        if names(&locks, device, file.ino()) || holder.as_ref().is_some_and(has_it) {
+            held.push((file.file_name().to_string_lossy().into_owned(), holder));
         }
     }
     held.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(held)
 }
 
-/// The kernel's table of locks, and the device by which it names the file system of `path`.
+/// The kernel's table of locks, and the device by which it names the file system of `path`. The kernel gives the table
+/// in pieces: when another lock ends meanwhile, the rest moves up and a line can be missing. So who is not in it is
+/// asked for by itself, with [`has_lock`].
 fn table(path: &Path) -> Res<(String, (u32, u32))> {
     let path = path
         .canonicalize()
@@ -328,54 +331,4 @@ fn has_lock(pid: u32, path: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_holder_reads_back_on_one_line_each() {
-        let h = Holder {
-            pid: 7,
-            who: "gate a\nof 001".into(),
-            since: 99,
-            task: None,
-        };
-        assert_eq!(h.render(), "pid=7\nwho=gate a of 001\nsince=99\n");
-        assert_eq!(Holder::parse(&h.render()).unwrap().who, "gate a of 001");
-        assert_eq!(Holder::parse(""), None);
-        let task = Task {
-            project: "parser".into(),
-            root: "/home/alice/My  Project".into(),
-            what: "test lexer".into(),
-        };
-        let h = Holder {
-            who: String::new(),
-            task: Some(task),
-            ..h
-        };
-        assert_eq!(Holder::parse(&h.render()), Some(h));
-    }
-
-    #[test]
-    fn the_deepest_and_latest_mount_gives_the_device() {
-        let mounts = "20 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
-                      21 20 0:30 /@home /home rw shared:1 - btrfs /dev/sdb rw\n\
-                      22 21 0:44 / /home/alice/my\\040disk rw - tmpfs tmpfs rw\n\
-                      23 21 0:45 / /home/alice/my\\040disk rw - tmpfs tmpfs rw\n";
-        let of = |p: &str| device_of(mounts, Path::new(p));
-        assert_eq!(of("/etc/x"), Some((8, 1)));
-        assert_eq!(of("/home/alice/x"), Some((0, 30)));
-        assert_eq!(of("/home/alice/my disk/x"), Some((0, 45)));
-        assert_eq!(of("/homes/x"), Some((8, 1)));
-    }
-
-    #[test]
-    fn a_lock_is_found_by_device_and_inode() {
-        let locks = "1: FLOCK  ADVISORY  WRITE 812 103:0a:77 0 EOF\n2: POSIX  ADVISORY  WRITE 9 00:1e:78 0 EOF\n";
-        assert!(names(locks, (0x103, 10), 77));
-        assert!(
-            !names(locks, (0x103, 11), 77)
-                && !names(locks, (0x103, 10), 7)
-                && !names(locks, (0, 30), 78)
-        );
-    }
-}
+mod tests;

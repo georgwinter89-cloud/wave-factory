@@ -2,12 +2,14 @@
 //! lies beside the Claude app: when memory runs out, a build is ended and not the app with all its sessions. Below it each
 //! project has a slice of its own, without a limit, so that the kernel counts what each one uses.
 
+use super::runtime;
+use super::systemd::{No, PATIENCE, ask};
 use crate::clock;
 use crate::fail::{OrBroken, Res, broken};
+use crate::processes;
 use std::ffi::OsStr;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// systemd nests by the dashes: this one lies directly below `app.slice`, where the desktop puts each app.
@@ -15,9 +17,10 @@ const SHARED: &str = "app-wavefactory.slice";
 /// Another name for it. The tests have slices of their own.
 const NAME: &str = "WAVE_FACTORY_SLICE";
 const CGROUPS: &str = "/sys/fs/cgroup";
-/// How long the user's systemd may take for one answer, and to move this process. Usually it is milliseconds; while it
-/// reads its units anew it answers nobody for seconds, and a command that did not wait would run without the limit.
-const PATIENCE: Duration = Duration::from_secs(10);
+/// How long nobody asks it again after it did not answer: every command would else wait as long.
+const SILENCE: Duration = Duration::from_secs(30);
+/// The kernel rounds a limit down to a whole page, which is no bigger than this anywhere.
+const PAGE: u64 = 64 << 10;
 
 pub struct Slice {
     name: String,
@@ -28,6 +31,15 @@ pub struct Slice {
 pub struct Share {
     pub name: String,
     pub bytes: u64,
+}
+
+/// What the kernel counts in the slice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ends {
+    /// Programs it has ended for lack of memory, whoever lacked it: the slice or the whole computer.
+    pub killed: u64,
+    /// How often the slice was at its limit and nothing could be dropped.
+    pub at_limit: u64,
 }
 
 impl Slice {
@@ -52,7 +64,8 @@ impl Slice {
         self.name.trim_end_matches(".slice")
     }
 
-    /// The unit's folder in the kernel's tree. It is there while something runs in the slice.
+    /// The unit's folder in the kernel's tree. It is there from the first command on until the user logs out: systemd
+    /// keeps a slice when nothing runs in it any more.
     fn folder(&self) -> PathBuf {
         Path::new(CGROUPS).join(self.path())
     }
@@ -89,10 +102,17 @@ impl Slice {
         used(&self.folder())
     }
 
-    /// How often the kernel has ended a program in the slice since it was last empty.
+    /// How often the kernel has ended a program in the slice since that is there.
     pub fn killed(&self) -> Option<u64> {
+        Some(self.ends()?.killed)
+    }
+
+    pub fn ends(&self) -> Option<Ends> {
         let text = std::fs::read_to_string(self.folder().join("memory.events")).ok()?;
-        field(&text, "oom_kill")
+        Some(Ends {
+            killed: field(&text, "oom_kill")?,
+            at_limit: field(&text, "oom")?,
+        })
     }
 
     /// What each project uses, the greatest first.
@@ -121,6 +141,10 @@ impl Slice {
     /// Gives the slice its limit, also before anything runs in it; systemd keeps that until the user logs out. No swap:
     /// it is what the whole computer runs out of first, and often it is memory itself (zram).
     pub fn set_limit(&self, bytes: u64) -> Res<()> {
+        Ok(self.ask_for_limit(bytes)?)
+    }
+
+    fn ask_for_limit(&self, bytes: u64) -> Result<(), No> {
         let bytes = bytes.to_string();
         let limits = ["2", "MemoryMax", "t", &bytes, "MemorySwapMax", "t", "0"];
         let args = [&["sba(sv)", &self.name, "true"], &limits[..]].concat();
@@ -128,38 +152,57 @@ impl Slice {
     }
 
     /// Moves this process, with the number it has, into a scope of its own in the project's slice. `limit` is given to
-    /// the slice when it has none yet.
+    /// the slice when it has another one or none: the owner may have changed the settings by hand.
     pub fn join(&self, project: &str, limit: Option<u64>) -> Res<()> {
         if !Path::new(CGROUPS).join("cgroup.controllers").exists() {
             return Err(broken("this system has no cgroups of version 2"));
         }
-        if self.limit().is_none() {
-            let limit = limit.ok_or_else(|| broken("cannot read how much memory there is"))?;
-            self.set_limit(limit)?;
+        let limit = limit.ok_or_else(|| broken("cannot read how much memory there is"))?;
+        // Where no mark can be left, each command asks.
+        let mark = runtime::folder().ok().map(|f| f.join("systemd-silent"));
+        if mark.as_deref().is_some_and(is_fresh) {
+            return Err(broken(
+                "systemd did not answer a moment ago, and is asked again in half a minute",
+            ));
+        }
+        let done = self.ask_to_join(project, limit);
+        if let (Err(No::Silent(_)), Some(mark)) = (&done, mark) {
+            std::fs::write(&mark, "asked\n")
+                .or_broken(|| format!("cannot write {}", mark.display()))?;
+        }
+        Ok(done?)
+    }
+
+    fn ask_to_join(&self, project: &str, limit: u64) -> Result<(), No> {
+        if self.limit().is_none_or(|now| now.abs_diff(limit) >= PAGE) {
+            self.ask_for_limit(limit)?;
         }
         let pid = std::process::id().to_string();
         let scope = format!("wave-factory-{pid}-{}.scope", clock::now_ms());
         let slice = format!("{}-{}.slice", self.stem(), escape(project));
         // Without OOMPolicy one killed compiler would end the whole command, and nobody could say why. Without
         // CollectMode the scope would stay behind as a failed unit.
-        let properties = [
-            &["4", "PIDs", "au", "1", &pid][..],
-            &["Slice", "s", &slice],
-            &["OOMPolicy", "s", "continue"],
-            &["CollectMode", "s", "inactive-or-failed"],
-            &["0"],
-        ];
-        let args = [
-            &["ssa(sv)a(sa(sv))", &scope, "fail"],
-            &properties.concat()[..],
-        ]
-        .concat();
-        ask("StartTransientUnit", &args)?;
+        let start = |count: &str, policy: &[&str]| {
+            let properties = [
+                &["ssa(sv)a(sa(sv))", &scope, "fail"][..],
+                &[count, "PIDs", "au", "1", &pid],
+                &["Slice", "s", &slice],
+                policy,
+                &["CollectMode", "s", "inactive-or-failed"],
+                &["0"],
+            ];
+            ask("StartTransientUnit", &properties.concat())
+        };
+        match start("4", &["OOMPolicy", "s", "continue"]) {
+            // Before version 253 only services have this property, and a call with one that systemd does not know is refused.
+            Err(No::Refused(_)) => start("3", &[])?,
+            done => done?,
+        }
         // The manager answers before it has moved anything.
         let asked = Instant::now();
         while !self.holds_me() {
             if asked.elapsed() > PATIENCE {
-                return Err(broken("systemd did not move the command"));
+                return Err(No::Silent("systemd did not move the command"));
             }
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -167,31 +210,15 @@ impl Slice {
     }
 }
 
-/// Calls the user's systemd. `busctl` belongs to it and gives up by itself when nobody answers.
-fn ask(method: &str, args: &[&str]) -> Res<()> {
-    let manager = "org.freedesktop.systemd1";
-    let done = Command::new("busctl")
-        .args(["--user", "--quiet"])
-        .arg(format!("--timeout={}", PATIENCE.as_secs()))
-        .args(["call", manager])
-        .args(["/org/freedesktop/systemd1", &format!("{manager}.Manager")])
-        .arg(method)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .or_broken(|| "cannot run busctl, which belongs to systemd".into())?;
-    if done.status.success() {
-        return Ok(());
-    }
-    let said = String::from_utf8_lossy(&done.stderr);
-    let said = said.lines().next().unwrap_or("it gave no reason").trim();
-    Err(broken(format!("systemd did not do {method}: {said}")))
+/// Whether the mark was made within the last [`SILENCE`].
+fn is_fresh(mark: &Path) -> bool {
+    let made = mark.metadata().and_then(|meta| meta.modified());
+    made.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < SILENCE))
 }
 
 /// The user's systemd in the kernel's tree, below its root.
 fn manager() -> PathBuf {
-    // SAFETY: getuid takes nothing and cannot fail.
-    let user = unsafe { libc::getuid() };
+    let user = processes::user();
     let service = format!("user@{user}.service");
     let own = cgroup("self").unwrap_or_default();
     let above = own

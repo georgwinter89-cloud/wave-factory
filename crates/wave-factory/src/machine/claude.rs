@@ -9,7 +9,7 @@ use crate::fail::{Fail, Res, broken, refused};
 use crate::files;
 use crate::project;
 use crate::shell::quote;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// The variable of Claude Code: a program that gets each command line as its one argument.
 pub const KEY: &str = "CLAUDE_CODE_SHELL_PREFIX";
@@ -47,8 +47,9 @@ pub fn value(owner: &Owner) -> Res<String> {
 
 fn is_ours(value: &str) -> bool {
     let path = Path::new(value);
-    let below = project::state_home().is_ok_and(|home| path.starts_with(home.join("wave-factory")));
-    below && path.file_name().is_some_and(|name| name == SCRIPT)
+    let below = project::state_root().is_ok_and(|root| path.starts_with(root));
+    let leads_up = path.components().any(|part| part == Component::ParentDir);
+    below && !leads_up && path.file_name().is_some_and(|name| name == SCRIPT)
 }
 
 /// Writes the script. It must outlive the program: when that is gone, or an older one that has no `shell`, the lines run
@@ -57,7 +58,7 @@ pub fn write_script(owner: &Owner) -> Res<()> {
     let folder = owner.state()?;
     files::make_private_folder(&folder)?;
     let root = quote(&owner.root.display().to_string());
-    let program = quote(&runtime::own_path()?.display().to_string());
+    let program = quote(&program(&runtime::own_path()?).display().to_string());
     let text = format!(
         "#!/bin/sh\n\
          # Written by `wave-factory`. Claude Code runs every command of the project through this script, so that all\n\
@@ -71,6 +72,11 @@ pub fn write_script(owner: &Owner) -> Res<()> {
          exec bash -c -- \"$1\"\n"
     );
     files::replace_as(&folder.join(SCRIPT), &text, 0o700)
+}
+
+/// The program that has `shell`. Wellenblick protects a project as well, and lies beside it.
+fn program(own: &Path) -> PathBuf {
+    own.with_file_name("wave-factory")
 }
 
 /// The settings file, by links that stay inside the project; the owner may have made some.
@@ -159,10 +165,7 @@ fn change(root: &Path, new: impl Fn(Option<&str>) -> Result<String, String>) -> 
             return Ok(false);
         }
         files::make_folder(folder)?;
-        let mode = match std::fs::metadata(&file) {
-            Ok(meta) => std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o7777,
-            Err(_) => 0o600,
-        };
+        let mode = files::mode(&file).unwrap_or(0o600);
         if files::text(&file)? == old {
             files::replace_as(&file, &text, mode)?;
             return Ok(true);
@@ -172,4 +175,22 @@ fn change(root: &Path, new: impl Fn(Option<&str>) -> Result<String, String>) -> 
         "{} changes all the time: try again",
         file.display()
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_script_names_the_program_that_has_the_command() {
+        for own in [
+            "/home/alice/bin/wellenblick",
+            "/home/alice/bin/wave-factory",
+        ] {
+            assert_eq!(
+                program(Path::new(own)),
+                Path::new("/home/alice/bin/wave-factory")
+            );
+        }
+    }
 }

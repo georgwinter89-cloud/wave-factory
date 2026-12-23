@@ -1,6 +1,7 @@
 //! A program that runs in the place of this one: the same group, streams and folder. This process stays only to hold the
 //! slot and to say why the program ended.
 
+use crate::signals;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitStatus};
@@ -153,23 +154,7 @@ fn restore(mask: &libc::sigset_t) -> io::Result<()> {
 
 /// Passes the signal on from now on; false when it is ignored, which the program inherits.
 fn handle(signal: libc::c_int) -> io::Result<bool> {
-    // SAFETY: the structs are plain data, for which zero is valid, and outlive the calls; the handler only loads from an
-    // atomic and calls kill.
-    unsafe {
-        let mut before: libc::sigaction = std::mem::zeroed();
-        if libc::sigaction(signal, std::ptr::null(), &mut before) != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        if before.sa_sigaction == libc::SIG_IGN {
-            return Ok(false);
-        }
-        let mut new: libc::sigaction = std::mem::zeroed();
-        let handler: extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void) = pass_on;
-        new.sa_sigaction = handler as libc::sighandler_t;
-        new.sa_flags = libc::SA_RESTART | libc::SA_SIGINFO;
-        if libc::sigaction(signal, &new, std::ptr::null_mut()) != 0 {
-            return Err(io::Error::last_os_error());
-        }
-    }
-    Ok(true)
+    let handler: extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void) = pass_on;
+    // SAFETY: the handler has the form of SA_SIGINFO; it only loads from an atomic and calls kill.
+    unsafe { signals::handle(signal, handler as libc::sighandler_t, libc::SA_SIGINFO) }
 }

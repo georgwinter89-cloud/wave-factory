@@ -7,6 +7,12 @@ pub fn now_ms() -> u64 {
     since.expect("the clock is after 1970").as_millis() as u64
 }
 
+/// Fine enough to say which of two programs came first.
+pub fn now_nanos() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.expect("the clock is after 1970").as_nanos() as u64
+}
+
 pub fn now_seconds() -> u64 {
     now_ms() / 1000
 }

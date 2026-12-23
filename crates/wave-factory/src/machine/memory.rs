@@ -1,6 +1,6 @@
 //! How much memory the computer has, and how much of it is free.
 
-pub const GB: u64 = 1 << 30;
+use crate::space::GB;
 
 /// All of it, in bytes.
 pub fn total() -> Option<u64> {

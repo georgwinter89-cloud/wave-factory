@@ -1,8 +1,8 @@
 //! The slice and its limit. These tests need the user's systemd. Each has a slice of its own and takes it away again;
 //! where there is no systemd, in a container perhaps, they say so and pass.
 
-use super::{protected, ran, shell, shows};
-use crate::harness::{World, finish, pid_in, spawn, until};
+use super::{PROGRAM, list, protected, ran, shell, shows, waits};
+use crate::harness::{World, finish, pid_in, spawn, wait_for};
 use std::io::Write;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -37,9 +37,8 @@ fn systemctl(args: &[&str]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// A protected project whose commands may use a slice. `limit` is given to it before, in megabytes: machine.toml only
-/// knows whole gigabytes.
-fn sliced(settings: &str, limit: Option<u32>) -> Option<Sliced> {
+/// A protected project whose commands may use a slice.
+fn sliced(settings: &str) -> Option<Sliced> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     let runtime = runtime.filter(|r| r.join("bus").exists());
@@ -53,21 +52,18 @@ fn sliced(settings: &str, limit: Option<u32>) -> Option<Sliced> {
     }
     let n = COUNT.fetch_add(1, Ordering::Relaxed);
     let slice = format!("app-wavefactorytest{}x{n}.slice", std::process::id());
-    let s = Sliced { w, slice };
-    if let Some(mb) = limit {
-        let limit = format!("MemoryMax={mb}M");
-        assert!(systemctl(&[
-            "set-property",
-            "--runtime",
-            &s.slice,
-            &limit,
-            "MemorySwapMax=0"
-        ]));
-    }
-    Some(s)
+    Some(Sliced { w, slice })
 }
 
 impl Sliced {
+    /// Gives the slice a limit that machine.toml cannot name, which knows whole gigabytes. The next command that joins
+    /// would take it back, so those that need it are in the slice by now.
+    fn limit_to(&self, mb: u32) {
+        let limit = format!("MemoryMax={mb}M");
+        let args = ["set-property", "--runtime", &self.slice, &limit];
+        assert!(systemctl(&args));
+    }
+
     fn shell(&self, line: &str) -> Command {
         self.with(shell(&self.w, line))
     }
@@ -92,23 +88,30 @@ impl Sliced {
 
 #[test]
 fn the_neighbour_of_a_greedy_program_lives_and_the_killed_one_says_why() {
-    let Some(s) = sliced("reserve_gb = 0", Some(60)) else {
+    let Some(s) = sliced("reserve_gb = 0") else {
         return;
     };
     // Nobody else asks for memory meanwhile: while the killed one's is not free yet, the kernel would end the next one.
-    let pid = s.w.dir.path().join("pid");
+    let at = |name: &str| s.w.dir.path().join(name);
+    let (pid, greedy, go) = (at("pid"), at("greedy"), at("go"));
     let line = format!("echo $$ > '{}'; read word; echo $word", pid.display());
     let mut neighbour = spawn(s.shell(&line).stdin(Stdio::piped()));
     pid_in(&pid);
-    // `dd` reads one block of that size, which is more than the limit.
-    let program = env!("CARGO_BIN_EXE_wave-factory");
+    // One that somebody kills hears nothing about memory. Then `dd` reads one block of that size, which is more than the
+    // limit.
     let line = format!(
-        "'{program}' slot dd if=/dev/zero of=/dev/null bs=150M count=1; echo $?; echo goes on"
+        "{}; '{PROGRAM}' slot sh -c 'kill -KILL $$'; echo $?; \
+         '{PROGRAM}' slot dd if=/dev/zero of=/dev/null bs=150M count=1; echo $?; echo goes on",
+        waits(&greedy, &go)
     );
-    let ran = ran(&mut s.shell(&line)).expect(
+    let greedy_one = spawn(&mut s.shell(&line));
+    pid_in(&greedy);
+    s.limit_to(60);
+    std::fs::write(go, "").unwrap();
+    let ran = finish(greedy_one).expect(
         0,
         &[
-            "137\ngoes on\n",
+            "137\n137\ngoes on\n",
             "dd was ended because",
             "shared memory limit",
             "The code is not the reason",
@@ -131,16 +134,11 @@ fn the_neighbour_of_a_greedy_program_lives_and_the_killed_one_says_why() {
 
 #[test]
 fn the_first_command_sets_the_limit_and_the_next_ones_ask_nobody() {
-    let Some(s) = sliced("memory_gb = 3\nreserve_gb = 1", None) else {
+    let Some(s) = sliced("memory_gb = 3\nreserve_gb = 1") else {
         return;
     };
     let (go, pid) = (s.w.dir.path().join("go"), s.w.dir.path().join("pid"));
-    let line = format!(
-        "echo $$ > '{}'; {}",
-        pid.display(),
-        until(go.to_str().unwrap())
-    );
-    let holds = spawn(&mut s.shell(&line));
+    let holds = spawn(&mut s.shell(&waits(&pid, &go)));
     pid_in(&pid);
     let folder = s.folder();
     let limit = |name: &str| {
@@ -151,6 +149,10 @@ fn the_first_command_sets_the_limit_and_the_next_ones_ask_nobody() {
     };
     assert_eq!(limit("memory.max"), (3u64 << 30).to_string());
     assert_eq!(limit("memory.swap.max"), "0");
+    // One that is written by hand holds from the next command on.
+    list(&s.w, "memory_gb = 4\nreserve_gb = 1");
+    ran(&mut s.shell("true")).expect(0, &[]);
+    assert_eq!(limit("memory.max"), (4u64 << 30).to_string());
     s.run(&["machine", "set", "--memory-gb", "2"])
         .expect(0, &["the limit is 2.0 GB now"]);
     assert_eq!(limit("memory.max"), (2u64 << 30).to_string());
@@ -162,8 +164,7 @@ fn the_first_command_sets_the_limit_and_the_next_ones_ask_nobody() {
         calls.display()
     );
     s.w.fake("busctl", &script);
-    let program = env!("CARGO_BIN_EXE_wave-factory");
-    let line = format!("cat /proc/self/cgroup; '{program}' shell 'echo inner'; '{program}' doctor");
+    let line = format!("cat /proc/self/cgroup; '{PROGRAM}' shell 'echo inner'; '{PROGRAM}' doctor");
     let said = "ok      shared memory: this shell is in the shared slice: a limit of 2.0 GB";
     let ran = ran(&mut s.shell(&line)).expect(0, &["inner\n", said]);
     let calls = std::fs::read_to_string(calls).unwrap();
@@ -183,7 +184,7 @@ fn the_first_command_sets_the_limit_and_the_next_ones_ask_nobody() {
 
 #[test]
 fn files_the_kernel_keeps_do_not_fill_the_slice() {
-    let Some(s) = sliced("reserve_gb = 0", Some(150)) else {
+    let Some(s) = sliced("reserve_gb = 0") else {
         return;
     };
     // On a disk: in a folder that is memory itself the file would rightly count.
@@ -191,50 +192,78 @@ fn files_the_kernel_keeps_do_not_fill_the_slice() {
     let go = s.w.dir.path().join("go");
     let ready = s.w.dir.path().join("ready");
     let line = format!(
-        "head -c 90m /dev/zero > '{0}'; cat '{0}' > /dev/null; echo $$ > '{1}'; {2}",
+        "head -c 90m /dev/zero > '{0}'; cat '{0}' > /dev/null; {1}",
         disk.display(),
-        ready.display(),
-        until(go.to_str().unwrap())
+        waits(&ready, &go)
     );
     let holds = spawn(&mut s.shell(&line));
     pid_in(&ready);
     let folder = s.folder();
-    let all: u64 = std::fs::read_to_string(folder.join("memory.current"))
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
-    let out = s.run(&["machine"]).expect(0, &[]).out;
-    let used = out.lines().find_map(|l| l.strip_prefix("used: ")).unwrap();
-    let used: u64 = used.split(' ').next().unwrap().parse().unwrap();
+    let used = || {
+        let out = s.run(&["machine"]).expect(0, &[]).out;
+        let used = out.lines().find_map(|l| l.strip_prefix("used: ")).unwrap();
+        let mb = used.strip_suffix(" MB").unwrap_or("9999");
+        mb.parse::<u64>().unwrap()
+    };
+    // The kernel brings `memory.stat` up to date up to two seconds after `memory.current`.
+    wait_for("less than 40 MB in use", || (used() < 40).then_some(()));
+    let all = std::fs::read_to_string(folder.join("memory.current")).unwrap();
+    let all: u64 = all.trim().parse().unwrap();
     std::fs::remove_file(&disk).unwrap();
     std::fs::write(go, "").unwrap();
     finish(holds).expect(0, &[]);
-    assert!(all >> 20 >= 80, "the kernel counts the file: {all}");
-    assert!(used < 40, "{out}");
+    assert!(all >> 20 >= 80, "the kernel still counts the file: {all}");
 }
 
 #[test]
 fn a_slice_without_room_starts_one_at_a_time() {
     // The reserve is far above the limit, so there is never room.
-    let Some(s) = sliced("slots = 4\nreserve_gb = 1", Some(150)) else {
+    let Some(s) = sliced("slots = 4\nreserve_gb = 1") else {
         return;
     };
-    let program = env!("CARGO_BIN_EXE_wave-factory");
-    let log = s.w.dir.path().join("log");
+    let at = |name: &str| s.w.dir.path().join(name);
+    let (log, pid, go) = (at("log"), at("pid"), at("go"));
     let one = format!(
-        "'{program}' slot sh -c 'echo start >> \"{0}\"; sleep 0.1; echo end >> \"{0}\"'",
+        "'{PROGRAM}' slot sh -c 'echo start >> \"{0}\"; sleep 0.1; echo end >> \"{0}\"'",
         log.display()
     );
-    let ran = ran(&mut s.shell(&format!("{one} & {one} & {one} & wait"))).expect(0, &[]);
+    let line = format!("{}; {one} & {one} & {one} & wait", waits(&pid, &go));
+    let all = spawn(&mut s.shell(&line));
+    pid_in(&pid);
+    s.limit_to(150);
+    std::fs::write(go, "").unwrap();
+    let ran = finish(all).expect(0, &[]);
     assert_eq!(ran.err, "");
     let text = std::fs::read_to_string(log).unwrap();
     assert_eq!(text, "start\nend\n".repeat(3));
 }
 
+/// systemd before version 253 knows no OOMPolicy for a scope and refuses the whole call. And after a time without the limit
+/// the next one is said again.
+#[test]
+fn an_older_systemd_is_asked_without_what_it_does_not_know() {
+    let Some(s) = sliced("reserve_gb = 0") else {
+        return;
+    };
+    let note = "the shared memory limit does not hold here";
+    let said = || ran(&mut s.shell("cat /proc/self/cgroup"));
+    s.w.fake("busctl", "echo 'not now' >&2; exit 1");
+    assert!(said().err.contains(note));
+    assert_eq!(said().err, "");
+    let old = "case \"$*\" in *OOMPolicy*) echo 'Cannot set property OOMPolicy, or unknown property.' >&2; exit 1;; esac\n\
+               PATH=${PATH#*:} exec busctl \"$@\"";
+    s.w.fake("busctl", old);
+    let joined = said();
+    assert!(joined.out.contains(&s.slice), "{}", joined.out);
+    assert_eq!(joined.err, "");
+    s.w.fake("busctl", "echo 'not now' >&2; exit 1");
+    let again = said();
+    assert!(again.err.contains(note), "{}", again.err);
+}
+
 #[test]
 fn a_gate_that_is_started_by_hand_joins_the_slice() {
-    let Some(s) = sliced("reserve_gb = 0", Some(150)) else {
+    let Some(s) = sliced("reserve_gb = 0") else {
         return;
     };
     let config = "[project]\nname = \"parser\"\n[gate]\nmin_free_gb = 0\n[[gate.a]]\nname = \"where\"\n\
@@ -248,7 +277,7 @@ fn a_gate_that_is_started_by_hand_joins_the_slice() {
 
 #[test]
 fn a_build_outside_the_slice_is_seen() {
-    let Some(s) = sliced("reserve_gb = 0", Some(150)) else {
+    let Some(s) = sliced("reserve_gb = 0") else {
         return;
     };
     // A shell with cargo's name, in a worktree of the project, that is there while it asks.
@@ -256,7 +285,7 @@ fn a_build_outside_the_slice_is_seen() {
     let tree = s.w.root.parent().unwrap().join("elsewhere");
     let cargo = s.w.dir.path().join("cargo");
     symlink("/bin/sh", &cargo).unwrap();
-    let asks = format!("'{}' machine; :", env!("CARGO_BIN_EXE_wave-factory"));
+    let asks = format!("'{PROGRAM}' machine; :");
     let mut outside = Command::new(&cargo);
     s.w.prepare(outside.args(["-c", &asks]).current_dir(&tree));
     ran(&mut s.with(outside)).expect(

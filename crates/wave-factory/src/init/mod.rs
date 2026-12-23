@@ -10,6 +10,7 @@ use crate::fail::{OrBroken, Res, broken, refused};
 use crate::files;
 use crate::git;
 use crate::machine;
+use crate::names::plain_name;
 use crate::out;
 use crate::project::{self, Lane, OWN_FILES, Project};
 use crate::workspaces;
@@ -187,17 +188,6 @@ fn name_from(folder: &str) -> String {
         ));
     }
     name
-}
-
-/// A folder's name with a dash for everything a project's name cannot have, a space for example. Empty when nothing is
-/// left.
-pub fn plain_name(folder: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
-    let words: Vec<&str> = folder
-        .split(|c| !plain(c))
-        .filter(|w| !w.is_empty())
-        .collect();
-    words.join("-").trim_start_matches(['.', '-']).into()
 }
 
 fn main_branch(root: &Path) -> Res<String> {

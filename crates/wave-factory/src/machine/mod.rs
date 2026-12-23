@@ -19,11 +19,14 @@ mod runtime;
 mod settings;
 mod slice;
 mod slot;
+mod standstill;
 mod state;
+mod systemd;
 mod tmp;
 
+pub use owner::Owner;
 pub use projects::{Listed, projects, protect, remember, unprotect};
-pub use settings::{Change, Protected, Settings, check, set};
+pub use settings::{Change, InForce, Protected, Settings, check, set};
 pub use slice::Share;
 pub use state::{State, Work, state};
 

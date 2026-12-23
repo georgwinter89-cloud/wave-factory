@@ -1,6 +1,6 @@
 //! `machine protect` and `unprotect`: one entry in somebody else's file, and the script it names.
 
-use super::{protected_in, ran, settings_file};
+use super::{PROGRAM, protected_in, ran, settings_file};
 use crate::harness::{PLAIN, World, spawn, write};
 use serde_json::Value;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -69,6 +69,72 @@ fn without_a_file_one_is_made_that_git_does_not_see() {
     assert_eq!(w.git(&w.root, &["status", "--porcelain"]), "");
     let known = w.run(&["machine"]).expect(0, &[]).out;
     assert!(known.contains("project: parser, protected"), "{known}");
+}
+
+/// The file comes with a cloned repository, and the project's name in it becomes part of a path.
+#[test]
+fn a_name_that_leads_elsewhere_or_cannot_be_read_is_refused() {
+    let w = World::named("My Project", PLAIN);
+    let absolute = w.dir.path().join("victim/x").display().to_string();
+    for (config, why) in [
+        (
+            "[project]\nname = \"x/../../../victim/y\"\n",
+            "want letters",
+        ),
+        (
+            &format!("[project]\nname = \"{absolute}\"\n"),
+            "want letters",
+        ),
+        ("[project]\nname = \"\"\n", "want letters"),
+        ("[project]\nname = \"parser\"\n[gate\n", "wave-factory.toml"),
+        ("[wave]\n", "wave-factory.toml"),
+    ] {
+        w.write("wave-factory.toml", config);
+        refuses(&w, 2, why);
+        assert!(!w.root.join(SETTINGS).exists() && !w.dir.path().join("victim").exists());
+        let state = w.dir.path().join("state/wave-factory");
+        let folders = std::fs::read_dir(&state).into_iter().flatten().flatten();
+        assert_eq!(folders.filter(|f| f.path().is_dir()).count(), 0, "{config}");
+    }
+    // Its commands run all the same, under the folder's name.
+    super::list(&w, "");
+    ran(&mut super::shell(&w, "echo $RUSTC_WRAPPER")).expect(0, &["/rustc-slot"]);
+    // Without the file a project is called like its folder.
+    std::fs::remove_file(w.root.join("wave-factory.toml")).unwrap();
+    protect(&w).expect(0, &["My-Project"]);
+    assert!(script(&w).display().to_string().contains("/My-Project-"));
+    // An entry that leads out of the state folder is not ours, so it is not taken for ours either.
+    let state = w.dir.path().join("state/wave-factory");
+    let foreign = format!(
+        "{{\"env\": {{\"{KEY}\": \"{}/../claude-shell\"}}}}",
+        state.display()
+    );
+    w.write(SETTINGS, &foreign);
+    protect(&w).expect(1, &["something else already"]);
+}
+
+#[test]
+fn a_file_of_the_owner_beside_the_settings_stays() {
+    let w = World::new(PLAIN);
+    w.write(SETTINGS, "{}\n");
+    let beside = w.root.join(".claude/settings.local.new");
+    write(&beside, "my own");
+    protect(&w).expect(0, &[]);
+    unprotect(&w).expect(0, &[]);
+    assert_eq!(std::fs::read_to_string(&beside).unwrap(), "my own");
+    assert_eq!(
+        std::fs::read_dir(w.root.join(".claude")).unwrap().count(),
+        2
+    );
+}
+
+#[test]
+fn a_project_stays_known_when_its_protection_ends() {
+    let w = World::new(PLAIN);
+    protect(&w).expect(0, &[]);
+    unprotect(&w).expect(0, &[]);
+    w.run(&["machine"])
+        .expect(0, &["project: parser, not protected, "]);
 }
 
 #[test]
@@ -220,9 +286,8 @@ fn the_script_protects_from_anywhere_and_outlives_the_program() {
 
     // The program is gone: once as it was named, once with an old one that has no `shell` on PATH.
     let text = std::fs::read_to_string(&script).unwrap();
-    let program = env!("CARGO_BIN_EXE_wave-factory");
-    assert!(text.contains(program), "{text}");
-    std::fs::write(&script, text.replace(program, "/nowhere/wave-factory")).unwrap();
+    assert!(text.contains(PROGRAM), "{text}");
+    std::fs::write(&script, text.replace(PROGRAM, "/nowhere/wave-factory")).unwrap();
     w.fake("wave-factory", "echo unrecognized subcommand >&2; exit 2");
     let ran = ran(&mut through(&w, &script, &w.root, line));
     assert_eq!(
