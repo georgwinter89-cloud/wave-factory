@@ -10,7 +10,7 @@ use crate::processes;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{DirEntryExt, MetadataExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -29,21 +29,57 @@ pub struct Holder {
     pub who: String,
     /// Unix seconds.
     pub since: u64,
+    /// What it is held for, in the files of the computer's queue (`machine`); a gate and a device have none.
+    pub task: Option<Task>,
+}
+
+/// One compiler call or test program, of whichever project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Task {
+    pub project: String,
+    /// The project's main checkout.
+    pub root: PathBuf,
+    pub what: String,
 }
 
 impl Holder {
+    /// This process, from now on.
+    pub fn now(who: impl Into<String>, task: Option<Task>) -> Holder {
+        Holder {
+            pid: std::process::id(),
+            who: who.into(),
+            since: clock::now_seconds(),
+            task,
+        }
+    }
+
     fn parse(text: &str) -> Option<Holder> {
+        let task = || {
+            Some(Task {
+                project: value_of(text, "project")?.to_string(),
+                root: value_of(text, "root")?.into(),
+                what: value_of(text, "what")?.to_string(),
+            })
+        };
         Some(Holder {
             pid: value_of(text, "pid")?.parse().ok()?,
             who: value_of(text, "who")?.to_string(),
             since: value_of(text, "since")?.parse().ok()?,
+            task: task(),
         })
     }
 
     fn render(&self) -> String {
         // One line per value, whatever the caller calls itself.
-        let who = self.who.split_whitespace().collect::<Vec<_>>().join(" ");
-        format!("pid={}\nwho={who}\nsince={}\n", self.pid, self.since)
+        let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (pid, who, since) = (self.pid, line(&self.who), self.since);
+        let mut text = format!("pid={pid}\nwho={who}\nsince={since}\n");
+        if let Some(task) = &self.task {
+            let root = task.root.display().to_string().replace('\n', " ");
+            let (project, what) = (line(&task.project), line(&task.what));
+            text += &format!("project={project}\nroot={root}\nwhat={what}\n");
+        }
+        text
     }
 }
 
@@ -51,15 +87,8 @@ impl Lock {
     /// Takes the lock at `path`; waits while another run holds it and says once for whom. `what` names the lock in
     /// that line, `who` is what the next one waiting will read. The folder is there: `Project::make_state` makes it.
     pub fn take(path: &Path, what: &str, who: &str) -> Res<Lock> {
-        let doing = || format!("cannot take the lock {}", path.display());
-        // Not truncated: until the lock is ours, the text belongs to its holder.
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)
-            .or_broken(doing)?;
+        let doing = || cannot_take(path);
+        let mut file = open(path)?;
         match file.try_lock() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => {
@@ -69,13 +98,38 @@ impl Lock {
             }
             Err(TryLockError::Error(e)) => return Err(e).or_broken(doing),
         }
-        let holder = Holder {
-            pid: std::process::id(),
-            who: who.into(),
-            since: clock::now_seconds(),
-        };
-        write(&mut file, &holder).or_broken(doing)?;
+        write(&mut file, &Holder::now(who, None)).or_broken(doing)?;
         Ok(Lock { file })
+    }
+
+    /// Takes the lock if nobody has it.
+    pub fn try_take(path: &Path) -> Res<Option<Lock>> {
+        let file = open(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Lock { file })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(e)) => Err(e).or_broken(|| cannot_take(path)),
+        }
+    }
+
+    /// Waits for the lock without a word; the kernel serves those who wait in the order they came.
+    pub fn wait(path: &Path) -> Res<Lock> {
+        let file = open(path)?;
+        file.lock().or_broken(|| cannot_take(path))?;
+        Ok(Lock { file })
+    }
+
+    /// Writes who holds it.
+    pub fn sign(&mut self, holder: &Holder) -> Res<()> {
+        write(&mut self.file, holder).or_broken(|| "cannot write into a lock's file".into())
+    }
+
+    /// Whether the file at `path` is still the one that is locked: somebody may have removed it in between.
+    pub fn is_at(&self, path: &Path) -> bool {
+        let (Ok(own), Ok(there)) = (self.file.metadata(), std::fs::metadata(path)) else {
+            return false;
+        };
+        (own.dev(), own.ino()) == (there.dev(), there.ino())
     }
 
     /// Lets the command inherit the lock, so that it lasts as long as anything the command started.
@@ -92,6 +146,21 @@ impl Lock {
             });
         }
     }
+}
+
+fn cannot_take(path: &Path) -> String {
+    format!("cannot take the lock {}", path.display())
+}
+
+/// Not truncated: until the lock is ours, the text belongs to its holder.
+fn open(path: &Path) -> Res<File> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .or_broken(|| cannot_take(path))
 }
 
 fn write(file: &mut File, holder: &Holder) -> io::Result<()> {
@@ -144,6 +213,33 @@ pub fn is_held(path: &Path) -> Res<bool> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(e).or_broken(|| format!("cannot read {}", path.display())),
     };
+    let (locks, device) = table(path)?;
+    Ok(names(&locks, device, meta.ino()))
+}
+
+/// The files directly in `folder` that are locked, by name, with what each says; the kernel is asked once for all.
+pub fn held_in(folder: &Path) -> Res<Vec<(String, Option<Holder>)>> {
+    let doing = || format!("cannot read {}", folder.display());
+    let files = match std::fs::read_dir(folder) {
+        Ok(files) => files,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e).or_broken(doing),
+    };
+    let (locks, device) = table(folder)?;
+    let mut held = Vec::new();
+    for file in files {
+        let file = file.or_broken(doing)?;
+        if names(&locks, device, file.ino()) {
+            let name = file.file_name().to_string_lossy().into_owned();
+            held.push((name, holder(&file.path())));
+        }
+    }
+    held.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(held)
+}
+
+/// The kernel's table of locks, and the device by which it names the file system of `path`.
+fn table(path: &Path) -> Res<(String, (u32, u32))> {
     let path = path
         .canonicalize()
         .or_broken(|| format!("cannot open {}", path.display()))?;
@@ -153,7 +249,7 @@ pub fn is_held(path: &Path) -> Res<bool> {
         std::fs::read_to_string("/proc/locks").or_broken(|| "cannot read /proc/locks".into())?;
     let device = device_of(&mounts, &path)
         .ok_or_else(|| broken(format!("no mount holds {}", path.display())))?;
-    Ok(names(&locks, device, meta.ino()))
+    Ok((locks, device))
 }
 
 /// The device (major, minor) of the mount that holds `path`. The file's own st_dev is no help: some file systems
@@ -241,10 +337,22 @@ mod tests {
             pid: 7,
             who: "gate a\nof 001".into(),
             since: 99,
+            task: None,
         };
         assert_eq!(h.render(), "pid=7\nwho=gate a of 001\nsince=99\n");
         assert_eq!(Holder::parse(&h.render()).unwrap().who, "gate a of 001");
         assert_eq!(Holder::parse(""), None);
+        let task = Task {
+            project: "parser".into(),
+            root: "/home/alice/My  Project".into(),
+            what: "test lexer".into(),
+        };
+        let h = Holder {
+            who: String::new(),
+            task: Some(task),
+            ..h
+        };
+        assert_eq!(Holder::parse(&h.render()), Some(h));
     }
 
     #[test]

@@ -14,7 +14,7 @@ use serde_json::json;
 use std::path::Path;
 
 /// What every agent and the desk do all day.
-const ALLOW: [&str; 20] = [
+const ALLOW: [&str; 21] = [
     "wave-factory doctor:*",
     "wave-factory config:*",
     "wave-factory plan:*",
@@ -25,6 +25,8 @@ const ALLOW: [&str; 20] = [
     "wave-factory reds check:*",
     "wave-factory reds overdue:*",
     "wave-factory device status:*",
+    // Without a star: `set`, `protect` and `unprotect` stay a question.
+    "wave-factory machine",
     "cd:*",
     "export WAVE_FACTORY_AGENT=*",
     // Without a folder git only reads: what an agent commits where it stands could be main.

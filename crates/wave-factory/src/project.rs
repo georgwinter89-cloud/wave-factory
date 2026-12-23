@@ -7,8 +7,6 @@ use crate::git;
 use crate::transcripts::labels::INTEGRATOR;
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::fs::Permissions;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
 /// The file in a lane's worktree that says which lane it is.
@@ -153,16 +151,7 @@ impl Project {
     /// Makes the state folder, and `locks` in it, before anything is written there. Only its owner gets in: the logs
     /// hold whatever tests and builds print, and whoever can open a lock's file can also hold it.
     pub fn make_state(&self) -> Res<()> {
-        files::make_folder(&self.state)?;
-        let doing = || format!("cannot close {} to other users", self.state.display());
-        let mode = std::fs::metadata(&self.state)
-            .or_broken(doing)?
-            .permissions()
-            .mode();
-        if mode & 0o077 != 0 {
-            std::fs::set_permissions(&self.state, Permissions::from_mode(0o700))
-                .or_broken(doing)?;
-        }
+        files::make_private_folder(&self.state)?;
         files::make_folder(&self.state.join("locks"))
     }
 

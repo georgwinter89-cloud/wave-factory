@@ -1,0 +1,333 @@
+//! `slot`: runs one compiler or test program when a slot is free. cargo calls it for each of them, so a command never waits
+//! as a whole: Claude Code ends a command after ten minutes.
+
+use super::child;
+use super::kept;
+use super::memory;
+use super::owner::Owner;
+use super::queue::Queue;
+use super::runtime::{self, RUN_LINK, RUSTC_LINK, note_once};
+use super::settings::Settings;
+use super::slice::Slice;
+use crate::desk;
+use crate::fail::{OrBroken, Res};
+use crate::locks::{Lock, Task};
+use crate::out;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::process::{CommandExt, ExitStatusExt, parent_id};
+use std::path::Path;
+use std::process::{Command, ExitStatus};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+/// Set for everything that runs in a slot: a compiler that a test starts would else wait for the test to end.
+const INSIDE: &str = "WAVE_FACTORY_SLOT";
+
+/// The exit code when the program was called by one of the names that cargo gets, None when by its own.
+pub fn called_as_link(words: &[OsString]) -> Option<Res<u8>> {
+    let (name, words) = words.split_first()?;
+    match Path::new(name).file_name()?.to_str()? {
+        RUSTC_LINK => Some(compile(words)),
+        RUN_LINK => Some(run(words)),
+        _ => None,
+    }
+}
+
+/// `wave-factory slot <program> <args...>`, for whatever is not started by cargo.
+pub fn slot(words: &[OsString]) -> Res<u8> {
+    if !words.first().is_some_and(|program| is_compiler(program)) {
+        in_slot(words, stem(words))
+    } else if asks_only(words) {
+        become_program(words)
+    } else {
+        in_slot(words, crate_of(words))
+    }
+}
+
+/// cargo calls `<wrapper> <rustc> <args>`, and for clippy `<wrapper> <clippy-driver> <rustc> <args>`.
+fn compile(words: &[OsString]) -> Res<u8> {
+    let kept: Vec<OsString> = kept::wrapper().into_iter().collect();
+    let words = [&kept, words].concat();
+    if asks_only(&words) {
+        become_program(&words)
+    } else {
+        in_slot(&words, crate_of(&words))
+    }
+}
+
+/// cargo calls `<runner> <program> <args>` for tests, benchmarks and doc tests, but for `cargo run` as well. That one may
+/// be a server that runs for hours, so it takes no slot.
+fn run(words: &[OsString]) -> Res<u8> {
+    let started = words.first().map(Path::new).unwrap_or(Path::new(""));
+    let all = [kept::runner(started), words.to_vec()].concat();
+    if is_built_to_run(started) {
+        become_program(&all)
+    } else {
+        in_slot(&all, test_of(words))
+    }
+}
+
+fn is_compiler(program: &OsStr) -> bool {
+    let name = Path::new(program).file_name().unwrap_or_default();
+    name == "rustc" || name == "clippy-driver"
+}
+
+/// Whether the call only asks rustc something, as cargo does before each build. The name `___` is cargo's own for that.
+fn asks_only(words: &[OsString]) -> bool {
+    let has = |list: &[&str]| words.iter().any(|word| list.iter().any(|w| word == w));
+    let prints = |word: &OsString| word.to_string_lossy().starts_with("--print");
+    has(&["-vV", "-V", "-Vv", "--version", "--help", "-h"])
+        || (words.iter().any(prints) && crate_name(words).is_none_or(|name| name == "___"))
+}
+
+fn crate_name(words: &[OsString]) -> Option<String> {
+    let at = words.iter().position(|word| word == "--crate-name");
+    let name = at.and_then(|at| words.get(at + 1)).cloned();
+    let glued = || {
+        let mut words = words.iter().filter_map(|word| word.to_str());
+        words
+            .find_map(|word| word.strip_prefix("--crate-name="))
+            .map(OsString::from)
+    };
+    Some(name.or_else(glued)?.to_string_lossy().into_owned())
+}
+
+/// The package that cargo builds or tests right now.
+fn package() -> Option<String> {
+    std::env::var("CARGO_PKG_NAME")
+        .ok()
+        .filter(|name| !name.is_empty())
+}
+
+fn crate_of(words: &[OsString]) -> String {
+    match (package(), crate_name(words)) {
+        (Some(package), Some(name)) if name == "build_script_build" => {
+            format!("build script of {package}")
+        }
+        (Some(package), Some(name)) if name != package.replace('-', "_") => {
+            format!("crate {name} of {package}")
+        }
+        (Some(name), _) | (None, Some(name)) => format!("crate {name}"),
+        (None, None) => "a compiler".into(),
+    }
+}
+
+fn test_of(words: &[OsString]) -> String {
+    let stem = stem(words);
+    let name = without_hash(&stem).unwrap_or(&stem);
+    let name = if name == "rust_out" {
+        "documentation"
+    } else {
+        name
+    };
+    match package() {
+        Some(package) if package.replace('-', "_") != name => format!("test {name} of {package}"),
+        _ => format!("test {name}"),
+    }
+}
+
+fn stem(words: &[OsString]) -> String {
+    let name = words.first().and_then(|word| Path::new(word).file_name());
+    name.unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// The name of a test program without the hash that cargo puts behind it.
+fn without_hash(name: &str) -> Option<&str> {
+    let (name, hash) = name.rsplit_once('-')?;
+    let is_hash = hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit());
+    is_hash.then_some(name)
+}
+
+/// Whether the program is one that `cargo run` starts: it lies where cargo puts finished programs, beside cargo's lock,
+/// and has no hash in its name.
+fn is_built_to_run(program: &Path) -> bool {
+    let name = program.file_name().unwrap_or_default().to_string_lossy();
+    let has_lock = |folder: &Path| folder.join(".cargo-lock").exists();
+    let folder = program.parent();
+    let above = folder
+        .filter(|f| f.ends_with("examples"))
+        .and_then(Path::parent);
+    without_hash(&name).is_none() && [folder, above].into_iter().flatten().any(has_lock)
+}
+
+fn command(words: &[OsString]) -> Command {
+    let (program, args) = words
+        .split_first()
+        .map_or((OsStr::new(""), &[][..]), |(p, a)| (p, a));
+    let mut command = Command::new(program);
+    command.args(args);
+    command
+}
+
+/// Runs the program in place of this one; only an error comes back.
+fn become_program(words: &[OsString]) -> Res<u8> {
+    Err(command(words).exec()).or_broken(|| cannot_start(words))
+}
+
+fn cannot_start(words: &[OsString]) -> String {
+    let program = words
+        .first()
+        .map(|p| p.to_string_lossy())
+        .unwrap_or_default();
+    format!("cannot start {program:?}")
+}
+
+fn in_slot(words: &[OsString], what: String) -> Res<u8> {
+    if std::env::var_os(INSIDE).is_some() {
+        return become_program(words);
+    }
+    match wait(&what) {
+        Ok(lock) => run_in(words, &what, lock),
+        // The queue is there to spare memory, not to stop work.
+        Err(e) => {
+            note_once(
+                "queue",
+                &format!("compilers and tests do not wait for each other here: {e}"),
+            );
+            become_program(words)
+        }
+    }
+}
+
+fn wait(what: &str) -> Res<Lock> {
+    let folder = runtime::folder()?;
+    // What is wrong in the file `shell` has said.
+    let settings = Settings::load().unwrap_or_default();
+    let owner = Owner::here();
+    let task = Task {
+        project: owner.as_ref().map(|o| o.name.clone()).unwrap_or_default(),
+        root: owner.map(|o| o.root).unwrap_or_default(),
+        what: what.into(),
+    };
+    let slice = Slice::shared().ok().filter(Slice::holds_me);
+    let has_room = || {
+        let left = slice
+            .as_ref()
+            .and_then(|s| Some(s.limit()?.saturating_sub(s.used()?)));
+        // What cannot be read does not count: without a slice only the computer's memory does.
+        let least = [memory::available(), left].into_iter().flatten().min();
+        least.is_none_or(|free| free >= settings.reserve())
+    };
+    let _watch = Watch::parent();
+    let agent = desk::agent().unwrap_or_default();
+    Queue::new(folder, settings.slot_count()).take(&agent, &task, has_room)
+}
+
+/// The one place where a program in a slot is started and waited for.
+fn run_in(words: &[OsString], what: &str, lock: Lock) -> Res<u8> {
+    let slice = Slice::shared().ok().filter(Slice::holds_me);
+    let killed = || slice.as_ref().and_then(Slice::killed);
+    let before = killed();
+    let mut program = command(words);
+    program.env(INSIDE, "1");
+    let status = child::run(program).or_broken(|| cannot_start(words))?;
+    let after = killed();
+    drop(lock);
+    if status.signal() == Some(libc::SIGKILL) && before.is_some() && after > before {
+        out::note(format!(
+            "{what} was ended because all projects together reached the shared memory limit. The code is not the reason: \
+             run it again. `wave-factory machine` shows what else is running"
+        ));
+    }
+    end_like(status)
+}
+
+/// Ends as the program did, so that cargo and a shell see and say the same as without a slot.
+fn end_like(status: ExitStatus) -> Res<u8> {
+    if let Some(signal) = status.signal() {
+        child::die_of(signal);
+    }
+    Ok(status.code().unwrap_or(1) as u8)
+}
+
+/// Ends this process when the one that started it is gone while it waits: a compiler would else run for nobody.
+struct Watch {
+    over: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Watch {
+    fn parent() -> Watch {
+        let over = Arc::new(AtomicBool::new(false));
+        let (seen, parent) = (over.clone(), parent_id());
+        let thread = std::thread::spawn(move || {
+            while !seen.load(Ordering::Relaxed) {
+                if parent_id() != parent {
+                    std::process::exit(128 + libc::SIGTERM);
+                }
+                std::thread::park_timeout(Duration::from_millis(100));
+            }
+        });
+        Watch {
+            over,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.over.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
+            // Gone before the program starts: a signal must find the thread that passes it on.
+            thread.join().expect("it only looks and sleeps");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(line: &str) -> Vec<OsString> {
+        line.split(' ').map(OsString::from).collect()
+    }
+
+    #[test]
+    fn a_question_is_told_from_a_build() {
+        for question in [
+            "rustc -vV",
+            "clippy-driver rustc -vV",
+            "rustc - --crate-name ___ --print=file-names --crate-type bin",
+            "rustc --print cfg",
+            "rustc --print=sysroot",
+        ] {
+            assert!(asks_only(&words(question)), "{question}");
+        }
+        for build in [
+            "rustc --crate-name parser src/lib.rs",
+            "clippy-driver rustc --crate-name parser src/lib.rs",
+            "rustc --crate-name parser --print native-static-libs src/lib.rs",
+            "rustc @/home/alice/parser/args",
+            "rustc --crate-name=probe -",
+        ] {
+            assert!(!asks_only(&words(build)), "{build}");
+        }
+        assert_eq!(
+            crate_name(&words("rustc --crate-name=probe -")).unwrap(),
+            "probe"
+        );
+    }
+
+    #[test]
+    fn what_cargo_run_starts_is_told_from_a_test() {
+        let dir = std::env::temp_dir().join(format!("wave-factory-slot-{}", std::process::id()));
+        let built = dir.join("my project/target/debug");
+        std::fs::create_dir_all(built.join("examples")).unwrap();
+        std::fs::write(built.join(".cargo-lock"), "").unwrap();
+        for (path, runs) in [
+            ("server", true),
+            ("examples/server", true),
+            ("examples/server-49278ba82886ae27", false),
+            ("deps/server-49278ba82886ae27", false),
+            ("deps/server", false),
+        ] {
+            assert_eq!(is_built_to_run(&built.join(path)), runs, "{path}");
+        }
+        assert!(!is_built_to_run(&dir.join("rustdoctestGGVm3C/rust_out")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
