@@ -43,7 +43,8 @@ crates/wave-factory/templates/      what `init` puts into a project (section 6),
 crates/wellenblick/                 the program `wellenblick` (section 7); its tests also run both programs together and hold
                                     every command that a text names against the programs' help
 wave-factory.toml AGENTS.md CLAUDE.md factory/   this repository is built with Wave Factory itself
-docs/                               guide.md (the whole method), config.md, wellenblick.md, images
+docs/                               guide.md (the whole method), config.md, formats.md (the form of every answer, record and
+                                    text), wellenblick.md, images
 README.md CONTRIBUTING.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-APACHE .github/workflows/ci.yml
 ```
 
@@ -131,14 +132,24 @@ hash written with 16 digits.
   leaves nothing stuck, while a process that outlives its run keeps the lock until it ends; whoever waits or asks is
   told its pid.
 - `results/<wave>/gate-<a|b>[-N]/run.json` and `run.log`; `results/<wave>/wave.json` (the args the wave ran with,
-  written by `wave-factory plan`). `run.json`: `{ "part", "commit", "branch", "dirty", "wave", "start", "end",
-  "exit", "steps": [{ "name", "run", "exit", "seconds", "warnings" }] }`, times in unix milliseconds, `end` and `exit`
-  null while it runs, written at the start and rewritten after every step (write beside, then rename). `branch` is null
-  when none is checked out; `exit` is 0 green, 1 red, 128 and the signal's number when stopped; `dirty` is true when the
-  worktree was no longer the commit at the end, which is red. The first step of part A is always `known reds`. A step
-  that ran as main has it (3.3) is named `<name> (as on <main>)`.
+  written by `wave-factory plan`). `run.json` is written at the start and rewritten after every step (write beside, then
+  rename). The first step of part A is always `known reds`. A step that ran as main has it (3.3) is named
+  `<name> (as on <main>)`.
+- `results/<wave>/tests/<start in unix ms>-<pid>.json`: the **test record** of one test program, written once when it has
+  ended. `slot` (3.5) makes it, so there are records only of protected projects. The newest 500 of a wave stay.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
 - `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5).
+
+docs/formats.md has the fields of both records, and says when there is a test record and what it leaves out. While `slot` hears
+the output of a test program, these rules hold:
+
+- The caller gets every byte as it was written and as soon as it was. Standard error is not touched, except when both lead to
+  the same place: then they share one way, which keeps the order of the lines. A terminal is left alone.
+- What a program leaves running is not waited for. It finds the output closed, and its next write there usually ends it: a test
+  that starts something meant to outlive it has to give it an output of its own.
+- When the caller is gone, the program meets a closed pipe, as it would alone. When its output cannot be written for another
+  reason, such as a full disk, one line on standard error says so, and a program that ended with 0 counts as 1.
+- A record that cannot be written changes neither the output nor the end of the program; one line on standard error says so, once.
 
 Beside these folders lie `projects.json`, the main checkouts where `init`, `plan`, `machine protect` or Wellenblick has run,
 and `machine.lock`, held while that list or `machine.toml` changes.
@@ -148,7 +159,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | Command | What it does |
 |---|---|
 | `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, prints the permission proposal, offers the protection of 3.5 |
-| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wellenblick`, and `gh` when a release is configured; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wellenblick`, worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wellenblick`, and `gh` when a release is configured, and the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line); one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wellenblick`, worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
 | `plan <wave.json>` | checks a wave before it starts and prints the args for the workflow (4.1) |
 | `resume <wave> [--run wf_ID] [--claude-dir DIR]` | writes the script that goes on with a wave whose run stopped (4.6) |
@@ -337,7 +348,8 @@ The project is the one that `WAVE_FACTORY_PROJECT` names, else the one of the cu
 because a session keeps the prefix it began with.
 
 **`slot <program> <args...>`** waits for a slot and runs the program as its child, with the same streams and in the same group;
-signals are passed on, and it ends as the program did, also by a signal.
+signals are passed on, and it ends as the program did, also by a signal. Of a test program it hears the output and keeps a record
+(3.2).
 
 - Slots are the files `slot-<n>.lock` in `$XDG_RUNTIME_DIR/wave-factory/` (mode 0700), taken with flock, with the lines of 3.2
   and `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along; what a program leaves
@@ -486,7 +498,8 @@ name, the goal, the lanes with their areas, its item, the files to read first (`
 upkeep lens also `factory/UPKEEP.md`; `factory/DECISIONS.md` and `factory/CONTRACTS.md` by need), and these rules: a builder
 makes its own worktree with `wave-factory worktree add`, and keeps what an interrupted run left there, uncommitted work too;
 a scout, a checker and a second look change nothing (what a checker builds goes below `target/`); export
-`WAVE_FACTORY_AGENT=<label>` (the helpers too); whoever builds also exports `CARGO_BUILD_JOBS` and
+`WAVE_FACTORY_AGENT=<label>` and directly behind it `WAVE_FACTORY_WAVE=<wave>` (the helpers too; `init` proposes the permission
+`export WAVE_FACTORY_AGENT=*`); whoever builds also exports `CARGO_BUILD_JOBS` and
 `CARGO_TARGET_DIR=<worktree>/target`; `nice -n 19` for every build and test; targeted tests only, never the gate (except
 part A for whoever writes on the branch that is the wave's result: the integrator, its fixers, and the one lane of a small
 wave); zero warnings; never skip or weaken a test; stay in your owned files, ask for the rest by a change request; never
@@ -502,7 +515,8 @@ log, exit file and scratch copy in a folder of the agent's own, made with `mktem
 removed again, never in one that agents share, and never run a file there that you did not write (two agents pick the same
 obvious file name, and one then runs the other's script); git with `-C <worktree>` in a command without `cd`, because Claude
 Code asks a person about the two together; a throwaway copy is made with `git -C <root> worktree add --detach` in that folder
-of one's own, with a target folder beside it; commit on your branch, with the message in a file (3.3); the integrator merges
+of one's own, with a target folder beside it; commit on your branch, with the message in a file (3.3) and `Wave-Agent: <label>` as its last line, a
+git trailer, in merges too (builders, fixers and the integrator; `git::wave_agent` in the library reads it); the integrator merges
 each lane by its own command, whose message `Merge lane/<id>-<wave>` Wellenblick reads; report reds as rows; the report
 claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, devices and
 waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).

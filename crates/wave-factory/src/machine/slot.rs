@@ -1,7 +1,7 @@
 //! `slot`: runs one compiler or test program when a slot is free. cargo calls it for each of them, so a command never waits
 //! as a whole: Claude Code ends a command after ten minutes.
 
-use super::child;
+use super::child::{self, Ended};
 use super::kept;
 use super::memory;
 use super::owner::Owner;
@@ -13,6 +13,7 @@ use crate::desk;
 use crate::fail::{OrBroken, Res};
 use crate::locks::{Lock, Task};
 use crate::out;
+use crate::testlog::{self, DOCUMENTATION, Program};
 use std::ffi::{OsStr, OsString};
 use std::os::unix::process::{CommandExt, ExitStatusExt, parent_id};
 use std::path::Path;
@@ -43,7 +44,7 @@ pub fn slot(words: &[OsString]) -> Res<u8> {
     if words.first().is_some_and(|program| is_compiler(program)) {
         compiler(words)
     } else {
-        in_slot(words, stem(words))
+        in_slot(words, stem(words), Some(tests(words)))
     }
 }
 
@@ -51,7 +52,7 @@ fn compiler(words: &[OsString]) -> Res<u8> {
     if asks_only(words) {
         become_program(words)
     } else {
-        in_slot(words, crate_of(words))
+        in_slot(words, crate_of(words), None)
     }
 }
 
@@ -69,7 +70,7 @@ fn run(words: &[OsString]) -> Res<u8> {
     if is_built_to_run(started) {
         become_program(&all)
     } else {
-        in_slot(&all, test_of(words))
+        in_slot(&all, test_of(words), Some(tests(words)))
     }
 }
 
@@ -119,17 +120,23 @@ fn crate_of(words: &[OsString]) -> String {
 }
 
 fn test_of(words: &[OsString]) -> String {
-    let stem = stem(words);
-    let name = without_hash(&stem).unwrap_or(&stem);
-    let name = if name == "rust_out" {
-        "documentation"
-    } else {
-        name
-    };
+    let name = target(words).unwrap_or_else(|| DOCUMENTATION.into());
     match package() {
         Some(package) if package.replace('-', "_") != name => format!("test {name} of {package}"),
         _ => format!("test {name}"),
     }
+}
+
+/// What the record of a test program says about the call.
+fn tests(words: &[OsString]) -> Program {
+    Program::new(package(), target(words), words.get(1..).unwrap_or_default())
+}
+
+/// The target's name. None for a doc test, which rustdoc calls `rust_out` whatever it tests.
+fn target(words: &[OsString]) -> Option<String> {
+    let stem = stem(words);
+    let name = without_hash(&stem).unwrap_or(&stem);
+    (name != "rust_out").then(|| name.into())
 }
 
 fn stem(words: &[OsString]) -> String {
@@ -178,12 +185,13 @@ fn cannot_start(words: &[OsString]) -> String {
     format!("cannot start {program:?}")
 }
 
-fn in_slot(words: &[OsString], what: String) -> Res<u8> {
+/// `tests` is there when it is a test program, whose results are kept.
+fn in_slot(words: &[OsString], what: String, tests: Option<Program>) -> Res<u8> {
     if std::env::var_os(INSIDE).is_some() {
         return become_program(words);
     }
     match wait(&what) {
-        Ok(lock) => run_in(words, &what, lock),
+        Ok(lock) => run_in(words, &what, tests, lock),
         // The queue is there to spare memory, not to stop work.
         Err(e) => {
             note_once(
@@ -228,19 +236,31 @@ fn wait(what: &str) -> Res<Lock> {
 }
 
 /// The one place where a program in a slot is started and waited for.
-fn run_in(words: &[OsString], what: &str, lock: Lock) -> Res<u8> {
+fn run_in(words: &[OsString], what: &str, tests: Option<Program>, lock: Lock) -> Res<u8> {
     let slice = Slice::shared().ok().filter(Slice::holds_me);
     let ends = || slice.as_ref().and_then(Slice::ends);
     let before = ends();
     let mut program = command(words);
     program.env(INSIDE, "1");
-    let status = child::run(program).or_broken(|| cannot_start(words))?;
+    let mut log = tests.and_then(testlog::begin);
+    let output = log.as_mut().and_then(|log| log.listen(&mut program));
+    let Ended { status, lost } = child::run(program, output).or_broken(|| cannot_start(words))?;
     let after = ends();
     drop(lock);
+    if let Some(log) = log {
+        log.end(status);
+    }
     if status.signal() == Some(libc::SIGKILL)
         && let Some(why) = before.zip(after).and_then(|(b, a)| why_killed(b, a))
     {
         out::note(format!("{what} was ended because {why}"));
+    }
+    if let Some(e) = lost {
+        out::note(format!("cannot pass on the output of {what}: {e}"));
+        // A green end would say that the caller has all of it.
+        if status.success() {
+            return Ok(1);
+        }
     }
     end_like(status)
 }

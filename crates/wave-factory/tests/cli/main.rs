@@ -22,5 +22,6 @@ mod resume_refusals;
 mod resume_rescue;
 mod stopped;
 mod stops;
+mod testlog;
 mod workspaces;
 mod worktree;

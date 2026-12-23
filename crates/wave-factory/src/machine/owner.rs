@@ -70,11 +70,7 @@ impl Owner {
 
     /// The project of the current command.
     pub(super) fn here() -> Option<Owner> {
-        if let Some(root) = std::env::var_os(PROJECT).filter(|root| !root.is_empty()) {
-            return Some(Owner::of(Path::new(&root)));
-        }
-        let folder = std::env::current_dir().ok()?;
-        Some(Owner::of(&project::main_checkout(&folder).ok()?))
+        Some(Owner::of(&root_here()?))
     }
 
     /// The name and what tells it apart from another project of the same name.
@@ -90,4 +86,18 @@ impl Owner {
         let home = project::state_home()?;
         Ok(project::state_dir(&home, &self.name, &self.root))
     }
+}
+
+fn root_here() -> Option<PathBuf> {
+    if let Some(root) = std::env::var_os(PROJECT).filter(|root| !root.is_empty()) {
+        return Some(root.into());
+    }
+    let folder = std::env::current_dir().ok()?;
+    project::main_checkout(&folder).ok()
+}
+
+/// The state folder of the current command's project, to write into it; None outside of every project.
+pub(crate) fn state_folder() -> Res<Option<PathBuf>> {
+    let root = root_here();
+    root.map(|root| Owner::named(&root)?.state()).transpose()
 }

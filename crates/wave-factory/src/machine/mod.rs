@@ -33,4 +33,6 @@ pub use state::{State, Work, state};
 pub(crate) use command::{print, propose, said};
 pub(crate) use doctor::doctor;
 pub(crate) use enter::{enter, shell};
+pub(crate) use owner::state_folder;
+pub(crate) use runtime::{forget, note_once};
 pub(crate) use slot::{called_as_link, slot};

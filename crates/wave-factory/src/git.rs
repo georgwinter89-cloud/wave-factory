@@ -178,6 +178,35 @@ pub fn changes(dir: &Path) -> Res<Vec<String>> {
     Ok(text.lines().map(str::to_string).collect())
 }
 
+/// Where a worktree stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Standing {
+    /// None before the first commit.
+    pub commit: Option<String>,
+    /// None when no branch is checked out.
+    pub branch: Option<String>,
+    /// Whether there are uncommitted changes or untracked files.
+    pub dirty: bool,
+}
+
+/// [`head`], [`branch`] and [`changes`] in one call, for whoever asks at each test program.
+pub fn standing(dir: &Path) -> Res<Standing> {
+    let how = ["--porcelain=v2", "--branch", "--untracked-files=normal"];
+    let text = read(dir, &[&["status"], &how[..]].concat())?;
+    let header = |key: &str| {
+        let value = text.lines().find_map(|line| line.strip_prefix(key));
+        // git writes `(initial)` and `(detached)` where there is none.
+        value
+            .filter(|value| !value.starts_with('('))
+            .map(str::to_string)
+    };
+    Ok(Standing {
+        commit: header("# branch.oid "),
+        branch: header("# branch.head "),
+        dirty: text.lines().any(|line| !line.starts_with('#')),
+    })
+}
+
 /// The files that git ignores, a folder of them as one name with a slash at its end.
 pub fn ignored(dir: &Path) -> Res<Vec<String>> {
     let how = ["--others", "--ignored", "--exclude-standard", "--directory"];
@@ -279,6 +308,32 @@ fn parse_worktrees(text: &str) -> Vec<Worktree> {
     found
 }
 
+/// The agent that made the commit with this message: a wave's agents end it with the line `Wave-Agent: <label>`. None when no
+/// agent did. A git that cannot be asked looks the same, but it is the one that gave the message.
+///
+/// It starts git once. Of many commits `git log --format='%(trailers:key=Wave-Agent,valueonly)'` tells it in one go.
+pub fn wave_agent(message: &str) -> Option<String> {
+    // A user's own separators would change what counts. The dashes below a commit's text mean nothing here.
+    let mut git = command(Path::new("/"))
+        .args(["-c", "trailer.separators=:", "interpret-trailers"])
+        .args(["--parse", "--no-divider"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    // It reads all before it writes, so neither waits for the other.
+    let sent = git.stdin.take()?.write_all(message.as_bytes());
+    let out = git.wait_with_output().ok()?;
+    sent.ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let trailers = text.lines().filter_map(|line| line.split_once(':'));
+    // A commit made of several has a line of each; the last one made it.
+    let agents = trailers.filter(|(key, _)| key.eq_ignore_ascii_case("Wave-Agent"));
+    let agent = agents.map(|(_, label)| label.trim()).next_back()?;
+    (!agent.is_empty()).then(|| agent.to_string())
+}
+
 /// The waves whose result is on `main`: `wave-factory merge` leaves a `Wave:` line in its commit.
 pub fn merged_waves(dir: &Path, main: &str) -> Res<Vec<String>> {
     if commit(dir, main)?.is_none() {
@@ -306,23 +361,4 @@ fn waves_in(dir: &Path, which: &[&str]) -> Res<Vec<String>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_worktree_list_is_read_with_and_without_a_branch() {
-        let text = "worktree /home/alice/parser\0HEAD aa11\0branch refs/heads/main\0\0\
-                    worktree /home/alice/parser-wt/001-core-PA\0HEAD bb22\0detached\0\0";
-        let list = parse_worktrees(text);
-        assert_eq!(list.len(), 2);
-        assert_eq!(
-            (list[0].branch.as_deref(), list[0].head.as_str()),
-            (Some("main"), "aa11")
-        );
-        assert_eq!(
-            list[1].path,
-            PathBuf::from("/home/alice/parser-wt/001-core-PA")
-        );
-        assert_eq!(list[1].branch, None);
-    }
-}
+mod tests;

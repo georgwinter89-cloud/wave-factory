@@ -1,7 +1,8 @@
 # Upkeep: what the upkeep lens looks for
 
 Not bugs: whether the code got simpler to keep alive, or messier. Code can work and still be something nobody wants to
-change a year from now.
+change a year from now. An entry of the list below has the next number and begins with its core in bold:
+`13. **<core>.** <more>`
 
 **How to look.** Read every new file and every heavily changed file whole. For each new helper, type or module, search
 the workspace for one that already does the job, and say in the finding what you searched for. Judge the change and what
