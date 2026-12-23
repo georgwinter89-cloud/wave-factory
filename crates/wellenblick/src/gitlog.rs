@@ -27,8 +27,8 @@ pub fn rail_of(branch: &str, wave: &str, integrator: &str) -> Option<String> {
     Some(lane.id)
 }
 
-/// The logs of the wave's branches between two times (ms), a lane before the lanes that start from it.
-pub fn logs(repo: &Path, plan: &Plan, since: i64, until: i64) -> Result<Vec<BranchLog>, String> {
+/// The wave's branches with the lane each belongs to, a lane before the lanes that start from it.
+pub fn rails(repo: &Path, plan: &Plan) -> Result<Vec<(String, String)>, String> {
     let refs = [
         "for-each-ref",
         "--format=%(refname:short)",
@@ -41,8 +41,17 @@ pub fn logs(repo: &Path, plan: &Plan, since: i64, until: i64) -> Result<Vec<Bran
         .map(|(b, rail)| (depth(plan, &rail), rail, b))
         .collect();
     found.sort();
-    let hex = plan.base.len() >= 7 && plan.base.chars().all(|c| c.is_ascii_hexdigit());
-    let base = hex.then_some(&plan.base);
+    Ok(found.into_iter().map(|(_, rail, b)| (rail, b)).collect())
+}
+
+/// The commit the wave starts from, when its plan names one.
+pub fn base_of(plan: &Plan) -> Option<&str> {
+    let is_hash = plan.base.len() >= 7 && plan.base.chars().all(|c| c.is_ascii_hexdigit());
+    is_hash.then_some(plan.base.as_str())
+}
+
+/// The logs of the wave's branches between two times (ms).
+pub fn logs(repo: &Path, plan: &Plan, since: i64, until: i64) -> Result<Vec<BranchLog>, String> {
     let log = |range: &str| {
         let (since, until) = (
             format!("--since=@{}", since / 1000),
@@ -58,13 +67,13 @@ pub fn logs(repo: &Path, plan: &Plan, since: i64, until: i64) -> Result<Vec<Bran
         git::read(repo, &[&args[..], &[&since, &until, range, "--"]].concat())
     };
     // The wave may start from a commit this repository does not have; the time still bounds the log.
-    let of = |branch: &str| match base {
+    let of = |branch: &str| match base_of(plan) {
         Some(b) => log(&format!("{b}..{branch}")).or_else(|_| log(branch)),
         None => log(branch),
     };
-    found
+    rails(repo, plan)?
         .into_iter()
-        .map(|(_, rail, branch)| {
+        .map(|(rail, branch)| {
             Ok(BranchLog {
                 lines: of(&branch)?.lines().map(String::from).collect(),
                 rail,

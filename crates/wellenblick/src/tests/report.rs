@@ -1,0 +1,189 @@
+//! What an agent answered, in the form the page draws.
+
+use super::{Agent, Disk, RUN, T0, agent, args, rules};
+use crate::report;
+use crate::secrets::HIDDEN;
+use crate::source::{Files, Source};
+use serde_json::{Value, json};
+
+/// The report of agent `n` of a run with these agents, as the page gets it.
+fn told(args: Value, agents: &[Agent], id: &str) -> Option<Value> {
+    let d = Disk::configured();
+    d.launched(&d.root(), RUN, args.clone());
+    d.run(&d.root(), RUN, agents);
+    let ctx = d.ctx();
+    let rd = ctx.runs().remove(0);
+    let src = Files { ctx: &ctx, rd: &rd };
+    assert!(src.launch().is_some());
+    let r = report::of(&ctx.rules.red, &src, Some(&args), id)?;
+    Some(serde_json::to_value(r).unwrap())
+}
+
+fn said(n: usize, label: &str, answer: Value) -> Agent {
+    Agent {
+        answer: (!answer.is_null()).then_some(answer),
+        ..agent(n, label, "", n as i64 * 10, n as i64 * 10 + 5)
+    }
+}
+
+fn wave() -> Value {
+    args("full", "/home/alice/notes".as_ref(), &[("PA", "")])
+}
+
+fn found(problem: &str) -> Value {
+    json!({ "severity": "high", "file": "src/a.rs", "problem": problem, "fix": "mend it" })
+}
+
+fn work() -> Value {
+    json!({ "summary": "built", "files": ["src/a.rs"], "tests": [{ "run": "cargo test", "result": "ok" }],
+            "test_count": "1 to 2", "warnings": 0, "reds": [], "for_owner": [], "for_lanes": [], "shared_files": [],
+            "later": [], "head": "abc1234", "done": true })
+}
+
+#[test]
+fn every_role_has_its_form() {
+    let mut fix = work();
+    fix["verdicts"] = json!([{ "n": 1, "verdict": "fixed", "reason": "" }]);
+    for (label, answer, kind) in [
+        ("scout PA", json!({ "map": "# Where\nhere" }), "map"),
+        ("build PA", work(), "build"),
+        ("build IN", work(), "build"),
+        ("fix PA", fix, "fix"),
+        (
+            "check PA safety",
+            json!({ "findings": [found("x")] }),
+            "find",
+        ),
+        ("second PA safety", json!({ "findings": [] }), "find"),
+        (
+            "scope IN",
+            json!({ "lanes": [{ "id": "PA", "files": ["a"], "error": "" }] }),
+            "scope",
+        ),
+        (
+            "branch int/002-search",
+            json!({ "commit": "abc", "files": ["a"], "error": "" }),
+            "branch",
+        ),
+        // As a text that holds JSON.
+        ("scout PA", json!("{\"map\":\"x\"}"), "map"),
+        // Shapes nobody knows.
+        ("scout PA", json!("only words"), "other"),
+        ("scout PA", json!([1, 2]), "other"),
+        ("build PA", json!({ "done": true }), "other"),
+        (
+            "build PA",
+            json!({ "summary": "x", "files": "src" }),
+            "other",
+        ),
+        ("check PA safety", json!({ "findings": ["loose"] }), "other"),
+    ] {
+        let r = told(wave(), &[said(1, label, answer.clone())], "a0000001").unwrap();
+        assert_eq!(r["kind"], kind, "{label} {answer}");
+        assert_eq!(r["earlier"], false);
+        if !answer.is_string() {
+            assert_eq!(r["data"], answer, "{label}");
+        }
+        assert!(r["findings_for"].is_null(), "{label}: no checker answered");
+    }
+    let mut old = work();
+    old.as_object_mut().unwrap().remove("later");
+    let r = told(wave(), &[said(1, "build PA", old)], "a0000001").unwrap();
+    assert_eq!(r["kind"], "build", "an earlier version had fewer fields");
+}
+
+#[test]
+fn a_fixer_s_findings_have_the_numbers_it_was_given() {
+    let mut fix = work();
+    fix["verdicts"] = json!([]);
+    let find =
+        |all: &[&str]| json!({ "findings": all.iter().map(|p| found(p)).collect::<Vec<_>>() });
+    let agents = [
+        said(1, "check PA own", find(&["five"])),
+        said(2, "check PA tests", Value::Null),
+        said(3, "check PA safety", find(&["three"])),
+        said(4, "check PA correctness", find(&["one", "two"])),
+        said(5, "check PA tests retry", find(&["four"])),
+        said(6, "check PA safety retry", find(&["late"])),
+        said(7, "check IN correctness", find(&["not this lane"])),
+        said(8, "fix PA", fix.clone()),
+        said(9, "fix IN post", fix),
+    ];
+    let r = told(wave(), &agents, "a0000008").unwrap();
+    let given: Vec<String> = r["findings_for"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            format!(
+                "{} {} {}",
+                f["n"],
+                f["lens"].as_str().unwrap(),
+                f["problem"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        given,
+        [
+            "1 correctness one",
+            "2 correctness two",
+            "3 safety three",
+            "4 tests four",
+            "5 own five"
+        ]
+    );
+    let r = told(wave(), &agents, "a0000009").unwrap();
+    assert!(r["findings_for"].is_null(), "no checker's answer is there");
+}
+
+#[test]
+fn what_an_earlier_run_answered_is_told_too() {
+    let mut with = wave();
+    with["have"] = json!({
+        "check PA safety": { "findings": [found("x")] }, "build PA": work(), "scout PA": null,
+    });
+    with["lost"] = json!(["check PA tests"]);
+    let all = [said(1, "build PA", work())];
+    let get = |id: &str| told(with.clone(), &all, id);
+    let ids: Vec<(String, String)> = (0..5)
+        .filter_map(|n| {
+            let r = get(&format!("earlier{n}"))?;
+            Some((format!("earlier{n}"), r["kind"].as_str()?.to_string()))
+        })
+        .collect();
+    assert_eq!(
+        ids.len(),
+        1,
+        "the builder worked again, one has no answer, one was lost: {ids:?}"
+    );
+    assert_eq!(ids[0].1, "find");
+    assert_eq!(get(&ids[0].0).unwrap()["earlier"], true);
+}
+
+#[test]
+fn without_an_answer_there_is_no_report() {
+    let all = [said(1, "build PA", Value::Null)];
+    assert!(told(wave(), &all, "a0000001").is_none());
+    assert!(told(wave(), &all, "a0000009").is_none());
+    assert!(told(wave(), &[], "../../etc").is_none());
+}
+
+#[test]
+fn a_secret_in_an_answer_is_hidden() {
+    let token = ["ghp", "_", "A1b2C3d4E5f6G7h8I9j0K1l2"].concat();
+    let mut v = work();
+    v["summary"] = json!(format!("line one\nuses {token} and internal-77"));
+    v["tests"][0]["run"] = json!(format!("PASSWORD={token} /home/alice/notes/run.sh"));
+    let r = told(wave(), &[said(1, "build PA", v)], "a0000001").unwrap();
+    let all = r.to_string();
+    assert!(
+        !all.contains(&token) && !all.contains("internal-77"),
+        "{all}"
+    );
+    assert_eq!(
+        r["data"]["summary"],
+        format!("line one\nuses {HIDDEN} and {HIDDEN}")
+    );
+    assert!(rules().red.value(json!(T0)).is_number());
+}

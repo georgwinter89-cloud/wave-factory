@@ -88,6 +88,9 @@ fn agent(red: &Redactor, id: &str, label: &str, phase: &str) -> Option<Agent> {
     })
 }
 
+/// The ids of agents from the run before: this word and their place in the arguments' `have`, then `lost`.
+const EARLIER: &str = "earlier";
+
 /// The agents that a wave which goes on after a stop does not start again: their answers came with its arguments. Those
 /// it started all the same are in `list` already.
 pub fn earlier(red: &Redactor, args: &Value, list: &[Agent]) -> Vec<Agent> {
@@ -107,7 +110,7 @@ pub fn earlier(red: &Redactor, args: &Value, list: &[Agent]) -> Vec<Agent> {
             continue;
         }
         out.extend(
-            agent(red, &format!("earlier{n}"), label, "").map(|a| Agent {
+            agent(red, &format!("{EARLIER}{n}"), label, "").map(|a| Agent {
                 state,
                 outcome: Say::new(Key::Earlier).with("what", said),
                 earlier: true,
@@ -116,6 +119,21 @@ pub fn earlier(red: &Redactor, args: &Value, list: &[Agent]) -> Vec<Agent> {
         );
     }
     out
+}
+
+/// What an agent answered, as the journal has it or the arguments of a wave that goes on; nothing without an answer.
+pub fn answer_of(journal: &[Value], args: Option<&Value>, a: &Agent) -> Option<Value> {
+    let answer = if a.earlier {
+        let n: usize = a.id.strip_prefix(EARLIER)?.parse().ok()?;
+        args?.get("have")?.as_object()?.values().nth(n)?.clone()
+    } else {
+        // An agent that was started once more has not answered yet, whatever it said before.
+        let last = journal.iter().rev().find(|v| {
+            text(v, "agentId") == a.id && matches!(text(v, "type"), "started" | "result")
+        });
+        last?.get("result")?.clone()
+    };
+    Some(answer).filter(|v| !v.is_null())
 }
 
 /// What an agent's answer says, in one phrase.

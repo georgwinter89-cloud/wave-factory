@@ -1,16 +1,22 @@
 //! Where a run's raw data comes from: files on disk or the invented wave of the demo. Everything after this point is
 //! the same for both.
 
+use crate::changes::{self, Commit, Commits, Folder, Patch};
 use crate::discover::{self, RunDir};
 use crate::gates;
 use crate::gitlog::{self, BranchLog};
 use crate::launch::Launch;
+use crate::lines::line_time;
 use crate::plan::Plan;
 use crate::runs::Ctx;
+use crate::tail::Tail;
+use crate::testlog::Log;
 use serde_json::Value;
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
+use std::sync::{Arc, PoisonError};
 
 pub trait Source {
     fn id(&self) -> &str;
@@ -31,7 +37,20 @@ pub trait Source {
     /// The logs of the wave's branches, or why git has none.
     fn branches(&self, plan: &Plan, since: i64, until: i64) -> Result<Vec<BranchLog>, String>;
     fn gates(&self, wave: &str) -> Vec<(String, Value)>;
+    /// The wave's test runs.
+    fn tests(&self, wave: &str) -> Arc<Log>;
+    /// When an agent wrote its first and its last line (ms).
+    fn span(&self, agent: &str) -> (i64, i64);
+    /// The commits of the wave's branches with their files.
+    fn commits(&self, plan: &Plan, since: i64) -> Result<Commits, String>;
+    fn patch(&self, commit: &Commit, path: &OsStr) -> Option<Patch>;
+    /// What these lanes' folders hold that is not committed yet.
+    fn folders(&self, plan: &Plan, lanes: &[&str]) -> Vec<Folder>;
+    fn open_patch(&self, folder: &Folder, path: &OsStr) -> Option<Patch>;
 }
+
+/// Where the time of an agent's last line is looked for.
+const LAST_LINES: u64 = 256 << 10;
 
 /// A run in Claude Code's folders and the project's state folder.
 pub struct Files<'a> {
@@ -103,10 +122,51 @@ impl Source for Files<'_> {
     fn gates(&self, wave: &str) -> Vec<(String, Value)> {
         gates::records(&self.ctx.project.results(), wave)
     }
+
+    fn tests(&self, wave: &str) -> Arc<Log> {
+        let mut logs = self
+            .ctx
+            .tests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        logs.of(&self.ctx.rules.red, &self.ctx.project.results(), wave)
+    }
+
+    fn span(&self, agent: &str) -> (i64, i64) {
+        let file = self.rd.dir.join(format!("agent-{agent}.jsonl"));
+        let start = first_time(&file).unwrap_or(0);
+        let last = Tail::from_end(file, LAST_LINES).lines();
+        let end = last.iter().rev().find_map(|l| line_time(l));
+        // A last line longer than that hides its time; when the file changed is as good.
+        (start, end.unwrap_or_else(|| self.changed(agent)))
+    }
+
+    fn commits(&self, plan: &Plan, since: i64) -> Result<Commits, String> {
+        changes::commits(&self.ctx.project.checkout, plan, since)
+    }
+
+    fn patch(&self, commit: &Commit, path: &OsStr) -> Option<Patch> {
+        changes::patch_of(&self.ctx.project.checkout, commit, path)
+    }
+
+    fn folders(&self, plan: &Plan, lanes: &[&str]) -> Vec<Folder> {
+        changes::folders(&self.ctx.project.checkout, plan, lanes)
+    }
+
+    fn open_patch(&self, folder: &Folder, path: &OsStr) -> Option<Patch> {
+        changes::patch_in(folder, path)
+    }
 }
 
 fn read_json(p: &Path) -> Option<Value> {
     serde_json::from_slice(&fs::read(p).ok()?).ok()
+}
+
+/// The time of the first line that has one.
+fn first_time(path: &Path) -> Option<i64> {
+    let file = BufReader::new(File::open(path).ok()?);
+    let mut lines = file.split(b'\n').take(20).map_while(Result::ok);
+    lines.find_map(|l| line_time(&String::from_utf8_lossy(&l)))
 }
 
 /// Every line of a file. A last line without its newline counts only when it is whole already.

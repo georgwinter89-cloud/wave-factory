@@ -3,6 +3,7 @@
 
 mod agents;
 mod args;
+mod changes;
 mod commands;
 mod context;
 mod demo;
@@ -17,7 +18,9 @@ mod page;
 mod privacy;
 mod project;
 mod redact;
+mod report;
 mod snapshot;
+mod testlog;
 mod tokens;
 mod transcript;
 mod waits;

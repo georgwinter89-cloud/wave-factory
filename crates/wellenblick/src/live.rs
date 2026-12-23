@@ -108,6 +108,8 @@ pub struct Watch {
     tick: u64,
     /// The watch before this one broke.
     broke: bool,
+    /// Records of test runs that could not be read.
+    bad_tests: u32,
     /// Why git has no commits to show.
     no_git: Option<Say>,
 }
@@ -125,6 +127,7 @@ impl Watch {
             seen: HashSet::new(),
             tick: 0,
             broke: false,
+            bad_tests: 0,
             no_git: None,
         }
     }
@@ -173,12 +176,8 @@ impl Watch {
             &self.ctx.project.locks(),
             &self.devices,
         );
-        let skipped = self
-            .tails
-            .values()
-            .chain(&self.desk)
-            .map(|(_, p)| p.skipped)
-            .sum();
+        let parsers = self.tails.values().chain(&self.desk);
+        let skipped = self.bad_tests + parsers.map(|(_, p)| p.skipped).sum::<u32>();
         let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
         if s.locks != locks {
             send(tx, "locks", &locks);
@@ -239,6 +238,7 @@ impl Watch {
         self.run = chosen;
         self.info = None;
         self.no_git = None;
+        self.bad_tests = 0;
         self.tails.clear();
         self.seen.clear();
         let rules = self.ctx.rules.clone();
@@ -292,6 +292,11 @@ impl Watch {
             s.run = Some(run.clone());
         }
         drop(s);
+        self.bad_tests = if plan.wave.is_empty() {
+            0
+        } else {
+            src.tests(&plan.wave).broken()
+        };
         self.info = Some((run, plan));
     }
 

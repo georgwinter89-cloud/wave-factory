@@ -5,6 +5,7 @@ mod actor;
 mod lanes;
 mod story;
 
+use crate::changes::{Commit, Commits, Folder, Patch};
 use crate::gitlog::BranchLog;
 use crate::launch::Launch;
 use crate::plan::Plan;
@@ -13,8 +14,10 @@ use crate::redact::Redactor;
 use crate::rules::Rules;
 use crate::runs;
 use crate::source::Source;
+use crate::testlog::Log;
 use actor::Actor;
 use serde_json::{Value, json};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -137,6 +140,30 @@ impl Source for Demo {
 
     fn branches(&self, _: &Plan, _since: i64, _until: i64) -> Result<Vec<BranchLog>, String> {
         Ok(self.branches.clone())
+    }
+
+    fn tests(&self, _: &str) -> Arc<Log> {
+        Arc::default()
+    }
+
+    fn span(&self, _agent: &str) -> (i64, i64) {
+        (0, 0)
+    }
+
+    fn commits(&self, _: &Plan, _: i64) -> Result<Commits, String> {
+        Ok(Commits::default())
+    }
+
+    fn patch(&self, _: &Commit, _: &OsStr) -> Option<Patch> {
+        None
+    }
+
+    fn folders(&self, _: &Plan, _: &[&str]) -> Vec<Folder> {
+        Vec::new()
+    }
+
+    fn open_patch(&self, _: &Folder, _: &OsStr) -> Option<Patch> {
+        None
     }
 
     fn gates(&self, _wave: &str) -> Vec<(String, Value)> {

@@ -2,6 +2,7 @@
 
 mod agents;
 mod bash;
+mod changes;
 mod classify;
 mod context;
 mod demo;
@@ -19,6 +20,7 @@ mod page;
 mod plan;
 mod project;
 mod redact;
+mod report;
 mod rules;
 mod runs;
 mod say;
@@ -27,6 +29,7 @@ mod secrets;
 mod shell;
 mod source;
 mod sse;
+mod testlog;
 mod tokens;
 mod transcript;
 mod waits;

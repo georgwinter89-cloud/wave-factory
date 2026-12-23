@@ -17,6 +17,7 @@ use crate::redact::Redactor;
 use crate::rules::Rules;
 use crate::say::{Key, Say};
 use crate::source::{Files, Source};
+use crate::testlog::Logs;
 use crate::transcript::Parser;
 use serde::Serialize;
 use serde_json::Value;
@@ -41,6 +42,7 @@ pub struct Ctx {
     /// Claude Code's folder, usually ~/.claude.
     pub claude: PathBuf,
     pub launches: Mutex<Launches>,
+    pub tests: Mutex<Logs>,
 }
 
 impl Ctx {
@@ -50,6 +52,7 @@ impl Ctx {
             rules: Arc::new(rules),
             claude,
             launches: Mutex::default(),
+            tests: Mutex::default(),
         }
     }
 
@@ -286,7 +289,7 @@ pub struct Snapshot {
     pub events: Vec<Event>,
     pub from: i64,
     pub to: i64,
-    /// Transcript lines that could not be read.
+    /// Transcript lines and records of test runs that could not be read.
     pub skipped: u32,
     /// What is missing in this replay, and why.
     pub notes: Vec<Say>,
@@ -337,6 +340,7 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
         for (name, record) in src.gates(&plan.wave) {
             events.extend(gates::events(&rules.red, &name, &record));
         }
+        skipped += src.tests(&plan.wave).broken();
     }
     events.retain(|e| (from..=to).contains(&e.t));
     events.sort_by_key(|e| e.t);
