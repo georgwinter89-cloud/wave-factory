@@ -49,6 +49,21 @@ fn the_page_knows_the_lenses_of_the_labels() {
 }
 
 #[test]
+fn the_page_and_the_server_have_the_same_banks() {
+    let files = web();
+    let layout = &files.iter().find(|(n, _)| n == "layout.js").unwrap().1;
+    let start = layout.find("WB.BANKS = [").unwrap();
+    let list = &layout[start..start + layout[start..].find("];").unwrap()];
+    for (part, file) in crate::documents::BANKS {
+        assert!(
+            list.contains(&format!("['{}', '{file}']", &part[2..])),
+            "{part}"
+        );
+    }
+    assert_eq!(list.matches("['").count(), crate::documents::BANKS.len());
+}
+
+#[test]
 fn every_file_of_the_page_is_built_in_and_loaded() {
     let files = web();
     let index = &files.iter().find(|(n, _)| n == "index.html").unwrap().1;
@@ -68,7 +83,7 @@ fn every_file_of_the_page_is_built_in_and_loaded() {
 fn the_pages_own_tests_run_in_node() {
     let dir = tempfile::tempdir().unwrap();
     let keys: Vec<&str> = Key::ALL.iter().map(|k| k.text()).collect();
-    let snap = demo::snapshot(demo::project().1);
+    let snap = demo::wave().snapshot(&demo::ctx().rules);
     std::fs::write(
         dir.path().join("keys.json"),
         serde_json::to_string(&keys).unwrap(),

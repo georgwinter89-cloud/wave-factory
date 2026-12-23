@@ -1,6 +1,7 @@
 //! The lanes of the invented wave: each agent's steps.
 
-use super::actor::{Actor, tests};
+use super::actor::Actor;
+use super::answers::{Finding, map, verdicts, work};
 use super::in_state;
 use crate::labels::LENSES;
 use serde_json::{Value, json};
@@ -40,6 +41,10 @@ pub struct Lane<'a> {
     /// The branch it starts from.
     pub from: &'a str,
     pub worktree: &'a str,
+    /// How many tests its crate has once the lane is built.
+    pub tests: u32,
+    /// What its checkers find.
+    pub found: &'static [Finding],
 }
 
 impl Lane<'_> {
@@ -68,12 +73,18 @@ impl Lane<'_> {
             a.read("factory/DECISIONS.md")
                 .search("ListItem", "crates")
                 .think(0.8);
-            json!({ "map": "where the item touches the code" })
+            json!({ "map": map(id) })
         })
     }
 
-    /// The builder. `steps` is the part that differs between the lanes.
-    pub fn build(&self, crew: &mut Crew, start: f64, steps: impl FnOnce(&mut Actor)) -> f64 {
+    /// The builder. `steps` is the part that differs between the lanes, `answer` what it reports.
+    pub fn build(
+        &self,
+        crew: &mut Crew,
+        start: f64,
+        answer: Value,
+        steps: impl FnOnce(&mut Actor),
+    ) -> f64 {
         let id = self.id;
         crew.agent(&format!("build {id}"), "Build", start, &self.task(), |a| {
             a.read("factory/BUILD-RULES.md");
@@ -103,12 +114,12 @@ impl Lane<'_> {
                 &format!("git commit -am '{}'", self.title),
                 "2 files changed",
             );
-            json!({ "done": true, "summary": "built" })
+            answer
         })
     }
 
-    /// The four checkers, side by side; `found` names the lens that finds something. Returns when the last one ended.
-    pub fn check(&self, crew: &mut Crew, start: f64, found: &str) -> f64 {
+    /// The four checkers, side by side. Returns when the last one ended.
+    pub fn check(&self, crew: &mut Crew, start: f64) -> f64 {
         let mut end = start;
         for (i, lens) in LENSES.into_iter().enumerate() {
             let start = start + 0.1 * i as f64;
@@ -120,8 +131,8 @@ impl Lane<'_> {
                     "3 files changed",
                 );
                 self.look(a, lens);
-                let finding = json!({ "n": 1, "text": "an empty item loses its marker" });
-                json!({ "findings": if lens == found { vec![finding] } else { vec![] } })
+                let own = self.found.iter().filter(|f| f.lens == lens);
+                json!({ "findings": own.map(Finding::json).collect::<Vec<_>>() })
             });
             end = end.max(t);
         }
@@ -137,7 +148,7 @@ impl Lane<'_> {
                     .think(0.6)
                     .read("factory/CONTRACTS.md")
                     .think(0.5);
-                a.sh(0.8, &self.cargo("test"), &tests(48, 0))
+                a.test(0.8, &self.cargo("test"), self.tests, 0)
                     .think(0.9)
                     .search("fn close", dir);
             }
@@ -150,7 +161,7 @@ impl Lane<'_> {
             }
             "tests" => {
                 a.read(&format!("{dir}/tests/lists.rs")).think(0.5);
-                a.sh(0.9, &self.cargo("test"), &tests(48, 0)).think(0.7);
+                a.test(0.9, &self.cargo("test"), self.tests, 0).think(0.7);
             }
             _ => {
                 a.read("factory/UPKEEP.md").read(file).think(0.9);
@@ -160,8 +171,9 @@ impl Lane<'_> {
         }
     }
 
-    /// The fixer answers the finding, then the lens that made it looks again.
-    pub fn fix(&self, crew: &mut Crew, start: f64, lens: &str) -> f64 {
+    /// The fixer answers the findings with the commit `head`, then the lens it mended something for looks again.
+    pub fn fix(&self, crew: &mut Crew, start: f64, lens: &str, head: &str, subject: &str) -> f64 {
+        let tests = self.tests + 1;
         let end = crew.agent(
             &format!("fix {}", self.id),
             "Fix",
@@ -170,13 +182,21 @@ impl Lane<'_> {
             |a| {
                 a.read(self.file).think(0.4).edit(self.file).think(0.2);
                 a.edit(&format!("{}/tests/lists.rs", self.dir));
-                a.sh(0.8, &self.cargo("test"), &tests(49, 0)).think(0.2);
+                a.test(0.8, &self.cargo("test"), tests, 0).think(0.2);
                 a.sh(
                     0.05,
-                    "git commit -am 'Keep the marker of an empty item'",
+                    &format!("git commit -am '{subject}'"),
                     "2 files changed",
                 );
-                json!({ "done": true, "verdicts": [{ "n": 1, "verdict": "fixed" }] })
+                let test_file = format!("{}/tests/lists.rs", self.dir);
+                work(
+                    &format!("{subject}. The other finding has its reason."),
+                    &[self.file, &test_file],
+                    &format!("cargo test -p {}", self.krate),
+                    &format!("{} before, {tests} after", self.tests),
+                    head,
+                    json!({ "verdicts": verdicts(self.found) }),
+                )
             },
         );
         crew.agent(
@@ -191,8 +211,8 @@ impl Lane<'_> {
                     "commit",
                 )
                 .think(0.5);
-                a.sh(0.6, &self.cargo("test"), &tests(49, 0)).think(0.3);
-                json!({ "done": true, "findings": [] })
+                a.test(0.6, &self.cargo("test"), tests, 0).think(0.3);
+                json!({ "findings": [] })
             },
         )
     }

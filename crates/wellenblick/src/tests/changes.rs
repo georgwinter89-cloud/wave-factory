@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 const WAVE: &str = "002-search";
 
 /// Commits everything in `folder` at `t` seconds after `T0`; `by` is the agent the commit names.
-fn commit(folder: &Path, t: i64, subject: &str, by: &str) -> String {
+pub fn commit(folder: &Path, t: i64, subject: &str, by: &str) -> String {
     let date = format!("@{} +0000", T0 / 1000 + t);
     git(folder, &["add", "-A"]);
     let trailer = if by.is_empty() {
@@ -501,7 +501,8 @@ fn a_project_inside_the_checkout_has_its_own_paths() {
     d.finished(&inner, RUN, 60);
     let p = crate::project::Project::find(&inner, &d.base().join("state")).unwrap();
     let (rules, _) = crate::setup(&p, &d.base());
-    let ctx = Ctx::new(p, rules, d.claude());
+    let computer = std::sync::Arc::new(crate::demo::Invented::new(&p.root, super::CONFIG));
+    let ctx = Ctx::new(p, rules, d.claude(), d.base(), computer);
     let m = Made { d, base };
     let (list, _) = m.ask(&ctx, None, None);
     file(&list, "SPEC.md");

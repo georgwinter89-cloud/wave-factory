@@ -1,9 +1,11 @@
 //! What every request must pass and every answer carries.
 
-use axum::extract::{Request, State};
-use axum::http::{HeaderName, HeaderValue, StatusCode, header};
+use crate::peer;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use std::net::SocketAddr;
 
 /// Only this program's own files run, and nothing leaves for another host.
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
@@ -34,10 +36,16 @@ const HEADERS: [(HeaderName, HeaderValue); 6] = [
 /// header gives it away.
 pub async fn guard(State(port): State<u16>, request: Request, next: Next) -> Response {
     let asks_itself = !request.uri().path().starts_with("/api/") || is_own_page(&request, port);
-    let mut response = if is_addressed(&request, port) && asks_itself {
-        next.run(request).await
+    let refusal = if !is_addressed(&request, port) || !asks_itself {
+        Some(StatusCode::FORBIDDEN)
+    } else if matches!(*request.method(), Method::GET | Method::HEAD) {
+        None
     } else {
-        StatusCode::FORBIDDEN.into_response()
+        may_change(&request)
+    };
+    let mut response = match refusal {
+        Some(status) => status.into_response(),
+        None => next.run(request).await,
     };
     response.headers_mut().extend(HEADERS);
     response
@@ -61,6 +69,30 @@ fn is_own_page(request: &Request, port: u16) -> bool {
             v.strip_prefix("http://")
                 .is_some_and(|host| is_local(host, port))
         })
+}
+
+/// Why a request may not change anything; nothing when it may. It has to come from this very page, which says so itself,
+/// and from a program of the same user: a command that is saved here runs later as that user, and every user of this
+/// computer reaches the port.
+fn may_change(request: &Request) -> Option<StatusCode> {
+    let one = |name: HeaderName| {
+        let mut all = request.headers().get_all(name).iter();
+        let first = all.next()?.to_str().ok()?;
+        all.next().is_none().then_some(first)
+    };
+    let origin = one(header::ORIGIN).and_then(|o| o.strip_prefix("http://"));
+    let is_page = origin.is_some() && origin == one(header::HOST);
+    let mut sites = request.headers().get_all("sec-fetch-site").iter();
+    let peer = request.extensions().get::<ConnectInfo<SocketAddr>>();
+    if !is_page
+        || !sites.all(|site| site == "same-origin")
+        || !peer.is_some_and(|p| peer::is_same_user(p.0))
+    {
+        return Some(StatusCode::FORBIDDEN);
+    }
+    let kind = one(header::CONTENT_TYPE).unwrap_or("");
+    let kind = kind.split(';').next().unwrap_or("").trim();
+    (!kind.eq_ignore_ascii_case("application/json")).then_some(StatusCode::UNSUPPORTED_MEDIA_TYPE)
 }
 
 fn is_local(host: &str, port: u16) -> bool {

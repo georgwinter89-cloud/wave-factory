@@ -123,6 +123,17 @@ fn the_board_shows_what_wave_factory_writes_and_holds() {
     board.live("the steps of the gate's record", |said| {
         said.contains("known reds") && said.contains("slow tests") && said.contains("act.gate_red")
     });
+
+    // The record of a test run, as `wave-factory slot` leaves it.
+    let record = r#"{"format":"wave-factory/tests/1","wave":"001-notes","agent":"build PA","commit":"abc1234","dirty":false,
+        "crate":"notes","target":"lib","args":[],"start":1767600000000,"end":1767600001000,"exit":0,"passed":1,"failed":0,
+        "ignored":0,"names":true,"tests":[{"name":"a_note_is_found","outcome":"ok","message":""}]}"#;
+    let state = wave_factory::project::state_dir(&home.join("state"), "notes", &root);
+    write(&state.join("results/001-notes/tests/1.json"), record);
+    let tests = board.get("/api/tests?run=wf_01");
+    assert!(tests.contains(r#""name":"a_note_is_found""#), "{tests}");
+    assert!(tests.contains(r#""who":"build PA""#), "{tests}");
+
     let after = Running::start(&mut program(&home, &["--port", "0", "--project", "notes"]));
     after.live("free locks again", |said| {
         free.iter().all(|l| said.contains(l))

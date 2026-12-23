@@ -3,6 +3,7 @@
 
 use crate::changes::{self, Commit, Commits, Folder, Patch};
 use crate::discover::{self, RunDir};
+use crate::documents::{self, Text};
 use crate::gates;
 use crate::gitlog::{self, BranchLog};
 use crate::launch::Launch;
@@ -47,6 +48,8 @@ pub trait Source {
     /// What these lanes' folders hold that is not committed yet.
     fn folders(&self, plan: &Plan, lanes: &[&str]) -> Vec<Folder>;
     fn open_patch(&self, folder: &Folder, path: &OsStr) -> Option<Patch>;
+    /// One of the project's knowledge files, named from its folder on.
+    fn document(&self, file: &str) -> Option<Text>;
 }
 
 /// Where the time of an agent's last line is looked for.
@@ -155,6 +158,10 @@ impl Source for Files<'_> {
 
     fn open_patch(&self, folder: &Folder, path: &OsStr) -> Option<Patch> {
         changes::patch_in(folder, path)
+    }
+
+    fn document(&self, file: &str) -> Option<Text> {
+        documents::open(&self.ctx.project.root, file)
     }
 }
 

@@ -1,15 +1,17 @@
 //! The invented wave: an owner wants nested lists and a watch mode in a small Markdown program.
 
-use super::actor::{Actor, at, tests};
+use super::actor::{Actor, at};
+use super::answers::{HT_FINDINGS, PA_FINDINGS, map, work};
+use super::commits::{KEEP_MARKER, ONE_INDENT, commits};
 use super::lanes::{Crew, Lane};
+use super::reports::{cl_report, ht_report, pa_report};
 use super::{Demo, ROOT, in_state};
-use crate::gitlog::BranchLog;
 use crate::labels::LENSES;
 use serde_json::{Value, json};
 
-const WAVE: &str = "001-lists";
+pub const WAVE: &str = "001-lists";
 
-const PA: Lane = Lane {
+pub const PA: Lane = Lane {
     id: "PA",
     title: "Nested lists in the parser",
     krate: "inkwell-core",
@@ -17,8 +19,10 @@ const PA: Lane = Lane {
     file: "crates/inkwell-core/src/lists.rs",
     from: "main",
     worktree: "/home/alice/inkwell-wt/001-lists-PA",
+    tests: 48,
+    found: PA_FINDINGS,
 };
-const HT: Lane = Lane {
+pub const HT: Lane = Lane {
     id: "HT",
     title: "HTML for nested lists",
     krate: "inkwell-html",
@@ -26,8 +30,10 @@ const HT: Lane = Lane {
     file: "crates/inkwell-html/src/render.rs",
     from: "lane/PA-001-lists",
     worktree: "/home/alice/inkwell-wt/001-lists-HT",
+    tests: 31,
+    found: HT_FINDINGS,
 };
-const CL: Lane = Lane {
+pub const CL: Lane = Lane {
     id: "CL",
     title: "Watch mode for the command line",
     krate: "inkwell",
@@ -35,6 +41,8 @@ const CL: Lane = Lane {
     file: "crates/inkwell/src/watch.rs",
     from: "main",
     worktree: "/home/alice/inkwell-wt/001-lists-CL",
+    tests: 23,
+    found: &[],
 };
 
 /// The last line of a green gate.
@@ -49,22 +57,25 @@ const GO: f64 = 9.0;
 pub fn wave() -> Demo {
     let mut crew = Crew::default();
     let t = PA.scout(&mut crew, GO + 0.1);
-    let built = PA.build(&mut crew, t, |a| {
+    let built = PA.build(&mut crew, t, pa_report(), |a| {
         a.edit("crates/inkwell-core/src/tree.rs").think(0.4);
-        a.red(0.8, "cargo test -p inkwell-core lists", &tests(46, 1))
+        // The whole of the old parser: this fills the context, and Claude Code sums it up.
+        a.read("crates/inkwell-core/src/old_parser.rs")
+            .study(0.1, 96_000);
+        a.test(0.8, "cargo test -p inkwell-core lists", 46, 1)
             .think(0.5);
         a.read("crates/inkwell-core/tests/lists.rs")
             .think(0.4)
             .edit(PA.file);
-        a.sh(0.8, "cargo test -p inkwell-core lists", &tests(47, 0));
+        a.test(0.8, "cargo test -p inkwell-core lists", 47, 0);
         a.write("crates/inkwell-core/tests/nested.rs").think(0.3);
-        a.sh(0.8, "cargo test -p inkwell-core", &tests(48, 0));
+        a.test(0.8, "cargo test -p inkwell-core", 48, 0);
     });
-    let checked = PA.check(&mut crew, built, "correctness");
-    let pa = PA.fix(&mut crew, checked, "correctness");
+    let checked = PA.check(&mut crew, built);
+    let pa = PA.fix(&mut crew, checked, "correctness", "5d02b7e", KEEP_MARKER);
 
     let t = CL.scout(&mut crew, GO + 0.3);
-    let built = CL.build(&mut crew, t, |a| {
+    let built = CL.build(&mut crew, t, cl_report(), |a| {
         a.tool(
             0.2,
             "WebSearch",
@@ -79,59 +90,22 @@ pub fn wave() -> Demo {
         let hold =
             "wave-factory device hold pi --who 'build CL' --minutes 10 -- ssh pi inkwell --watch";
         a.sh(1.6, hold, "rebuilt 3 pages in 12 ms").think(0.4);
-        a.sh(0.9, "cargo test -p inkwell", &tests(23, 0));
+        a.test(0.9, "cargo test -p inkwell", 23, 0);
     });
-    let cl = CL.check(&mut crew, built, "");
+    let cl = CL.check(&mut crew, built);
 
     let t = HT.scout(&mut crew, pa + 0.1);
-    let built = HT.build(&mut crew, t, |a| {
+    let built = HT.build(&mut crew, t, ht_report(), |a| {
         a.edit("crates/inkwell-html/src/escape.rs").think(0.4);
-        a.sh(0.9, "cargo test -p inkwell-html", &tests(31, 0));
+        a.test(0.9, "cargo test -p inkwell-html", 31, 0);
     });
-    let checked = HT.check(&mut crew, built, "upkeep");
-    let ht = HT.fix(&mut crew, checked, "upkeep");
+    let checked = HT.check(&mut crew, built);
+    let ht = HT.fix(&mut crew, checked, "upkeep", "c06a915", ONE_INDENT);
 
     let joined = join(&mut crew, ht.max(cl));
     let desk = desk(joined.end);
-    let commit =
-        |t: f64, hash: &str, subject: &str| format!("{hash}\t{}\t0f0f0f0\t{subject}", at(t) / 1000);
-    let merge = |t: f64, hash: &str, id: &str| {
-        let time = at(t) / 1000;
-        format!("{hash}\t{time}\t0f0f0f0 1f1f1f1\tMerge branch 'lane/{id}-{WAVE}' into int/{WAVE}")
-    };
-    let branch = |rail: &str, branch: String, lines: Vec<String>| BranchLog {
-        rail: rail.into(),
-        branch,
-        lines,
-    };
-    let lane = |l: &Lane, lines| branch(l.id, format!("lane/{}-{WAVE}", l.id), lines);
     Demo {
-        branches: vec![
-            lane(
-                &PA,
-                vec![
-                    commit(pa - 6.0, "3a91c04", PA.title),
-                    commit(pa - 1.8, "5d02b7e", "Keep the marker of an empty item"),
-                ],
-            ),
-            lane(&CL, vec![commit(cl - 4.0, "9be4410", CL.title)]),
-            lane(
-                &HT,
-                vec![
-                    commit(ht - 6.0, "71fd3c2", HT.title),
-                    commit(ht - 1.8, "c06a915", "Name the indent once"),
-                ],
-            ),
-            branch(
-                "IN",
-                format!("int/{WAVE}"),
-                vec![
-                    merge(joined.merged, "e4410a7", "PA"),
-                    merge(joined.merged + 0.4, "18c9d3f", "CL"),
-                    merge(joined.merged + 0.8, "b27e650", "HT"),
-                ],
-            ),
-        ],
+        commits: commits(pa, cl, ht, joined.merged),
         gates: vec![
             gate("a", joined.gate, &[("tests", "cargo test --workspace", 96)]),
             gate(
@@ -149,7 +123,7 @@ pub fn wave() -> Demo {
     }
 }
 
-fn plan() -> Value {
+pub fn plan() -> Value {
     let lane =
         |l: &Lane, after: Option<&str>| json!({ "id": l.id, "title": l.title, "after": after });
     json!({
@@ -192,14 +166,19 @@ fn join(crew: &mut Crew, start: f64) -> Joined {
                 "3 files",
             )
             .think(0.2);
-            json!({ "lanes": [{ "id": "PA" }, { "id": "HT" }, { "id": "CL" }] })
+            let of = |l: &Lane, files: &[&str]| json!({ "id": l.id, "files": files, "error": "" });
+            json!({ "lanes": [
+                of(&PA, &[PA.file, "crates/inkwell-core/src/tree.rs", "crates/inkwell-core/tests/lists.rs", "crates/inkwell-core/tests/nested.rs"]),
+                of(&HT, &[HT.file, "crates/inkwell-html/src/escape.rs"]),
+                of(&CL, &[CL.file, "crates/inkwell/src/main.rs"]),
+            ] })
         },
     );
     let t = crew.agent("scout IN", "Integrate", t, task, |a| {
         a.read("factory/CONTRACTS.md")
             .search("ListItem", "crates")
             .think(0.7);
-        json!({ "map": "where the lanes meet" })
+        json!({ "map": map("IN") })
     });
     let (mut merged, mut gate) = (t, t);
     let t = crew.agent("build IN", "Integrate", t, task, |a| {
@@ -221,7 +200,15 @@ fn join(crew: &mut Crew, start: f64) -> Joined {
         gate = a.t + 0.05;
         a.sh(1.7, "wave-factory gate a --wave=001-lists", &gate_said("a"))
             .think(0.2);
-        json!({ "done": true, "summary": "joined" })
+        work(
+            "The three lanes are joined. HT's request for the feature `nested` is applied, and the contract names the children \
+             of a list item.",
+            &["crates/inkwell/Cargo.toml", "factory/CONTRACTS.md"],
+            "wave-factory gate a",
+            "unchanged: 94 before, 94 after; counted with `cargo test -- --list`",
+            "b27e650",
+            json!({ "shared_files": ["crates/inkwell/Cargo.toml"] }),
+        )
     });
     let all = Lane {
         id: "IN",
@@ -259,7 +246,9 @@ fn join(crew: &mut Crew, start: f64) -> Joined {
         "is the branch there?",
         |a| {
             a.sh(0.05, "git rev-parse int/001-lists", "b27e650");
-            json!({ "commit": "4c1d8e2", "files": ["src/lib.rs"], "error": "" })
+            json!({ "commit": "b27e650", "error": "", "files": [
+                CL.file, "crates/inkwell/Cargo.toml", "crates/inkwell/src/main.rs", PA.file, HT.file, "factory/CONTRACTS.md",
+            ] })
         },
     );
     let mut end = t;
@@ -273,7 +262,7 @@ fn join(crew: &mut Crew, start: f64) -> Joined {
                 a.read("factory/CONTRACTS.md")
                     .think(0.5)
                     .read("crates/inkwell/src/main.rs");
-                a.sh(1.0, "cargo test --workspace nested", &tests(12, 0))
+                a.test(1.0, "cargo test --workspace nested", 12, 0)
                     .think(0.6);
                 json!({ "findings": [] })
             },

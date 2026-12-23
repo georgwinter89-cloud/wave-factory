@@ -1,5 +1,5 @@
 use super::{Agent, Disk, RUN, agent, append, args, call, changed_at, lines};
-use crate::project::Project;
+use crate::runs::Ctx;
 use crate::{demo, info, live, web};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -15,7 +15,7 @@ pub struct Server {
     _rt: tokio::runtime::Runtime,
 }
 
-fn serve(stage: web::Stage, info: web::Info) -> Server {
+pub fn serve(stage: web::Stage, info: web::Info) -> Server {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -26,12 +26,17 @@ fn serve(stage: web::Stage, info: web::Info) -> Server {
         .unwrap();
     let addr = listener.local_addr().unwrap();
     let app = web::router(stage, info, addr.port());
+    let app = app.into_make_service_with_connect_info::<SocketAddr>();
     rt.spawn(async move { axum::serve(listener, app).await });
     Server { addr, _rt: rt }
 }
 
 pub fn of_project(d: &Disk) -> Server {
-    let ctx = Arc::new(d.ctx());
+    of_ctx(d, d.ctx())
+}
+
+pub fn of_ctx(d: &Disk, ctx: Ctx) -> Server {
+    let ctx = Arc::new(ctx);
     let (_, notes) = crate::setup(&ctx.project, &d.base());
     let args = crate::parse(std::iter::empty()).ok().unwrap();
     let info = info(&args, &ctx.project, &ctx.rules, notes);
@@ -39,38 +44,63 @@ pub fn of_project(d: &Disk) -> Server {
     serve(web::Stage::Project { ctx, live }, info)
 }
 
-fn of_demo() -> Server {
-    let (project, rules): (Project, _) = demo::project();
+pub fn of_demo() -> Server {
+    let ctx = demo::ctx();
     let info = info(
         &crate::parse(["--demo".to_string()].into_iter())
             .ok()
             .unwrap(),
-        &project,
-        &rules,
+        &ctx.project,
+        &ctx.rules,
         Vec::new(),
     );
-    serve(web::Stage::Demo(Box::new(demo::snapshot(rules))), info)
+    let (ctx, wave) = (Arc::new(ctx), Box::new(demo::wave()));
+    serve(web::Stage::Demo { ctx, wave }, info)
+}
+
+/// Status, head and body.
+fn answer(mut s: BufReader<TcpStream>) -> (u16, String, String) {
+    let mut all = Vec::new();
+    s.read_to_end(&mut all).unwrap();
+    let all = String::from_utf8_lossy(&all).into_owned();
+    let (head, body) = all.split_once("\r\n\r\n").unwrap();
+    (
+        head[9..12].parse().unwrap(),
+        head.to_lowercase(),
+        body.to_string(),
+    )
 }
 
 impl Server {
     fn open(&self, path: &str, host: &str) -> BufReader<TcpStream> {
+        self.send(&format!(
+            "GET {path} HTTP/1.1\r\n{host}Connection: close\r\n\r\n"
+        ))
+    }
+
+    fn send(&self, request: &str) -> BufReader<TcpStream> {
         let mut s = TcpStream::connect(self.addr).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-        write!(s, "GET {path} HTTP/1.1\r\n{host}Connection: close\r\n\r\n").unwrap();
+        s.write_all(request.as_bytes()).unwrap();
         BufReader::new(s)
     }
 
     /// Status, head and body.
     fn ask(&self, path: &str, host: &str) -> (u16, String, String) {
-        let mut all = Vec::new();
-        self.open(path, host).read_to_end(&mut all).unwrap();
-        let all = String::from_utf8_lossy(&all).into_owned();
-        let (head, body) = all.split_once("\r\n\r\n").unwrap();
-        (
-            head[9..12].parse().unwrap(),
-            head.to_lowercase(),
-            body.to_string(),
-        )
+        answer(self.open(path, host))
+    }
+
+    /// Posts a text with these headers behind the host's.
+    pub fn post(&self, path: &str, headers: &str, body: &str) -> (u16, String) {
+        let (host, n) = (self.host(), body.len());
+        let (status, _, body) = answer(self.send(&format!(
+            "POST {path} HTTP/1.1\r\n{host}{headers}Content-Length: {n}\r\nConnection: close\r\n\r\n{body}"
+        )));
+        (status, body)
+    }
+
+    pub fn port(&self) -> u16 {
+        self.addr.port()
     }
 
     fn host(&self) -> String {
@@ -90,7 +120,7 @@ impl Server {
         Stream(s)
     }
 
-    fn json(&self, path: &str) -> Value {
+    pub fn json(&self, path: &str) -> Value {
         let (status, _, body) = self.get(path);
         assert_eq!(status, 200, "{path}");
         serde_json::from_str(&body).unwrap()
@@ -372,5 +402,8 @@ fn the_demo_needs_no_project() {
             .is_empty()
     );
     assert_eq!(s.get("/api/replay?run=wf_99").0, 404);
-    assert_eq!(s.get("/api/live").0, 404);
+    // The wave is over, but the computer beside it is told as it is now.
+    let first = s.live().wait_for(&["event: snapshot", "\"machine\":{"]);
+    assert!(first.contains("\"run\":null"), "{first}");
+    assert!(first.contains("tidepool"));
 }

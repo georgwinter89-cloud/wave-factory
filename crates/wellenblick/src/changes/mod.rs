@@ -7,7 +7,7 @@ mod who;
 
 pub use commits::{Commit, Commits, commits, patch_of};
 pub use folder::{Folder, folders, patch_in};
-pub use who::Writer;
+pub use who::{Writer, writers};
 
 use crate::long::{self, LONG};
 use crate::model::Agent;
@@ -110,7 +110,7 @@ impl Wave {
         live: bool,
         since: i64,
     ) -> Wave {
-        let writers = who::writers(src, agents, live);
+        let writers = writers(src, agents, live);
         let at_work: Vec<&str> = writers
             .iter()
             .filter(|w| w.end == i64::MAX)

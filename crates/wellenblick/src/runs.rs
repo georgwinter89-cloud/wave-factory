@@ -2,6 +2,7 @@
 //! (agents, the desk in the same window, commits, gate records).
 
 use crate::agents;
+use crate::computer::Computer;
 use crate::context::median;
 use crate::discover::{self, Folder, RunDir};
 use crate::gates;
@@ -43,16 +44,26 @@ pub struct Ctx {
     pub claude: PathBuf,
     pub launches: Mutex<Launches>,
     pub tests: Mutex<Logs>,
+    pub home: PathBuf,
+    pub computer: Arc<dyn Computer>,
 }
 
 impl Ctx {
-    pub fn new(project: Project, rules: Rules, claude: PathBuf) -> Self {
+    pub fn new(
+        project: Project,
+        rules: Rules,
+        claude: PathBuf,
+        home: PathBuf,
+        computer: Arc<dyn Computer>,
+    ) -> Self {
         Ctx {
             project,
             rules: Arc::new(rules),
             claude,
             launches: Mutex::default(),
             tests: Mutex::default(),
+            home,
+            computer,
         }
     }
 

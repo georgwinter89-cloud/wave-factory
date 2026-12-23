@@ -95,7 +95,7 @@ pub fn commits(repo: &Path, plan: &Plan, since: i64) -> Result<Commits, String> 
 fn log(repo: &Path, range: &str, since: Option<&str>) -> Result<(Vec<Commit>, bool), String> {
     let most = (COMMITS + 1).to_string();
     let how = ["log", "--first-parent", "--diff-merges=off", "-n", &most];
-    let args = [&how[..], &since.as_slice(), &[range]].concat();
+    let args = [&how[..], since.as_slice(), &[range]].concat();
     let (text, short) = numbers(repo, &args)?;
     let mut all = parse(&text);
     let cut = short || all.len() > COMMITS;

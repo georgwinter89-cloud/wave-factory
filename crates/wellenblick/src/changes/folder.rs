@@ -29,19 +29,6 @@ pub struct Folder {
     pub cut: bool,
 }
 
-impl Folder {
-    /// One of the invented wave, which lies nowhere.
-    pub fn invented(lane: &str, files: Vec<(Touched, Option<i64>)>) -> Folder {
-        Folder {
-            lane: lane.into(),
-            path: PathBuf::new(),
-            files,
-            new: Vec::new(),
-            cut: false,
-        }
-    }
-}
-
 /// The worktrees of these lanes. One without its folder, or in which git cannot read, is left out.
 pub fn folders(repo: &Path, plan: &Plan, lanes: &[&str]) -> Vec<Folder> {
     if lanes.is_empty() {
