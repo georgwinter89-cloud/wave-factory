@@ -72,7 +72,7 @@ WB.drawLocks = function (ctx, p, board) {
 };
 
 const LOCK_COLOR = { held: '#ff8a9a', unknown: '#ffcf8a', free: WB.SILK };
-const PADLOCK = { held: '#ff5a6e', unknown: '#8a9bb0', free: '#4dffb0' };
+const PADLOCK = { held: '#ff5a6e', unknown: '#8a9bb0', free: '#4dffb0', kept: '#4dffb0' };
 
 WB.padlock = function (ctx, x, y, state) {
   const c = PADLOCK[state], closed = state !== 'free';

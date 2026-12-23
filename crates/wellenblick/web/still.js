@@ -25,12 +25,9 @@ function box(u) {
 const TRACE = { rail: ['#4a4520', 4], return: ['#24493c', 2.6], after: ['#5a4a2a', 3] };
 
 function paintStill(g, b, rect, scale) {
-  const keep = [WB.viewRect, WB.view.scale];
-  WB.viewRect = rect;
-  WB.view.scale = scale;
   g.fillStyle = '#050b09';
   g.fillRect(-1e5, -1e5, 2e5, 2e5);
-  if (b) {
+  if (b) WB.within(rect, scale, () => {
     g.fillStyle = patternFor(g);
     WB.rrect(g, 0, 0, WB.W, b.L.H, 18);
     g.fill();
@@ -46,8 +43,7 @@ function paintStill(g, b, rect, scale) {
     }
     for (const u of b.used.values()) if (!rect || WB.inView(...box(u))) WB.trace(g, u.pts, WB.COPPER, 1.8, 0.9);
     for (const r of regions) WB.regionTitle(g, r);
-  }
-  [WB.viewRect, WB.view.scale] = keep;
+  });
 }
 
 function sized(canvas, w, h) {

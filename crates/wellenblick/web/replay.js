@@ -28,13 +28,14 @@ async function loadReplay(id, at) {
   const data = await getJson(`/api/replay?run=${encodeURIComponent(id)}&after=${$('rp-after').value}`);
   if (mine !== A.loading || A.mode !== 'replay') return;
   if (!data) return WB.panelText('panel.not_loaded');
-  A.replay = { data, next: 0, t: data.from, playing: false, speed: +$('rp-speed').value, ended: 0 };
+  A.replay = { data, next: 0, t: data.from, playing: false, speed: +$('rp-speed').value, ended: 0, at };
   setNotes(data.skipped, data.notes);
   rebuildReplay();
   if (at != null) seek(data.run.start + at * 1000);
   setPlaying(at == null);
   phaseButtons();
-  history.replaceState(null, '', '#replay=' + id + (at != null ? '&at=' + at : ''));
+  writeAddress();
+  openWanted();
 }
 
 function phaseButtons() {
@@ -50,7 +51,7 @@ function phaseButtons() {
 
 function rebuildReplay() {
   const d = A.replay.data;
-  A.board = new WB.Board(d.agents, d.run, A.info);
+  A.board = new WB.Board(d.agents, d.run, A.info, !!machineNow());
   A.board.t = d.from;
   A.replay.next = 0;
   A.balls.clear();

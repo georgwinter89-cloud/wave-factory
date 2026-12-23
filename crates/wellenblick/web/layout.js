@@ -20,7 +20,7 @@ WB.machines = (info) => [
 
 const RACKS_X = 300, RACKS_W = 1400, RACKS_Y = 330, GAP = 16;
 
-WB.layout = function (agents, run, info) {
+WB.layout = function (agents, run, info, computer) {
   const L = { parts: new Map(), racks: [], slotOf: new Map(), skeleton: [], routes: new Map(), info };
   const add = (p) => { p.cx = p.x + p.w / 2; p.cy = p.y + p.h / 2; L.parts.set(p.id, p); return p; };
   lanesOf(L, agents, run);
@@ -30,6 +30,7 @@ WB.layout = function (agents, run, info) {
   add({ id: 'desk', type: 'desk', word: 'part.desk', x: 990, y: 36, w: 340, h: 130 });
   add({ id: 'helper', type: 'chip', word: 'part.helper', x: 1370, y: 70, w: 190, h: 62 });
   add({ id: 'locks', type: 'locks', word: 'part.locks', x: 1600, y: 36, w: 170, h: 130 });
+  if (computer) add({ id: 'computer', type: 'computer', word: 'part.computer', x: 1790, y: 36, w: 380, h: 130 });
   add({ id: 'script', type: 'script', word: 'part.script', x: RACKS_X, y: 200, w: RACKS_W, h: 86 });
   const pitch = WB.clamp(L.y.gate / WB.BANKS.length, 100, 124);
   WB.BANKS.forEach(([k, file], idx) => add({

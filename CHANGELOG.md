@@ -17,3 +17,6 @@ The first version.
   for shared test devices, merge, and releases on GitHub.
 - A wave that was interrupted goes on with `wave-factory resume`: no agent that had finished starts again.
 - The program `wellenblick`: a wave live in the browser, and the replay of earlier ones, in English and German.
+- Wellenblick shows an agent's report and how full its context is, what each agent changed with the diff, every test by
+  name, the project's documents, and the memory and places that all projects on the computer share. The limits, the
+  protected projects and the project's own values are set on its settings page.

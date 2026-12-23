@@ -16,7 +16,7 @@ function each(check) {
       for (const full of [true, false]) {
         for (const state of [{ live: false }, { live: true, started: false }]) {
           const { run, agents } = wave({ ...s, ...state })
-          const L = WB.layout(agents, run, project(devices, full))
+          const L = WB.layout(agents, run, project(devices, full), true)
           check(L, agents, run, `${JSON.stringify({ ...s, ...state })}, ${devices} devices, gate_b and release ${full}`)
         }
       }
@@ -83,7 +83,7 @@ test('a repeat takes the place of the one that was cut off', () => {
 
 test('every trace is drawn at right angles and stays on the board', () => {
   each((L, agents, run, what) => {
-    const targets = [...L.parts.values()].filter((p) => p.type !== 'slot' && p.type !== 'locks').map((p) => p.id)
+    const targets = [...L.parts.values()].filter((p) => !['slot', 'locks', 'computer'].includes(p.type)).map((p) => p.id)
     const actors = ['desk', ...new Set(L.slotOf.values())]
     const routes = [
       ...actors.flatMap((a) => targets.filter((t) => t !== a).map((t) => [`${a} to ${t}`, WB.route(L, a, t)])),

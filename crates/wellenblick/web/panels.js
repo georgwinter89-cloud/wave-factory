@@ -31,11 +31,39 @@ function eventRow(e, who) {
   return WB.el('div', { class: 'row' }, WB.el('span', { class: 't' }, WB.clock(e.t)), WB.dot(color), d);
 }
 
-const head = (title, sub) => [WB.el('h2', {}, title), sub ? WB.el('div', { class: 'sub' }, sub) : null];
-const table = (rows) => WB.el('div', { class: 'kv' }, ...rows.flatMap(([k, v]) => [WB.el('span', {}, WB.t(k)), WB.el('span', {}, v)]));
-const title = (key) => WB.el('h3', {}, WB.t(key));
+// The way back into the large view, for a part that opens one.
+const opener = (p) => (viewOf(p) ? WB.button('large.open', () => openLarge(viewOf(p))) : null);
 
 const about = () => ['panel.about', 'panel.hint'].map((key) => WB.el('div', { class: 'sub about' }, WB.t(key)));
+
+// What an agent did, step by step, and the numbers about it.
+function agentHistory(board, a, all, live) {
+  const events = all.filter((e, i) => !WB.sameCall(all[i - 1], e));
+  const st = board.agentState(a, live);
+  const context = WB.contextOf(a, board, live);
+  const until = st === 'running' || st === 'idle' ? board.t : a.end;
+  const out = events.filter((e) => e.dir === 'out');
+  const task = events.find((e) => e.call === 'prompt' && e.detail);
+  // A path is a detail without spaces of a call that reads or writes.
+  const isFile = (e) => (e.kind === 'write' || e.kind === 'read') && e.detail && !e.detail.includes(' ');
+  const files = [...new Set(out.filter(isFile).map((e) => e.detail))].slice(-14);
+  const shown = events.filter((e) => e.kind !== 'other').slice(-160).reverse();
+  return [
+    task ? WB.dim(task.detail) : null,
+    table([
+      ['panel.model', a.model || '–'],
+      ['panel.began', WB.clock(a.start)],
+      ['panel.time', a.start && st !== 'none' ? WB.span(until - a.start) : '–'],
+      ['panel.calls', String(live ? a.tools : out.length)],
+      ['panel.phase', WB.t('phase.' + a.phase)],
+      ['panel.context', context ? WB.contextText(context, board.run && board.run.context_full) : '–'],
+    ]),
+    ...(files.length ? [title('panel.files'), WB.el('div', { class: 'files' }, ...files.map((f) => WB.el('div', {}, placeLink(f, a.id)))),
+      WB.link(WB.t('changes.of_agent'), () => openLarge({ view: 'changes', file: '', by: a.id }))] : []),
+    title('panel.steps'),
+    ...(shown.length ? shown.map((e) => eventRow(e)) : [WB.dim(WB.t(a.earlier ? 'panel.steps_earlier' : 'panel.nothing_yet'))]),
+  ];
+}
 
 // Each returns the panel's elements.
 const PANELS = {
@@ -72,36 +100,30 @@ const PANELS = {
         WB.el('div', { class: 'now' }, line),
         ...last.map((e) => WB.el('div', { class: 'last' }, WB.clock(e.t) + '  ' + (e.detail || WB.say(e.say)))));
     });
-    const after = rack.after ? WB.el('div', { class: 'sub' }, WB.t('rack.after', { id: rack.after })) : null;
+    const after = rack.after ? WB.dim(WB.t('rack.after', { id: rack.after })) : null;
     return [...head(WB.rackName(rack), rack.title || (rack.integ ? WB.t('panel.integrator') : '')), after, ...boxes];
   },
 
-  agent(board, a, all, live) {
-    const events = all.filter((e, i) => !WB.sameCall(all[i - 1], e));
+  // The report first, once there is one; what the agent did stands on a page of its own.
+  agent(board, a, events, live) {
     const st = board.agentState(a, live);
+    const tab = A.tab || (st === 'done' ? 'report' : 'history');
+    const page = {
+      report: () => [...WB.reportPage(WB.askReport('panel', board, a, live), a, false),
+        st === 'done' ? WB.button('report.large', () => openLarge({ view: 'report', agent: a.id })) : null],
+      context: () => WB.contextPage(a, board, live),
+      history: () => agentHistory(board, a, events(), live),
+    }[tab];
+    const tabs = ['report', 'context', 'history'].map((t) => WB.button('panel.' + t, () => { A.tab = t; showPanel(); },
+      { class: t === tab ? 'on' : '', 'aria-pressed': String(t === tab) }));
     const ended = st === 'done' || st === 'lost';
-    const until = st === 'running' || st === 'idle' ? board.t : a.end;
-    const out = events.filter((e) => e.dir === 'out');
-    const task = events.find((e) => e.call === 'prompt' && e.detail);
-    // A path is a detail without spaces of a call that reads or writes.
-    const isFile = (e) => (e.kind === 'write' || e.kind === 'read') && e.detail && !e.detail.includes(' ');
-    const files = [...new Set(out.filter(isFile).map((e) => e.detail))].slice(-14);
-    const shown = events.filter((e) => e.kind !== 'other').slice(-160).reverse();
     return [
-      ...head(WB.agentName(a), task ? task.detail : ''),
-      table([
-        ['panel.state', WB.t('state.' + st) + (ended && a.outcome.key !== 'out.done' ? ' · ' + WB.say(a.outcome) : '')],
-        ['panel.model', a.model || '–'],
-        ['panel.began', WB.clock(a.start)],
-        ['panel.time', a.start && st !== 'none' ? WB.span(until - a.start) : '–'],
-        ['panel.calls', String(live ? a.tools : out.length)],
-        ['panel.phase', WB.t('phase.' + a.phase)],
-      ]),
-      ...(files.length ? [title('panel.files'), WB.el('div', { class: 'files' }, ...files.map((f) => WB.el('div', {}, f)))] : []),
-      title('panel.steps'),
-      ...(shown.length ? shown.map((e) => eventRow(e)) : [WB.el('div', { class: 'sub' }, WB.t(a.earlier ? 'panel.steps_earlier' : 'panel.nothing_yet'))]),
-    ];
+      ...head(WB.agentName(a), WB.t('state.' + st) + (ended && a.outcome.key !== 'out.done' ? ' · ' + WB.say(a.outcome) : '')),
+      WB.el('div', { class: 'tabs' }, ...tabs), ...page(),
+    ].filter(Boolean);
   },
+
+  computer: (p, board, m, killedAt) => WB.computerPage(p, board, m, killedAt),
 
   machine(board, p) {
     const m = board.machines[p.key], busy = board.busy(p.key);
@@ -112,17 +134,17 @@ const PANELS = {
     ];
     if (p.key === 'tests') rows.push(['panel.tests', WB.t('panel.counts', { pass: m.pass, fail: m.fail })]);
     const last = m.last.slice().reverse();
-    return [...head(WB.label(p), WB.sub(p)), table(rows), title('panel.last'), ...last.map((e) => eventRow(e, WB.shortWho(board, e.who)))];
+    return [...head(WB.label(p), WB.sub(p)), table(rows), opener(p), title('panel.last'), ...last.map((e) => eventRow(e, WB.shortWho(board, e.who)))];
   },
 
   bank(board, p) {
     const b = board.banks[p.key];
-    const last = b.last ? [WB.el('div', { class: 'sub' }, WB.t('panel.last_change', { what: WB.eventLine(b.last.e, b.last.ag) }))] : [];
+    const last = b.last ? [WB.dim(WB.t('panel.last_change', { what: WB.eventLine(b.last.e, b.last.ag) }))] : [];
     return [
       ...head(WB.label(p), WB.sub(p)),
-      WB.el('div', { class: 'sub' }, WB.t('bank.' + p.key + '.about')),
+      WB.dim(WB.t('bank.' + p.key + '.about')),
       table([['panel.reads', String(b.read)], ['panel.writes', String(b.write)]]),
-      ...last,
+      ...last, opener(p),
     ];
   },
 

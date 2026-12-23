@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { open, settle } from './browser.mjs'
-import { fixture, project, scripts, wave } from './common.mjs'
+import { computer, fixture, project, scripts, wave } from './common.mjs'
 
 const demo = fixture('demo.json')
 const events = (n, to = 5000) => Array.from({ length: n }, (_, i) => ({
@@ -27,7 +27,12 @@ function server({ info = {}, replay } = {}) {
     return url.startsWith('/api/agent') ? [] : undefined
   }
 }
-const demoServer = (url) => ({ '/api/info': { ...project(), demo: true, devices: [{ name: 'pi', note: '' }] }, '/api/runs': [demo.run] })[url] || demo
+const demoServer = (url) => {
+  if (url.startsWith('/api/replay')) return demo
+  // Asked for when a finished agent's panel is opened.
+  if (url.startsWith('/api/report')) return { kind: 'map', earlier: false, data: { map: 'The lists begin in lists.rs.' }, findings_for: null }
+  return { '/api/info': { ...project(), demo: true, devices: [{ name: 'pi', note: '' }] }, '/api/runs': [demo.run] }[url]
+}
 const notes = (p) => p.$('notes').children.map((n) => n.textContent)
 const applied = (p) => p.get('A.replay.next')
 
@@ -199,6 +204,7 @@ test('a long wave is counted in full, whenever the page is opened', async () => 
 test('every panel of the demo is in words, in both languages', async () => {
   const p = await open(demoServer)
   p.get('setPlaying(false)')
+  p.streams[0].say('snapshot', { machine: computer() })
   const shown = new Set()
   for (const lang of ['en', 'de']) {
     p.$('lang-' + lang).onclick()
