@@ -1,0 +1,112 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Wellenblick: Einstellungen (Entwurf)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#050b09;--line:#1f3d31;--text:#cfe8dc;--dim:#7d9c8f;--acc:#4dffb0;--bad:#ff4d5e;--warn:#ffb347;--p1:#4dffb0;--p2:#5fb8ff;--p3:#c9a2ff;
+font-family:"Inter","DejaVu Sans",system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden}
+body{display:flex;flex-direction:column}
+.rest{border-radius:0}header{display:flex;align-items:center;gap:18px;padding:8px 14px;background:linear-gradient(#0c1f18,#07120e);border-bottom:1px solid var(--line);z-index:3}
+.brand{font-weight:700;font-size:19px;display:flex;align-items:center;gap:8px}.brand small{color:var(--dim);font-weight:400;font-size:12px}
+.logo{width:18px;height:18px;border-radius:50%;background:radial-gradient(#fff,var(--acc) 40%,transparent 70%);box-shadow:0 0 12px var(--acc)}
+button{background:#10241c;color:var(--text);border:1px solid #2a5544;border-radius:6px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+button.on{background:#1b4a37;border-color:var(--acc);box-shadow:0 0 8px #4dffb055}button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.modes{display:flex;gap:6px}.stats{margin-left:auto;display:flex;gap:18px;font-size:13px}.stats div{display:flex;flex-direction:column}.stats i{font-style:normal;color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.6px}
+main{flex:1;position:relative;min-height:0;background:#04100b}
+.veil{position:absolute;inset:0;background:#030806b8;backdrop-filter:blur(2px)}
+.sheet{position:absolute;inset:26px max(26px,calc(50% - 640px));background:#07120eF7;border:1px solid #2f6450;border-radius:14px;box-shadow:0 20px 80px #000c,0 0 50px #4dffb014;display:grid;grid-template-columns:226px 1fr;grid-template-rows:1fr auto;overflow:hidden}
+nav{border-right:1px solid var(--line);padding:18px 12px;background:#06100c;display:flex;flex-direction:column;gap:4px}
+nav h1{font-size:18px;margin:2px 8px 14px}nav button{display:block;width:100%;text-align:left;border-color:transparent;background:none;padding:9px 10px;font-size:14px}
+nav button small{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}nav button.on{background:#143528;border-color:#2f8261;box-shadow:none}
+nav .where{margin-top:auto;color:var(--dim);font-size:11.5px;line-height:1.5;padding:0 8px}
+.body{overflow:auto;padding:22px 28px 26px}.page{display:none}.page.show{display:block}
+h2{font-size:15.5px;margin:0 0 3px}p.s{margin:0 0 12px;color:var(--dim);font-size:12.8px;line-height:1.45}
+.sec{padding:0 0 20px;margin:0 0 18px;border-bottom:1px solid #15302a}.sec:last-child{border:0;margin:0;padding:0}
+.top{display:flex;align-items:baseline;gap:12px}.top b{margin-left:auto;font-size:24px;font-weight:650;color:#fff;font-variant-numeric:tabular-nums}.top b em{font-style:normal;font-size:13px;color:var(--dim);font-weight:400}
+.mem{position:relative;height:54px;border-radius:9px;background:#0a1914;border:1px solid #23483a;margin:30px 0 26px;display:flex}
+.seg{height:100%;display:flex;flex-direction:column;justify-content:center;padding:0 10px;font-size:12px;white-space:nowrap;overflow:hidden;color:#04120c;font-weight:600}
+.seg{flex:none}.seg.rest:not(.used){padding-left:18px}.seg.used{text-align:right}.seg small{font-weight:500;opacity:.8}.seg.a{background:var(--p1);border-radius:8px 0 0 8px}.seg.b{background:var(--p2)}
+.free{color:var(--dim);font-weight:500;background:repeating-linear-gradient(135deg,#0d241b 0 6px,#0a1914 6px 12px)}
+.rest{color:#d9d3c4;font-weight:500;background:#1b1f1b;border-left:0}.used{background:#4b4f45;color:#f1ecdc;border-radius:0 8px 8px 0;font-weight:600}
+.grip{position:absolute;top:-9px;bottom:-9px;width:4px;background:#fff;border-radius:3px;box-shadow:0 0 12px #fff8;transform:translateX(-2px);pointer-events:none}
+.grip span{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap;color:#fff}
+.grip:after{content:"";position:absolute;left:-7px;top:50%;width:18px;height:26px;margin-top:-13px;border-radius:6px;background:#fff;box-shadow:0 1px 6px #000a}
+.mem input{position:absolute;inset:-9px 0;width:100%;height:72px;margin:0;opacity:0;cursor:ew-resize}
+.mem input:focus-visible+.grip{outline:2px solid var(--acc);outline-offset:8px}
+.msg{font-size:13px;line-height:1.45;border-radius:8px;padding:9px 12px;background:#0b1f17;color:#b9dccb;border:1px solid #1d4334}
+.msg.warn{background:#241a08;border-color:#7a5a1c;color:#ffd89a}
+.lights{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 10px}.lights i{width:24px;height:24px;border-radius:6px;background:#0e211a;border:1px solid #234a3b}
+.lights i.a{background:var(--p1);box-shadow:0 0 9px #4dffb066}.lights i.b{background:var(--p2);box-shadow:0 0 9px #5fb8ff66}.lights i.w{border:1px dashed var(--warn);background:none}
+.lights span{align-self:center;color:var(--dim);font-size:12.5px;margin:0 4px}
+.step{display:inline-flex;align-items:center;border:1px solid #2a5544;border-radius:7px;overflow:hidden;margin-left:auto}.step button{border:0;border-radius:0;width:36px;font-size:17px;padding:4px 0}.step output{min-width:52px;text-align:center;font-weight:650;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 34px}
+.row{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-items:center;padding:12px 0;border-bottom:1px solid #12291f}.row:last-child{border:0}.row p{margin:0;color:var(--dim);font-size:12.4px;line-height:1.4;max-width:58ch}.row strong{font-weight:600;font-size:14px;display:block;margin-bottom:2px}
+.pick{display:inline-flex;border:1px solid #2a5544;border-radius:7px;overflow:hidden}.pick button{border:0;border-radius:0;border-right:1px solid #2a5544;padding:7px 13px}.pick button:last-child{border:0}.pick button.on{box-shadow:none;background:#1f6048;color:#fff}
+ul{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:150px 1fr auto;gap:12px;padding:8px 0;border-bottom:1px solid #12291f;font-size:13px;align-items:center}li code{font-family:"DejaVu Sans Mono",monospace;font-size:12px;color:#9fd8bf;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}li button{padding:3px 9px;font-size:12px}
+.who li{grid-template-columns:12px 1fr auto;padding:6px 0}.who i{width:10px;height:10px;border-radius:3px}.who span{color:var(--dim);font-variant-numeric:tabular-nums}
+.pj>div{display:grid;grid-template-columns:12px minmax(120px,170px) 1fr auto auto;gap:14px;align-items:center;padding:9px 0;border-bottom:1px solid #12291f;font-size:13.5px}.pj i{width:11px;height:11px;border-radius:3px;border:1px solid #4a6358}.pj b{font-weight:600}.pj code{font-family:"DejaVu Sans Mono",monospace;font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pj span{color:#b9dccb;font-size:12.5px;text-align:right}.pj span.w{color:#ffd89a}.pj button{padding:4px 10px;font-size:12px;min-width:86px}.pj .none{display:block;color:var(--dim)}
+.add{display:flex;gap:8px;margin-top:14px}.add input{flex:1;background:#0a1914;border:1px solid #2a5544;border-radius:6px;color:var(--text);font:inherit;font-size:13px;padding:7px 10px}.add input::placeholder{color:var(--dim)}
+.lock{display:flex;gap:12px;align-items:center;background:#0b1813;border:1px solid #1f3d31;border-radius:9px;padding:12px 14px;font-size:13px;line-height:1.45}.lock svg{flex:none}
+.foot{grid-column:1/3;display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:12px 18px;background:#06100c;font-size:13px}.foot .what{flex:1;color:var(--dim)}.foot .what b{color:#fff;font-weight:600}
+.main{background:var(--acc);color:#04120c;border-color:var(--acc);font-weight:650;padding:7px 16px}.main:disabled{opacity:.35;cursor:default}
+@media(max-width:900px){.sheet{inset:8px;grid-template-columns:1fr;grid-template-rows:auto 1fr auto}nav{flex-direction:row;border:0}nav h1,nav .where{display:none}.foot{grid-column:1}.two{grid-template-columns:1fr}.stats{display:none}}
+</style></head><body>
+<header><div class="brand"><span class="logo"></span>Wellenblick <small>inkwell</small></div><div class="modes"><button>Live</button><button>Wiedergabe</button><button class="on">Einstellungen</button></div>
+<div class="stats"><div><i>Welle</i>001-lists</div><div><i>Phase</i>Bauen</div><div><i>Agenten</i>6 aktiv</div></div></header>
+<main><div class="veil"></div><div class="sheet">
+<nav><h1>Einstellungen</h1><button class="on" data-p="m">Dieser Rechner<small>gilt für alle Projekte</small></button><button data-p="p">Dieses Projekt<small>inkwell</small></button><div class="where">Entwurf mit erfundenen Zahlen. Die Regler lassen sich schon bewegen, gespeichert wird nichts.</div></nav>
+<div class="body">
+<div class="page show" id="m">
+ <div class="sec"><div class="top"><div><h2>Speicher für alle Bauten zusammen</h2><p class="s">Wird es mehr, bricht nur ein Bau ab. Claude und dein Desktop laufen weiter.</p></div><b><span id="lim">32</span> <em>von 46 GB</em></b></div>
+ <div class="mem" id="mem"><div class="seg a" style="width:23.9%">inkwell<small>11 GB</small></div><div class="seg b" style="width:13%">paper boat<small>6 GB</small></div><div class="seg free" id="free">noch erlaubt<small id="freeT"></small></div><div class="seg rest" id="rest">bleibt frei<small id="restT"></small></div><div class="seg used" style="width:19.6%">Claude, Desktop<small>9 GB</small></div>
+ <input id="r" type="range" min="4" max="46" step="1" value="32" aria-label="Speichergrenze in GB"><div class="grip" id="grip"><span>Grenze</span></div></div>
+ <div class="msg" id="msg"></div></div>
+ <div class="sec"><div class="top"><div><h2>Gleichzeitige Compiler und Tests</h2><p class="s">Alle Projekte teilen sich diese Plätze. Wer keinen bekommt, wartet kurz. Vorgabe: 20, so viele wie dein Prozessor gleichzeitig schafft.</p></div><div class="step"><button data-d="-1" aria-label="weniger">−</button><output id="n">20</output><button data-d="1" aria-label="mehr">+</button></div></div>
+ <div class="lights" id="lights"></div></div>
+ <div class="sec"><div class="row" style="padding-top:0"><div><strong>Reserve</strong><p>Ist weniger Speicher frei, startet nichts Neues.</p></div><div class="step" data-s="2" data-u=" GB"><button data-d="-1" aria-label="weniger">−</button><output>2 GB</output><button data-d="1" aria-label="mehr">+</button></div></div></div>
+ <div class="sec"><h2>Projekte mit Schutz</h2><p class="s">Sie teilen sich Grenze und Plätze. Ein Projekt ohne Schutz baut daran vorbei und kann den Speicher weiter füllen.</p>
+ <div class="pj" id="in"></div>
+ <h2 style="margin-top:20px">Ohne Schutz</h2><div class="pj" id="out"></div>
+ <form class="add" id="add"><input id="dir" placeholder="Ordner eines weiteren Projekts, zum Beispiel ~/Projekte/Neu" aria-label="Ordner eines weiteren Projekts"><button>Hinzufügen</button></form></div>
+</div>
+<div class="page" id="p">
+ <div class="sec"><h2>Wellen</h2>
+ <div class="row"><div><strong>Vorgeschlagene Größe</strong><p>Claude schlägt sie vor. Gefragt wirst du trotzdem vor jeder Welle.</p></div><div class="pick"><button>klein</button><button class="on">schlank</button><button>voll</button></div></div>
+ <div class="row"><div><strong>Modell der Späher</strong><p>Späher lesen nur. Ein kleineres Modell reicht ihnen oft.</p></div><div class="pick"><button class="on">wie die Sitzung</button><button>Sonnet</button><button>Haiku</button></div></div>
+ <div class="row"><div><strong>Kerne je Agent</strong><p>Automatisch heißt ein Viertel der Kerne, hier 5. Die Plätze des Rechners gelten zusätzlich.</p></div><div class="pick"><button class="on">automatisch</button><button>2</button><button>4</button><button>8</button></div></div>
+ <div class="row"><div><strong>Freier Platz auf der Platte</strong><p>Mit weniger startet der große Testlauf nicht.</p></div><div class="step" data-s="10" data-u=" GB"><button data-d="-5" aria-label="weniger">−</button><output>10 GB</output><button data-d="5" aria-label="mehr">+</button></div></div></div>
+ <div class="sec"><h2>Was geprüft wird</h2><p class="s">Diese Befehle laufen vor jedem Bericht und am Ende der Welle.</p><ul>
+ <li>Vorprüfung<code>cargo fmt --all --check</code><button>Ändern</button></li><li>Vorprüfung<code>cargo clippy --workspace --all-targets -- -D warnings</code><button>Ändern</button></li><li>Großer Testlauf<code>cargo test --workspace</code><button>Ändern</button></li><li>Langsame Tests<code style="color:var(--dim)">keine eingetragen</code><button>Hinzufügen</button></li><li>Testgeräte<code style="color:var(--dim)">keine eingetragen</code><button>Hinzufügen</button></li></ul></div>
+ <div class="lock"><svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="#4dffb0" stroke-width="2"><rect x="2" y="10" width="18" height="12" rx="3" fill="#4dffb022"/><path d="M6 10V7a5 5 0 0 1 10 0v3"/></svg><div><b>Dein Ja bleibt Pflicht.</b> Übernehmen in den Hauptzweig und Veröffentlichen gehen nie ohne dich. Das lässt sich hier nicht abschalten.</div></div>
+</div></div>
+<div class="foot"><div class="what" id="what"></div><button id="reset">Zurücksetzen</button><button class="main" id="save" disabled>Speichern</button></div>
+</div></main>
+<script>
+const $=i=>document.getElementById(i),T=46,B=17,O=9;let ch=new Map();
+function what(){const a=[...ch];$('save').disabled=!a.length;const pr=document.querySelector('nav .on').dataset.p==='p';
+ $('what').innerHTML=a.length?a.map(([k,[x,y]])=>`${k}: ${x} → <b>${y}</b>`).join(' &nbsp;·&nbsp; '):(pr?'Gilt ab der nächsten Welle.':'Grenze und Plätze gelten sofort für alle Projekte mit Schutz.')}
+function set(k,x,y){x==y?ch.delete(k):ch.set(k,[x,y]);what()}
+function mem(){const v=+$('r').value;$('lim').textContent=v;const f=Math.max(0,Math.min(v,T-O)-B),rest=Math.max(0,T-Math.max(v,B)-O);
+ $('free').style.width=f/T*100+'%';$('freeT').textContent=Math.max(0,v-B)+' GB';$('free').style.visibility=f<4?'hidden':'';$('free').style.padding=f<4?0:'';
+ $('rest').style.width=rest/T*100+'%';$('rest').style.padding=rest<4?0:'';$('rest').style.color=rest<4?'transparent':'';$('restT').textContent=rest+' GB';$('grip').style.left=v/T*100+'%';
+ const m=$('msg');m.className='msg';
+ if(v<B){m.className='msg warn';m.textContent=`Zurzeit brauchen die Bauten ${B} GB. Mit ${v} GB wird beim Speichern wahrscheinlich ein laufender Bau abgebrochen.`}
+ else if(T-v<12){m.className='msg warn';m.textContent=`Für Claude, Browser und Desktop bleiben nur ${T-v} GB, zurzeit brauchen sie ${O} GB. Dann kann die App wieder abstürzen.`}
+ else m.textContent=`${T-v} GB bleiben immer für Claude, Browser und Desktop. Zurzeit brauchen sie ${O} GB.`;
+ set('Speicher','32 GB',v+' GB')}
+function lights(){const n=+$('n').textContent,a=Math.min(12,Math.ceil(n*.6)),L=$('lights');L.replaceChildren();for(let i=0;i<n;i++){const e=document.createElement('i');e.className=i<a?'a':i<20?'b':'';L.append(e)}
+ const s=document.createElement('span');s.textContent='warten:';L.append(s);const w=Math.max(0,23-n);for(let i=0;i<Math.min(w,12);i++){const e=document.createElement('i');e.className='w';L.append(e)}set('Plätze',20,n)}
+$('r').oninput=mem;
+document.querySelectorAll('.step').forEach(s=>s.querySelectorAll('button').forEach(b=>b.onclick=()=>{const o=s.querySelector('output');const v=Math.min(64,Math.max(1,parseInt(o.textContent)+ +b.dataset.d));if(o.id==='n'){o.textContent=v;lights()}else{o.textContent=v+s.dataset.u;set(s.closest('.row').querySelector('strong').textContent,s.dataset.s+s.dataset.u,v+s.dataset.u)}}));
+document.querySelectorAll('.pick').forEach(p=>{const d=p.querySelector('.on').textContent;p.querySelectorAll('button').forEach(b=>b.onclick=()=>{p.querySelector('.on').classList.remove('on');b.classList.add('on');set(p.closest('.row').querySelector('strong').textContent,d,b.textContent)})});
+function tab(p){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));$('m').classList.toggle('show',p==='m');$('p').classList.toggle('show',p==='p');what()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.p));
+$('reset').onclick=()=>{location.reload()};$('save').onclick=()=>{ch.clear();what();$('what').textContent='Nur ein Entwurf: gespeichert wurde nichts.'};
+const PJ=[['inkwell','~/Projekte/inkwell','11 GB · 12 Plätze','var(--p1)',1],['paper boat','~/Projekte/paper boat','6 GB · 8 Plätze','var(--p2)',1],['tideline','~/Projekte/tideline','ruht','var(--p3)',1],['Testprojekt','~/Projekte/Testprojekt','baut gerade ungeschützt','',0]].map(x=>({n:x[0],d:x[1],t:x[2],c:x[3],on:x[4],was:x[4]}));
+function pj(){for(const [id,on] of [['in',1],['out',0]]){const L=$(id);L.replaceChildren();for(const p of PJ.filter(p=>p.on==on)){const r=document.createElement('div');const mk=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;r.append(e);return e};
+ const k=mk('i');if(on&&p.c){k.style.background=p.c;k.style.borderColor=p.c}mk('b',p.n);mk('code',p.d);mk('span',p.on!=p.was?(on?'geschützt ab dem nächsten Start der Sitzung':'nach dem Speichern ohne Schutz'):p.t,(p.on!=p.was||!on)?'w':'');
+ mk('button',on?'Entfernen':'Hinzufügen').onclick=()=>{p.on=on?0:1;set(p.n,p.was?'mit Schutz':'ohne Schutz',p.on?'mit Schutz':'ohne Schutz');pj()};L.append(r)}
+ if(!L.children.length){const e=document.createElement('div');e.className='none';e.textContent=on?'Kein Projekt hat Schutz.':'Alle bekannten Projekte haben Schutz.';L.append(e)}}}
+$('add').onsubmit=e=>{e.preventDefault();const d=$('dir').value.trim();if(!d)return;const n=d.replace(/\/+$/,'').split('/').pop();if(PJ.some(p=>p.d===d))return;PJ.push({n,d,t:'ruht',c:'#ffb347',on:1,was:0});set(n,'ohne Schutz','mit Schutz');$('dir').value='';pj()};
+pj();if(location.hash==='#projekte'){document.querySelectorAll('#out button')[0].click();document.querySelectorAll('#in button')[2].click();$('dir').value='~/Projekte/Neu';$('add').requestSubmit();}
+mem();lights();if(location.hash==='#projekt')tab('p');if(location.hash==='#warnung'){$('r').value=40;mem()}
+</script></body></html>

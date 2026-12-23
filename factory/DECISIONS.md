@@ -17,3 +17,14 @@ when a decision changes, replace its entry. Git keeps the old one.
 
 ## How it becomes public (2026-12-22)
 - First private, then public after the owner's yes.
+
+## Several projects on one computer (2026-12-23)
+- All builds of all projects together stay below one memory limit and share one queue, so that they never bring down the app.
+  On the owner's computer the limit is 32 GB.
+- The owner chooses which projects are protected.
+
+## What Wellenblick shows and sets (2026-12-23)
+- New to see: an agent's report, how full its context is, which agent made which change, every test by name, the project's
+  documents. The pages look as the drafts in `factory/waves/002-drafts/`.
+- A settings page: limits, protected projects, the project's own values. It is the only place where Wellenblick writes. The
+  owner's yes for a merge and a release is no setting there either.
