@@ -11,7 +11,8 @@ export const scripts = readdirSync(WEB).filter((f) => f.endsWith('.js'))
 // The scripts that need no page.
 const PARTS = [
   'util.js', 'lang/en.js', 'lang/de.js', 'words.js', 'layout.js', 'racks.js', 'stations.js', 'routes.js', 'skeleton.js',
-  'draw.js', 'parts.js', 'slots.js', 'machines.js', 'balls.js', 'state.js', 'ticker.js',
+  'draw.js', 'people.js', 'context.js', 'computer.js', 'parts.js', 'slots.js', 'machines.js', 'balls.js', 'state.js', 'ticker.js',
+  'diff.js',
 ]
 
 export function load() {
@@ -36,6 +37,7 @@ export function wave({ size, lanes, own = [], live = false, started = true, afte
   const add = (lane, role, phase, lens = '', post = false) => agents.push({
     id: 'a' + agents.length, label: role, role, lens, lane, post, retry: false, phase, model: 'opus',
     start: 1000 + agents.length, end: 2000 + agents.length, state: 'done', outcome: { key: 'out.done', args: {} }, tools: 3,
+    context: 312000, context_at: [[1100 + agents.length, 100000], [1500, 360000], [1700, 80000], [1900, 312000]], compacted: [1600],
   })
   for (const id of started ? ids : []) {
     if (size === 'full') add(id, 'scout', 'scout')
@@ -62,7 +64,7 @@ export function wave({ size, lanes, own = [], live = false, started = true, afte
   const run = {
     id: 'wf_1', wave: '001-lists', goal: 'g', size, status: 'completed', start: 1000, end: 5000,
     phases: ['scout', 'build', 'check', 'fix', 'integrate', 'post'], lenses, integrator: size === 'small' ? '' : 'IN',
-    lanes: ids.map((id) => ({ id, title: 'Work of ' + id, after: after[id] || '' })), tokens: 1, live,
+    lanes: ids.map((id) => ({ id, title: 'Work of ' + id, after: after[id] || '' })), tokens: 1, live, context_full: 369000,
   }
   return { run, agents }
 }
@@ -70,4 +72,17 @@ export function wave({ size, lanes, own = [], live = false, started = true, afte
 export const project = (devices = 1, full = true) => ({
   demo: false, lang: '', project: 'notes', gate_b: full, release: full, notes: [],
   devices: Array.from({ length: devices }, (_, i) => ({ name: 'device' + i, note: 'on the shelf' })),
+})
+
+// The computer as the server tells of it: this project builds, another one builds and waits.
+const GB = 2 ** 30
+export const computer = (over = {}) => ({
+  limit: 32 * GB, used: 17 * GB, used_by: [{ project: 'notes', bytes: 11 * GB }, { project: 'paper boat', bytes: 6 * GB }],
+  killed: 0, total: 46 * GB, available: 20 * GB, slots: 20,
+  holding: [
+    { project: 'notes', who: 'build', what: 'notes_core', since: 1000, mine: true },
+    { project: 'paper boat', who: 'fix QA', what: 'hull', since: 2000, mine: false },
+  ],
+  waiting: [{ project: 'paper boat', who: '', what: 'sails', since: 3000, mine: false }],
+  ...over,
 })

@@ -13,20 +13,18 @@ WB.drawMachine = function (ctx, p, board, now, dt) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(p.k, p.k);
-  const keep = [WB.viewRect, WB.view.scale];
-  WB.viewRect = null;
-  WB.view.scale *= p.k;
   const w = p.w / p.k, h = p.h / p.k;
-  body(ctx, w, h, color, busy.length, bad);
-  if (busy.length || flash) WB.shine(ctx, 70, h / 2, 120, color, 0.1 + 0.03 * Math.min(busy.length, 4) + 0.2 * flash);
-  if (bad) WB.shine(ctx, w / 2, h / 2, w * 0.6, WB.BAD, 0.4 * bad);
-  (WB.MACH[p.key] || WB.MACH.device)(ctx, { w, h, id: p.key }, m, busy, now, dt, color, board);
-  WB.text(ctx, WB.label(p), 150, 18, 15, '#fff', { bold: true, max: w - 160 });
-  WB.text(ctx, WB.sub(p), 150, 35, 10, WB.SILK, { max: w - 160 });
-  const who = busy.slice(-3).map((b) => WB.shortWho(board, b.who)).join(', ');
-  const line = busy.length ? WB.t('machine.busy', { n: busy.length, who }) : WB.t('machine.idle');
-  WB.text(ctx, line, 150, h - 13, 10.5, busy.length ? '#eafff5' : '#7d9a8e', { max: w - 160 });
-  [WB.viewRect, WB.view.scale] = keep;
+  WB.within(null, WB.view.scale * p.k, () => {
+    body(ctx, w, h, color, busy.length, bad);
+    if (busy.length || flash) WB.shine(ctx, 70, h / 2, 120, color, 0.1 + 0.03 * Math.min(busy.length, 4) + 0.2 * flash);
+    if (bad) WB.shine(ctx, w / 2, h / 2, w * 0.6, WB.BAD, 0.4 * bad);
+    (WB.MACH[p.key] || WB.MACH.device)(ctx, { w, h, id: p.key }, m, busy, now, dt, color, board);
+    WB.text(ctx, WB.label(p), 150, 18, 15, '#fff', { bold: true, max: w - 160 });
+    WB.text(ctx, WB.sub(p), 150, 35, 10, WB.SILK, { max: w - 160 });
+    const who = busy.slice(-3).map((b) => WB.shortWho(board, b.who)).join(', ');
+    const line = busy.length ? WB.t('machine.busy', { n: busy.length, who }) : WB.t('machine.idle');
+    WB.text(ctx, line, 150, h - 13, 10.5, busy.length ? '#eafff5' : '#7d9a8e', { max: w - 160 });
+  });
   ctx.restore();
 };
 

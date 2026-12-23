@@ -13,16 +13,23 @@ WB.STATES = { running: '#4dffb0', idle: '#ffb347', done: '#5fb8ff', lost: '#ff4d
 WB.FONT = 'Inter, "DejaVu Sans", sans-serif';
 WB.MONO = '"DejaVu Sans Mono", monospace';
 
+// The colour of who made something: an agent's role, the desk or the owner.
+WB.ROLES = { build: '#4dffb0', fix: '#c9a2ff', integrate: '#5fb8ff', desk: '#e8cf9a', owner: '#ffffff' };
+WB.roleColor = (role) => WB.ROLES[role] || '#a9c9bb';
+WB.GB = 2 ** 30;
+
 // The integrator's id, as the workflow labels it.
 WB.INTEGRATOR = 'IN';
 
 // The lenses every full wave checks with; a project may add its own for the lanes.
 WB.LENSES = ['correctness', 'safety', 'tests', 'upkeep'];
 
-// Builds an element. Children are elements or text; text always goes in as text, never as HTML.
+// Builds an element. Children are elements or text; text always goes in as text, never as HTML. An attribute that is
+// null or false is left out.
 WB.el = (tag, attrs, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
     if (k === 'class') e.className = v;
     else if (k === 'style') e.style.cssText = v;
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);

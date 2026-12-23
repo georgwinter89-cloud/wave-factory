@@ -1,7 +1,7 @@
 // Draws every part onto a canvas that only writes down what it is told.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fixture, load, project, wave } from './common.mjs'
+import { computer, fixture, load, project, wave } from './common.mjs'
 
 const WB = load()
 
@@ -28,7 +28,7 @@ function canvas() {
   return { ctx, texts }
 }
 
-function drawAll(b, live) {
+function drawAll(b, live, machine = computer()) {
   const now = performance.now()
   const seen = {}
   const draw = {
@@ -36,6 +36,7 @@ function drawAll(b, live) {
     rack: (c, p) => WB.drawRack(c, p, b, now, live), station: (c, p) => WB.drawStation(c, p, b, now),
     person: (c, p) => WB.drawOwner(c, p, b, now), desk: (c, p) => WB.drawDesk(c, p, b, now),
     script: (c, p) => WB.drawScript(c, p, b, now), locks: (c, p) => WB.drawLocks(c, p, b), chip: (c, p) => WB.drawChip(c, p, 1, '#ffffff'),
+    computer: (c, p) => WB.drawComputer(c, p, machine, now),
   }
   b.count(live)
   for (const p of b.L.parts.values()) {
@@ -63,7 +64,7 @@ test('every part of every board is drawn, in both languages, and its words stay 
       { size: 'full', lanes: 10 }, { size: 'full', lanes: 4, live: true, started: false },
     ]) {
       const { run, agents } = wave(options)
-      const b = new WB.Board(agents, run, project(3))
+      const b = new WB.Board(agents, run, project(3), true)
       b.t = 1500
       drawAll(b, run.live)
     }

@@ -5,8 +5,14 @@ const A = {
   mode: 'live', board: null, balls: new WB.Balls(), info: null, runs: [], stream: null, connected: false,
   skipped: 0, notes: [], missing: '', loading: 0,
   live: { run: null, agents: [], events: [], locks: [] },
-  replay: { data: null, next: 0, t: 0, playing: false, speed: 60 },
+  replay: { data: null, next: 0, t: 0, playing: false, speed: 60, at: null },
   focus: { type: 'board' }, agentEvents: [], agentFetched: 0,
+  // The page of the agent's panel somebody chose; none: what fits its state.
+  tab: '',
+  // The computer at this moment, and when this page saw the memory limit end a build.
+  machine: null, killedAt: 0,
+  // What is open in the large view, what the address wants open, and what was unfolded with "more".
+  open: null, wanted: null, more: new Map(), unfolded: 0,
 };
 WB.view = { scale: 1, ox: 0, oy: 0, to: null, focus: null };
 const $ = (id) => document.getElementById(id);

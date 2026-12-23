@@ -68,6 +68,7 @@ WB.drawSlot = function (ctx, p, board, now, live) {
   ctx.strokeStyle = sel ? '#ffffff' : active ? WB.hexA(color, 0.8) : '#26392f';
   ctx.lineWidth = sel ? 2 : active ? 1.4 : 1;
   ctx.stroke();
+  if (ag && st !== 'none') WB.drawContext(ctx, p, ag, board, live);
   // Zoomed in, the text has its size on the screen, a larger one in a large slot, and the slot has room for more.
   const s = WB.view.scale;
   const close = s > 1.3 && p.h * s > 70;
@@ -96,7 +97,8 @@ WB.drawSlot = function (ctx, p, board, now, live) {
   const ly = p.h < 46 && !close ? p.y + p.h - 10 : p.y + 31 * k;
   WB.text(ctx, line, p.x + 7 * k, ly, (p.h < 46 ? 10.5 : 11.5) * k, col, { bold: close, max: p.w - 12 * k });
   const y = p.y + 48 * k;
-  const count = Math.floor((p.y + p.h - y - 7 * k) / (13 * k)) + 1;
+  // The lines end above the bar of the context.
+  const count = Math.floor((p.y + p.h - y - 5 * k - 5) / (13 * k)) + 1;
   if (count > 0 && WB.readable(9.5 * k)) commands(ctx, ag, p.x + 7 * k, y, p.w - 14 * k, count, 9.5 * k, 13 * k);
 };
 

@@ -19,9 +19,12 @@ function connect() {
   on('snapshot', (s) => {
     listRun(s.run);
     A.live = { run: s.run, agents: s.agents, events: s.events, locks: s.locks };
+    noteMachine(s.machine);
     setNotes(s.skipped, s.notes);
     buildLive();
+    openWanted();
   });
+  on('machine', setMachine);
   on('events', liveEvents);
   on('agents', liveAgents);
   on('run', (run) => {
@@ -35,6 +38,31 @@ function connect() {
   on('skipped', (n) => setNotes(n, A.notes));
   on('notes', (notes) => setNotes(A.skipped, notes));
   on('reload', () => again(300));
+}
+
+// The demo is a replay, but its computer is told live, as it would be of a real wave: that part of the stream alone.
+function connectDemo() {
+  const es = new EventSource('/api/live');
+  es.addEventListener('snapshot', (m) => setMachine(JSON.parse(m.data).machine));
+  es.addEventListener('machine', (m) => setMachine(JSON.parse(m.data)));
+}
+
+// The computer as it is now. A replay of a real wave shows the past, of which nobody knows it.
+const machineNow = () => (A.mode === 'live' || A.info.demo ? A.machine : null);
+
+function noteMachine(m) {
+  if (m && A.machine && m.killed > A.machine.killed) A.killedAt = Date.now();
+  A.machine = m || null;
+}
+
+// The part of the board is there only while the computer can be read.
+function setMachine(m) {
+  const was = !!A.machine;
+  noteMachine(m);
+  if (!A.board || was === !!A.machine) return;
+  if (A.mode === 'live') return buildLive();
+  rebuildReplay();
+  applyUntil(A.replay.t);
 }
 
 // A run that began or ended since the list of runs was read brings a new list.
@@ -63,15 +91,15 @@ function liveAgents(list) {
   const same = A.board && list.length === known.size && list.every((a) => known.has(a.id));
   A.live.agents = list;
   if (!same) return buildLive();
-  for (const { id, state, outcome, start, end, tools, model } of list) {
-    Object.assign(A.board.agents.get(id), { state, outcome, start, end, tools, model });
+  for (const { id, state, outcome, start, end, tools, model, context, context_at, compacted } of list) {
+    Object.assign(A.board.agents.get(id), { state, outcome, start, end, tools, model, context, context_at, compacted });
   }
   A.board.phases = WB.phaseTimes(list);
 }
 
 function buildLive() {
   const old = A.board;
-  A.board = new WB.Board(A.live.agents, A.live.run, A.info);
+  A.board = new WB.Board(A.live.agents, A.live.run, A.info, !!machineNow());
   A.board.heldLocks = A.live.locks;
   for (const e of A.live.events) A.board.apply(e, false);
   A.board.t = Date.now();

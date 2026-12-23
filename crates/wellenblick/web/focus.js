@@ -41,6 +41,8 @@ function setFocus(wanted) {
     zoomTo(fitRect(s.x - 30, s.y - 30, s.w + 60, s.h + 60, 40, 5));
     A.agentEvents = [];
     A.agentFetched = 0;
+    A.tab = '';
+    forget('panel:');
   } else if (f.type === 'rack') {
     const r = parts.get(f.id);
     zoomTo(fitRect(r.x, r.y, r.w, r.h, 24, 2.4));
@@ -59,8 +61,9 @@ function showPanel() {
   if (!b) return WB.panelText('panel.loading');
   if (f.type === 'board') return WB.showPanel('board', b, live);
   if (f.type === 'rack') return WB.showPanel('rack', b, b.L.parts.get(f.id), live, (id) => setFocus({ type: 'agent', id }));
-  if (f.type === 'agent') return WB.showPanel('agent', b, b.agents.get(f.id), eventsOf(f.id, live), live);
+  if (f.type === 'agent') return WB.showPanel('agent', b, b.agents.get(f.id), () => eventsOf(f.id, live), live);
   const p = b.L.parts.get(f.id);
+  if (p.type === 'computer') return WB.showPanel('computer', p, b, machineNow(), A.killedAt);
   const kind = { machine: 'machine', bank: 'bank' }[p.type] || 'station';
   WB.showPanel(kind, b, p);
 }
