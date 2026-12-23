@@ -1,6 +1,6 @@
 //! The one request that changes something, and everybody it is refused to.
 
-use super::settings::{Test, Trouble};
+use super::computer::{Test, Trouble};
 use super::web::{Server, of_ctx, of_demo};
 use super::{CONFIG, Disk};
 use crate::computer::Computer;

@@ -584,8 +584,8 @@ branch and worktrees.
 ## 7. The program `wellenblick`
 
 `wellenblick [--project DIR] [--port 8790] [--run wf_ID] [--lang en|de] [--claude-dir DIR]`, or
-`wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, read only, no CDN, no npm, page built into the
-program. `--port 0` takes a free port; the address is the one line it prints. Exit 2: wrong use, a port in use, a
+`wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into the
+program. It only reads, but for the settings page and the entry with which the library remembers the project for that page. `--port 0` takes a free port; the address is the one line it prints. Exit 2: wrong use, a port in use, a
 `--project` or `--claude-dir` that is no folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`.
 
 - Finds the project, its state folder and its locks, and asks git, with the library of `wave-factory`, so that both always mean
@@ -614,8 +614,31 @@ program. `--port 0` takes a free port; the address is the one line it prints. Ex
   past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and
   the page says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the
   view has worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
-- `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay. It reads no
-  project and no transcripts.
+- An agent's report is its answer as the workflow's schema has it. One of an earlier run stands in the arguments (`have`); a
+  fixer's findings are the answers of its lane's checkers. An answer of another shape is shown as it is.
+- An agent's context is what the model saw and wrote in its latest answer, cache reads included; how full a context can be
+  is the median of what Claude Code wrote down when it summed one up (`compactMetadata.preTokens`).
+- Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself changed,
+  and what a writer at work has not committed yet. A commit's trailer `Wave-Agent: <label>` names who made it; without one it is
+  the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB. A binary file and one that
+  is taken for a file of secrets have no patch.
+- Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A record of another
+  format or a broken one is skipped and counted.
+- Documents are the banks' files and `SPEC.md` from the project's own checkout, at most 1 MB of each. The page names one by a
+  key. No path from the page is opened: one that names a change is compared with those git gave.
+- This computer (3.5): the shared limit, what the projects use of it, who holds a slot and who waits, looked at every two seconds and sent
+  when something changed. Other projects are named by their name, on the settings page also by their folder.
+- The settings page changes the values of machine.toml, which projects are protected (3.5, with all that
+  `machine protect` writes), and in `wave-factory.toml` the size,
+  the scouts' model, jobs, the gate's free space, the steps of precheck and gate, and the devices. Nothing there names the owner's yes to a
+  merge or a release. Everything sent is checked before anything is written; a step that fails takes back the ones before it.
+  In `wave-factory.toml` every other byte stays, and `wave-factory`'s own reader must accept the result; the change is not
+  committed, and the answer says so. A value that redaction would touch is locked: neither shown nor written.
+- Settings are saved only for a request that names this page as its one Origin, comes from a program of the same user, is JSON and has
+  at most 64 KB; 409 when a file has changed since the page read it, 422 with every wrong value. Started by an agent
+  (`WAVE_FACTORY_AGENT`), with a file that cannot be written or a machine.toml that cannot be read, it saves nothing.
+- `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
+  tests, documents and a computer of its own. It reads no project and no transcripts; settings saved there change the demo only.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
   events with a key and values; every visible word is in `web/lang/en.js` and `web/lang/de.js`; a test holds both to the
   same keys.

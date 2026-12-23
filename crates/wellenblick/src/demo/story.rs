@@ -61,7 +61,7 @@ pub fn wave() -> Demo {
         a.edit("crates/inkwell-core/src/tree.rs").think(0.4);
         // The whole of the old parser: this fills the context, and Claude Code sums it up.
         a.read("crates/inkwell-core/src/old_parser.rs")
-            .study(0.1, 96_000);
+            .study(0.1, 72_000);
         a.test(0.8, "cargo test -p inkwell-core lists", 46, 1)
             .think(0.5);
         a.read("crates/inkwell-core/tests/lists.rs")

@@ -4,7 +4,9 @@
 mod agents;
 mod args;
 mod changes;
+mod changes_limits;
 mod commands;
+mod computer;
 mod context;
 mod demo;
 mod discover;

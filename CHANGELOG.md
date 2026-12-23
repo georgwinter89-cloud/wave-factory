@@ -6,6 +6,10 @@
   that a build is ended for lack of memory and not Claude Code with its sessions, and their compilers and tests wait for a
   free slot. `wave-factory machine` shows and sets it, `wave-factory machine protect` puts a project under it.
 - `doctor` says whether the project is protected, and names what fills `/tmp` where that is memory.
+- Wellenblick tells more of a wave: each agent's report, how full its context is, who changed which file and how, every test by
+  name, the project's documents, and who builds or waits on this computer.
+- Wellenblick has a settings page for the shared memory, the protected projects and the project's `wave-factory.toml`. It is
+  the first thing that Wellenblick writes.
 
 ## 0.1.0
 
