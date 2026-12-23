@@ -3,6 +3,7 @@
 mod agents;
 mod bash;
 mod classify;
+mod context;
 mod demo;
 mod factory;
 mod fields;
@@ -12,6 +13,7 @@ mod gitlog;
 mod guard;
 mod live;
 mod locks;
+mod long;
 mod model;
 mod page;
 mod plan;

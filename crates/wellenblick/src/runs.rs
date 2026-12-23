@@ -2,6 +2,7 @@
 //! (agents, the desk in the same window, commits, gate records).
 
 use crate::agents;
+use crate::context::median;
 use crate::discover::{self, Folder, RunDir};
 use crate::gates;
 use crate::gitlog;
@@ -193,6 +194,7 @@ fn run_info(
         integrator: plan.integrator.clone(),
         lenses: plan.lenses.iter().map(|l| red.line(l, 40)).collect(),
         tokens: u64::try_from(n("totalTokens")).unwrap_or(0),
+        context_full: None,
         live,
     }
 }
@@ -205,11 +207,14 @@ pub fn parse_agent(rules: &Arc<Rules>, src: &dyn Source, id: &str) -> (Parser, V
     (p, ev)
 }
 
-/// Fills in an agent's times and tool count from its parser, and a state when it never answered.
+/// Fills in an agent's times, tool count and context from its parser, and a state when it never answered.
 pub fn finish(a: &mut Agent, p: &Parser, changed: i64, run_live: bool, now: i64) {
     a.start = p.first.unwrap_or(0);
     a.end = p.last.unwrap_or(0);
     a.tools = p.tools;
+    a.context = p.context.now();
+    a.context_at = p.context.curve();
+    a.compacted = p.context.compacted().to_vec();
     if matches!(a.state, State::Done | State::Lost) {
         return;
     }
@@ -224,17 +229,33 @@ pub fn finish(a: &mut Agent, p: &Parser, changed: i64, run_live: bool, now: i64)
     a.outcome = key.into();
 }
 
+/// What the agents' transcripts tell about the run as a whole.
+#[derive(Default)]
+pub struct Sums {
+    tokens: u64,
+    /// The size of every context that was summed up.
+    full: Vec<u64>,
+}
+
+impl Sums {
+    pub fn add(&mut self, p: &Parser) {
+        self.tokens = self.tokens.saturating_add(p.tokens);
+        self.full.extend(p.context.full());
+    }
+}
+
 /// Completes a run with what its agents' transcripts tell, once each agent is finished: their order, the wave's start
-/// where nothing else names it, and the sum of their tokens where the run has no record yet.
-pub fn complete(run: &mut RunInfo, agents: &mut [Agent], tokens: u64, now: i64) {
+/// where nothing else names it, what they were summed up at, and the sum of their tokens where the run has no record yet.
+pub fn complete(run: &mut RunInfo, agents: &mut [Agent], sums: Sums, now: i64) {
     agents.sort_by_key(|a| (a.start, a.id.clone()));
     supersede(agents);
     if run.start == 0 {
         run.start = first_start(agents).unwrap_or(now);
     }
     if run.tokens == 0 {
-        run.tokens = tokens;
+        run.tokens = sums.tokens;
     }
+    run.context_full = median(sums.full);
 }
 
 fn first_start(agents: &[Agent]) -> Option<i64> {
@@ -279,15 +300,15 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
         mut agents,
     } = describe(&rules.red, src, now);
     let mut events = Vec::new();
-    let (mut tokens, mut skipped) = (0_u64, 0);
+    let (mut sums, mut skipped) = (Sums::default(), 0);
     for a in &mut agents {
         let (p, ev) = parse_agent(rules, src, &a.id);
         finish(a, &p, src.changed(&a.id), run.live, now);
-        tokens = tokens.saturating_add(p.tokens);
+        sums.add(&p);
         skipped += p.skipped;
         events.extend(ev);
     }
-    complete(&mut run, &mut agents, tokens, now);
+    complete(&mut run, &mut agents, sums, now);
     let first = first_start(&agents).unwrap_or(run.start);
     let last = agents.iter().map(|a| a.end).max().unwrap_or(now);
     if run.end <= run.start {

@@ -56,13 +56,24 @@ impl Redactor {
 
     /// Hides secrets in `s`; the result is safe to show.
     pub fn redact(&self, s: &str) -> String {
+        self.redact_as(s, Writing::Text)
+    }
+
+    /// The same for a line of a file that writes its values in this way.
+    pub fn redact_as(&self, s: &str, writing: Writing) -> String {
         let mut s = s.to_string();
         for f in &self.forbid {
             s = f.replace_all(&s, secrets::HIDDEN).into_owned();
         }
-        let mut s = secrets::hide(&s);
+        if !secrets::may_hold(&s) {
+            return secrets::hide_tokens(&s);
+        }
+        let mut s = match writing {
+            Writing::Code => secrets::hide_in_code(&s),
+            _ => secrets::hide(&s),
+        };
         // What the secret scan of `wave-factory` knows is hidden here too, whatever this program's own patterns miss.
-        for hit in self.scan.secrets(&s, Writing::Text).iter().rev() {
+        for hit in self.scan.secrets(&s, writing).iter().rev() {
             s.replace_range(hit.at.clone(), secrets::HIDDEN);
         }
         s

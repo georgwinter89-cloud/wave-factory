@@ -2,6 +2,7 @@
 //! with the same `call` id. The parser keeps the open calls, so it can be fed a growing file line by line.
 
 use crate::classify::{Call, classify, judge};
+use crate::context::Context;
 use crate::json;
 use crate::lines::{is_message_line, parse_time, result_text};
 use crate::model::{Dir, Event, Kind};
@@ -46,13 +47,21 @@ struct Usage {
     output_tokens: u64,
     #[serde(default)]
     cache_creation_input_tokens: u64,
+    #[serde(default)]
+    cache_read_input_tokens: u64,
 }
 
 impl Usage {
+    /// What the answer cost. What was read from the cache is left out: every answer reads the same text again.
     fn sum(&self) -> u64 {
         self.input_tokens
             .saturating_add(self.output_tokens)
             .saturating_add(self.cache_creation_input_tokens)
+    }
+
+    /// What the model saw and wrote.
+    fn context(&self) -> u64 {
+        self.sum().saturating_add(self.cache_read_input_tokens)
     }
 }
 
@@ -99,6 +108,7 @@ pub struct Parser {
     pub tokens: u64,
     /// What each answer of the model has added to `tokens`.
     counted: HashMap<String, u64>,
+    pub context: Context,
     pub tools: u32,
     /// Lines that are broken, or a message in a shape this program does not know.
     pub skipped: u32,
@@ -119,6 +129,7 @@ impl Parser {
             last: None,
             tokens: 0,
             counted: HashMap::new(),
+            context: Context::default(),
             tools: 0,
             skipped: 0,
         }
@@ -129,6 +140,9 @@ impl Parser {
         let raw = raw.trim();
         if raw.is_empty() {
             return;
+        }
+        if !self.desk {
+            self.context.sum_up(raw);
         }
         if !is_message_line(raw) {
             self.skipped += u32::from(!(raw.starts_with('{') && raw.ends_with('}')));
@@ -152,6 +166,9 @@ impl Parser {
         self.first = Some(self.first.map_or(t, |f| f.min(t)));
         self.last = Some(self.last.map_or(t, |x| x.max(t)));
         if let Some(u) = &msg.usage {
+            if l.ty.as_deref() == Some("assistant") && !self.desk {
+                self.context.note(t, msg.id.as_deref(), u.context());
+            }
             // One answer comes as a line for each of its blocks, and every one of them names the whole usage.
             let before = msg
                 .id

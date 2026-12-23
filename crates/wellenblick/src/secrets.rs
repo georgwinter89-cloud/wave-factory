@@ -31,11 +31,57 @@ struct Patterns {
     url: Regex,
     /// What stands before a value; the value goes, the rest stays.
     named: Vec<Regex>,
+    /// The same for any assignment. Source code is full of them, and most hold no secret.
+    assigned: Regex,
+    /// The names of `assigned` that mean a secret also in source code: `key` alone does not.
+    strong: Regex,
     curl_user: Regex,
     curl_cookie: Regex,
     /// `echo X | tool --password-stdin`
     piped: Regex,
     risky: Regex,
+}
+
+/// Every pattern here and in the scan of `wave-factory` needs one of these, in small letters. A text without them has only
+/// what [`tokens`] finds. A patch has ten thousand lines, and to ask each pattern about each takes many seconds.
+/// Whoever adds a pattern adds its word.
+const NEEDED: [&str; 28] = [
+    "token",
+    "pass",
+    "pwd",
+    "secret",
+    "psk",
+    "key",
+    "credential",
+    "bearer",
+    "login",
+    "mysql",
+    "mariadb",
+    "authorization",
+    "cookie",
+    "curl",
+    "://",
+    "-----begin",
+    "gho_",
+    "ghp_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "akia",
+    "asia",
+    "glpat-",
+    "k_live_",
+    "sk-",
+    "xox",
+];
+
+/// Whether one of the patterns can match. A long word with a digit counts too: the scan may learn a new shape of token.
+pub fn may_hold(s: &str) -> bool {
+    let low = s.to_ascii_lowercase();
+    let is_token = |w: &str| w.len() >= 16 && w.bytes().any(|b| b.is_ascii_digit());
+    let in_word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
+    NEEDED.iter().any(|word| low.contains(word)) || low.split(|c| !in_word(c)).any(is_token)
 }
 
 fn re(pattern: &str) -> Regex {
@@ -66,12 +112,6 @@ fn patterns() -> &'static Patterns {
                 option(
                     r"--[a-z0-9-]*(?:token|password|passwd|passphrase|pass|secret|psk|credentials?|key)(?:\s+|=)",
                 ),
-                // `"api_key": X`, `DB_PASS=X`, `token => X`. The short names only as whole words.
-                named(concat!(
-                    r"(?:token|password|passwd|passphrase|secret|psk|api_?key|key|",
-                    r"(?:^|[^a-z])(?:pass|pwd|credentials?))",
-                    r#"\\*["']?\s*(?:=>|:=|=|:)\s*"#
-                )),
                 // `aws configure set aws_secret_access_key X`
                 named(r"(?:secret_access_key|secret_key|access_token|auth_token|api_?key)\s+"),
                 // A .netrc
@@ -84,6 +124,13 @@ fn patterns() -> &'static Patterns {
                 option(r"\bdocker\s+login\s(?:.*?\s)?-p\s*"),
                 option(r"\b(?:mysql|mysqldump|mysqladmin|mariadb)\s(?:.*?\s)?-p"),
             ],
+            // `"api_key": X`, `DB_PASS=X`, `token => X`. The short names only as whole words.
+            assigned: named(concat!(
+                r"(?:token|password|passwd|passphrase|secret|psk|api_?key|key|",
+                r"(?:^|[^a-z])(?:pass|pwd|credentials?))",
+                r#"\\*["']?\s*(?:=>|:=|=|:)\s*"#
+            )),
+            strong: re(r"(?i)token|password|passwd|passphrase|secret|psk|api_?key"),
             curl_user: re(&format!(
                 r"(?i)(\s-[a-z]*u\s*|\s--(?:proxy-)?user(?:\s+|=))({})",
                 word()
@@ -107,15 +154,36 @@ fn patterns() -> &'static Patterns {
 
 /// The text with a mark in place of every secret that is known by its shape or its name.
 pub fn hide(s: &str) -> String {
+    hide_in(s, false)
+}
+
+/// The same for a line of source code. There `key: String` and `let token = next();` hold no secret: of what is assigned
+/// only a value in quotes behind a telling name goes.
+pub fn hide_in_code(s: &str) -> String {
+    hide_in(s, true)
+}
+
+fn hide_in(s: &str, code: bool) -> String {
     let p = patterns();
     let s = p.pem.replace_all(s, HIDDEN);
     let s = p.shapes.replace_all(&s, HIDDEN);
-    let mut s = headers(&p.header, &s);
+    let mut s = headers(&p.header, &s, code);
+    let hidden = |c: &Captures| format!("{}{HIDDEN}", &c[1]);
     for named in &p.named {
-        s = named
-            .replace_all(&s, |c: &Captures| format!("{}{HIDDEN}", &c[1]))
-            .into_owned();
+        s = named.replace_all(&s, hidden).into_owned();
     }
+    s = p
+        .assigned
+        .replace_all(&s, |c: &Captures| {
+            let is_secret =
+                !code || p.strong.is_match(&c[1]) && opening(&c[0][c[1].len()..]).is_some();
+            if is_secret {
+                hidden(c)
+            } else {
+                c[0].to_string()
+            }
+        })
+        .into_owned();
     s = p
         .piped
         .replace_all(&s, |c: &Captures| format!("{}{HIDDEN} {}", &c[1], &c[3]))
@@ -135,14 +203,19 @@ pub fn hide(s: &str) -> String {
     tokens::hide(&s)
 }
 
+/// What [`hide`] leaves to do for a text that [`may_hold`] nothing else.
+pub fn hide_tokens(s: &str) -> String {
+    tokens::hide(s)
+}
+
 /// Whether what this command prints, or this file holds, may be a secret: then none of it is shown.
 pub fn touches(text: &str) -> bool {
     patterns().risky.is_match(&fields::leave_out(text))
 }
 
 /// Hides the values of `Authorization` and `Cookie`, which have words and spaces of their own: up to the quote that
-/// closes the value or the whole header, else to the end.
-fn headers(header: &Regex, s: &str) -> String {
+/// closes the value or the whole header, else to the end. In source code only those in quotes: `let cookie = next();`.
+fn headers(header: &Regex, s: &str, code: bool) -> String {
     let (mut out, mut from) = (String::with_capacity(s.len()), 0);
     for m in header.find_iter(s) {
         if m.start() < from {
@@ -152,7 +225,11 @@ fn headers(header: &Regex, s: &str) -> String {
         let end = if opening(rest).is_some() {
             values(rest)
         } else {
-            opened_by(&s[..m.start()]).and_then(|quote| closing(rest, &quote, 0))
+            let quote = opened_by(&s[..m.start()]);
+            if code && quote.is_none() {
+                continue;
+            }
+            quote.and_then(|quote| closing(rest, &quote, 0))
         };
         out.push_str(&s[from..m.end()]);
         out.push_str(HIDDEN);

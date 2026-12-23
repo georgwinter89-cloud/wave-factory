@@ -82,6 +82,9 @@ fn agent(red: &Redactor, id: &str, label: &str, phase: &str) -> Option<Agent> {
         outcome: Key::Working.into(),
         tools: 0,
         earlier: false,
+        context: None,
+        context_at: Vec::new(),
+        compacted: Vec::new(),
     })
 }
 

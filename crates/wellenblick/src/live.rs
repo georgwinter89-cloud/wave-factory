@@ -266,7 +266,7 @@ impl Watch {
             plan,
             mut agents,
         } = runs::describe(&self.ctx.rules.red, &src, now);
-        let mut tokens = 0_u64;
+        let mut sums = runs::Sums::default();
         for a in &mut agents {
             let (tail, parser) = self.tails.entry(a.id.clone()).or_insert_with(|| {
                 let file = rd.dir.join(format!("agent-{}.jsonl", a.id));
@@ -276,9 +276,9 @@ impl Watch {
                 )
             });
             runs::finish(a, parser, discover::mtime_ms(&tail.path), run.live, now);
-            tokens = tokens.saturating_add(parser.tokens);
+            sums.add(parser);
         }
-        runs::complete(&mut run, &mut agents, tokens, now);
+        runs::complete(&mut run, &mut agents, sums, now);
         if run.live {
             run.end = 0; // it moves with every look and says nothing yet
         }

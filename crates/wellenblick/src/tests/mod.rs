@@ -4,6 +4,7 @@
 mod agents;
 mod args;
 mod commands;
+mod context;
 mod demo;
 mod discover;
 mod gates;
@@ -11,6 +12,7 @@ mod gitlog;
 mod launch;
 mod live;
 mod locks;
+mod long;
 mod page;
 mod privacy;
 mod project;
