@@ -31,10 +31,6 @@ function eventRow(e, who) {
   return WB.el('div', { class: 'row' }, WB.el('span', { class: 't' }, WB.clock(e.t)), WB.dot(color), d);
 }
 
-const head = (title, sub) => [WB.el('h2', {}, title), sub ? WB.el('div', { class: 'sub' }, sub) : null];
-const table = (rows) => WB.el('div', { class: 'kv' }, ...rows.flatMap(([k, v]) => [WB.el('span', {}, WB.t(k)), WB.el('span', {}, v)]));
-const title = (key) => WB.el('h3', {}, WB.t(key));
-
 // The way back into the large view, for a part that opens one.
 const opener = (p) => (viewOf(p) ? WB.button('large.open', () => openLarge(viewOf(p))) : null);
 
@@ -65,7 +61,7 @@ function agentHistory(board, a, all, live) {
     ...(files.length ? [title('panel.files'), WB.el('div', { class: 'files' }, ...files.map((f) => WB.el('div', {}, placeLink(f, a.id)))),
       WB.link(WB.t('changes.of_agent'), () => openLarge({ view: 'changes', file: '', by: a.id }))] : []),
     title('panel.steps'),
-    ...(shown.length ? shown.map((e) => eventRow(e)) : [WB.el('div', { class: 'sub' }, WB.t(a.earlier ? 'panel.steps_earlier' : 'panel.nothing_yet'))]),
+    ...(shown.length ? shown.map((e) => eventRow(e)) : [WB.dim(WB.t(a.earlier ? 'panel.steps_earlier' : 'panel.nothing_yet'))]),
   ];
 }
 
@@ -104,7 +100,7 @@ const PANELS = {
         WB.el('div', { class: 'now' }, line),
         ...last.map((e) => WB.el('div', { class: 'last' }, WB.clock(e.t) + '  ' + (e.detail || WB.say(e.say)))));
     });
-    const after = rack.after ? WB.el('div', { class: 'sub' }, WB.t('rack.after', { id: rack.after })) : null;
+    const after = rack.after ? WB.dim(WB.t('rack.after', { id: rack.after })) : null;
     return [...head(WB.rackName(rack), rack.title || (rack.integ ? WB.t('panel.integrator') : '')), after, ...boxes];
   },
 
@@ -143,10 +139,10 @@ const PANELS = {
 
   bank(board, p) {
     const b = board.banks[p.key];
-    const last = b.last ? [WB.el('div', { class: 'sub' }, WB.t('panel.last_change', { what: WB.eventLine(b.last.e, b.last.ag) }))] : [];
+    const last = b.last ? [WB.dim(WB.t('panel.last_change', { what: WB.eventLine(b.last.e, b.last.ag) }))] : [];
     return [
       ...head(WB.label(p), WB.sub(p)),
-      WB.el('div', { class: 'sub' }, WB.t('bank.' + p.key + '.about')),
+      WB.dim(WB.t('bank.' + p.key + '.about')),
       table([['panel.reads', String(b.read)], ['panel.writes', String(b.write)]]),
       ...last, opener(p),
     ];

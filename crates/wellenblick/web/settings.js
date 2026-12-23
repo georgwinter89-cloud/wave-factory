@@ -9,6 +9,13 @@ const nothingChanged = () => ({ machine: {}, project: {}, protect: [], unprotect
 // `old` the entry as it was, null for a new one.
 const S = { tab: 'machine', data: null, status: null, draft: nothingChanged(), news: null, edit: null, folder: '', saving: false, turn: 0, rev: 0 };
 
+// Every change of what the page shows goes through here: it is drawn anew only when `rev` says so.
+function updateSettings(values) {
+  Object.assign(S, values);
+  S.rev++;
+  drawLarge();
+}
+
 const listsOfSteps = ['precheck', 'gate_a', 'gate_b'];
 const FIELDS = { machine: ['memory_gb', 'slots', 'reserve_gb'], project: ['size', 'scout_model', 'jobs', 'min_free_gb', ...listsOfSteps, 'devices'] };
 const isList = (key) => key === 'devices' || listsOfSteps.includes(key);
@@ -25,16 +32,18 @@ function holds(data, part, key) {
 const chosen = (part, key) => (key in S.draft[part] ? S.draft[part][key] : holds(S.data, part, key));
 
 function change(part, key, value) {
+  if (locked(part, key)) return;
   if (alike(value, holds(S.data, part, key))) delete S.draft[part][key]; else S.draft[part][key] = value;
-  S.news = null;
-  S.rev++;
-  drawLarge();
+  updateSettings({ news: null });
 }
+
+// Nothing can be changed now: the files cannot be written, or a save is under way whose answer replaces the draft.
+const frozen = () => !S.data.writable || S.saving;
 
 // A value that the page must not write: the server says so, for all of the page or for one value. A list is written as a
 // whole, so it is locked with any of its entries.
 function locked(part, key) {
-  if (!S.data.writable || S.saving) return true;
+  if (frozen()) return true;
   return part === 'project' && S.data.project.locked.some((l) => l === key || (l.startsWith(key) && !/\w/.test(l[key.length])));
 }
 
@@ -44,14 +53,13 @@ const lastPart = (path) => path.replace(/\/+$/, '').split('/').pop() || path;
 const nameOfPath = (path) => (known().find((p) => p.path === path) || { name: lastPart(path) }).name;
 
 function protect(path, on) {
+  if (frozen()) return;
   const was = known().some((p) => p.path === path && p.protected);
   S.draft.protect = S.draft.protect.filter((x) => x !== path);
   S.draft.unprotect = S.draft.unprotect.filter((x) => x !== path);
   if (on && !was) S.draft.protect.push(path);
   if (!on && was) S.draft.unprotect.push(path);
-  S.news = null;
-  S.rev++;
-  drawLarge();
+  updateSettings({ news: null });
 }
 
 // ---- a value in words ----
@@ -72,7 +80,8 @@ function changedEntries(old, now) {
   return out.length || alike(old, now) ? out : [[{ name: old.map((e) => e.name).join(', ') }, { name: now.map((e) => e.name).join(', ') }]];
 }
 
-// The differences between two states, each { label, from, to }. `value(data-part, key)` reads one.
+// The differences between two states, each { label, from, to }. `from` and `to` are functions that give a state's value for
+// (part, key).
 function differences(from, to) {
   const out = [];
   for (const [part, keys] of Object.entries(FIELDS)) {
@@ -101,7 +110,7 @@ const changeLine = (c) => WB.t('set.change', c);
 
 // ---- the server ----
 
-// Takes a new state of the files. Changes of the owner that hold by now are none any more; the others stay. Gives what
+// Takes a new state of the files; the caller draws it. Changes of the owner that hold by now are none any more; the others stay. Gives what
 // changed since the last state, for the case that the owner was not the one who changed it.
 function takeState(data) {
   const old = S.data;
@@ -120,12 +129,13 @@ function takeState(data) {
   const now = (path) => known().some((p) => p.path === path && p.protected);
   S.draft.protect = S.draft.protect.filter((p) => !now(p));
   S.draft.unprotect = S.draft.unprotect.filter(now);
-  S.rev++;
   return meanwhile;
 }
 
-// Reads the settings anew. Only the latest question counts.
+// Reads the settings anew. Only the latest question counts. While a save is under way nothing is asked: its answer brings
+// the new state, and must not be taken for an old one.
 async function loadSettings() {
+  if (S.saving) return;
   const mine = ++S.turn;
   const { status, data } = await ask('/api/settings');
   if (mine !== S.turn) return;
@@ -136,12 +146,9 @@ async function loadSettings() {
     S.status = status;
     // What was read before stays to be seen, with a word that it may be old.
     if (S.data) S.news = { look: 'warn', lines: [notReached(status)] };
-    S.rev++;
   }
-  drawLarge();
+  updateSettings();
 }
-
-const notReached = (status) => (status ? WB.t('ask.failed', { status: String(status) }) : WB.t('ask.lost'));
 
 // What went wrong with a value: `key` names it, `text` is a phrase of the page or the server's own words.
 const errorLine = (e) => {
@@ -151,18 +158,15 @@ const errorLine = (e) => {
 };
 
 async function saveSettings() {
-  if (S.saving || !S.data.writable || !changesToSave().length) return;
-  S.saving = true;
-  S.news = null;
-  S.rev++;
-  drawLarge();
-  const mine = ++S.turn, project = Object.keys(S.draft.project).length > 0, guard = S.draft.protect.length > 0;
+  if (frozen() || !changesToSave().length) return;
+  // An answer to a question from before this save would bring the old state back.
+  S.turn++;
+  updateSettings({ saving: true, news: null });
+  const project = Object.keys(S.draft.project).length > 0, guard = S.draft.protect.length > 0;
   const { status, data } = await ask('/api/settings', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: S.data.seen, ...S.draft }),
   });
   S.saving = false;
-  S.rev++;
-  if (mine !== S.turn) return drawLarge();
   if (status === 200) {
     S.draft = nothingChanged();
     takeState(data);
@@ -173,10 +177,10 @@ async function saveSettings() {
   } else if (status === 422 && data && Array.isArray(data.errors)) {
     S.news = { look: 'warn', lines: [WB.t('set.refused'), ...data.errors.map(errorLine)] };
   } else S.news = { look: 'warn', lines: [WB.t('set.not_saved'), notReached(status)] };
-  drawLarge();
+  updateSettings();
 }
 
 function resetSettings() {
-  Object.assign(S, { draft: nothingChanged(), news: null, edit: null, folder: '', rev: S.rev + 1 });
-  drawLarge();
+  if (S.saving) return;
+  updateSettings({ draft: nothingChanged(), news: null, edit: null, folder: '' });
 }

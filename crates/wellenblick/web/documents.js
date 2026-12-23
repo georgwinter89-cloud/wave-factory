@@ -25,10 +25,27 @@ function chapters(blocks) {
   return [out[0], out.slice(1)];
 }
 
+// How many chapters are drawn at first; their blocks are as many together as those of a text without chapters.
+const CHAPTERS_AT_ONCE = 300;
+
+// The first chapters as elements: `make(chapter, elements of its blocks)` gives a list of them.
+function someChapters(list, key, make) {
+  const shown = A.more.get(key) || CHAPTERS_AT_ONCE;
+  let room = WB.BLOCKS_AT_ONCE;
+  const out = list.slice(0, shown).flatMap((c, i) => {
+    const n = Math.min(room, c.blocks.length);
+    room -= n;
+    return make(c, WB.someBlocks(c.blocks, `${key}.${i}`, n));
+  });
+  return [...out, WB.rest(list.length, shown, key)];
+}
+
+const introOf = (intro, key) => WB.el('div', { class: 'intro' }, WB.someBlocks(intro.blocks, key + '.intro'));
+
 const DATED = /^(.*\S) *\((\d{4}-\d{2}-\d{2})\)$/;
 
 // Decisions as cards, the newest first. `fresh(title)`: whether this wave wrote it.
-function decisions(blocks, fresh) {
+function decisions(blocks, key, fresh) {
   const [intro, list] = chapters(blocks);
   if (!list.length || !list.every((c) => c.title.length < 500 && DATED.test(c.title))) return null;
   const cards = list.map((c, i) => ({ ...c, i, m: DATED.exec(c.title) }));
@@ -36,27 +53,27 @@ function decisions(blocks, fresh) {
   cards.sort((a, b) => (a.m[2] === b.m[2] ? b.i - a.i : a.m[2] < b.m[2] ? 1 : -1));
   const day = (d) => new Date(d + 'T12:00:00').toLocaleDateString(WB.LOCALES[WB.lang], { day: '2-digit', month: '2-digit', year: 'numeric' });
   return [
-    ...cards.map((c) => WB.el('section', { class: 'decision' + (fresh(c.title) ? ' new' : '') },
-      WB.el('h4', {}, ...WB.inline(c.m[1]), WB.el('small', {}, day(c.m[2])), fresh(c.title) ? WB.tag('t-ok', WB.t('docs.new')) : null),
-      ...WB.blocksToElements(c.blocks))),
-    WB.el('div', { class: 'intro' }, ...WB.blocksToElements(intro.blocks)),
+    ...someChapters(cards, key, (c, body) => WB.el('section', { class: 'decision' + (fresh(c.title) ? ' new' : '') },
+      WB.el('h4', {}, WB.inline(c.m[1]), WB.el('small', {}, day(c.m[2])), fresh(c.title) ? WB.tag('t-ok', WB.t('docs.new')) : null),
+      body)),
+    introOf(intro, key),
   ];
 }
 
 // Open points by group: every group holds points alone.
-function points(blocks) {
+function points(blocks, key) {
   const [intro, list] = chapters(blocks);
   if (!list.length || !list.every((c) => c.blocks.every((b) => b.type === 'item'))) return null;
   return [
-    ...list.flatMap((c) => [
-      WB.el('h3', {}, ...WB.inline(c.title), WB.el('small', {}, String(c.blocks.length))),
-      ...(c.blocks.length ? WB.blocksToElements(c.blocks) : [WB.dim(WB.t('docs.no_points'))])]),
-    WB.el('div', { class: 'intro' }, ...WB.blocksToElements(intro.blocks)),
+    ...someChapters(list, key, (c, body) => [
+      WB.el('h3', {}, WB.inline(c.title), WB.el('small', {}, String(c.blocks.length))),
+      ...(c.blocks.length ? body : [WB.dim(WB.t('docs.no_points'))])]),
+    introOf(intro, key),
   ];
 }
 
 // A wave's plan: its goal and its lanes.
-function plan(text) {
+function plan(text, key) {
   let w;
   try {
     w = JSON.parse(text);
@@ -65,21 +82,24 @@ function plan(text) {
   }
   if (!w || typeof w.goal !== 'string' || !Array.isArray(w.lanes)) return [WB.el('pre', {}, text)];
   const row = (tag, r) => WB.el('tr', {}, ...r.map((x) => WB.el(tag, {}, x)));
+  const shown = A.more.get(key) || CHAPTERS_AT_ONCE, lanes = w.lanes.slice(0, shown);
   return [
     title('docs.goal'), WB.el('p', {}, w.goal),
     title('panel.lanes'),
     WB.el('div', { class: 'wide' }, WB.el('table', {},
       WB.el('thead', {}, row('th', ['docs.lane', 'docs.task', 'docs.begins'].map((k) => WB.t(k)))),
-      WB.el('tbody', {}, ...w.lanes.map((l) => row('td', [asText(l && l.id), asText(l && l.title), l && l.after ? WB.t('rack.after', { id: asText(l.after) }) : WB.t('docs.at_once')]))))),
-    ...w.lanes.filter((l) => l && l.text).map((l) => WB.el('details', {}, WB.el('summary', {}, WB.t('rack.lane', { id: asText(l.id) })), WB.el('div', { class: 'long' }, asText(l.text)))),
+      WB.el('tbody', {}, lanes.map((l) => row('td', [asText(l && l.id), asText(l && l.title), l && l.after ? WB.t('rack.after', { id: asText(l.after) }) : WB.t('docs.at_once')]))))),
+    WB.rest(w.lanes.length, shown, key),
+    ...lanes.filter((l) => l && l.text).map((l) => WB.el('details', {}, WB.el('summary', {}, WB.t('rack.lane', { id: asText(l.id) })), WB.el('div', { class: 'long' }, asText(l.text)))),
   ];
 }
 
 // The document as elements. `added`: the lines this wave added to it.
 WB.document = function (doc, text, added) {
-  if (doc === 'wave') return plan(text);
-  const own = { decisions: (b) => decisions(b, (name) => added.has('## ' + name)), open: points }[doc];
-  return (own && own(WB.blocks(text))) || WB.markdown(text, 'doc.' + doc);
+  const key = 'doc.' + doc;
+  if (doc === 'wave') return plan(text, key);
+  const own = { decisions: (b) => decisions(b, key, (name) => added.has('## ' + name)), open: (b) => points(b, key) }[doc];
+  return (own && own(WB.blocks(text))) || WB.markdown(text, key);
 };
 
 const addedLines = (changes) => new Set(changes.flatMap((c) => (c.patch ? WB.readDiff(c.patch) : [])).filter((r) => r.look === 'add').map((r) => r.text.trim()));

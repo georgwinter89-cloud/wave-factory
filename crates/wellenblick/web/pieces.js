@@ -5,16 +5,34 @@ WB.button = (key, act, more) => WB.el('button', { onclick: act, ...more }, WB.t(
 WB.link = (text, act, more) => WB.el('button', { class: 'link', onclick: act, ...more }, text);
 WB.tag = (look, text) => WB.el('span', { class: 'tag ' + look }, text);
 WB.dim = (text) => WB.el('div', { class: 'sub' }, text);
+const title = (key) => WB.el('h3', {}, WB.t(key));
+const head = (name, sub) => [WB.el('h2', {}, name), sub ? WB.dim(sub) : null];
+const table = (rows) => WB.el('div', { class: 'kv' }, ...rows.flatMap(([k, v]) => [WB.el('span', {}, WB.t(k)), WB.el('span', {}, v)]));
+
+// Reports and plans are outside input: whatever stands where a text belongs becomes one.
+const asText = (v) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v, null, 1));
+
+// A place in the code, `src/lib.rs:41`; a click shows what the wave changed there.
+const placeLink = (file, by) => WB.link(asText(file), () => openLarge({ view: 'changes', file: asText(file), by: by || '' }));
 
 // Fills a part of the large view, only when `key` or the language says that it changed: a list that is rebuilt while
-// somebody scrolls or types in it would jump. The element that had the keyboard gets it back by its `data-k`.
+// somebody scrolls or types in it would jump. The element that had the keyboard gets it back by its `data-k`. What cannot
+// be made says so, and is tried again only with another key: the same one would fail again, twice a second.
 WB.fill = function (at, key, make) {
   const text = JSON.stringify([WB.lang, A.unfolded, key]);
   if (at.wbKey === text) return;
+  let kids;
+  try {
+    kids = make().filter(Boolean);
+  } catch (e) {
+    console.error(e);
+    kids = [WB.el('div', { class: 'card warn' }, WB.t('large.broken'))];
+  }
   const active = document.activeElement;
   const had = active && at.contains(active) && active.dataset.k;
   at.wbKey = text;
-  at.replaceChildren(...make().filter(Boolean));
+  at.replaceChildren();
+  for (const k of kids) at.append(k);
   const again = had && [...at.querySelectorAll('[data-k]')].find((e) => e.dataset.k === had);
   if (again) again.focus({ preventScroll: true });
 };

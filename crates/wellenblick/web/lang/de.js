@@ -179,6 +179,7 @@ WB.words.de = {
   // The large view.
   'large.close': 'Schließen', 'large.esc': 'Esc schließt', 'large.open': 'Öffnen',
   'large.no_wave': 'Hier gibt es noch keine Welle.', 'large.at_end': 'Stand am Ende der Welle',
+  'large.broken': 'Das lässt sich nicht anzeigen. Den Grund nennt die Konsole des Browsers.',
   'ask.none': 'Hier gibt es nichts.', 'ask.lost': 'Der Server von Wellenblick antwortet nicht.',
   'ask.failed': 'Das ließ sich nicht lesen (Fehler {status}).', 'ask.again': 'Noch einmal versuchen',
   'ask.anew': 'Aktualisieren', 'more.more': 'mehr', 'more.less': 'weniger', 'more.rest': '{n} weitere zeigen',
@@ -230,6 +231,7 @@ WB.words.de = {
   // The project's documents.
   'docs.title': 'Projektwissen', 'docs.spec': 'Spezifikation', 'docs.last_changed': 'geändert {t}', 'docs.changed': 'geändert',
   'docs.new': 'neu in dieser Welle', 'docs.missing': '{file} gibt es in diesem Projekt nicht.',
+  'docs.more_columns': '{n} weitere Spalten fehlen hier.', 'docs.more_columns.one': 'Eine weitere Spalte fehlt hier.',
   'docs.no_rows': 'Keine Einträge.', 'docs.no_points': 'Nichts.', 'docs.goal': 'Ziel', 'docs.lane': 'Spur',
   'docs.task': 'Aufgabe', 'docs.begins': 'Beginnt', 'docs.at_once': 'sofort',
   'docs.broken_plan': 'Dieser Plan ist kein gültiges JSON, hier steht er wie in der Datei.',
@@ -277,6 +279,7 @@ WB.words.de = {
   'set.min_free_gb.about': 'Mit weniger startet der große Testlauf nicht.', 'set.checks': 'Was geprüft wird',
   'set.checks.about': 'Diese Befehle laufen vor jedem Bericht und am Ende der Welle.', 'set.precheck': 'Vorprüfung',
   'set.gate_a': 'Großer Testlauf', 'set.gate_b': 'Langsame Tests', 'set.devices': 'Testgeräte',
+  'set.entry.open': 'Noch nicht übernommen: der offene Eintrag bei „{list}“. Er wird nicht mitgespeichert.',
   'set.no_entry': 'keine eingetragen', 'set.hidden': 'wird hier nicht gezeigt', 'set.edit': 'Ändern', 'set.entry.name': 'Name',
   'set.entry.run': 'Befehl', 'set.entry.note': 'Was ein Agent darüber wissen muss', 'set.entry.take': 'Übernehmen',
   'set.entry.cancel': 'Abbrechen', 'set.locked': 'Lässt sich nur in der wave-factory.toml selbst ändern: {keys}.',

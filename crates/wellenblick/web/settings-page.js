@@ -26,7 +26,7 @@ const settingRow = (key, about, control, values) => WB.el('div', { class: 'setti
   WB.el('div', {}, WB.el('strong', {}, WB.t('set.' + key)), WB.el('p', {}, WB.t(about, values))), control);
 
 function tabButton(tab, about) {
-  return WB.el('button', { class: S.tab === tab ? 'on' : '', 'data-k': 'tab.' + tab, onclick: () => { S.tab = tab; S.edit = null; S.rev++; drawLarge(); } },
+  return WB.el('button', { class: S.tab === tab ? 'on' : '', 'data-k': 'tab.' + tab, onclick: () => updateSettings({ tab }) },
     WB.t('set.' + tab), WB.el('small', {}, about));
 }
 
@@ -43,9 +43,10 @@ function foot() {
       : [WB.t(S.tab === 'machine' ? 'set.when.machine' : 'set.when.project')];
   return [
     S.news ? WB.el('div', { class: 'card ' + S.news.look, role: 'status' }, ...S.news.lines.map((l) => WB.el('div', {}, l))) : null,
+    isTyped() ? WB.el('div', { class: 'open' }, WB.t('set.entry.open', { list: WB.t('set.' + S.edit.list) })) : null,
     WB.el('div', { class: 'what' }, ...what),
-    WB.button('set.reset', resetSettings, { disabled: !n && !S.edit, 'data-k': 'reset' }),
-    WB.button(S.saving ? 'set.saving' : 'set.save', saveSettings, { class: 'go', disabled: !n || !S.data.writable || S.saving, 'data-k': 'save' }),
+    WB.button('set.reset', resetSettings, { disabled: (!n && !S.edit) || S.saving, 'data-k': 'reset' }),
+    WB.button(S.saving ? 'set.saving' : 'set.save', saveSettings, { class: 'go', disabled: !n || frozen(), 'data-k': 'save' }),
   ];
 }
 
@@ -55,6 +56,7 @@ VIEWS.settings = {
   opened: loadSettings,
   build() {
     this.memory = memorySection();
+    this.lights = WB.el('div', { class: 'lights' });
     return [WB.el('div', { class: 'lst' }), WB.el('div', { class: 'main' }, this.memory.at, WB.el('div', {})), WB.el('div', { class: 'foot' })];
   },
   draw(o, [nav, main, foot_], info) {
@@ -66,14 +68,16 @@ VIEWS.settings = {
     ]);
     if (!S.data) {
       WB.fill(foot_, 'none', () => []);
-      WB.fill(rest, ['none', S.status], () => [S.status === null ? WB.dim(WB.t('panel.loading'))
-        : WB.el('div', { class: 'card warn' }, notReached(S.status), WB.button('ask.again', loadSettings))]);
+      WB.fill(rest, ['none', S.status], () => [S.status === null ? WB.dim(WB.t('panel.loading')) : askAgain(S.status, loadSettings)]);
       return WB.t('set.title');
     }
-    const now = S.tab === 'machine' ? placesNow() : null;
-    if (S.tab === 'machine') this.memory.draw();
-    WB.fill(rest, [S.rev, S.tab, now], () => (S.tab === 'machine' ? machinePage(now) : projectPage()));
-    WB.fill(foot_, [S.rev, S.tab], foot);
+    if (S.tab === 'machine') {
+      const now = placesNow();
+      this.memory.draw();
+      WB.fill(this.lights, [S.rev, now], () => lights(now));
+    }
+    WB.fill(rest, [S.rev, S.tab], () => (S.tab === 'machine' ? machinePage(this.lights) : projectPage()));
+    WB.fill(foot_, [S.rev, S.tab, isTyped()], foot);
     toTop(main, S.tab);
     return WB.t('set.title');
   },

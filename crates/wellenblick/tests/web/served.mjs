@@ -3,9 +3,9 @@ import { open, reply, settle } from './browser.mjs'
 import { change, files, reports, runOf, settings, testOf } from './answers.mjs'
 import { computer, project, wave } from './common.mjs'
 
-// `live` opens the live board, everything else a replay of the same wave at its end. `say` maps a path to its answer;
-// `asked` holds every request.
-export async function serve({ live = false, say = {}, over = {}, hash = '#replay=wf_1', lang = 'en', demo = false, open_ = '' } = {}) {
+// `live` opens the live board, on a computer whose limit ended `killed` builds; everything else a replay of the same wave
+// at its end. `say` maps a path to its answer; `asked` holds every request.
+export async function serve({ live = false, say = {}, over = {}, hash = '#replay=wf_1', lang = 'en', demo = false, open_ = '', killed = 0 } = {}) {
   const { run, agents } = wave({ size: 'small', lanes: 1, live })
   Object.assign(run, over.run)
   Object.assign(agents[0], over.agent)
@@ -31,7 +31,7 @@ export async function serve({ live = false, say = {}, over = {}, hash = '#replay
   const p = await open(answer, { hash: live ? open_ : hash + open_ })
   if (live) {
     p.streams[0].onopen()
-    p.streams[0].say('snapshot', { run, agents, events: [], locks: [], skipped: 0, notes: [], machine: computer() })
+    p.streams[0].say('snapshot', { run, agents, events: [], locks: [], skipped: 0, notes: [], machine: computer({ killed }) })
   } else if (hash) p.get('setPlaying(false);seek(A.replay.data.to)')
   await settle()
   await settle()

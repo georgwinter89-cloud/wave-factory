@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { FOUND, reports } from './answers.mjs'
 import { reply, settle } from './browser.mjs'
+import { wave } from './common.mjs'
 import { serve } from './served.mjs'
 
 // The report's elements for an answer, and what they say.
@@ -136,4 +137,25 @@ test('live, a report is asked for once, and again when the agent’s state chang
   p.frames(10)
   await settle()
   assert.equal(p.count('/api/report'), 2)
+})
+
+test('a finding gets the verdict of its own lane, of the last fixer done, and of its lens', async () => {
+  const { run, agents } = wave({ size: 'full', lanes: 2 })
+  const of = (lane, role, lens = '') => agents.find((a) => a.lane === lane && a.role === role && a.lens === lens && !a.post)
+  const first = of('PA', 'fix')
+  // Started again and done, and once more and cut off; the other lane's fixer began last of all.
+  const again = { ...first, id: 'again', start: first.start + 500 }, lost = { ...first, id: 'lost', start: first.start + 600, state: 'lost' }
+  of('HT', 'fix').start = first.start + 700
+  agents.push(again, lost)
+  const says = (reason) => ({ kind: 'fix', earlier: false, findings_for: [{ n: 1, lens: 'safety', ...FOUND[0] }, { n: 2, lens: 'tests', ...FOUND[0] }],
+    data: { ...reports.fix.data, verdicts: [{ n: 1, verdict: 'fixed', reason: reason + ' safety' }, { n: 2, verdict: 'rejected', reason: reason + ' tests' }] } })
+  const fixers = { [first.id]: 'too early', again: 'the right one', lost: 'cut off', [of('HT', 'fix').id]: 'the other lane' }
+  const p = await serve({ say: {
+    '/api/replay': () => ({ run, agents, events: [], from: 1000, to: 5000, skipped: 0, notes: [] }),
+    '/api/report': (q) => (fixers[q.get('id')] ? says(fixers[q.get('id')]) : reports.find),
+  } })
+  const verdict = async (lane, lens) => { await p.show({ view: 'report', agent: of(lane, 'check', lens).id }); return p.find(p.$('large-body'), { cls: 'ans' }).textContent }
+  assert.equal(await verdict('PA', 'tests'), 'rejectedthe right one tests')
+  assert.equal(await verdict('PA', 'safety'), 'fixedthe right one safety')
+  assert.equal(await verdict('HT', 'tests'), 'rejectedthe other lane tests')
 })

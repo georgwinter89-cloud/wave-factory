@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { runOf, testOf } from './answers.mjs'
+import { settle } from './browser.mjs'
+import { read } from './common.mjs'
 import { serve } from './served.mjs'
 
 const many = () => ({
@@ -24,6 +26,8 @@ test('of five thousand tests only the rows in view are elements, the red ones fi
   const p = await opened()
   assert.equal(p.shown(), '5,004 of 5,004')
   assert.equal(p.rows.style.height, 5004 * 34 + 'px')
+  // The style sheet makes the rows as high as they are apart.
+  assert.ok(p.list.style.cssText.includes('--row:34px') && /\.test \{[^}]* height: var\(--row\)/.test(read('style.css')))
   assert.ok(p.rows.children.length < 60, String(p.rows.children.length))
   assert.match(p.names()[0], /^pages only counted: 7 green, 2 red/)
   assert.equal(p.names()[1], 'watch::waits')
@@ -71,4 +75,71 @@ test('a wave without a test says so', async () => {
   const p = await opened({ runs: [], tests: [] })
   assert.match(p.rows.textContent, /No test of this wave was recorded/)
   assert.equal(p.side.textContent, '')
+})
+
+test('a filter of one wave does not hide the tests of the next one', async () => {
+  const of = (q) => (q.get('run') === 'wf_1' ? many() : { runs: [], tests: [testOf(1, { crate: 'core', outcome: 'failed' })] })
+  const p = await serve({ live: true, say: { '/api/tests': of } })
+  await p.show({ view: 'tests' })
+  const [bar, list] = p.$('large-body').children
+  const count = () => bar.children.at(-1).textContent
+  await p.type(p.find(bar, { at: 'crate' }), 'cli')
+  await p.type(p.find(bar, { at: 'find' }), 'pages')
+  list.scrollTop = 200
+  p.frames(10)
+  assert.equal(count(), '1 of 5,004', 'the filters hold while the wave stays the same')
+  p.streams[0].say('run', { ...p.run, id: 'wf_2' })
+  p.frames(10)
+  await settle()
+  p.frames(10)
+  assert.deepEqual([count(), p.find(bar, { at: 'crate' }).value, p.find(bar, { at: 'find' }).value, list.scrollTop], ['1 of 1', '', '', 0])
+  // Also without a filter, another wave's list begins at its top.
+  list.scrollTop = 100
+  p.streams[0].say('run', { ...p.run, id: 'wf_3' })
+  p.frames(10)
+  await settle()
+  p.frames(10)
+  assert.equal(list.scrollTop, 0)
+})
+
+test('the arrow keys go through more tests than are in view, and the keyboard goes with them', async () => {
+  const p = await opened()
+  p.list.clientHeight = 500
+  await p.click(p.rows.children[0])
+  p.rows.children[0].focus()
+  const active = () => p.get('document.activeElement')
+  const step = (key, n) => {
+    for (let i = 0; i < n; i++) {
+      assert.ok(p.list.contains(active()), 'the list still hears the keys')
+      p.list.heard.keydown({ key, preventDefault() {} })
+    }
+  }
+  const at = () => parseInt(active().style.cssText.slice(4), 10)
+  step('ArrowDown', 60)
+  assert.deepEqual([active().dataset.k === p.get('T.chosen'), active().classList.contains('on'), at()], [true, true, 60 * 34])
+  assert.ok(p.list.scrollTop > 0 && at() + 34 <= p.list.scrollTop + 500, 'the chosen row is in view')
+  step('ArrowUp', 40)
+  assert.equal(at(), 20 * 34)
+  assert.ok(at() >= p.list.scrollTop, 'also on the way up')
+})
+
+test('another selection begins at its top', async () => {
+  const p = await opened()
+  p.list.scrollTop = 3000 * 34
+  p.list.heard.scroll()
+  await p.click(p.find(p.bar, { text: 'Only red' }))
+  assert.equal(p.list.scrollTop, 0)
+})
+
+test('an agent’s tests are also those it ran before somebody else did', async () => {
+  const tests = [testOf(1), testOf(2, { name: 'both', who: 'fix', last: [[2900, 'ok', 'fix'], [2800, 'failed', 'check']] })]
+  const p = await opened({ runs: [runOf({ who: 'check' })], tests })
+  await p.type(p.find(p.bar, { at: 'who' }), 'check')
+  assert.deepEqual(p.names(), ['both'])
+})
+
+test('of runs without names the newest one counts, in whatever order they come', async () => {
+  const run = (over) => runOf({ names: false, target: 'pages', ...over })
+  const p = await opened({ runs: [run({ start: 1800, passed: 9 }), run({ start: 1900, exit: 101, passed: 7, failed: 2 }), run({ start: 1700, passed: 8 })], tests: [] })
+  assert.match(p.rows.textContent, /^redpages only counted: 7 green, 2 red.*3 · red 1×$/)
 })

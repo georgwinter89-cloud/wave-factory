@@ -54,8 +54,9 @@ class Element {
 
 const shape = (n) => (n.nodeType === 3 ? n.textContent : [n.tagName, n.className, n.style.cssText, JSON.stringify(n.attrs), ...n.childNodes.map(shape)].join('|'))
 
-const canvas = () => new Proxy({ measureText: (t) => ({ width: String(t).length * 5 }) }, {
-  get: (o, k) => (k in o ? o[k] : () => ({ addColorStop() {} })),
+// Draws nothing; `arcs` keeps the colour of every circle.
+const canvas = () => new Proxy({ arcs: [], measureText: (t) => ({ width: String(t).length * 5 }) }, {
+  get: (o, k) => (k in o ? o[k] : k === 'arc' ? () => { o.arcs.push(o.fillStyle) } : () => ({ addColorStop() {} })),
   set: (o, k, v) => { o[k] = v; return true },
 })
 
@@ -88,10 +89,11 @@ export async function open(answer, { hash = '', languages = ['en-GB'], stored = 
   byId.get('rp-after').value = '6'
   const heard = {}
   active = null
-  const page = { later: () => {}, streams: [], store: new Map(stored ? [['wellenblick.lang', stored]] : []), now: performance.now() }
+  // What the page reports as an error fails the test, unless the test expects it.
+  const page = { onError: (e) => { throw e }, later: () => {}, streams: [], store: new Map(stored ? [['wellenblick.lang', stored]] : []), now: performance.now() }
   let next = null
   const sandbox = {
-    performance, console, URLSearchParams,
+    performance, console: { ...console, error: (e) => page.onError(e) }, URLSearchParams,
     document: {
       get activeElement() { return active },
       documentElement: {}, getElementById: (id) => byId.get(id) || null,

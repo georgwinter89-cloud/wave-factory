@@ -7,6 +7,12 @@ WB.size = (bytes) => {
   return WB.t('number.gb', { x: x.toLocaleString(WB.LOCALES[WB.lang], { maximumFractionDigits: x < 10 ? 1 : 0 }) });
 };
 
+// From this part of the limit on the memory counts as full: the next build may be the one that is ended.
+const NEARLY_FULL = 0.95;
+
+// How much of all there is, or the amount alone where that is not known.
+const partOf = (x, all) => (x == null ? '–' : all ? WB.t('computer.of', { used: WB.size(x), limit: WB.size(all) }) : WB.size(x));
+
 // Every project's use, and how much of it is known by project; `scale` is the number of bytes at the full width.
 function memoryBar(ctx, x, y, w, h, m) {
   const scale = m.limit || m.total || 1;
@@ -31,12 +37,11 @@ function memoryBar(ctx, x, y, w, h, m) {
 
 WB.drawComputer = function (ctx, p, m, now) {
   if (!m) return;
-  const full = m.limit && m.used >= m.limit * 0.95;
+  const full = m.limit && m.used >= m.limit * NEARLY_FULL;
   WB.chip(ctx, p.x, p.y, p.w, p.h, { pins: false, r: 8, edge: full ? '#ffb347' : m.waiting.length ? '#7a5a1c' : '#2f4a40' });
   WB.text(ctx, WB.caps(WB.label(p)), p.x + 14, p.y + 17, 11, WB.SILK, { bold: true, max: 170 });
   if (m.used != null) {
-    const text = m.limit ? WB.t('computer.of', { used: WB.size(m.used), limit: WB.size(m.limit) }) : WB.size(m.used);
-    WB.text(ctx, text, p.x + p.w - 14, p.y + 17, 11.5, full ? '#ffd89a' : '#fff', { align: 'right', bold: true, max: 170 });
+    WB.text(ctx, partOf(m.used, m.limit), p.x + p.w - 14, p.y + 17, 11.5, full ? '#ffd89a' : '#fff', { align: 'right', bold: true, max: 170 });
     memoryBar(ctx, p.x + 14, p.y + 30, p.w - 28, 20, m);
   } else WB.text(ctx, WB.t('computer.no_memory'), p.x + 14, p.y + 40, 11, WB.SILK, { max: p.w - 28 });
   // The places, as many as two rows hold; more than that are drawn smaller.
@@ -59,7 +64,7 @@ WB.drawComputer = function (ctx, p, m, now) {
 
 // Who holds a place or waits for one. The label names an agent of this wave only when the project is this one.
 function placeRow(board, x) {
-  const who = x.mine ? WB.who(board, null, x.who) : { id: '', name: x.who || WB.t('who.person'), color: '#a9c9bb' };
+  const who = WB.who(x.mine ? board : null, null, x.who);
   return WB.el('div', { class: 'place' },
     WB.el('i', { style: 'background:' + WB.projectColor(x.project) }),
     WB.el('div', {}, WB.person(who), ' · ' + x.project, WB.el('span', { class: 's' }, [x.what, x.since ? WB.t('computer.since', { t: WB.clock(x.since) }) : ''].filter(Boolean).join(' · '))));
@@ -67,14 +72,13 @@ function placeRow(board, x) {
 
 // The panel's elements; `killedAt` is when this page saw the limit end a build.
 WB.computerPage = function (p, board, m, killedAt) {
-  const use = m.used == null ? '–' : m.limit ? WB.t('computer.of', { used: WB.size(m.used), limit: WB.size(m.limit) }) : WB.size(m.used);
   const list = (key, all, none_) => [title(key), ...(all.length ? all.map((x) => placeRow(board, x)) : [WB.dim(WB.t(none_))])];
   return [
     ...head(WB.label(p), WB.sub(p)),
     m.killed ? WB.el('div', { class: 'card warn' }, WB.t('computer.killed', { n: m.killed }) + (killedAt ? ' ' + WB.t('time.last', { t: WB.clock(killedAt) }) : '')) : null,
     table([
-      ['computer.memory', use],
-      ['computer.free', m.available == null ? '–' : WB.t('computer.of', { used: WB.size(m.available), limit: WB.size(m.total || 0) })],
+      ['computer.memory', partOf(m.used, m.limit)],
+      ['computer.free', partOf(m.available, m.total)],
       ['computer.slots', WB.t('computer.taken', { n: m.holding.length, slots: m.slots == null ? '–' : m.slots })],
     ]),
     ...m.used_by.map((u) => WB.el('div', { class: 'place' }, WB.el('i', { style: 'background:' + WB.projectColor(u.project) }), WB.el('div', {}, u.project + ' · ' + WB.size(u.bytes)))),

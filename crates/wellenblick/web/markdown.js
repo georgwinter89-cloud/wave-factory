@@ -3,16 +3,23 @@
 // here calls itself, and nothing looks through the same stretch twice.
 'use strict';
 
-const FENCE = /^ *(```+|~~~+)/, HEADING = /^ {0,3}(#{1,6}) +(.*)$/, ITEM = /^( *)([-*+]|\d{1,9}[.)])(?: +(.*))?$/;
+// A line with another backtick behind the first ones is `code` in a line, and opens no block.
+const FENCE = /^ *(```+(?=[^`]*$)|~~~+)/, HEADING = /^ {0,3}(#{1,6}) +(.*)$/s, ITEM = /^( *)([-*+]|\d{1,9}[.)])(?: +(.*))?$/s;
 const RULE_LINE = /^ {0,3}([-*_])(?: *\1){2,} *$/, TABLE_LINE = /^ *\|?(?: *:?-+:? *\|)+(?: *:?-+:? *)?$/;
 // A line above this length is no line of a table's dashes; the pattern would take long to find that out.
 const DASHES = 2000;
 // How deep lists may lie in each other; a deeper item stays at the last level.
 const DEEPEST = 10;
+// How much is drawn at first: blocks of a text, rows of a table. The rest comes on request.
+WB.BLOCKS_AT_ONCE = 1500;
+const ROWS_AT_ONCE = 400;
+// How many columns a table has at most, and how many pieces of code, bold and plain text one paragraph; what comes behind
+// them is named, or stays plain text. No text that somebody reads comes near them.
+const MOST_COLUMNS = 50, MOST_PIECES = 1000;
 
 // The text's blocks in order: { type, text, … } with `line`, where it begins. What stands between <!-- and --> is left out.
 WB.blocks = function (text) {
-  const out = [], lines = text.split(/\r?\n/);
+  const out = [], lines = text.split(/\r\n?|\n/);
   let open = null;
   const add = (b) => { out.push(b); return b; };
   for (let i = 0; i < lines.length; i++) {
@@ -70,15 +77,19 @@ function cells(line) {
 // Text with `code`, **bold** and [links](address) as elements and strings.
 WB.inline = function (s) {
   const out = [], next = {};
-  let bold = null, plain = '';
+  let bold = null, plain = '', pieces = 0;
   // Where a mark comes next, looked for once: a text of nothing but open marks must not take for ever.
   const find = (mark, from) => {
     if (next[mark] === undefined || (next[mark] >= 0 && next[mark] < from)) next[mark] = s.indexOf(mark, from);
     return next[mark];
   };
-  const put = (x) => (bold || out).push(x);
+  const put = (x) => { pieces++; (bold || out).push(x); };
   const flush = () => { if (plain) put(plain); plain = ''; };
   for (let i = 0; i < s.length;) {
+    if (pieces >= MOST_PIECES) {
+      plain += s.slice(i);
+      break;
+    }
     if (s[i] === '`') {
       let ticks = '`';
       while (s[i + ticks.length] === '`') ticks += '`';
@@ -90,7 +101,7 @@ WB.inline = function (s) {
       } else { plain += ticks; i += ticks.length; }
     } else if (s.startsWith('**', i) && (bold || find('**', i + 2) >= 0)) {
       flush();
-      if (bold) { out.push(WB.el('b', {}, ...bold)); bold = null; } else bold = [];
+      if (bold) { out.push(WB.el('b', {}, bold)); bold = null; } else bold = [];
       i += 2;
     } else if (s[i] === '[') {
       const mid = find('](', i + 1), end = mid < 0 ? -1 : find(')', mid + 2);
@@ -102,33 +113,39 @@ WB.inline = function (s) {
   }
   flush();
   // A mark that was opened and not closed is no bold text.
-  if (bold) out.push('**', ...bold);
-  return out;
+  return bold ? [...out, '**', ...bold] : out;
 };
 
-function tableOf(b) {
-  const row = (tag, r) => WB.el('tr', {}, ...b.head.map((_, i) => WB.el(tag, {}, ...WB.inline(r[i] || ''))));
+// A row that is shorter than the head ends with one cell over the rest of its width: filled up cell by cell, a small text
+// could make millions of them.
+function tableOf(b, key) {
+  const width = Math.min(b.head.length, MOST_COLUMNS), more = b.head.length - width;
+  const row = (tag, r) => WB.el('tr', {}, r.slice(0, width).map((c) => WB.el(tag, {}, WB.inline(c))),
+    r.length < width ? WB.el(tag, { colspan: width - r.length }) : null);
+  const part = `${key}.table.${b.line}`, shown = A.more.get(part) || ROWS_AT_ONCE;
   return WB.el('div', { class: 'wide' },
-    WB.el('table', {}, WB.el('thead', {}, row('th', b.head)), WB.el('tbody', {}, ...b.rows.map((r) => row('td', r)))),
+    WB.el('table', {}, WB.el('thead', {}, row('th', b.head)), WB.el('tbody', {}, b.rows.slice(0, shown).map((r) => row('td', r)))),
+    WB.rest(b.rows.length, shown, part),
+    more ? WB.dim(WB.t('docs.more_columns', { n: more })) : null,
     b.rows.length ? null : WB.dim(WB.t('docs.no_rows')));
 }
 
 const BLOCK = {
-  heading: (b) => WB.el('h' + Math.min(6, b.level + 1), {}, ...WB.inline(b.text)),
-  text: (b) => WB.el('p', {}, ...WB.inline(b.text)),
-  quote: (b) => WB.el('blockquote', {}, ...WB.inline(b.text)),
+  heading: (b) => WB.el('h' + Math.min(6, b.level + 1), {}, WB.inline(b.text)),
+  text: (b) => WB.el('p', {}, WB.inline(b.text)),
+  quote: (b) => WB.el('blockquote', {}, WB.inline(b.text)),
   code: (b) => WB.el('pre', {}, b.text),
   table: tableOf,
 };
 
-// Blocks as elements; items that follow each other become lists in lists.
-WB.blocksToElements = function (blocks) {
+// Blocks as elements; items that follow each other become lists in lists. `key`: for what is unfolded.
+function blocksToElements(blocks, key) {
   const out = [];
   let lists = [];
   for (const b of blocks) {
     if (b.type !== 'item') {
       lists = [];
-      out.push(BLOCK[b.type](b));
+      out.push(BLOCK[b.type](b, key));
       continue;
     }
     while (lists.length > 1 && lists[lists.length - 1].indent > b.indent) lists.pop();
@@ -142,16 +159,16 @@ WB.blocksToElements = function (blocks) {
       lists.push(list);
     }
     const list = lists[lists.length - 1];
-    list.item = WB.el('li', { value: b.number || null }, ...WB.inline(b.text));
+    list.item = WB.el('li', { value: b.number || null }, WB.inline(b.text));
     list.at.append(list.item);
   }
   return out;
+}
+
+// The first `n` of many blocks as elements, and a button for more of them.
+WB.someBlocks = function (blocks, key, n = WB.BLOCKS_AT_ONCE) {
+  const shown = A.more.get(key) || n;
+  return [...blocksToElements(blocks.slice(0, shown), key), WB.rest(blocks.length, shown, key)].filter(Boolean);
 };
 
-// How much of a text is drawn at first.
-const BLOCKS_AT_ONCE = 1500;
-
-WB.markdown = function (text, key) {
-  const blocks = WB.blocks(text), n = A.more.get(key) || BLOCKS_AT_ONCE;
-  return [...WB.blocksToElements(blocks.slice(0, n)), WB.rest(blocks.length, n, key)].filter(Boolean);
-};
+WB.markdown = (text, key) => WB.someBlocks(WB.blocks(text), key);

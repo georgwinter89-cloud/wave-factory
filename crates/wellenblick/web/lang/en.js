@@ -173,7 +173,7 @@ WB.words.en = {
 
   // The large view.
   'large.close': 'Close', 'large.esc': 'Esc closes', 'large.open': 'Open', 'large.no_wave': 'There is no wave here yet.',
-  'large.at_end': 'as of the wave’s end', 'ask.none': 'There is nothing here.',
+  'large.broken': 'This cannot be shown. The browser’s console says why.', 'large.at_end': 'as of the wave’s end', 'ask.none': 'There is nothing here.',
   'ask.lost': 'Wellenblick’s server does not answer.', 'ask.failed': 'This could not be read (error {status}).',
   'ask.again': 'Try again', 'ask.anew': 'Refresh', 'more.more': 'more', 'more.less': 'less', 'more.rest': 'show {n} more',
 
@@ -221,6 +221,7 @@ WB.words.en = {
   // The project's documents.
   'docs.title': 'Project knowledge', 'docs.spec': 'Specification', 'docs.last_changed': 'changed {t}',
   'docs.changed': 'changed', 'docs.new': 'new in this wave', 'docs.missing': '{file} does not exist in this project.',
+  'docs.more_columns': '{n} more columns are left out.', 'docs.more_columns.one': 'One more column is left out.',
   'docs.no_rows': 'No entries.', 'docs.no_points': 'Nothing.', 'docs.goal': 'Goal', 'docs.lane': 'Lane', 'docs.task': 'Task',
   'docs.begins': 'Begins', 'docs.at_once': 'at once',
   'docs.broken_plan': 'This plan is no valid JSON; here it is as it stands in the file.', 'docs.who_changed': 'Who changed it',
@@ -268,6 +269,7 @@ WB.words.en = {
   'set.min_free_gb.about': 'With less, the big test run does not start.', 'set.checks': 'What is checked',
   'set.checks.about': 'These commands run before every report and at the end of the wave.', 'set.precheck': 'Quick checks',
   'set.gate_a': 'Big test run', 'set.gate_b': 'Slow tests', 'set.devices': 'Test devices', 'set.no_entry': 'none entered',
+  'set.entry.open': 'Not taken over yet: the entry that is open under “{list}”. It is not saved with the rest.',
   'set.hidden': 'not shown here', 'set.edit': 'Change', 'set.entry.name': 'Name', 'set.entry.run': 'Command',
   'set.entry.note': 'What an agent has to know about it', 'set.entry.take': 'Take over', 'set.entry.cancel': 'Cancel',
   'set.locked': 'Can only be changed in wave-factory.toml itself: {keys}.', 'set.yes': 'Your yes stays required.',

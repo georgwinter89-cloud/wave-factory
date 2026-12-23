@@ -24,7 +24,8 @@ WB.INTEGRATOR = 'IN';
 // The lenses every full wave checks with; a project may add its own for the lanes.
 WB.LENSES = ['correctness', 'safety', 'tests', 'upkeep'];
 
-// Builds an element. Children are elements or text; text always goes in as text, never as HTML. An attribute that is
+// Builds an element. Children are elements or text, or lists of them: a list of many thousands is handed over as a list,
+// because a call takes only so many arguments. Text always goes in as text, never as HTML. An attribute that is
 // null or false is left out.
 WB.el = (tag, attrs, ...kids) => {
   const e = document.createElement(tag);
@@ -35,7 +36,7 @@ WB.el = (tag, attrs, ...kids) => {
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v);
   }
-  for (const k of kids) if (k != null) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(String(k)));
   return e;
 };
 WB.dot = (color, more) => WB.el('span', { class: 'dot', style: `color:${color};background:${color};${more || ''}` });

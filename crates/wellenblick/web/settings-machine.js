@@ -5,6 +5,11 @@
 const SPARE_GB = 3;
 // Where their use is not known, this part of the memory should stay free of builds.
 const SPARE_PART = 0.2;
+// Where the steppers end. The program allows more: these only stop a slip of the finger. More places than this for each
+// core gain nothing; a reserve of more than half the memory would keep builds from ever starting.
+const MOST_PER_CORE = 4, MOST_RESERVE_PART = 0.5;
+// The same where the computer's cores or memory are not known.
+const CORES_UNKNOWN = 16, MOST_RESERVE_GB = 64;
 
 // The memory in GB: all of it, what the builds of each project use, and what everything else does (null: not known).
 function memoryNow() {
@@ -83,12 +88,14 @@ function placesNow() {
 // More lights than this would only be a pattern.
 const LIGHTS = 128, WAITING_LIGHTS = 12;
 
+// The places as lights. They lie in an element of their own: they change with every build that starts or ends, and what is
+// typed below them must stay as it is.
 function lights({ held, waiting }) {
   const n = chosen('machine', 'slots'), colors = held.flatMap(([name, count]) => Array(count).fill(WB.projectColor(name)));
   const all = Array.from({ length: Math.min(n, LIGHTS) }, (_, i) => WB.el('i', { style: colors[i] ? 'background:' + colors[i] : '' }));
-  return WB.el('div', { class: 'lights' }, ...all, n > LIGHTS ? WB.el('span', {}, '+' + (n - LIGHTS)) : null,
+  return [...all, n > LIGHTS ? WB.el('span', {}, '+' + (n - LIGHTS)) : null,
     waiting === null ? null : WB.el('span', {}, WB.t('set.waiting', { n: waiting })),
-    ...Array.from({ length: Math.min(waiting || 0, WAITING_LIGHTS) }, () => WB.el('i', { class: 'w' })));
+    ...Array.from({ length: Math.min(waiting || 0, WAITING_LIGHTS) }, () => WB.el('i', { class: 'w' }))];
 }
 
 function projectRow(p) {
@@ -99,24 +106,25 @@ function projectRow(p) {
   return WB.el('div', { class: 'project' },
     WB.el('i', { style: on ? 'background:' + WB.projectColor(p.name) : '' }), WB.el('b', {}, p.name), WB.el('code', { title: p.path }, p.path),
     WB.el('span', { class: on !== was || p.building_outside ? 'warn' : '' }, state),
-    WB.button(on ? 'set.remove' : 'set.add', () => protect(p.path, !on), { 'data-k': 'project.' + p.path, disabled: !S.data.writable || S.saving }));
+    WB.button(on ? 'set.remove' : 'set.add', () => protect(p.path, !on), { 'data-k': 'project.' + p.path, disabled: frozen() }));
 }
 
 function addFolder() {
   const path = S.folder.trim();
-  if (!path) return;
+  if (!path || frozen()) return;
   S.folder = '';
   protect(path, true);
 }
 
-function machinePage(now) {
+// `lightsAt`: the element of the lights.
+function machinePage(lightsAt) {
   const { cores, projects, total } = S.data.machine;
   // Folders typed here are not known yet.
   const typed = S.draft.protect.filter((path) => !projects.some((p) => p.path === path)).map((path) => ({ name: lastPart(path), path, protected: false }));
   const all = [...projects, ...typed], inside = all.filter(isProtected), outside = all.filter((p) => !isProtected(p));
   const list = (rows, none_) => (rows.length ? rows.map(projectRow) : [WB.dim(WB.t(none_))]);
   const folder = WB.el('input', {
-    type: 'text', placeholder: WB.t('set.folder.example'), 'aria-label': WB.t('set.folder'), 'data-k': 'folder', disabled: !S.data.writable || S.saving,
+    type: 'text', placeholder: WB.t('set.folder.example'), 'aria-label': WB.t('set.folder'), 'data-k': 'folder', disabled: frozen(),
     oninput: (e) => { S.folder = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') addFolder(); },
   });
   folder.value = S.folder;
@@ -124,12 +132,12 @@ function machinePage(now) {
     WB.el('div', { class: 'sec' },
       WB.el('div', { class: 'top' },
         WB.el('div', {}, WB.el('h3', {}, WB.t('set.slots.title')), WB.el('p', {}, WB.t('set.slots.about', { n: S.data.machine.defaults.slots }))),
-        stepper('machine', 'slots', 1, 1, Math.max(4 * (cores || 16), chosen('machine', 'slots')))),
-      lights(now)),
-    WB.el('div', { class: 'sec' }, settingRow('reserve_gb', 'set.reserve.about', stepper('machine', 'reserve_gb', 1, 0, total ? Math.floor(gb(total) / 2) : 64))),
+        stepper('machine', 'slots', 1, 1, Math.max(MOST_PER_CORE * (cores || CORES_UNKNOWN), chosen('machine', 'slots')))),
+      lightsAt),
+    WB.el('div', { class: 'sec' }, settingRow('reserve_gb', 'set.reserve.about', stepper('machine', 'reserve_gb', 1, 0, total ? Math.floor(gb(total) * MOST_RESERVE_PART) : MOST_RESERVE_GB))),
     WB.el('div', { class: 'sec' },
       WB.el('h3', {}, WB.t('set.projects')), WB.el('p', {}, WB.t('set.projects.about')), ...list(inside, 'set.projects.none'),
       WB.el('h3', {}, WB.t('set.outside.title')), ...list(outside, 'set.outside.none'),
-      WB.el('div', { class: 'add' }, folder, WB.button('set.add', addFolder, { 'data-k': 'folder.add', disabled: !S.data.writable || S.saving }))),
+      WB.el('div', { class: 'add' }, folder, WB.button('set.add', addFolder, { 'data-k': 'folder.add', disabled: frozen() }))),
   ];
 }

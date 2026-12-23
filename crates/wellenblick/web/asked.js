@@ -43,15 +43,18 @@ function forget(places) {
   for (const place of [...asked.keys()]) if (place.startsWith(places)) asked.delete(place);
 }
 
+const notReached = (status) => (status ? WB.t('ask.failed', { status: String(status) }) : WB.t('ask.lost'));
+
+// Says that a question got no answer; the button asks `again`.
+const askAgain = (status, again) => WB.el('div', { class: 'card warn' }, WB.el('p', {}, notReached(status)), WB.button('ask.again', again));
+
 // The page's answer to a question it could not get answered; nothing when the answer is there. `none` is the phrase for
 // something that does not exist.
 function noAnswer(place, a, none = 'ask.none') {
   if (a.status === 200) return null;
-  if (a.status === null) return WB.el('div', { class: 'sub' }, WB.t('panel.loading'));
+  if (a.status === null) return WB.dim(WB.t('panel.loading'));
   if (a.status === 404) return WB.el('div', { class: 'card' }, WB.t(none));
-  return WB.el('div', { class: 'card warn' },
-    WB.el('p', {}, a.status ? WB.t('ask.failed', { status: String(a.status) }) : WB.t('ask.lost')),
-    WB.button('ask.again', () => { forget(place); redraw(); }));
+  return askAgain(a.status, () => { forget(place); redraw(); });
 }
 
 // A space goes as `%20`: a plus stands for one only in forms.

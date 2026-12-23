@@ -169,6 +169,30 @@ test('while it is being saved, nothing can be changed or saved twice', async () 
   assert.ok(!off(p.button('slots1')))
 })
 
+test('while it is being saved, no other control loses or hides a change', async () => {
+  let done
+  const p = await opened({ post: () => new Promise((d) => { done = d }) })
+  await p.drag(24)
+  await p.click(p.button('tab.project'))
+  await p.click(p.button('precheck.1'))
+  await p.type(p.button('edit.text'), 'mine')
+  await p.click(p.button('save'))
+  const edit = p.find(p.main, { cls: 'edit' })
+  for (const word of ['Take over', 'Cancel', 'Remove']) assert.ok(off(p.find(edit, { text: word })), word)
+  assert.ok(off(p.button('reset')) && off(p.button('edit.name')) && off(p.button('edit.text')) && off(p.button('gate_a.0')) && off(p.button('sizefull')))
+  // Not even past the controls.
+  p.get("takeEntry(false);takeEntry(true);resetSettings();change('machine', 'slots', 3);protect('/x', true);editEntry('gate_a', null);S.folder = '/y';addFolder()")
+  assert.deepEqual(p.deltas(), ['Memory: 32 GB → 24 GB'])
+  assert.equal(p.get('S.folder'), '/y')
+  done({ ...settings({ machine: { memory_gb: 24 } }), done: [] })
+  await settle()
+  await settle()
+  assert.match(p.news(), /^Saved/)
+  assert.equal(p.button('edit.text').value, 'mine')
+  await p.click(p.find(p.main, { text: 'Take over' }))
+  assert.deepEqual(p.deltas(), ['Quick checks: clippy: cargo clippy → clippy: mine'])
+})
+
 test('what cannot be written can be read, with the reason', async () => {
   const why = async (why_not) => {
     const p = await opened({ get: () => settings({ writable: false, why_not }) })
@@ -191,6 +215,125 @@ test('what was typed is still there after the view was closed', async () => {
   p.press('Escape')
   await p.show({ view: 'settings' })
   assert.deepEqual([...p.all(p.$('large-body'), { cls: 'delta' })].map((d) => d.textContent), ['Memory: 32 GB → 24 GB'])
+})
+
+test('the answer to a save counts, also when the view was closed and opened again meanwhile', async () => {
+  // Saves 24 GB, closes the view, opens it again, and only then lets the save be answered.
+  const saved = async (answer) => {
+    let done
+    const p = await opened({ post: () => new Promise((d) => { done = d }) })
+    await p.drag(24)
+    await p.click(p.button('save'))
+    const reads = p.count('/api/settings')
+    p.press('Escape')
+    await p.show({ view: 'settings' })
+    assert.equal(p.count('/api/settings'), reads, 'nothing is read while it is being saved')
+    done(answer)
+    await settle()
+    await settle()
+    const [, , foot] = p.$('large-body').children
+    return [p.find(foot, { cls: 'card' }).textContent, [...p.all(foot, { cls: 'delta' })].map((d) => d.textContent), p.get('S.data.seen.machine')]
+  }
+  assert.deepEqual(await saved(reply(422, { errors: [{ key: 'memory_gb', text: 'at most 20' }] })), ['Nothing was saved:Memory: at most 20', ['Memory: 32 GB → 24 GB'], 'm1'])
+  const now = settings({ machine: { memory_gb: 24 }, seen: { machine: 'm2', project: 'p1' } })
+  assert.deepEqual(await saved({ ...now, done: ['memory_gb'] }), ['Saved.', [], 'm2'])
+})
+
+test('a reading from before a save does not bring the old state back', async () => {
+  const p = await opened()
+  await p.drag(24)
+  let late
+  p.says.get = () => new Promise((d) => { late = d })
+  p.press('Escape')
+  await p.show({ view: 'settings' })
+  p.says.post = () => ({ ...settings({ machine: { memory_gb: 24 }, seen: { machine: 'm2', project: 'p1' } }), done: [] })
+  await p.click([...p.all(p.$('large-body'), { at: 'save' })][0])
+  late(settings())
+  await settle()
+  await settle()
+  assert.deepEqual([p.get("chosen('machine', 'memory_gb')"), p.get('S.data.seen.machine'), p.get('changesToSave().length')], [24, 'm2', 0])
+})
+
+test('what is typed into an entry is not lost by looking elsewhere, and the foot says that it is still open', async () => {
+  const p = await opened()
+  await p.drag(24)
+  await p.click(p.button('tab.project'))
+  await p.click(p.button('precheck.1'))
+  assert.ok(!p.foot.textContent.includes('Not taken over yet'), 'nothing is typed yet')
+  await p.type(p.button('edit.text'), 'mine')
+  assert.match(p.foot.textContent, /Not taken over yet: .*“Quick checks”.*not saved with the rest/)
+  await p.click(p.button('tab.machine'))
+  assert.match(p.foot.textContent, /Not taken over yet/)
+  // Saving the rest leaves it open and still says so.
+  p.says.post = () => ({ ...settings({ machine: { memory_gb: 24 } }), done: [] })
+  await p.click(p.button('save'))
+  assert.deepEqual(p.sent()[0].project, {})
+  assert.match(p.foot.textContent, /Saved\..*Not taken over yet/)
+  await p.click(p.button('tab.project'))
+  assert.equal(p.button('edit.text').value, 'mine')
+  // Another entry takes it over first; one that cannot be taken over stays open.
+  await p.click(p.button('precheck.0'))
+  assert.deepEqual(p.deltas(), ['Quick checks: clippy: cargo clippy → clippy: mine'])
+  assert.equal(p.button('edit.name').value, 'format')
+  await p.type(p.button('edit.name'), ' ')
+  await p.click(p.button('gate_a.0'))
+  assert.deepEqual([p.button('edit.name').value, p.button('edit.text').value], [' ', 'cargo fmt --check'])
+  await p.click(p.find(p.main, { text: 'Cancel' }))
+  assert.ok(!p.foot.textContent.includes('Not taken over yet'))
+})
+
+test('a build that starts or ends does not touch the field somebody types in', async () => {
+  const p = await opened()
+  const field = p.button('folder'), lights = () => [...p.all(p.find(p.main, { cls: 'lights' }), {})].map((l) => l.style.cssText || l.className).filter(Boolean)
+  await p.type(field, '~/projects/ne')
+  const [mine, theirs] = ['notes', 'paper boat'].map((name) => 'background:' + p.get('WB.projectColor')(name))
+  assert.deepEqual(lights(), [mine, theirs, 'w'])
+  p.streams[0].say('machine', computer({ holding: computer().holding.slice(1), waiting: [] }))
+  p.frames(10)
+  assert.deepEqual(lights(), [theirs])
+  assert.equal(p.button('folder'), field, 'the same element, with its cursor')
+})
+
+test('automatic cores are a quarter of them, and at least two', async () => {
+  const about = async (cores) => {
+    const p = await opened({ get: () => { const s = settings(); s.machine.cores = cores; return s } })
+    await p.click(p.button('tab.project'))
+    return p.main.textContent.match(/Automatic means a quarter of the cores[^.]*\./)[0]
+  }
+  assert.match(await about(20), /, here 5\.$/)
+  assert.match(await about(4), /, here 2\.$/)
+  assert.match(await about(null), /cores\.$/)
+})
+
+test('what somebody else has set to the same meanwhile is no change any more', async () => {
+  const p = await opened({ post: () => reply(409, { error: 'changed' }) })
+  await p.drag(24)
+  await p.click(p.button('slots-1'))
+  await p.click(p.button('project./home/x/trial'))
+  await p.click(p.button('project./home/x/paper boat'))
+  await p.click(p.button('project./home/x/notes'))
+  p.says.get = () => {
+    const s = settings({ machine: { memory_gb: 24 }, seen: { machine: 'm2', project: 'p1' } })
+    const [, boat, trial] = s.machine.projects
+    Object.assign(trial, { protected: true })
+    Object.assign(boat, { protected: false })
+    return s
+  }
+  await p.click(p.button('save'))
+  assert.deepEqual(p.deltas(), ['Places: 20 → 19', 'notes: protected → without protection'])
+  await p.click(p.button('reserve_gb1'))
+  await p.click(p.button('save'))
+  assert.deepEqual(p.sent()[1], { seen: { machine: 'm2', project: 'p1' }, machine: { slots: 19, reserve_gb: 3 }, project: {}, protect: [], unprotect: ['/home/x/notes'] })
+})
+
+test('when the new state cannot be read, that is said and the known one stays', async () => {
+  const p = await opened({ post: () => reply(409, { error: 'changed' }) })
+  await p.drag(24)
+  p.says.get = () => reply(500)
+  await p.click(p.button('save'))
+  assert.match(p.news(), /error 500/)
+  assert.deepEqual(p.deltas(), ['Memory: 32 GB → 24 GB'])
+  assert.match(p.main.textContent, /Protected projects/)
 })
 
 test('settings that cannot be read say so and can be asked for again', async () => {

@@ -1,6 +1,7 @@
 // The large view itself: opening, closing, the address, the keys; and that every view stands in both languages.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { change, files } from './answers.mjs'
 import { settle } from './browser.mjs'
 import { serve } from './served.mjs'
 
@@ -131,7 +132,19 @@ test('every view is in words, in both languages', async () => {
       assert.deepEqual(keys.filter((k) => k.includes('.') && new RegExp(`(^|[^\\w./])${k.replaceAll('.', '\\.')}($|[^\\w.])`).test(text)), [], lang + JSON.stringify(o))
       assert.ok(!/undefined|NaN|\[object|\{[a-z]+\}/.test(text), lang + JSON.stringify(o) + text)
     }
-    p.get("S.tab = 'project'; S.rev++; drawLarge()")
+    p.get("updateSettings({ tab: 'project' })")
     assert.match(p.text(), lang === 'de' ? /Dein Ja bleibt Pflicht\./ : /Your yes stays required\./)
   }
+})
+
+test('what cannot be drawn says so, once, and the page goes on', async () => {
+  const p = await serve({ say: { '/api/changes': (q) => (q.get('file') ? { changes: [change({ patch: 7 })], cut: false } : files) } })
+  const errors = []
+  p.onError = (e) => errors.push(e)
+  await p.show({ view: 'changes', file: '', by: '' })
+  p.frames(50)
+  assert.match(p.text(), /This cannot be shown/)
+  assert.equal(errors.length, 1)
+  await p.show({ view: 'tests' })
+  assert.match(p.text(), /case_0001/)
 })

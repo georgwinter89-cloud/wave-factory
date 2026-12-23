@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { change } from './answers.mjs'
 import { reply } from './browser.mjs'
+import { wave } from './common.mjs'
 import { serve } from './served.mjs'
 
 const page = await serve()
@@ -14,6 +15,12 @@ test('headings, paragraphs, code, quotes and rules', () => {
   assert.deepEqual(md('# One\n\ntwo lines\nof text\n\n```rust\nlet a = "<b>";\n\n# no heading\n```\n> said\n> so\n\n---\n#### Four'), [
     ['h2', 'One'], ['p', 'two lines of text'], ['pre', 'let a = "<b>";\n\n# no heading'], ['blockquote', 'said so'], ['h5', 'Four'],
   ])
+  // Three backticks also stand around code inside a line.
+  assert.deepEqual(md('```inline``` text\nnext\n\n# H'), [['p', ['code', 'inline'], ' text next'], ['h2', 'H']])
+  assert.deepEqual(md('~~~ `x`\na\n~~~'), [['pre', 'a']])
+  assert.deepEqual(md('one\r\n\r\ntwo\r\r# H'), [['p', 'one'], ['p', 'two'], ['h2', 'H']])
+  // A separator that is no line break of the file belongs to its line.
+  assert.deepEqual(md('# a\u2028b\n- c\u2028d'), [['h2', 'a\u2028b'], ['ul', ['li', 'c\u2028d']]])
   assert.deepEqual(md('```\nnever closed\n# x'), [['pre', 'never closed\n# x']])
   assert.deepEqual(md('a <!-- hidden --> b\n\n<!-- over\nlines -->\nc'), [['p', 'a  b'], ['p', 'c']])
   assert.deepEqual(md(''), [])
@@ -51,6 +58,7 @@ test('no HTML ever, and no text of any shape stops the page', () => {
     md((s + '\n').repeat(20000))
   }
   for (let i = 0, s = ''; i < 3000; i++) { s += ' '.repeat(i) + '- x\n'; if (i === 2999) md(s) }
+  for (const s of ['# ', '- ', '1. ']) md(s + ' '.repeat(400000) + '\r' + 'x\r'.repeat(1000))
   assert.ok(performance.now() - start < 20000, 'time grows with the length alone')
 })
 
@@ -122,4 +130,57 @@ test('a click on a bank opens its document, a machine its view', async () => {
   assert.deepEqual(await opens('m:files'), ['changes', undefined])
   assert.deepEqual(await opens('m:tests'), ['tests', undefined])
   assert.equal(await opens('m:git'), null)
+})
+
+test('what is too large to draw at once is drawn in parts, and nothing is lost without a word', () => {
+  const count = (e) => 1 + e.children.reduce((n, c) => n + count(c), 0)
+  const all = (text) => [...page.get('WB.markdown')(text, 'x')]
+  const size = (list) => list.reduce((n, e) => n + count(e), 0)
+  // Many rows, also in a table of many columns whose rows are short.
+  const [rows] = all('|a|b|\n|-|-|\n' + '|1|2|\n'.repeat(300000))
+  assert.ok(count(rows) < 2000, String(count(rows)))
+  assert.match(rows.textContent, /show 299,600 more$/)
+  const [wide] = all('|' + 'h|'.repeat(900) + '\n|' + '-|'.repeat(900) + '\n' + 'x|\n'.repeat(2000))
+  assert.ok(count(wide) < 2000, String(count(wide)))
+  assert.match(wide.textContent, /850 more columns are left out/)
+  const last = wide.children[0].children[1].children[0].children.at(-1)
+  assert.equal(last.attrs.colspan, 49)
+  // Many pieces in one paragraph: all of the text is there, the rest of it as it stands.
+  const spans = all('`a` '.repeat(130000))
+  assert.ok(size(spans) < 2000)
+  assert.ok(spans[0].textContent.endsWith('`a` `a`') && spans[0].textContent.length > 390000)
+  assert.ok(size(all('**' + '`a` '.repeat(130000) + '**')) < 2000)
+})
+
+test('thousands of decisions or open points come in parts', async () => {
+  const p = await serve({ say: doc('# Open\n\n## Next\n\n' + '- a\n'.repeat(20000) + '\n## Later\n\n- b\n') })
+  const items = () => [...p.all(main(p), {})].filter((e) => e.tagName === 'LI').length
+  await p.show({ view: 'doc', key: 'open' })
+  assert.equal(items(), 1500)
+  assert.match(main(p).textContent, /^Open pointsNext20000a+show 18,500 moreLater1show 1 more$/)
+  await p.click(p.find(main(p), { text: 'show 18,500 more' }))
+  assert.equal(items(), 2500)
+  await p.click(p.find(main(p), { text: 'show 1 more' }))
+  assert.equal(items(), 2501)
+  const decision = (i) => `## D${i} (2026-01-01)\n\n- x\n`
+  p.answers['/api/document'] = doc('# Decisions\n\n' + Array.from({ length: 1000 }, (_, i) => decision(i)).join('\n'))['/api/document']
+  await p.show({ view: 'tests' })
+  await p.show({ view: 'doc', key: 'decisions' })
+  assert.equal([...p.all(main(p), { cls: 'decision' })].length, 300)
+  assert.match(main(p).textContent, /show 700 more$/)
+  const lanes = Array.from({ length: 5000 }, (_, i) => ({ id: 'L' + i, title: 't' }))
+  p.answers['/api/document'] = doc(JSON.stringify({ goal: 'g', lanes }))['/api/document']
+  await p.show({ view: 'tests' })
+  await p.show({ view: 'doc', key: 'wave' })
+  assert.match(main(p).textContent, /L299tat onceshow 4,700 more$/)
+})
+
+test('who read a document stands beside it, and of a file without a bank nothing is said', async () => {
+  const read = { t: 1500, who: 'a1', kind: 'read', dir: 'back', target: 'b:decisions', say: { key: 'act.read', args: {} }, detail: 'factory/DECISIONS.md', size: 1, call: 'c1' }
+  const { run, agents } = wave({ size: 'small', lanes: 1 })
+  const p = await serve({ say: { '/api/replay': () => ({ run, agents, events: [read], from: 1000, to: 5000, skipped: 0, notes: [] }) } })
+  const readers = async (key) => { await p.show({ view: 'doc', key }); return side(p).textContent.split('Read by')[1] }
+  assert.equal(await readers('decisions'), 'Checker All-round PA')
+  assert.equal(await readers('open'), 'Nobody in this wave.')
+  assert.equal(await readers('spec'), undefined)
 })

@@ -8,14 +8,9 @@ const NEEDS = {
 };
 const isA = { string: (v) => typeof v === 'string', list: Array.isArray };
 const items = (v) => (Array.isArray(v) ? v : []);
-// A report is outside input: whatever stands where a text belongs becomes one.
-const asText = (v) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v, null, 1));
 
 const SEVERE = { high: 't-bad', medium: 't-mid', low: 't-low' };
 const VERDICT = { fixed: 't-ok', rejected: 't-no', later: 't-mid', none: 't-no' };
-
-// A place in the code, `src/lib.rs:41`; a click shows what the wave changed there.
-const placeLink = (file, by) => WB.link(asText(file), () => openLarge({ view: 'changes', file: asText(file), by: by || '' }));
 
 // `c`: { id: the agent's, whole: in the large view nothing is folded, key: for what is unfolded }.
 const longText = (v, c, key) => WB.long(asText(v), c.key + key, c.whole);
@@ -48,6 +43,13 @@ function verdicts(d, given, c) {
   return section('report.verdicts', cards);
 }
 
+// How many files are listed at first.
+const FILES_IN_PANEL = 12, FILES_LARGE = 400;
+
+// The files of a report. `by`: whose changes a click shows, everybody's without it; `shared`: the files marked as such.
+const filesSection = (files, c, by, shared = new Set()) => section('report.files', WB.some(files, c.key + '.files', c.whole ? FILES_LARGE : FILES_IN_PANEL,
+  (f) => WB.el('div', { class: 'item' }, placeLink(f, by), shared.has(f) ? WB.el('span', { class: 'sub' }, ' ' + WB.t('report.shared')) : null)));
+
 function work(d, c) {
   const texts = (list, key) => items(list).map((x, i) => WB.el('div', { class: 'item' }, longText(x, c, key + i)));
   const tests = items(d.tests).map((t) => WB.el('div', { class: 'item' }, WB.el('code', {}, asText(t && t.run)), WB.el('span', {}, asText(t && t.result))));
@@ -56,7 +58,6 @@ function work(d, c) {
     r && r.cause ? WB.el('div', { class: 'fix' }, WB.el('b', {}, WB.t('report.cause')), asText(r.cause)) : null));
   const asks = items(d.for_lanes).map((l, i) => WB.el('div', { class: 'item' },
     WB.el('b', {}, asText(l && l.lane) + ' '), WB.el('code', {}, asText(l && l.file)), longText(l && l.need, c, '.lane' + i)));
-  const files = items(d.files), shared = new Set(items(d.shared_files));
   return [
     d.done === false ? WB.el('div', { class: 'card warn' }, WB.t('report.not_done')) : null,
     title('report.summary'), longText(d.summary, c, '.summary'),
@@ -67,14 +68,13 @@ function work(d, c) {
     ...(items(d.for_owner).length ? section('report.for_owner', [WB.el('div', { class: 'card warn' }, ...texts(d.for_owner, '.ask'))]) : none('report.for_owner')),
     ...section('report.for_lanes', asks),
     ...section('report.later', texts(d.later, '.later')),
-    ...section('report.files', WB.some(files, c.key + '.files', c.whole ? 400 : 12, (f) => WB.el('div', { class: 'item' },
-      placeLink(f, c.id), shared.has(f) ? WB.el('span', { class: 'sub' }, ' ' + WB.t('report.shared')) : null))),
+    ...filesSection(items(d.files), c, c.id, new Set(items(d.shared_files))),
     d.head ? WB.dim(WB.t('report.head', { commit: asText(d.head).slice(0, 12) })) : null,
   ];
 }
 
 const REPORTS = {
-  map: (d, c) => [title('report.map'), c.whole ? WB.el('div', { class: 'md' }, ...WB.markdown(d.map, c.key + '.map')) : longText(d.map, c, '.map')],
+  map: (d, c) => [title('report.map'), c.whole ? WB.el('div', { class: 'md' }, WB.markdown(d.map, c.key + '.map')) : longText(d.map, c, '.map')],
   build: work,
   fix: (d, c, given) => [...verdicts(d, given, c), ...work(d, c)],
   find: (d, c, given, verdictOn) => (d.findings.length
@@ -86,7 +86,7 @@ const REPORTS = {
   branch: (d, c) => [
     d.error ? WB.el('div', { class: 'card bad' }, asText(d.error)) : null,
     d.commit ? WB.dim(WB.t('report.head', { commit: asText(d.commit).slice(0, 12) })) : null,
-    ...section('report.files', WB.some(d.files, c.key + '.files', c.whole ? 400 : 12, (f) => WB.el('div', { class: 'item' }, placeLink(f)))),
+    ...filesSection(d.files, c),
   ],
 };
 

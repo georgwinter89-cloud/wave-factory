@@ -5,10 +5,12 @@
 const ROWS_EACH = 200, ROWS_ALL = 1200;
 
 // The file somebody means. A path from an agent's call or a report can be longer than git's, from the worktree on, and
-// can end with a line number.
+// can end with a line number. The file of exactly this name comes first, then the longest path that it ends with: a wave
+// changes `Cargo.toml` and `crates/core/Cargo.toml`.
 function meantFile(files, wanted) {
   const path = wanted.replace(/:\d+(?:[:-]\d+)*$/, '');
-  return files.find((f) => f.path === path || path.endsWith('/' + f.path)) || null;
+  const inside = files.filter((f) => path.endsWith('/' + f.path)).sort((a, b) => b.path.length - a.path.length);
+  return files.find((f) => f.path === path) || inside[0] || null;
 }
 
 const changeTime = (c) => (c.commit ? WB.clock(c.time) + ' · ' + c.commit : WB.t('changes.open'));

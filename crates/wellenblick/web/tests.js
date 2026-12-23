@@ -1,12 +1,15 @@
 // Every test of the wave with its latest outcome. A wave has thousands: only the rows in view are elements.
 'use strict';
 
+// The height of a row in pixels, here and in the style sheet, which gets it as `--row`.
 const ROW = 34, SPARE_ROWS = 6;
 const OUTCOME = { failed: '#ff5c6c', ok: '#4dffb0', ignored: '#48615a' };
 const RANK_OF = { failed: 0, ok: 1, ignored: 2 };
 
-// What of the tests is shown; kept while the page is open.
-const T = { only: 'all', crate: '', who: '', find: '', chosen: '', list: { key: '', rows: [] } };
+// What of the tests is shown. It holds for one wave: another one has other crates and agents, and a filter for one it
+// does not have would hide its red tests.
+const EVERYTHING = { only: 'all', crate: '', who: '', find: '', chosen: '' };
+const T = { run: '', ...EVERYTHING, list: { key: '', rows: [] } };
 
 const testKey = (t) => [t.crate, t.target, t.name].join('|');
 
@@ -68,7 +71,7 @@ function choose(key) {
   drawLarge();
 }
 
-// Up and down go through the list, and the list follows.
+// Up and down go through the list, and the list and the keyboard follow: the row that had it may not be drawn any more.
 function stepTest(e, list) {
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
   if (!step || !T.list.rows.length) return;
@@ -77,6 +80,8 @@ function stepTest(e, list) {
   if (at * ROW < list.scrollTop) list.scrollTop = at * ROW;
   if ((at + 2) * ROW > list.scrollTop + list.clientHeight) list.scrollTop = (at + 2) * ROW - list.clientHeight;
   choose(T.list.rows[at].key);
+  const row = [...list.children[1].children].find((r) => r.dataset.k === T.chosen);
+  if (row) row.focus({ preventScroll: true });
 }
 
 function filterBar(data) {
@@ -119,7 +124,7 @@ VIEWS.tests = {
   params: [],
   build() {
     const rows = WB.el('div', { class: 'rows' });
-    const list = WB.el('div', { class: 'main list', onscroll: () => drawLarge(), onkeydown: (e) => stepTest(e, list) },
+    const list = WB.el('div', { class: 'main list', style: `--row:${ROW}px`, onscroll: () => drawLarge(), onkeydown: (e) => stepTest(e, list) },
       WB.el('div', { class: 'test heads' }), rows);
     return [WB.el('div', { class: 'bar' }), list, WB.el('div', { class: 'side' })];
   },
@@ -131,14 +136,15 @@ VIEWS.tests = {
     return WB.t('tests.title');
   },
   fill(a, bar, list, side, info) {
-    const [heads, rows] = list.children, { tests } = a.data;
+    const [heads, rows] = list.children, { tests } = a.data, run = A.board.run.id;
+    if (T.run !== run) Object.assign(T, EVERYTHING, { run });
     const shown = shownRows(a);
     fillInfo(info, a.rev, () => Object.keys(OUTCOME).map((k) => WB.el('span', { class: 'st' }, light(k), tests.filter((t) => t.outcome === k).length + ' ' + outcomeWord(k))));
     WB.fill(bar, [a.rev, T.only, T.crate, T.who], () => filterBar(a.data));
     bar.children[bar.children.length - 1].textContent = WB.t('tests.count', { shown: shown.length, all: T.list.all.length });
     WB.fill(heads, 'heads', () => ['outcome', 'test', 'crate', 'latest', 'runs'].map((k) => WB.el('span', {}, WB.t('tests.head.' + k))));
     rows.style.height = shown.length * ROW + 'px';
-    toTop(list, [T.only, T.crate, T.who, T.find]);
+    toTop(list, [T.run, T.only, T.crate, T.who, T.find]);
     const first = Math.max(0, Math.floor(list.scrollTop / ROW) - SPARE_ROWS);
     const count = Math.ceil(list.clientHeight / ROW) + 2 * SPARE_ROWS;
     WB.fill(rows, [T.list.key, first, count, T.chosen], () => (shown.length ? shown.slice(first, first + count).map((t, i) => testRow(t, first + i))

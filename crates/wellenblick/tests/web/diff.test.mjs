@@ -88,3 +88,20 @@ test('a slow answer does not replace the file chosen after it', async () => {
   await settle()
   assert.ok(p.text().includes('the second') && !p.text().includes('the first'))
 })
+
+test('files of the same name in several folders are told apart, by a click and by an agent’s path', async () => {
+  const of = (path) => ({ path, added: 1, removed: 0, by: ['a0'], open: false })
+  const list = { files: ['Cargo.toml', 'README.md', 'core/Cargo.toml', 'crates/core/Cargo.toml', 'docs/README.md'].map(of), cut: false }
+  const p = await serve({ say: { '/api/changes': (q) => (q.get('file') || q.get('id') ? { changes: [change()], cut: false } : list) } })
+  const shown = () => p.asked.at(-1).query.get('file')
+  await p.show({ view: 'changes', file: '', by: '' })
+  for (const { path } of list.files.slice(1)) {
+    await p.click(p.find(p.$('large-body'), { at: path }))
+    assert.equal(shown(), path)
+    assert.ok(p.find(p.$('large-body'), { cls: 'path', text: path }), path)
+  }
+  for (const [said, path] of [['/x/wt/crates/core/Cargo.toml:3', 'crates/core/Cargo.toml'], ['/x/wt/Cargo.toml', 'Cargo.toml'], ['/x/wt/docs/README.md', 'docs/README.md']]) {
+    await p.show({ view: 'changes', file: said, by: '' })
+    assert.equal(shown(), path)
+  }
+})
