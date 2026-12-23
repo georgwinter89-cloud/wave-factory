@@ -2,6 +2,7 @@
 // What it checks breaks silently otherwise: a version forgotten at a release, a template nobody lists, a skill whose name
 // is not its folder's, an example that no longer fits SPEC.md.
 import fs from 'node:fs'
+import { BUSY, argsOf, misfits, run } from './harness.mjs'
 
 const root = new URL('../../', import.meta.url)
 const read = path => fs.readFileSync(new URL(path, root), 'utf8')
@@ -69,6 +70,23 @@ const starred = text => [...text.matchAll(/(\w+)\*/g)].map(m => m[1]).sort()
 same('the fields of the example in waves.md', Object.keys(example).sort(), starred(above))
 same('the fields of its lane', Object.keys(example.lanes[0]).sort(), starred(ofLane))
 if (!read(TEMPLATES + 'KNOWN-REDS.md').includes('\n| test | message | class | owner | first | last | due | state |\n')) wrong.push('KNOWN-REDS.md has not the table of SPEC 3.4')
+
+// docs/formats.md describes the agents' answers: its examples fit the schemas in wave.js, and its tables name every field.
+const formats = read('docs/formats.md')
+const { get } = await run(argsOf('full'), BUSY)
+const partOf = heading => (formats.split(`\n### ${heading}\n`)[1] || '').split(/\n##+ /)[0]
+const fieldsIn = schema => schema.type === 'array' ? fieldsIn(schema.items) : Object.entries(schema.properties || {}).flatMap(([k, s]) => [k, ...fieldsIn(s)])
+const builders = Object.keys(get('build PA').schema.properties)
+for (const [heading, label] of [['The map of a scout', 'scout PA'], ['The report of a builder', 'build PA'], ['The report of a fixer', 'fix PA'], ['The findings of a checker', 'check PA safety']]) {
+  const [text, { schema }] = [partOf(heading), get(label)]
+  const example = text.match(/```json\n([\s\S]*?)```/)
+  if (!example) { wrong.push(`docs/formats.md has no example under "${heading}"`); continue }
+  same(`the example under "${heading}" in docs/formats.md`, misfits(JSON.parse(example[1]), schema), [])
+  // A fixer's report is a builder's with more in it, and the document says only what is more.
+  const own = Object.keys(schema.properties).filter(k => label !== 'fix PA' || !builders.includes(k))
+  same(`the fields under "${heading}" in docs/formats.md`, [...text.matchAll(/^\| `(\w+)` \|/gm)].map(m => m[1]), own)
+  same(`what its table does not say`, own.flatMap(k => fieldsIn(schema.properties[k])).filter(k => !text.includes('`' + k + '`')), [])
+}
 
 console.log(wrong.length ? wrong.join('\n') + `\nfiles: ${wrong.length} wrong` : 'files: green')
 process.exit(wrong.length ? 1 : 0)

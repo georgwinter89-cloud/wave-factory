@@ -3,6 +3,9 @@
 Tests that are red for a known reason. A row names a red; it never turns a red gate green. A red without a row is new and
 gets judged first.
 
+An entry is a row with all eight cells; a `|` inside a cell is written `\|`. For example:
+`| lexer::ends | want 3, got 2 | race | parser | 2027-03-04 | 2027-03-06 | 004-lexer | open |`
+
 | test | message | class | owner | first | last | due | state |
 |---|---|---|---|---|---|---|---|
 

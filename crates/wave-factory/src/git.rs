@@ -178,6 +178,35 @@ pub fn changes(dir: &Path) -> Res<Vec<String>> {
     Ok(text.lines().map(str::to_string).collect())
 }
 
+/// Where a worktree stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Standing {
+    /// None before the first commit.
+    pub commit: Option<String>,
+    /// None when no branch is checked out.
+    pub branch: Option<String>,
+    /// Whether there are uncommitted changes or untracked files.
+    pub dirty: bool,
+}
+
+/// [`head`], [`branch`] and [`changes`] in one call, for whoever asks at each test program.
+pub fn standing(dir: &Path) -> Res<Standing> {
+    let how = ["--porcelain=v2", "--branch", "--untracked-files=normal"];
+    let text = read(dir, &[&["status"], &how[..]].concat())?;
+    let header = |key: &str| {
+        let value = text.lines().find_map(|line| line.strip_prefix(key));
+        // git writes `(initial)` and `(detached)` where there is none.
+        value
+            .filter(|value| !value.starts_with('('))
+            .map(str::to_string)
+    };
+    Ok(Standing {
+        commit: header("# branch.oid "),
+        branch: header("# branch.head "),
+        dirty: text.lines().any(|line| !line.starts_with('#')),
+    })
+}
+
 /// The files that git ignores, a folder of them as one name with a slash at its end.
 pub fn ignored(dir: &Path) -> Res<Vec<String>> {
     let how = ["--others", "--ignored", "--exclude-standard", "--directory"];
@@ -279,6 +308,32 @@ fn parse_worktrees(text: &str) -> Vec<Worktree> {
     found
 }
 
+/// The agent that made the commit with this message: a wave's agents end it with the line `Wave-Agent: <label>`. None when no
+/// agent did. A git that cannot be asked looks the same, but it is the one that gave the message.
+///
+/// It starts git once. Of many commits `git log --format='%(trailers:key=Wave-Agent,valueonly)'` tells it in one go.
+pub fn wave_agent(message: &str) -> Option<String> {
+    // A user's own separators would change what counts. The dashes below a commit's text mean nothing here.
+    let mut git = command(Path::new("/"))
+        .args(["-c", "trailer.separators=:", "interpret-trailers"])
+        .args(["--parse", "--no-divider"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    // It reads all before it writes, so neither waits for the other.
+    let sent = git.stdin.take()?.write_all(message.as_bytes());
+    let out = git.wait_with_output().ok()?;
+    sent.ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let trailers = text.lines().filter_map(|line| line.split_once(':'));
+    // A commit made of several has a line of each; the last one made it.
+    let agents = trailers.filter(|(key, _)| key.eq_ignore_ascii_case("Wave-Agent"));
+    let agent = agents.map(|(_, label)| label.trim()).next_back()?;
+    (!agent.is_empty()).then(|| agent.to_string())
+}
+
 /// The waves whose result is on `main`: `wave-factory merge` leaves a `Wave:` line in its commit.
 pub fn merged_waves(dir: &Path, main: &str) -> Res<Vec<String>> {
     if commit(dir, main)?.is_none() {
@@ -324,5 +379,47 @@ mod tests {
             PathBuf::from("/home/alice/parser-wt/001-core-PA")
         );
         assert_eq!(list[1].branch, None);
+    }
+
+    #[test]
+    fn the_agent_of_a_commit_is_read_from_its_last_paragraph() {
+        for (message, agent) in [
+            (
+                "Read links\n\nWords.\n\nWave-Agent: build PA\n",
+                Some("build PA"),
+            ),
+            (
+                "Read links\n\nWave-Agent: fix IN post\nCo-Authored-By: Alice <alice@example.com>\n",
+                Some("fix IN post"),
+            ),
+            (
+                "Read links\n\nCo-Authored-By: Alice <alice@example.com>\nwave-agent:  build PA ",
+                Some("build PA"),
+            ),
+            (
+                "Two in one\n\nWave-Agent: build PA\nWave-Agent: fix PA\n",
+                Some("fix PA"),
+            ),
+            (
+                "With a line of dashes\n\n---\n\nWave-Agent: build PA\n",
+                Some("build PA"),
+            ),
+            (
+                "Cut off\n\nWave-Agent: build PA\n\nCo-Authored-By: Alice <alice@example.com>\n",
+                None,
+            ),
+            ("Glued\nWave-Agent: build PA\n", None),
+            ("Prose\n\nThe line Wave-Agent: build PA is missing.\n", None),
+            ("Merge wave 001\n\nWave: 001-parser\n", None),
+            ("Nobody\n\nWave-Agent:\n", None),
+            ("", None),
+        ] {
+            assert_eq!(wave_agent(message).as_deref(), agent, "{message:?}");
+        }
+        let long = format!(
+            "Long\n\n{}\nWave-Agent: build PA\n",
+            "words and words\n".repeat(20_000)
+        );
+        assert_eq!(wave_agent(&long).as_deref(), Some("build PA"));
     }
 }

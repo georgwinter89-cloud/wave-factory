@@ -3,6 +3,8 @@
 Builders, fixers and the integrator follow them; checkers hold the work to them. The desk may propose a rule, but adds one
 only after the owner's yes. A rule for one area alone belongs into that area's documentation.
 
+An entry has the next number, begins with its core in bold, and ends with the reason: `17. **<core>.** <more>. *Why: ...*`
+
 **Code**
 
 1. **Search before you write.** Before a new helper, type or module, look through the workspace for one that already does
