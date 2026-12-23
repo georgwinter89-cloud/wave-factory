@@ -112,3 +112,21 @@ fn the_gate_uses_the_queue_and_part_b_names_who_else_builds() {
         .expect(1, &["wrapper= project=\n"]);
     ran(&mut shell(&w, "true")).expect(0, &[]);
 }
+
+#[test]
+fn the_example_in_the_documents_is_valid_and_every_key_is_explained() {
+    let docs = include_str!("../../../../../docs/config.md");
+    let section = docs.split_once("\n# machine.toml\n").unwrap().1;
+    let example = section.split("```text\n").nth(1).unwrap();
+    let example = example.split("```").next().unwrap();
+    let w = World::new(PLAIN);
+    write(&settings_file(&w), example);
+    w.run(&["machine"]).expect(0, &["below 2.0 GB free"]);
+    let settings = wave_factory::machine::Settings::default();
+    let keys = serde_json::to_value(settings).unwrap();
+    for key in keys.as_object().unwrap().keys() {
+        assert!(example.contains(&format!("{key} = ")), "{key}");
+        assert!(section.contains(&format!("| `{key}` | ")), "{key}");
+    }
+    assert!(example.contains("[[project]]"));
+}

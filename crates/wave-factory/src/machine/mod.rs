@@ -1,9 +1,9 @@
 //! One memory limit and one queue for all sessions on this computer (SPEC.md 3.5).
 //!
 //! Claude Code runs each command of a protected project through `wave-factory shell`. That moves the command into the
-//! shared [`slice`](mod@slice), and points cargo at `wave-factory slot`, which lets compilers and test programs of all projects wait for
-//! one of the shared slots in the [`queue`]. The kernel holds both, there is no daemon. Wellenblick reads the whole through
-//! [`state()`] and [`projects()`].
+//! shared slice (`slice.rs`), and points cargo at `wave-factory slot`, which lets compilers and test programs of all
+//! projects wait for one of the shared slots (`queue.rs`). The kernel holds both, there is no daemon. Wellenblick reads the
+//! whole through [`state()`] and [`projects()`].
 
 mod child;
 mod claude;

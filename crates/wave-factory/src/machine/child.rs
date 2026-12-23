@@ -76,14 +76,11 @@ pub fn run(mut command: Command) -> io::Result<ExitStatus> {
 
 /// Ends this process by the signal that ended the program; comes back when that signal ends nobody.
 pub fn die_of(signal: i32) {
-    // SAFETY: plain system calls on a struct that outlives them; from here on the process does nothing else.
+    // SAFETY: plain system calls without memory; from here on the process does nothing else.
     unsafe {
-        // The program has left its own core dump; a second one of this process would only hide it.
-        let none = libc::rlimit {
-            rlim_cur: 0,
-            rlim_max: 0,
-        };
-        libc::setrlimit(libc::RLIMIT_CORE, &none);
+        // The program has left its own core dump; a second one of this process would only hide it. A limit of 0 would not
+        // stop one that goes to a program, as systemd has it.
+        libc::prctl(libc::PR_SET_DUMPABLE, 0);
         libc::signal(signal, libc::SIG_DFL);
         libc::raise(signal);
     }

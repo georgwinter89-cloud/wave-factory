@@ -226,3 +226,31 @@ note = "ssh pi; the sensor board is on its first USB port. Reset it with ./e2e/r
 
 The tests with `#[ignore]` take minutes and fail beside other work, so they are part B: the desk runs them alone, before it
 asks the owner for the merge. Agents and the gate take turns at the board.
+
+# machine.toml
+
+This one is not part of a project and is not committed: it holds for all projects on this computer. It lies in
+`~/.config/wave-factory/`, or in `$XDG_CONFIG_HOME/wave-factory/`. Without it every key has its default, and no project is
+protected. Chapter 14 of the [guide](guide.md) says what it is good for.
+
+```text
+memory_gb = 0        # the memory limit for all protected projects together
+slots = 0            # how many compilers and test programs run at once
+reserve_gb = 2       # this much memory has to be free before another one starts
+
+[[project]]          # one for each protected project
+path = "/home/alice/csvlite"
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `memory_gb` | `0` | In whole gigabytes, for the commands of all protected projects together. 0 means 70 percent of the computer's memory. It must be above `reserve_gb`. |
+| `slots` | `0` | Compilers and test programs that run at the same time, of all protected projects together. 0 means the number of cores. |
+| `reserve_gb` | `2` | A new one starts only when the computer and the limit each have this much left. One always runs. 0 turns the look at the memory off. |
+| `[[project]]` `path` | none | The main checkout of a protected project. |
+
+Usually nobody edits the file: `wave-factory machine set --memory-gb 24 --slots 12` changes the values, and
+`wave-factory machine protect <folder>` and `wave-factory machine unprotect <folder>` the list. They write the file anew, so comments
+of your own are lost. A limit that you change by hand holds once no command of a protected project runs any more;
+`wave-factory machine set` gives it to the running ones at once. An unknown key is an error in `wave-factory doctor`; the commands of
+your sessions go on with the defaults and say so once.

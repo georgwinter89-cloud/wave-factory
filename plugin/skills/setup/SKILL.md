@@ -72,12 +72,21 @@ worktrees, cargo, the factory's own commands) and what `ask` keeps a question (p
 branch, throwing work away), and let the owner add it to `.claude/settings.local.json`. That file holds for this computer alone, and git leaves it out: the proposal names
 folders that exist only here. A running session does not take the new permissions into a wave for sure, so a new one is started
 after it. `device hold`, `reds rerun` and jobs started with `setsid` stay a question in it, because they run any command: say
-that whoever moves them to `allow` allows everything. Never change Claude Code's settings yourself.
+that whoever moves them to `allow` allows everything. Never change Claude Code's settings yourself, with the one exception below.
+
+`init` also offers to protect this computer's memory. Show the owner the line and say what it does: the commands of all
+protected projects share one memory limit, so that a build is ended when memory runs out and not Claude Code with its sessions;
+and their compilers and tests wait for a free slot. It works after the next start of the session. Ask, and only after a yes run
+
+    wave-factory machine protect <folder>
+
+with the project's folder. It writes that one line into `.claude/settings.local.json` and changes nothing else there. If it
+refuses, tell the owner why; do not write the line by hand.
 
 ## 6. Commit
 
 Agents work in worktrees made from a commit, so the new files must be on the main branch. Show `git status` and the
 changes, ask, and commit exactly those files. Afterwards `git status` is empty, also after a build.
 
-Finish with the next step: when permissions were added, start a new Claude Code session in this folder; then
+Finish with the next step: when permissions or the protection were added, start a new Claude Code session in this folder; then
 `/wave-factory:plan` and what the owner wants to have first.

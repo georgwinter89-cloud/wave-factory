@@ -15,8 +15,9 @@ const SHARED: &str = "app-wavefactory.slice";
 /// Another name for it. The tests have slices of their own.
 const NAME: &str = "WAVE_FACTORY_SLICE";
 const CGROUPS: &str = "/sys/fs/cgroup";
-/// How long the manager may take to move this process.
-const PATIENCE: Duration = Duration::from_secs(2);
+/// How long the user's systemd may take for one answer, and to move this process. Usually it is milliseconds; while it
+/// reads its units anew it answers nobody for seconds, and a command that did not wait would run without the limit.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 pub struct Slice {
     name: String,
@@ -166,11 +167,13 @@ impl Slice {
     }
 }
 
-/// Calls the user's systemd. `busctl` belongs to systemd and gives up by itself when nobody answers.
+/// Calls the user's systemd. `busctl` belongs to it and gives up by itself when nobody answers.
 fn ask(method: &str, args: &[&str]) -> Res<()> {
     let manager = "org.freedesktop.systemd1";
     let done = Command::new("busctl")
-        .args(["--user", "--quiet", "--timeout=2", "call", manager])
+        .args(["--user", "--quiet"])
+        .arg(format!("--timeout={}", PATIENCE.as_secs()))
+        .args(["call", manager])
         .args(["/org/freedesktop/systemd1", &format!("{manager}.Manager")])
         .arg(method)
         .args(args)

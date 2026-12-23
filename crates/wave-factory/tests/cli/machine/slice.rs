@@ -16,10 +16,11 @@ struct Sliced {
 
 impl Drop for Sliced {
     fn drop(&mut self) {
-        // `revert` takes away the limits, which systemd would else keep until the user logs out.
-        for verb in ["stop", "revert"] {
-            systemctl(&[verb, &self.slice]);
-        }
+        systemctl(&["stop", &self.slice]);
+        // systemd would keep the limits until the user logs out. `systemctl revert` removes them as well, but makes the
+        // user's systemd read all its units anew, and it answers nobody meanwhile.
+        let kept = self.w.dir.path().join("run/systemd/user.control");
+        let _ = std::fs::remove_dir_all(kept.join(format!("{}.d", self.slice)));
     }
 }
 
@@ -41,13 +42,15 @@ fn systemctl(args: &[&str]) -> bool {
 fn sliced(settings: &str, limit: Option<u32>) -> Option<Sliced> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
-    let bus = runtime.map(|r| r.join("bus")).filter(|bus| bus.exists());
-    let (Some(bus), true) = (bus, systemctl(&["show", "--property=Version"])) else {
+    let runtime = runtime.filter(|r| r.join("bus").exists());
+    let (Some(runtime), true) = (runtime, systemctl(&["show", "--property=Version"])) else {
         eprintln!("not tested: there is no systemd for this user");
         return None;
     };
     let w = protected(settings);
-    symlink(bus, w.dir.path().join("run/bus")).unwrap();
+    for name in ["bus", "systemd"] {
+        symlink(runtime.join(name), w.dir.path().join("run").join(name)).unwrap();
+    }
     let n = COUNT.fetch_add(1, Ordering::Relaxed);
     let slice = format!("app-wavefactorytest{}x{n}.slice", std::process::id());
     let s = Sliced { w, slice };

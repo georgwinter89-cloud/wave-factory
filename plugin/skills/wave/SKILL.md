@@ -11,6 +11,8 @@ description: Start a planned Wave Factory wave after the owner's go, stay reacha
 - `wave-factory plan factory/waves/<wave>.json` ran for the file as it is now. It printed the args.
 - The main checkout is clean: agents read the project's rules there.
 - The computer is not running a gate. Two of them side by side make tests red that are not.
+- `wave-factory machine` shows who builds on this computer. When lines with `holds:` or `waits:` name other projects, tell the
+  owner in one sentence which ones, and that everything takes longer meanwhile. That is no reason not to start.
 
 ## 2. Start
 
