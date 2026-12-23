@@ -17,7 +17,9 @@ path, a flag or a format changes this file in the same commit.
 4. Nothing of one project leaks into another: every text an agent reads speaks of the project it works on, of Rust in
    general and of nothing else. No war stories, no names of other projects.
 5. It starts small. The small size must be useful for a one-person crate on an ordinary subscription.
-6. The factory never widens permissions itself. It prints the settings it needs; the owner adds them.
+6. The factory never widens permissions itself. It prints the settings it needs; the owner adds them. The one line it writes
+   into Claude Code's settings after the owner's yes (3.5) allows nothing: it sends the project's commands through a memory
+   limit.
 7. Linux only, and it says so (locks are read from /proc). Claude Code only, and it says so.
 
 ## 2. Repository
@@ -35,7 +37,8 @@ plugin/tests/journal.mjs            prints the journal of a full wave, for the p
 plugin/tests/desk-files.json        what is one of the desk's files (4.5) and what is not; holds program and script together
 plugin/tests/files.mjs              versions, skills and templates fit together: node plugin/tests/files.mjs
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which Wellenblick uses for
-                                    finding the project, its state, locks, secret patterns and Claude Code's transcripts
+                                    finding the project, its state, locks, secret patterns, Claude Code's transcripts and
+                                    what all projects on the computer share (3.5)
 crates/wave-factory/templates/      what `init` puts into a project (section 6), embedded by build.rs through files.txt
 crates/wellenblick/                 the program `wellenblick` (section 7); its tests also run both programs together and hold
                                     every command that a text names against the programs' help
@@ -53,8 +56,9 @@ Everything in the repository is English; only Wellenblick's page also speaks Ger
 
 Every command finds the project by walking up to `wave-factory.toml`, but not out of a git repository inside it: that one
 needs an `init` of its own. Exit codes: 0 good, 1 red or refused by a check,
-2 wrong use or a broken setup. Two exceptions: a run stopped by Ctrl-C, Ctrl-\, TERM or a closed terminal ends with 128
-and the signal's number, and `device hold` passes on the exit code of its command. Messages say what is wrong and what to
+2 wrong use or a broken setup. Exceptions: a run stopped by Ctrl-C, Ctrl-\, TERM or a closed terminal ends with 128
+and the signal's number, and `device hold`, `shell` and `slot` pass on the end of their command. `machine`, `shell` and `slot`
+(3.5) need no project around them. Messages say what is wrong and what to
 do next. Prefix of its messages: `factory: `, further lines of the same message are set in by two spaces. The last line of
 `precheck`, `gate`, `reds check` and `release dry` starts with `GREEN: ` or `RED: ` instead, also when the check was
 refused or stopped in a step. Without such a line it came to no verdict, and the exit code says why: 2, or a stop while it
@@ -111,7 +115,8 @@ allow = []                        # regexes for lines that are false alarms of t
 ```
 
 Only `[project] name` is required. Unknown keys are errors that name the key. `gate = ...` keys share the table `[gate]`
-(`min_free_gb`, `a`, `b`). `wave-factory.toml` lies at the root of the git checkout. docs/config.md explains every key.
+(`min_free_gb`, `a`, `b`). `wave-factory.toml` lies at the root of the git checkout. docs/config.md explains every key. What
+holds for the computer and not for one project stands in `machine.toml` (3.5).
 
 ### 3.2 State (never committed)
 
@@ -133,13 +138,17 @@ hash written with 16 digits.
   worktree was no longer the commit at the end, which is red. The first step of part A is always `known reds`. A step
   that ran as main has it (3.3) is named `<name> (as on <main>)`.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
+- `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5).
+
+Beside these folders lie `projects.json`, the main checkouts where `init`, `plan`, `machine protect` or Wellenblick has run,
+and `machine.lock`, held while that list or `machine.toml` changes.
 
 ### 3.3 Commands
 
 | Command | What it does |
 |---|---|
-| `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, prints the permission proposal |
-| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, `wellenblick`, and `gh` when a release is configured; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wellenblick`, worktrees' folder or `Cargo.toml`, and builds when there are several workspaces), 2 when the config is broken |
+| `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, prints the permission proposal, offers the protection of 3.5 |
+| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wellenblick`, and `gh` when a release is configured; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wellenblick`, worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
 | `plan <wave.json>` | checks a wave before it starts and prints the args for the workflow (4.1) |
 | `resume <wave> [--run wf_ID] [--claude-dir DIR]` | writes the script that goes on with a wave whose run stopped (4.6) |
@@ -153,8 +162,13 @@ hash written with 16 digits.
 | `device status` | one line per device: free, or who holds it, also when only a process of a killed run still does |
 | `release dry <version>` | checks and builds a release and prints what publishing would do; sets and sends nothing |
 | `release publish <version> --owner-said '<text>'` | the same checks again, then the release itself |
+| `machine` | what all projects on this computer share, one line each: the limit, what is used, the slots, who holds one and who waits, the known projects |
+| `machine set [--memory-gb N] [--slots N] [--reserve-gb N]` | writes `machine.toml` and gives the limit to a slice that already runs |
+| `machine protect <folder>`, `machine unprotect <folder>` | puts a project under the limit, or takes that back |
+| `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
 
-**The desk's alone:** `gate b`, `gate all`, `resume`, `merge`, `release` and `init` refuse when `WAVE_FACTORY_AGENT` is set.
+**The desk's alone:** `gate b`, `gate all`, `resume`, `merge`, `release`, `init`, `machine set`, `machine protect` and
+`machine unprotect` refuse when `WAVE_FACTORY_AGENT` is set.
 `resume`, `merge`, `release` and `init` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
 wave's result, which is the integrator's, or in a small wave the only lane's. There its agent may run `gate a`. Every other
 worktree refuses the gate. This guards against mistakes; it is no sandbox, and the documents say so.
@@ -219,6 +233,8 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 
 - `--wave` takes any name of the form in 4.1, also one that was never planned: outside a wave's worktree it only names the
   record.
+- In a protected project it runs within the shared limit and queue (3.5), also when it was started by hand, and so do
+  `precheck` and `reds rerun`. Part B is for a quiet computer: when somebody holds a slot at its start it says who, and goes on.
 - It waits for the gate's lock and says for whom. It refuses a dirty worktree, and too little space on the disk of the
   worktree or of the state folder.
 - All steps run even after a red one. Red are also a warning and a worktree the run has changed. What a step leaves
@@ -285,6 +301,91 @@ it: green 3 of 3 means load (exit 0), else real (exit 1). A command that does no
 first test (the code does not compile), or a run in which no test ran (ignored ones did not) gives no verdict (exit 2). `reds overdue` lists open rows past their date or whose wave has a
 merged result, and is red when there is one. `reds check` holds the table's form (the gate's part A runs it first,
 always).
+
+### 3.5 What all projects on a computer share
+
+Several sessions with waves can run on one computer. Without a common limit their builds take its memory, and because every
+command lives in the cgroup of the app that started it, the system then ends that app with all its sessions. So the commands
+of all **protected** projects share one memory limit, and their compilers and test programs one queue. The kernel holds both;
+there is no daemon. Only what is on the owner's list is protected; everything else runs as if this did not exist.
+
+**`machine.toml`** in `${XDG_CONFIG_HOME:-~/.config}/wave-factory/`: `memory_gb` (0 or missing: 70 percent of the computer's
+memory), `slots` (0 or missing: the number of cores), `reserve_gb` (missing: 2, or a quarter of the computer's memory when that
+is less), and a `[[project]]` with `path`, the main checkout, for each protected project. Unknown keys and values that cannot
+work are errors, such as a reserve that is not below the limit. `machine set`, `protect` and `unprotect` write the file anew; a
+link to it stays one. `shell` and `slot` take a broken file for the defaults, and every project for a protected one.
+
+**`shell <line>`** is what `CLAUDE_CODE_SHELL_PREFIX` leads to. It becomes `bash -c <line>` by exec, with the same process
+number, streams, descriptors and folder, and so with the same end. Before that, when the project is on the list:
+
+- It moves itself into a scope of its own in the slice `app-wavefactory-<project>.slice`, by a call to the user's systemd.
+  That slice lies in `app-wavefactory.slice`, which has the limit (`MemoryMax`, no swap) and lies in `app.slice` beside the
+  apps. The first command gives it the limit, and so does the next one after a change of the settings; the slice stays until the
+  user logs out. The project's slice has none and is there to be counted. In a command that is in the slice already it does
+  nothing. When the limit is reached, the kernel ends one program, not the whole command (`OOMPolicy=continue`; before version
+  253 systemd has no such property for a scope, and it is left out). `systemd-oomd`, which acts for the whole computer,
+  chooses among single commands, not the slice.
+- It sets `RUSTC_WRAPPER` and `CARGO_TARGET_<host>_RUNNER` to two links to this program, `rustc-slot` and `run-slot`, and
+  `WAVE_FACTORY_PROJECT` to the main checkout. The links lie in the runtime folder, for each program file in a folder of its
+  own (8 hex of its path's hash, as in 3.2), so that another copy cannot turn them. What the two were set to before is kept in
+  `WAVE_FACTORY_KEPT_<name>`.
+- It never stops the line. Without systemd, in a container, with a broken file, the line runs with what is left of the
+  protection, and one note on standard error says what is missing: once for each reason, and again when it had worked in
+  between. systemd gets 2 seconds for an answer; when none comes, no command asks it for the next 30.
+
+The project is the one that `WAVE_FACTORY_PROJECT` names, else the one of the current folder. The list is read at every call,
+because a session keeps the prefix it began with.
+
+**`slot <program> <args...>`** waits for a slot and runs the program as its child, with the same streams and in the same group;
+signals are passed on, and it ends as the program did, also by a signal.
+
+- Slots are the files `slot-<n>.lock` in `$XDG_RUNTIME_DIR/wave-factory/` (mode 0700), taken with flock, with the lines of 3.2
+  and `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along; what a program leaves
+  running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
+  lock while an older `wait-` file is held gives it back. So who came first is served first, across projects. One whose cargo is
+  gone gives up.
+- A slot is given when one is free and the computer and the slice each have `reserve_gb` of memory free. Without room nothing
+  new starts, except when no slot is held. Files that the kernel only keeps in memory count as free. Changed settings count
+  within a second, also for those that wait.
+- One program always gets on. A test may hold a slot while its own cargo waits for a build folder, and the cargo that has the
+  folder waits for a slot. So when none of those that hold a slot has used the processor for 10 seconds, with all they
+  started (half a second does not count), the first in the queue starts beside them, whatever the number and the room.
+  `standstill.json` keeps what was seen, so that the next one need not wait as long again.
+- Compilers wait, also clippy's and those of build scripts that use `RUSTC_WRAPPER`; questions such as `rustc -vV` do not. Test
+  programs, benchmarks and doc tests wait; what `cargo run` starts does not. A program that runs in a slot takes no second one,
+  whatever it starts (`WAVE_FACTORY_SLOT`).
+- A wrapper or a runner that was set, in the environment or in cargo's `config.toml` and what that includes, gets its call
+  inside the slot. For a runner under `cfg(...)` the compiler is asked what holds; when it does not answer, the program does
+  not start, because the runner may be there to lock it in.
+- The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
+  while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
+  the shared limit when the slice was at it, else the memory of the whole computer.
+- Outside the queue: compilers that nobody calls through cargo's wrapper, such as a C compiler or the ones inside `rustdoc`,
+  and commands that set the two variables themselves. The memory limit holds for them all the same.
+
+**`machine protect <folder>`** wants the main checkout of a git project. It writes the script `claude-shell` into the project's
+state folder (3.2), sets `env.CLAUDE_CODE_SHELL_PREFIX` in the project's `.claude/settings.local.json` to its path, and puts
+the project on the list; when git neither tracks nor ignores the file, it adds a line to `.git/info/exclude`.
+
+- Nothing else in the settings changes, not a byte, nor the file's mode; it is replaced as a whole. A file that is no valid
+  JSON, a prefix that is not ours, a key that is there twice, and a link out of the project are refused. It says so when git
+  tracks the file. The entry works from the session's next start.
+- The project's name becomes part of the script's path. A `wave-factory.toml` without a readable, valid name is therefore
+  refused here, while `shell` then calls the project like its folder.
+- The script names the project, because a command may start in a worktree elsewhere. When the program is gone, or an older one
+  without `shell` has taken its place, it runs `bash -c` itself. Claude Code takes the value apart at its last ` -`: a state
+  folder with that in its path is refused.
+- `unprotect` takes the project off the list and our own entry out of the file; from then on also a running session's commands
+  run free.
+
+**In the library**, for Wellenblick: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
+waiters without a lock and without starting a program; what cannot be read is None and never 0. `machine::projects()` gives the
+protected and the known projects, each with whether cargo or rustc runs for it outside the slice. `machine::protect`,
+`unprotect`, `set`, `check` (a change that is only tried) and `remember` do what the commands do, and refuse for an agent.
+
+For tests: every place follows the XDG variables, and `WAVE_FACTORY_SLICE` gives the slice another name. Not built, on purpose:
+other systems than Linux, a daemon, cargo's jobserver (a killed process would lose its token), limits for each project, and
+limits for network and disk.
 
 ## 4. The workflow `wave`
 
@@ -456,9 +557,9 @@ as in section 7), or from the one `--run` names:
 
 | Skill | What the desk does with it |
 |---|---|
-| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what it is, how big the waves, what is dangerous on this machine, what is tested by hand), fills in AGENTS.md, areas, first decisions; shows the permission proposal |
+| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what it is, how big the waves, what is dangerous on this machine, what is tested by hand), fills in AGENTS.md, areas, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
 | `plan` | turns wishes and open items into a wave: reads the code first, asks the owner what only they can decide, cuts lanes that do not touch, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go. Never starts it |
-| `wave` | after the owner's go: starts the workflow, offers Wellenblick, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
+| `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers Wellenblick, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
 | `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; updates OPEN, DECISIONS, KNOWN-REDS |
 | `release` | dry, shows it, asks, publish |
 | `look` | starts `wellenblick` for this project in the background and gives the address |

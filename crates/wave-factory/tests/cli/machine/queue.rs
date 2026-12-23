@@ -1,0 +1,285 @@
+//! Who gets a slot and when, and that nobody waits for ever.
+
+use super::{
+    PROGRAM, cargo, holds, list, most, notes, package, protected, ran, runtime, shows, waits,
+};
+use crate::harness::{World, finish, finish_within, pid_in, runs, send, spawn, wait_for, write};
+use std::process::Command;
+use std::time::Duration;
+
+fn started(w: &World, name: &str) -> bool {
+    w.dir.path().join(format!("{name}.pid")).exists()
+}
+
+/// Waits until that many stand in the queue: only then the next one is behind them.
+#[track_caller]
+fn waiting(w: &World, n: usize) {
+    shows(w, &[&format!(", {n} waiting")]);
+    // The first of them has the queue's lock, the others wait for it in the kernel.
+    let line = runtime(w).join("queue.lock");
+    let inode = std::os::unix::fs::MetadataExt::ino(&line.metadata().unwrap());
+    wait_for("the kernel's list", || {
+        let locks = std::fs::read_to_string("/proc/locks").unwrap();
+        let blocked = locks
+            .lines()
+            .filter(|l| l.contains("->") && l.contains(&format!(":{inode} ")));
+        (blocked.count() + 1 >= n).then_some(())
+    });
+}
+
+#[test]
+fn two_cargos_together_never_have_more_than_the_slots() {
+    let w = protected("slots = 2\nreserve_gb = 0");
+    let (wrapper, log) = notes(&w, "sccache");
+    let other = w.root.parent().unwrap().join("other");
+    for root in [&w.root, &other] {
+        let members = ["a", "b", "c", "d"];
+        write(
+            &root.join("Cargo.toml"),
+            "[workspace]\nresolver = \"3\"\nmembers = [\"a\", \"b\", \"c\", \"d\"]\n",
+        );
+        for name in members {
+            let toml =
+                format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n");
+            write(&root.join(name).join("Cargo.toml"), &toml);
+            write(&root.join(name).join("src/lib.rs"), "#[test]\nfn t() {}\n");
+        }
+    }
+    let line = "cargo test -q --lib --workspace";
+    let key = format!(
+        "CARGO_TARGET_{}_UNKNOWN_LINUX_GNU_RUNNER",
+        std::env::consts::ARCH.to_uppercase()
+    );
+    let both = [&w.root, &other].map(|root| {
+        let mut command = cargo(&w, line);
+        // The same script for both, so that tests count beside compilers.
+        command
+            .current_dir(root)
+            .env("WAVE_FACTORY_PROJECT", &w.root);
+        spawn(command.env("RUSTC_WRAPPER", &wrapper).env(&key, &wrapper))
+    });
+    for child in both {
+        finish(child).expect(0, &["1 passed"]);
+    }
+    let (most, all) = most(&log);
+    assert_eq!(
+        all, 16,
+        "a compiler and a test program for each crate, all through the wrapper that was set"
+    );
+    assert_eq!(most, 2);
+}
+
+#[test]
+fn who_came_first_is_served_first_and_a_killed_one_gives_its_slot_back() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    // Its program would go on for longer than this test waits.
+    let pid = w.dir.path().join("first.pid");
+    let script = format!("echo $$ > '{}'; exec sleep 300", pid.display());
+    let mut first = w.program(&w.root, &["slot", "sh", "-c", &script]);
+    let mut first = spawn(first.env("WAVE_FACTORY_AGENT", "first"));
+    let program = pid_in(&pid);
+    let (second, second_go) = holds(&w, "second");
+    waiting(&w, 1);
+    let (mut gone, _) = holds(&w, "gone");
+    waiting(&w, 2);
+    let (last, last_go) = holds(&w, "last");
+    waiting(&w, 3);
+    let seen = shows(
+        &w,
+        &[
+            "holds: parser, first: sh (pid ",
+            "waits: parser, second: sh",
+        ],
+    );
+    assert!(
+        seen.contains(&format!("(pid {}, since", first.id())),
+        "{seen}"
+    );
+    assert!(!started(&w, "second"));
+
+    // One that is killed while it waits holds nobody up.
+    send(gone.id(), "KILL");
+    gone.wait().unwrap();
+    send(first.id(), "KILL");
+    first.wait().unwrap();
+    pid_in(&w.dir.path().join("second.pid"));
+    let gone = || (!runs(program)).then_some(());
+    let ended = std::panic::catch_unwind(|| wait_for("the end of the killed one's program", gone));
+    if ended.is_err() {
+        send(program, "KILL");
+    }
+    ended.unwrap();
+    assert!(!started(&w, "last") && !started(&w, "gone"));
+    std::fs::write(second_go, "").unwrap();
+    finish(second).expect(0, &[]);
+    pid_in(&w.dir.path().join("last.pid"));
+    std::fs::write(last_go, "").unwrap();
+    finish(last).expect(0, &[]);
+    let left = std::fs::read_dir(runtime(&w)).unwrap();
+    let left = left.filter(|f| {
+        f.as_ref()
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("wait-")
+    });
+    assert_eq!(left.count(), 0, "nobody's place in the queue stays");
+}
+
+/// Settings that ask for as much free memory as may be asked for: a computer that runs these tests has less.
+fn no_room() -> Option<String> {
+    let kb = |name: &str| -> u64 {
+        let text = std::fs::read_to_string("/proc/meminfo").unwrap();
+        let line = text.lines().find(|l| l.starts_with(name)).unwrap();
+        line.split_whitespace().nth(1).unwrap().parse().unwrap()
+    };
+    let all = (kb("MemTotal:") * 1024).div_ceil(1 << 30);
+    if kb("MemAvailable:") >> 20 >= all - 1 {
+        eprintln!("not tested: nearly all of this computer's memory is free");
+        return None;
+    }
+    Some(format!("memory_gb = {all}\nreserve_gb = {}", all - 1))
+}
+
+/// A test holds a slot and waits for cargo's lock on a build folder; the cargo that has the lock waits for a slot. Its
+/// three crates have to wait only once.
+#[track_caller]
+fn gets_out_of_a_standstill(settings: &str) {
+    let w = protected(settings);
+    let (ready, go) = (w.dir.path().join("test.pid"), w.dir.path().join("go"));
+    let test = format!(
+        "#[test]\nfn builds() {{\n    let done = std::process::Command::new(\"sh\")\n        \
+         .args([\"-c\", r#\"{}; cargo build -q --release\"#]).status().unwrap();\n    assert!(done.success());\n}}\n",
+        waits(&ready, &go)
+    );
+    let main = "fn main() {}\n";
+    package(
+        &w.root,
+        &[
+            ("src/lib.rs", ""),
+            ("src/bin/one.rs", main),
+            ("src/bin/two.rs", main),
+            ("tests/it.rs", &test),
+        ],
+    );
+    let first = spawn(&mut cargo(&w, "cargo test -q --test it"));
+    pid_in(&ready);
+    let second = spawn(&mut cargo(&w, "cargo build --release -j 1"));
+    waiting(&w, 1);
+    std::fs::write(go, "").unwrap();
+    let start = std::time::Instant::now();
+    let second = finish_within(second, 60).expect(0, &["Finished"]);
+    finish_within(first, 60).expect(0, &["1 passed"]);
+    assert_eq!(
+        second.err.matches("does not get on").count(),
+        1,
+        "{}",
+        second.err
+    );
+    let took = start.elapsed().as_secs();
+    assert!(
+        (5..30).contains(&took),
+        "one wait of ten seconds and not three: {took} s"
+    );
+}
+
+#[test]
+fn a_test_that_waits_for_a_waiting_cargo_does_not_stop_everything() {
+    gets_out_of_a_standstill("slots = 1\nreserve_gb = 0");
+}
+
+#[test]
+fn nor_does_it_with_free_slots_and_too_little_memory() {
+    if let Some(no_room) = no_room() {
+        gets_out_of_a_standstill(&format!("slots = 16\n{no_room}"));
+    }
+}
+
+/// The owner's change reaches also those that wait already.
+#[test]
+fn more_and_fewer_slots_count_from_now_on() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    let slots = |n: &str| w.run(&["machine", "set", "--slots", n]).expect(0, &[]);
+    let (mut first, first_go) = holds(&w, "first");
+    pid_in(&w.dir.path().join("first.pid"));
+    let (second, second_go) = holds(&w, "second");
+    waiting(&w, 1);
+    slots("2");
+    pid_in(&w.dir.path().join("second.pid"));
+    assert!(first.try_wait().unwrap().is_none(), "it still has its slot");
+    // Two run and one is allowed: when one of them ends there is no slot for a third.
+    slots("1");
+    let (third, third_go) = holds(&w, "third");
+    waiting(&w, 1);
+    std::fs::write(first_go, "").unwrap();
+    finish(first).expect(0, &[]);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!started(&w, "third"));
+    std::fs::write(second_go, "").unwrap();
+    let second = finish(second).expect(0, &[]);
+    assert_eq!(
+        second.err, "",
+        "it had a slot, and did not start for a standstill"
+    );
+    pid_in(&w.dir.path().join("third.pid"));
+    std::fs::write(third_go, "").unwrap();
+    finish(third).expect(0, &[]);
+}
+
+#[test]
+fn without_room_nothing_new_starts_but_one_always_does() {
+    let Some(no_room) = no_room() else {
+        return;
+    };
+    let w = protected(&format!("slots = 8\n{no_room}"));
+    let (first, first_go) = holds(&w, "first");
+    pid_in(&w.dir.path().join("first.pid"));
+    let (second, second_go) = holds(&w, "second");
+    waiting(&w, 1);
+    // Many looks of the one that waits.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!started(&w, "second"));
+    std::fs::write(first_go, "").unwrap();
+    finish(first).expect(0, &[]);
+    pid_in(&w.dir.path().join("second.pid"));
+    // With room the next one starts beside it.
+    list(&w, "slots = 8\nreserve_gb = 0");
+    let (third, third_go) = holds(&w, "third");
+    pid_in(&w.dir.path().join("third.pid"));
+    for (child, go) in [(second, second_go), (third, third_go)] {
+        std::fs::write(go, "").unwrap();
+        finish(child).expect(0, &[]);
+    }
+}
+
+#[test]
+fn a_slot_ends_with_its_program_and_a_waiting_one_with_its_cargo() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    // What a program leaves running has no slot.
+    let daemon = w.dir.path().join("daemon");
+    let script = format!(
+        "setsid sleep 60 >/dev/null 2>&1 & echo $! > '{}'",
+        daemon.display()
+    );
+    ran(&mut w.program(&w.root, &["slot", "sh", "-c", &script])).expect(0, &[]);
+    let left = pid_in(&daemon);
+    assert!(runs(left));
+    shows(&w, &["slots: 1, 0 held"]);
+    send(left, "KILL");
+
+    let (holder, go) = holds(&w, "holder");
+    pid_in(&w.dir.path().join("holder.pid"));
+    // As cargo starts it, which is then killed.
+    let never = w.dir.path().join("never");
+    let script = format!("'{PROGRAM}' slot touch '{}'; true", never.display());
+    let mut command = Command::new("sh");
+    w.prepare(command.current_dir(&w.root).args(["-c", &script]));
+    let mut parent = spawn(&mut command);
+    waiting(&w, 1);
+    send(parent.id(), "KILL");
+    parent.wait().unwrap();
+    shows(&w, &[", 0 waiting"]);
+    std::fs::write(go, "").unwrap();
+    finish(holder).expect(0, &[]);
+    assert!(!never.exists());
+}

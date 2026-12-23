@@ -208,6 +208,10 @@ fn what_the_owner_decides_is_asked_and_nothing_allows_it() {
     }
     for command in [
         "wave-factory release dry 1.0.0",
+        "wave-factory machine set --slots 1",
+        "wave-factory machine protect .",
+        "wave-factory shell -- git push",
+        "wave-factory slot git push",
         "git merge int/001",
         "git commit -m Notes",
         "git add .",
@@ -358,6 +362,7 @@ fn is_asked_about(root: &str) {
         format!("{git} rm src/a.rs"),
         format!("{git} rm -r --cached src/old-format"),
         "nice -n 19 cargo test -p parser publish".into(),
+        "wave-factory machine".into(),
         "git log -3".into(),
     ] {
         assert!(rules.is_free(&command), "{command}");

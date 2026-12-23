@@ -6,6 +6,7 @@ mod gate;
 mod harness;
 mod init;
 mod locks;
+mod machine;
 mod merge;
 mod merge_safety;
 mod permissions;

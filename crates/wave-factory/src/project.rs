@@ -7,8 +7,6 @@ use crate::git;
 use crate::transcripts::labels::INTEGRATOR;
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::fs::Permissions;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
 /// The file in a lane's worktree that says which lane it is.
@@ -153,16 +151,7 @@ impl Project {
     /// Makes the state folder, and `locks` in it, before anything is written there. Only its owner gets in: the logs
     /// hold whatever tests and builds print, and whoever can open a lock's file can also hold it.
     pub fn make_state(&self) -> Res<()> {
-        files::make_folder(&self.state)?;
-        let doing = || format!("cannot close {} to other users", self.state.display());
-        let mode = std::fs::metadata(&self.state)
-            .or_broken(doing)?
-            .permissions()
-            .mode();
-        if mode & 0o077 != 0 {
-            std::fs::set_permissions(&self.state, Permissions::from_mode(0o700))
-                .or_broken(doing)?;
-        }
+        files::make_private_folder(&self.state)?;
         files::make_folder(&self.state.join("locks"))
     }
 
@@ -286,33 +275,53 @@ pub fn main_checkout(dir: &Path) -> Res<PathBuf> {
 
 /// `${XDG_STATE_HOME:-~/.local/state}`.
 pub fn state_home() -> Res<PathBuf> {
+    xdg_home("XDG_STATE_HOME", ".local/state", "the state")
+}
+
+/// `${XDG_CONFIG_HOME:-~/.config}`.
+pub fn config_home() -> Res<PathBuf> {
+    xdg_home("XDG_CONFIG_HOME", ".config", "machine.toml")
+}
+
+/// The folder that `key` names, else the one below the home folder.
+fn xdg_home(key: &str, below_home: &str, what: &str) -> Res<PathBuf> {
     let set = |key: &str| {
         std::env::var_os(key)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
     };
-    match (set("XDG_STATE_HOME"), set("HOME")) {
-        (Some(state), _) if state.is_absolute() => Ok(state),
-        (Some(state), _) => Err(broken(format!(
-            "XDG_STATE_HOME is {}: want an absolute path",
-            state.display()
+    match (set(key), set("HOME")) {
+        (Some(folder), _) if folder.is_absolute() => Ok(folder),
+        (Some(folder), _) => Err(broken(format!(
+            "{key} is {}: want an absolute path",
+            folder.display()
         ))),
-        (None, Some(home)) => Ok(home.join(".local/state")),
-        (None, None) => Err(broken(
-            "neither XDG_STATE_HOME nor HOME is set: there is no place for the state",
-        )),
+        (None, Some(home)) => Ok(home.join(below_home)),
+        (None, None) => Err(broken(format!(
+            "neither {key} nor HOME is set: there is no place for {what}"
+        ))),
     }
+}
+
+/// The folder for all that the factory keeps outside of projects: each has a folder in it, see [`state_dir`].
+pub fn state_root() -> Res<PathBuf> {
+    Ok(below(&state_home()?))
+}
+
+fn below(home: &Path) -> PathBuf {
+    home.join("wave-factory")
 }
 
 /// The folder below `home` for what is never committed: the same for every worktree, another one for every main
 /// checkout.
 pub fn state_dir(home: &Path, name: &str, main_checkout: &Path) -> PathBuf {
-    let hash = format!(
-        "{:016x}",
-        fnv1a(main_checkout.as_os_str().as_encoded_bytes())
-    );
-    home.join("wave-factory")
-        .join(format!("{name}-{}", &hash[..8]))
+    below(home).join(format!("{name}-{}", short_hash(main_checkout)))
+}
+
+/// Eight letters that tell this path from others.
+pub fn short_hash(path: &Path) -> String {
+    let hash = format!("{:016x}", fnv1a(path.as_os_str().as_encoded_bytes()));
+    hash[..8].into()
 }
 
 /// FNV-1a, 64 bits.

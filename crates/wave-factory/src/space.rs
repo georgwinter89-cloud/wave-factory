@@ -6,21 +6,48 @@ use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-const GB: u64 = 1 << 30;
+pub const GB: u64 = 1 << 30;
 
-/// Whole gigabytes an ordinary user can still write on the disk of `path`.
-pub fn free_gb(path: &Path) -> Res<u64> {
-    let doing = || format!("cannot read the free space of {}", path.display());
+/// The magic number of a tmpfs, from linux/magic.h.
+const TMPFS: i64 = 0x0102_1994;
+
+/// The file system that holds a path, in bytes.
+pub struct FileSystem {
+    /// What an ordinary user can still write.
+    pub free: u64,
+    pub used: u64,
+    /// It is memory, and no disk.
+    pub is_memory: bool,
+}
+
+pub fn file_system(path: &Path) -> Res<FileSystem> {
+    let doing = || format!("cannot read the space of {}", path.display());
     let name = CString::new(path.as_os_str().as_bytes()).or_broken(doing)?;
-    // SAFETY: statvfs is plain numbers, for which zero is valid; name and the struct outlive the call.
+    // SAFETY: statfs is plain numbers, for which zero is valid; name and the struct outlive the call.
     let stat = unsafe {
-        let mut stat: libc::statvfs = std::mem::zeroed();
-        if libc::statvfs(name.as_ptr(), &mut stat) != 0 {
+        let mut stat: libc::statfs = std::mem::zeroed();
+        if libc::statfs(name.as_ptr(), &mut stat) != 0 {
             return Err(io::Error::last_os_error()).or_broken(doing);
         }
         stat
     };
-    Ok(stat.f_bavail.saturating_mul(stat.f_frsize) / GB)
+    // The unit of the counts; a file system that names none counts in its usual blocks.
+    let block = if stat.f_frsize > 0 {
+        stat.f_frsize
+    } else {
+        stat.f_bsize
+    } as u64;
+    let bytes = |blocks: u64| blocks.saturating_mul(block);
+    Ok(FileSystem {
+        free: bytes(stat.f_bavail),
+        used: bytes(stat.f_blocks.saturating_sub(stat.f_bfree)),
+        is_memory: stat.f_type as i64 == TMPFS,
+    })
+}
+
+/// Whole gigabytes an ordinary user can still write on the disk of `path`.
+pub fn free_gb(path: &Path) -> Res<u64> {
+    Ok(file_system(path)?.free / GB)
 }
 
 /// Refuses when the disk of one of `paths` has less than `min_gb` free, and names each of them.
@@ -45,6 +72,14 @@ pub fn need_free(min_gb: u64, paths: &[&Path]) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_folder_in_memory_is_memory() {
+        assert!(!file_system(Path::new("/proc")).unwrap().is_memory);
+        // Every Linux has this one in memory.
+        assert!(file_system(Path::new("/dev/shm")).unwrap().is_memory);
+        assert!(file_system(Path::new("/nowhere")).is_err());
+    }
 
     #[test]
     fn every_disk_counts() {

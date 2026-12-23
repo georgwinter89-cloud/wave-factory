@@ -9,6 +9,8 @@ use crate::desk;
 use crate::fail::{OrBroken, Res, broken, refused};
 use crate::files;
 use crate::git;
+use crate::machine;
+use crate::names::plain_name;
 use crate::out;
 use crate::project::{self, Lane, OWN_FILES, Project};
 use crate::workspaces;
@@ -57,6 +59,10 @@ pub fn init(name: Option<&str>) -> Res<u8> {
     // Claude Code passes over a folder that is not there when it reads the settings.
     worktree::make_folder(&p)?;
     permissions::print(&p);
+    // The project is set up by now: what is wrong with this computer's settings must not look as if it were not.
+    if let Err(e) = machine::remember(&p.root).and_then(|()| machine::propose(&p.root)) {
+        out::say(format!("the shared memory limit cannot be offered: {e}"));
+    }
     out::say(
         "next: read wave-factory.toml and AGENTS.md, fill them in, and commit all of it before the first wave",
     );
@@ -173,21 +179,15 @@ fn values(place: &Place, name: Option<&str>, cargo: &Cargo) -> Res<Values> {
     Ok(values)
 }
 
-/// The folder's name with a dash for everything a project's name cannot have, a space for example.
+/// The project's name, after its folder.
 fn name_from(folder: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
-    let words: Vec<&str> = folder
-        .split(|c| !plain(c))
-        .filter(|w| !w.is_empty())
-        .collect();
-    let name = words.join("-");
-    let name = name.trim_start_matches(['.', '-']);
+    let name = plain_name(folder);
     if !name.is_empty() && name != folder {
         out::say(format!(
             "the project is called {name}, after its folder; `--name` gives it another name"
         ));
     }
-    name.into()
+    name
 }
 
 fn main_branch(root: &Path) -> Res<String> {

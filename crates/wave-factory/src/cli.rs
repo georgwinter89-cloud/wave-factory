@@ -1,18 +1,21 @@
 //! The command line.
 
 use crate::config::Part;
-use crate::fail::{Fail, Res};
+use crate::fail::{Fail, Res, broken};
 use crate::project::Project;
 use crate::{
-    device, doctor, gate, init, merge, out, precheck, reds, release, resume, wavefile, worktree,
+    device, doctor, gate, init, machine, merge, out, precheck, reds, release, resume, wavefile,
+    worktree,
 };
 use clap::{Parser, Subcommand, ValueEnum};
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// Builds a Rust project with waves of parallel agents.
 ///
 /// Exit codes: 0 good, 1 red or refused by a check, 2 wrong use or a broken setup, 128 and more stopped by a signal.
+/// `shell` and `slot` end as their command does.
 #[derive(Parser)]
 #[command(name = "wave-factory", version)]
 struct Cli {
@@ -81,6 +84,42 @@ enum Commands {
     /// A version for the public
     #[command(subcommand)]
     Release(ReleaseCommands),
+    /// What all projects on this computer share: one memory limit and one queue; alone it shows who uses them
+    Machine {
+        #[command(subcommand)]
+        command: Option<MachineCommands>,
+    },
+    /// Run a line as Claude Code would, but within the shared memory limit; CLAUDE_CODE_SHELL_PREFIX leads here
+    Shell {
+        /// The whole line, as one word
+        #[arg(allow_hyphen_values = true)]
+        line: OsString,
+    },
+    /// Wait for a free slot, then run a compiler or a test program; cargo calls it for each of them
+    Slot {
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        program: Vec<OsString>,
+    },
+}
+
+#[derive(Subcommand)]
+enum MachineCommands {
+    /// Change the settings for this computer, after the owner's yes; what is not named stays
+    Set {
+        /// The memory limit for all protected projects together; 0 = 70 percent of the computer's memory
+        #[arg(long, value_name = "N")]
+        memory_gb: Option<u64>,
+        /// How many compilers and test programs run at once; 0 = the number of cores
+        #[arg(long, value_name = "N")]
+        slots: Option<usize>,
+        /// How much memory has to be free before another one starts
+        #[arg(long, value_name = "N")]
+        reserve_gb: Option<u64>,
+    },
+    /// Put a project's commands under the limit, after the owner's yes: one line in its .claude/settings.local.json
+    Protect { folder: PathBuf },
+    /// Take that back; its commands run free from now on
+    Unprotect { folder: PathBuf },
 }
 
 #[derive(Subcommand)]
@@ -158,7 +197,9 @@ enum ReleaseCommands {
 }
 
 pub fn main() -> ExitCode {
-    let code = run(Cli::parse().command).unwrap_or_else(|fail| {
+    let words: Vec<OsString> = std::env::args_os().collect();
+    let done = machine::called_as_link(&words).unwrap_or_else(|| run(Cli::parse().command));
+    let code = done.unwrap_or_else(|fail| {
         out::note(fail.to_string());
         fail.code()
     });
@@ -185,7 +226,14 @@ fn run(command: Commands) -> Res<u8> {
             out::plain(serde_json::to_string_pretty(&p.full_config()).expect("plain data"));
             Ok(0)
         }
-        Commands::Plan { file } => wavefile::plan(&Project::here()?, &file),
+        Commands::Plan { file } => {
+            let p = Project::here()?;
+            // Only a list of what the owner can protect: a plan is good without it.
+            if let Err(e) = machine::remember(&p.root) {
+                out::note(e.to_string());
+            }
+            wavefile::plan(&p, &file)
+        }
         Commands::Resume {
             wave,
             run,
@@ -209,20 +257,29 @@ fn run(command: Commands) -> Res<u8> {
                 WorktreeCommands::Remove { wave } => worktree::remove(&p, &wave),
             }
         }
-        Commands::Precheck => check(precheck::precheck(&Project::here()?)),
+        Commands::Precheck => {
+            let p = Project::here()?;
+            machine::enter(&p.root);
+            check(precheck::precheck(&p))
+        }
         Commands::Gate { part, wave } => {
             let part = match part {
                 GatePart::A => Some(Part::A),
                 GatePart::B => Some(Part::B),
                 GatePart::All => None,
             };
-            check(gate::gate(&Project::here()?, part, &wave))
+            let p = Project::here()?;
+            machine::enter(&p.root);
+            check(gate::gate(&p, part, &wave))
         }
         Commands::Reds { command } => {
             let p = Project::here()?;
             match command {
                 None | Some(RedsCommands::List) => reds::list(&p),
-                Some(RedsCommands::Rerun { command }) => reds::rerun(&p, &command),
+                Some(RedsCommands::Rerun { command }) => {
+                    machine::enter(&p.root);
+                    reds::rerun(&p, &command)
+                }
                 Some(RedsCommands::Overdue) => reds::overdue(&p),
                 Some(RedsCommands::Check) => reds::check(&p),
             }
@@ -258,5 +315,34 @@ fn run(command: Commands) -> Res<u8> {
                 } => release::publish(&p, &version, &owner_said),
             }
         }
+        Commands::Machine { command } => {
+            let said = match command {
+                None => return machine::print(),
+                Some(MachineCommands::Set {
+                    memory_gb: None,
+                    slots: None,
+                    reserve_gb: None,
+                }) => {
+                    return Err(broken(
+                        "nothing to set: give --memory-gb, --slots or --reserve-gb",
+                    ));
+                }
+                Some(MachineCommands::Set {
+                    memory_gb,
+                    slots,
+                    reserve_gb,
+                }) => machine::set(&machine::Change {
+                    memory_gb,
+                    slots,
+                    reserve_gb,
+                }),
+                Some(MachineCommands::Protect { folder }) => machine::protect(&folder),
+                Some(MachineCommands::Unprotect { folder }) => machine::unprotect(&folder),
+            };
+            said?.iter().for_each(out::say);
+            Ok(0)
+        }
+        Commands::Shell { line } => machine::shell(&line),
+        Commands::Slot { program } => machine::slot(&program),
     }
 }

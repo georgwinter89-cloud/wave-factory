@@ -365,3 +365,43 @@ worktrees away, except those with work that is not merged or with files of their
 
 **It takes too much of your limits.** Take a smaller size, fewer lanes, and a cheaper `scout_model` for the read-only helpers.
 Do not save on checkers: finding a mistake later costs more.
+
+## 14. Several projects at once
+
+Several Claude Code sessions with waves can run on one computer. Each agent keeps to its number of cargo jobs, but nothing
+limits all of them together. When the memory runs out, the system looks for somebody to end, and because all commands of a
+session belong to the app, that can be Claude Code with every session in it.
+
+`wave-factory machine protect <folder>` changes that for a project, after your yes. From the next start of its sessions on,
+every command they run shares **one memory limit** with those of all other protected projects, so that the system ends a build
+and not the app. And their compilers and test programs share **one queue**: when all slots are taken or the memory gets short,
+the next one waits for its turn. When all that have a slot do nothing for ten seconds, perhaps because they wait for that very
+one, it starts beside them. Nobody has to do anything for it, a build only takes longer. The command adds one line to the
+project's `.claude/settings.local.json`, nothing else in it changes, and `wave-factory machine unprotect <folder>` takes it back.
+
+- **Who builds?** `wave-factory machine` shows the limit, what is used, who holds a slot and who waits. The desk looks there
+  before it starts a wave.
+- **Another limit.** `wave-factory machine set --memory-gb 24 --slots 12 --reserve-gb 2`. The defaults are 70 percent of the
+  memory, one slot for each core, and 2 GB that stay free. [config.md](config.md) has every key.
+- **A build was ended.** It says that memory was the reason and not the code. Run it again. If it happens often, allow fewer
+  slots, or change the limit: a higher one when the shared limit was the reason, a lower one when the whole computer had no
+  memory left. When a linker or another program inside the build was ended, only that one's own error
+  is there, often with the words "signal: 9".
+- **`wave-factory doctor`** says whether the shell it runs in is under the limit, and what to do when it is not. It also names
+  what fills `/tmp`, which on many systems is memory too.
+
+Good to know:
+
+- Commands of a protected project run in bash, also when your own shell is another one. Functions and aliases of that shell
+  may be missing there.
+- Hooks, the status line and local MCP servers of a session run under the limit too, but builds are ended first.
+- What `cargo run` starts takes no slot, because it may be a server. Doc tests are compiled outside the queue, and so is C code.
+- A test that starts cargo has one slot for everything it does, however many compilers that are.
+- `cargo nextest` starts each test on its own, so each waits for a slot, and it counts the wait as the test's time: give its
+  time limits some room.
+- A wrapper such as sccache, or a runner of your own, keeps working inside the slot. Only what a command sets with
+  `cargo --config` is not seen. Only C code that a build
+  script compiles no longer finds sccache by itself: set `CC="sccache cc"` for that.
+- What you start in a terminal of your own is not under the limit, with the exception of `wave-factory gate`,
+  `wave-factory precheck` and `wave-factory reds rerun`.
+- It needs a Linux with systemd. Without it there is no memory limit, but the queue works.

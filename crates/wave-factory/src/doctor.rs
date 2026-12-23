@@ -2,6 +2,7 @@
 
 use crate::config::FILE;
 use crate::fail::{Fail, Res};
+use crate::machine;
 use crate::out;
 use crate::project::{Project, folder_with_config};
 use crate::space;
@@ -9,7 +10,7 @@ use crate::workspaces;
 use std::process::{Command, Stdio};
 
 /// How a line ends: what to do about it, and whether the factory works without.
-enum State {
+pub enum State {
     Ok(String),
     Missing(String),
     /// Good to have.
@@ -55,6 +56,9 @@ pub fn doctor() -> Res<u8> {
             }
         }
     }
+    let machine = machine::doctor();
+    broken |= machine.broken;
+    lines.extend(machine.lines);
     lines.push(match program("wellenblick", &["--version"], "") {
         (name, State::Missing(_)) => (
             name,

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- One memory limit and one queue for all sessions on a computer: the commands of protected projects share a systemd slice, so
+  that a build is ended for lack of memory and not Claude Code with its sessions, and their compilers and tests wait for a
+  free slot. `wave-factory machine` shows and sets it, `wave-factory machine protect` puts a project under it.
+- `doctor` says whether the project is protected, and names what fills `/tmp` where that is memory.
+
 ## 0.1.0
 
 The first version.
