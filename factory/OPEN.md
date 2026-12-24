@@ -1,21 +1,45 @@
 # Open
 
-What is still to do, one line each: what, where (file or symptom), since when, and who must decide. The desk keeps it: it
-takes in what waves leave open and what the owner reports, and removes what is done.
+What is still to do. The desk keeps it: it takes in what waves leave open and what the owner reports, and removes what is
+done. An entry is one bullet below its group, a line `## <group>`: what, where (file or symptom), since when, and who must
+decide.
 
 ## For the next wave
 
-- Real waves so far were lean ones in a small project of three crates; no full wave has run with real agents.
-- The wave was started from its file, not yet by its name from the installed plugin.
-- The permission proposal of `init` was never tried in a session; which questions remain is not known.
-- No release has gone to the real GitHub yet, only to a local remote with a stand-in for `gh`.
+- Whether Claude Code uses the shell prefix for the agents of a workflow too was never seen in a real session, since
+  2026-12-24: `cat /proc/self/cgroup` there must name `app-wavefactory`.
+- The records do not say which test ran when a program crashed (crates/wave-factory/src/testlog/), since 2026-12-24. Wellenblick
+  therefore compares how many tests a run told of; after a crash in a quiet run any later quiet run turns the row green.
+- Two projects of the same name share one number of used memory (crates/wave-factory/src/machine/state.rs), since 2026-12-24:
+  the slices' names hold only the project's name.
+- When protecting a project fails and is taken back, a `.claude/settings.local.json` that was new for it stays behind, since
+  2026-12-24.
+- The permission proposal of `init` was never tried in a session, since 2026-12-22; which questions remain is not known.
+- No release has gone to the real GitHub yet, only to a local remote with a stand-in for `gh`, since 2026-12-22.
 
 ## Later
 
 - `wave-factory release` raises the version in `Cargo.toml` alone; the one of the plugin is raised by hand.
-- `init`'s permission proposal is more than a hundred lines long; a shorter one that still asks before every push and deletion would
-  be easier to read.
+- `wave-factory release` started by hand in a terminal builds outside the shared limit and the queue.
+- `init`'s permission proposal is more than a hundred lines long; a shorter one that still asks before every push and deletion
+  would be easier to read.
+- A program that is paused in the short moment in which it has `queue.lock` holds up everybody who waits (SPEC 3.5).
+- Compiler flags given with `cargo --config` are not seen when the queue asks which runner holds (SPEC 3.5).
+- Projects without protection leave no test records, so Wellenblick's list of tests stays empty for them.
+- Changed devices and gate steps show on the board only after a restart of Wellenblick.
+- Commits of the desk made directly on the main branch during a wave are not among the changes. In a wave from before the
+  trailer, commits of an earlier run's agents are shown as the desk's.
+- The secret scan knows a private key only by its first line; the lines below it are not recognised alone.
+- The page works out by itself how many cores `automatic` means (web/settings-project.js); the server could send the number.
+- Lines of test output are read in two places: Wellenblick's transcripts and the library's test records.
+- web/report.js repeats a smaller part of what the server's `form()` decides.
+- Test files over the guide of about 400 lines: crates/wave-factory/src/testlog/parse/tests.rs, tests/cli/harness.rs and
+  crates/wellenblick/src/tests/web.rs.
 
 ## Waiting for the owner
 
 - Making the repository public, and the first release.
+- Builds of protected projects get no swap, and their commands always run in bash: the defaults hold until the owner wants
+  something else, since 2026-12-24.
+- Other users who are logged in on the same computer can read Wellenblick's page while it runs, but save nothing: keep it so?
+  Since 2026-12-24.
