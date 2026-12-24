@@ -114,8 +114,8 @@ Some documents are yours to decide on. Wellenblick shows them entry by entry, wi
   the last commit still has it. Nothing is committed: the desk reads the files
   when it plans the next time, and commits them. After that the list is empty.
 - Taking a lane out also takes out the lanes that build on it. A lane comes in only after the one it builds on.
-- A build rule that you switch while a wave runs holds at once for each of its agents that starts after that, and not for those
-  before. The page says so while a wave has started and is not merged; better wait until the wave has ended.
+- The build rules of a wave are those of the commit it started from. One that you switch while it runs holds from the next wave on;
+  the page says so while a wave has started and is not merged.
 - While a wave is being built, its goal and the tasks of its lanes stand there beside those of the next one.
 - Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
   Once it has started, its plan still lists a lane that you took out, as "Out" and without its task.

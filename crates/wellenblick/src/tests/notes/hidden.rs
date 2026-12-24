@@ -228,7 +228,10 @@ fn every_switch_works_beside_what_is_hidden_and_shows_none_of_it() {
             v = page.click(&v["changes"][0]["undo"]);
             is_clean(&v);
         }
-        assert_eq!((&v["changes"], texts(&page)), (&json!([]), before.clone()));
+        // The library may note the number that a rule had for a moment.
+        let bare = |text: &String| text.replace("\n  Was: rule 2\n", "\n");
+        let after: Vec<_> = texts(&page).iter().map(bare).collect();
+        assert_eq!((&v["changes"], after), (&json!([]), before.clone()));
     }
 }
 

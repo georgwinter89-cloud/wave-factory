@@ -746,8 +746,8 @@ or a relative `XDG_STATE_HOME`.
   started (no branch, no gate, not merged), always those of the main checkout: a point fixed or open, with the owner's answer to
   a question; a point for the next wave or for later; an answer to a point that waits for the owner; what the owner saw when
   trying something; a rule in force or proposed; a lane in or out, with those that build on it; the wave's size. What needs
-  the owner's yes has no switch: the start of a wave, a merge, a release, a push. Agents read the build rules when they start, so
-  the page of the rules says while a wave is being built that a click reaches its later agents only. The page of plans has the
+  the owner's yes has no switch: the start of a wave, a merge, a release, a push. The rules of a wave are those of its base, so
+  the page of the rules says while a wave is being built that a click holds from the next one on. The page of plans has the
   goal, the lanes and their texts of the wave that is being built and of the next one.
 - The answer about the notes is kept until one of its files, the checked out commit or a branch changes; a question without a
   change starts no git. Where git keeps its branches in a way of which this program does not know the files, git is asked each time.
