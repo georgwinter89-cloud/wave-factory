@@ -1,11 +1,27 @@
 //! `slot`, and cargo sent through it by `shell`.
 
+mod given;
+
 use super::{
     PROGRAM, cargo, holds, link, list, most, notes, package, protected, protected_in, ran,
     settings_file, shell,
 };
-use crate::harness::{Ran, finish, pid_in, send, spawn, write};
+use crate::harness::{Ran, World, finish, pid_in, send, spawn, write};
+use std::path::Path;
 use std::process::Command;
+
+/// Runs it without the queue and then with it, and tells it which: what cargo does alone is the measure.
+fn without_and_with_the_queue(w: &World, mut run: impl FnMut(bool)) {
+    write(&settings_file(w), "");
+    run(false);
+    list(w, "slots = 1\nreserve_gb = 0");
+    run(true);
+}
+
+/// How many programs a script of [`notes`] has started.
+fn count(log: &Path) -> usize {
+    if log.exists() { most(log).1 } else { 0 }
+}
 
 #[test]
 fn a_question_and_cargo_run_need_no_slot() {
@@ -184,22 +200,17 @@ fn a_runner_whose_condition_hangs_on_the_flags_is_found() {
         let runs = format!("[target.'cfg(mine)']\nrunner = \"{}\"\n", runner.display());
         write(&w.root.join(".cargo/config.toml"), &format!("{own}{runs}"));
         write(&w.dir.path().join("cargo/config.toml"), home);
-        for protected in [false, true] {
-            if protected {
-                list(&w, "slots = 1\nreserve_gb = 0");
-            } else {
-                write(&settings_file(&w), "");
-            }
+        without_and_with_the_queue(&w, |protected| {
             let mut command = cargo(&w, "cargo test -q --lib");
             finish(spawn(command.env(key, value))).expect(0, &["1 passed"]);
-            let now = if log.exists() { most(&log).1 } else { 0 };
+            let now = count(&log);
             assert_eq!(
                 now - before,
                 usize::from(uses),
                 "{case}, protected: {protected}"
             );
             before = now;
-        }
+        });
     }
 }
 

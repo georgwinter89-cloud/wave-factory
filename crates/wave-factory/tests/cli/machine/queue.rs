@@ -1,14 +1,36 @@
 //! Who gets a slot and when, and that nobody waits for ever.
 
-use super::{
-    PROGRAM, cargo, holds, list, most, notes, package, protected, ran, runtime, shows, waits,
-};
+mod paused;
+
+use super::{PROGRAM, cargo, list, most, notes, package, protected, ran, runtime, shows, waits};
 use crate::harness::{World, finish, finish_within, pid_in, runs, send, spawn, wait_for, write};
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 use std::time::Duration;
 
 fn started(w: &World, name: &str) -> bool {
     w.dir.path().join(format!("{name}.pid")).exists()
+}
+
+/// Shell words that compute until `go` is there. Whoever sleeps instead stands still for the queue, and after ten seconds the
+/// next one starts beside it: on a busy computer a test needs longer than that. They end with the test, too.
+fn computes(w: &World, go: &Path) -> String {
+    format!(
+        "while [ ! -e '{}' ] && [ -d '{}' ] && kill -0 {}; do :; done",
+        go.display(),
+        w.root.display(),
+        std::process::id()
+    )
+}
+
+/// A program that has a slot and works until `go` is there. It writes its number into the file `<name>.pid`.
+fn works(w: &World, name: &str) -> (Child, PathBuf) {
+    let at = |end: &str| w.dir.path().join(format!("{name}.{end}"));
+    let go = at("go");
+    let script = format!("echo $$ > '{}'; {}", at("pid").display(), computes(w, &go));
+    let mut slot = w.program(&w.root, &["slot", "sh", "-c", &script]);
+    let child = spawn(slot.env("WAVE_FACTORY_AGENT", name));
+    (child, go)
 }
 
 /// Waits until that many stand in the queue: only then the next one is behind them.
@@ -74,15 +96,16 @@ fn who_came_first_is_served_first_and_a_killed_one_gives_its_slot_back() {
     let w = protected("slots = 1\nreserve_gb = 0");
     // Its program would go on for longer than this test waits.
     let pid = w.dir.path().join("first.pid");
-    let script = format!("echo $$ > '{}'; exec sleep 300", pid.display());
+    let never = computes(&w, &w.dir.path().join("never"));
+    let script = format!("echo $$ > '{}'; {never}", pid.display());
     let mut first = w.program(&w.root, &["slot", "sh", "-c", &script]);
     let mut first = spawn(first.env("WAVE_FACTORY_AGENT", "first"));
     let program = pid_in(&pid);
-    let (second, second_go) = holds(&w, "second");
+    let (second, second_go) = works(&w, "second");
     waiting(&w, 1);
-    let (mut gone, _) = holds(&w, "gone");
+    let (mut gone, _) = works(&w, "gone");
     waiting(&w, 2);
-    let (last, last_go) = holds(&w, "last");
+    let (last, last_go) = works(&w, "last");
     waiting(&w, 3);
     let seen = shows(
         &w,
@@ -130,13 +153,13 @@ fn who_came_first_is_served_first_and_a_killed_one_gives_its_slot_back() {
 #[test]
 fn one_that_is_paused_holds_nobody_up() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    let (first, first_go) = holds(&w, "first");
+    let (first, first_go) = works(&w, "first");
     pid_in(&w.dir.path().join("first.pid"));
-    let (second, second_go) = holds(&w, "second");
+    let (second, second_go) = works(&w, "second");
     waiting(&w, 1);
-    let (paused, paused_go) = holds(&w, "paused");
+    let (paused, paused_go) = works(&w, "paused");
     waiting(&w, 2);
-    let (last, last_go) = holds(&w, "last");
+    let (last, last_go) = works(&w, "last");
     waiting(&w, 3);
     send(paused.id(), "STOP");
     let done = std::panic::catch_unwind(|| {
@@ -262,16 +285,16 @@ fn builds_go_on_without_the_queue_and_that_is_said() {
 fn more_and_fewer_slots_count_from_now_on() {
     let w = protected("slots = 1\nreserve_gb = 0");
     let slots = |n: &str| w.run(&["machine", "set", "--slots", n]).expect(0, &[]);
-    let (mut first, first_go) = holds(&w, "first");
+    let (mut first, first_go) = works(&w, "first");
     pid_in(&w.dir.path().join("first.pid"));
-    let (second, second_go) = holds(&w, "second");
+    let (second, second_go) = works(&w, "second");
     waiting(&w, 1);
     slots("2");
     pid_in(&w.dir.path().join("second.pid"));
     assert!(first.try_wait().unwrap().is_none(), "it still has its slot");
     // Two run and one is allowed: when one of them ends there is no slot for a third.
     slots("1");
-    let (third, third_go) = holds(&w, "third");
+    let (third, third_go) = works(&w, "third");
     waiting(&w, 1);
     std::fs::write(first_go, "").unwrap();
     finish(first).expect(0, &[]);
@@ -294,9 +317,9 @@ fn without_room_nothing_new_starts_but_one_always_does() {
         return;
     };
     let w = protected(&format!("slots = 8\n{no_room}"));
-    let (first, first_go) = holds(&w, "first");
+    let (first, first_go) = works(&w, "first");
     pid_in(&w.dir.path().join("first.pid"));
-    let (second, second_go) = holds(&w, "second");
+    let (second, second_go) = works(&w, "second");
     waiting(&w, 1);
     // Many looks of the one that waits.
     std::thread::sleep(Duration::from_millis(300));
@@ -306,7 +329,7 @@ fn without_room_nothing_new_starts_but_one_always_does() {
     pid_in(&w.dir.path().join("second.pid"));
     // With room the next one starts beside it.
     list(&w, "slots = 8\nreserve_gb = 0");
-    let (third, third_go) = holds(&w, "third");
+    let (third, third_go) = works(&w, "third");
     pid_in(&w.dir.path().join("third.pid"));
     for (child, go) in [(second, second_go), (third, third_go)] {
         std::fs::write(go, "").unwrap();
@@ -329,7 +352,7 @@ fn a_slot_ends_with_its_program_and_a_waiting_one_with_its_cargo() {
     shows(&w, &["slots: 1, 0 held"]);
     send(left, "KILL");
 
-    let (holder, go) = holds(&w, "holder");
+    let (holder, go) = works(&w, "holder");
     pid_in(&w.dir.path().join("holder.pid"));
     // As cargo starts it, which is then killed.
     let never = w.dir.path().join("never");

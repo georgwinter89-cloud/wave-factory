@@ -113,6 +113,26 @@ fn dry_shows_everything_and_changes_nothing() {
     assert_eq!(s.state(), before);
 }
 
+/// A release builds like every other command: within the shared limit and queue when the project is protected.
+#[test]
+fn both_build_through_the_queue_of_a_protected_project() {
+    // It is asked only when the build runs, in the environment that the build gets.
+    let build = "[release]\n\
+        build = \"mkdir -p target/dist && echo wrapper=$RUSTC_WRAPPER > target/dist/parser.txt\"\n\
+        artifacts = [\"target/dist/*.txt\"]\n";
+    let s = Site::new(build);
+    let seen = || std::fs::read_to_string(s.w.root.join("target/dist/parser.txt")).unwrap();
+    let dry = || s.w.run(&["release", "dry", "0.2.0"]).expect(0, &["GREEN"]);
+    dry();
+    assert_eq!(seen(), "wrapper=\n", "a project that is not protected");
+    crate::machine::list(&s.w, "");
+    dry();
+    assert!(seen().ends_with("/rustc-slot\n"), "{}", seen());
+    s.w.git(&s.w.root, &["clean", "-q", "-d", "-f", "-x", "target"]);
+    s.publish("0.2.0").expect(0, &["released v0.2.0"]);
+    assert!(seen().ends_with("/rustc-slot\n"), "{}", seen());
+}
+
 #[test]
 fn publish_sets_tags_pushes_and_releases() {
     let s = Site::new(RELEASE);

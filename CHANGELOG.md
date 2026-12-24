@@ -49,6 +49,13 @@
 - `wave-factory reds rerun` no longer takes a script's own line like `running all tests` for a test program that ran nothing.
 - Two projects of the same name have a number each for the memory they use: `wave-factory machine` puts the folder behind the name,
   and Wellenblick's settings page shows each number at its project.
+- `wave-factory release dry` and `release publish` build within the shared memory limit and the queue, as the gate does.
+- `wave-factory machine protect` that fails leaves the project as it was: no empty settings file, no folder `.claude`, no line for
+  git.
+- In a protected project a runner, a wrapper or compiler flags given with `cargo --config` count as they do for cargo alone, and
+  a doc test gets the runner of its target.
+- A build that is paused (Ctrl-Z) while it is the first in the queue no longer holds up everybody behind it.
+- The secret scan knows a private key as a whole and no longer only its first line, and finds one whose first line is missing.
 
 ## 0.1.0
 

@@ -36,10 +36,11 @@ impl Seen {
     }
 }
 
-/// Whether all that hold these slots stand still. Only the first in the queue asks, so nobody else writes `file`. It stays
-/// for the next one: after a standstill a cargo has many more compilers to start, and they shall not all wait as long again.
+/// Whether all that hold these slots stand still. Only the first in the queue asks; one that was paused may do so beside it
+/// for a moment, so `file` is written under a name of its own first. It stays for the next one: after a standstill a cargo
+/// has many more compilers to start, and they shall not all wait as long again.
 pub fn is_there(file: &Path, slots: &[PathBuf]) -> Res<bool> {
-    // One that has left no name does not work either: it is signed before anybody else can look.
+    // One without a name was paused, or killed, before it signed. It does not work, so it does not count against a standstill.
     let holders: Vec<Holder> = slots.iter().filter_map(|s| locks::holder(s)).collect();
     let text = files::text(file)?.unwrap_or_default();
     // One half written by a killed program is as good as none: the time then begins anew.
@@ -48,7 +49,7 @@ pub fn is_there(file: &Path, slots: &[PathBuf]) -> Res<bool> {
         let pids: Vec<u32> = holders.iter().map(|h| h.pid).collect();
         seen = look(&holders, &seen, &processes::worked(&pids), clock::now_ms());
         let text = serde_json::to_string(&seen).or_broken(|| "cannot write numbers".into())?;
-        files::replace_private(file, &text)?;
+        files::replace_as(file, &text, 0o600)?;
     }
     let now = clock::now_ms();
     let stands = |h: &Holder| seen.iter().any(|s| s.is(h) && s.at + LONG <= now);

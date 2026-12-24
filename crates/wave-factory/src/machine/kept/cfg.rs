@@ -1,9 +1,9 @@
 //! `cfg(...)` as the name of a table in cargo's config. What holds for a target the compiler says, as it does for cargo: a
 //! list of our own would be wrong for whatever it does not know.
 
-use super::Config;
+use super::{Configs, build_program, split};
 use crate::fail::{OrBroken, Res, broken};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsStr;
 use std::process::{Command, Stdio};
 use toml::Value;
@@ -15,11 +15,12 @@ const DEEPEST: usize = 32;
 pub type Facts = HashSet<String>;
 
 /// Asks the compiler that cargo uses, with the flags that cargo gives it.
-pub fn of(target: &str, configs: &[Config]) -> Res<Facts> {
+pub fn of(target: &str, configs: &Configs) -> Res<Facts> {
     let set = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty());
     let compiler = set("RUSTC")
+        .or_else(|| build_program(&configs.given, "rustc"))
         .or_else(|| set("CARGO_BUILD_RUSTC"))
-        .or_else(|| super::build_program(configs, "rustc"))
+        .or_else(|| build_program(&configs.files, "rustc"))
         .unwrap_or_else(|| "rustc".into());
     let some = flags(target, configs, None);
     let facts = ask(&compiler, target, &some)?;
@@ -48,9 +49,9 @@ fn ask(compiler: &OsStr, target: &str, flags: &[String]) -> Res<Facts> {
     Ok(text.lines().map(String::from).collect())
 }
 
-/// The compiler's flags, from the first of cargo's four places that has some. What the files and the variable of one place
+/// The compiler's flags, from the first of cargo's four places that has some. What the configs and the variable of one place
 /// say is joined. Without `facts` no table with a condition counts.
-fn flags(target: &str, configs: &[Config], facts: Option<&Facts>) -> Vec<String> {
+fn flags(target: &str, configs: &Configs, facts: Option<&Facts>) -> Vec<String> {
     let set = |key: &str| std::env::var(key).ok();
     let words =
         |text: String| -> Vec<String> { text.split_whitespace().map(String::from).collect() };
@@ -62,24 +63,40 @@ fn flags(target: &str, configs: &[Config], facts: Option<&Facts>) -> Vec<String>
     if let Some(all) = set("RUSTFLAGS") {
         return words(all);
     }
-    let of = |table: &Value| -> Vec<String> {
-        let flags = table.get("rustflags").map(super::split).unwrap_or_default();
-        flags.into_iter().map(String::from).collect()
+    let targets = || {
+        let tables = configs.all().filter_map(|c| c.get("target")?.as_table());
+        tables.flatten()
     };
     let is_meant = |name: &str| name == target || facts.is_some_and(|facts| holds(name, facts));
-    let targets = configs
-        .iter()
-        .filter_map(|(_, c)| c.get("target")?.as_table());
-    let targets = targets.flatten().filter(|(name, _)| is_meant(name));
-    let mut own: Vec<String> = targets.flat_map(|(_, table)| of(table)).collect();
+    let names: BTreeSet<&String> = targets().map(|(name, _)| name).collect();
+    let mut own: Vec<String> = Vec::new();
+    for name in names.into_iter().filter(|name| is_meant(name)) {
+        let same = targets().filter(|(other, _)| *other == name);
+        own.extend(merged(same.filter_map(|(_, table)| table.get("rustflags"))));
+    }
     own.extend(set(&super::target_key(target, "RUSTFLAGS")).map_or(Vec::new(), words));
     if !own.is_empty() {
         return own;
     }
-    let build = configs.iter().filter_map(|(_, c)| c.get("build"));
-    let mut own: Vec<String> = build.flat_map(of).collect();
+    let build = configs
+        .all()
+        .filter_map(|c| c.get("build")?.get("rustflags"));
+    let mut own = merged(build);
     own.extend(set("CARGO_BUILD_RUSTFLAGS").map_or(Vec::new(), words));
     own
+}
+
+/// What counts for cargo when several configs have the same key, the first one in front: a text stands for itself, lists are
+/// joined.
+fn merged<'a>(mut values: impl Iterator<Item = &'a Value>) -> Vec<String> {
+    let Some(first) = values.next() else {
+        return Vec::new();
+    };
+    let mut words = split(first);
+    if first.is_array() {
+        words.extend(values.flat_map(split));
+    }
+    words.into_iter().map(String::from).collect()
 }
 
 /// Whether the name is a condition and no target.
@@ -159,7 +176,7 @@ mod tests {
     #[test]
     fn a_condition_is_worked_out_for_this_computer() {
         let target = &super::super::host_targets()[0];
-        let facts = of(target, &[]).unwrap();
+        let facts = of(target, &Configs::default()).unwrap();
         let arch = format!("cfg(all(target_arch = \"{ARCH}\", target_os = \"linux\"))");
         for (text, value) in [
             ("cfg(unix)", true),
@@ -190,7 +207,10 @@ mod tests {
     #[test]
     fn a_flag_of_the_project_and_a_compiler_that_is_not_there_count() {
         let target = &super::super::host_targets()[0];
-        let config = |text: &str| [("/".into(), text.parse().unwrap())];
+        let config = |text: &str| Configs {
+            files: vec![("/".into(), text.parse().unwrap())],
+            ..Configs::default()
+        };
         let flags = "[build]\nrustflags = [\"--cfg\", \"mine\"]\n";
         assert!(holds("cfg(mine)", &of(target, &config(flags)).unwrap()));
         let gone = config("[build]\nrustc = \"/nowhere/rustc\"\n");

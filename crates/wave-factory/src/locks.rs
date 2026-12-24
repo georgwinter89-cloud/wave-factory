@@ -4,7 +4,7 @@
 
 use crate::clock;
 use crate::fail::{OrBroken, Res, broken};
-use crate::files::value_of;
+use crate::files::{self, value_of};
 use crate::out;
 use crate::processes;
 use std::fs::{File, OpenOptions, TryLockError};
@@ -119,6 +119,19 @@ impl Lock {
         Ok(Lock { file })
     }
 
+    /// The same, but a signal whose handler does not restart the call ends the waiting: None. `blocks_on` learns the number
+    /// of the file, see [`number`].
+    pub fn wait_unless_interrupted(path: &Path, blocks_on: impl FnOnce(u64)) -> Res<Option<Lock>> {
+        let doing = || cannot_take(path);
+        let file = open(path)?;
+        blocks_on(file.metadata().or_broken(doing)?.ino());
+        match file.lock() {
+            Ok(()) => Ok(Some(Lock { file })),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(None),
+            Err(e) => Err(e).or_broken(doing),
+        }
+    }
+
     /// Writes who holds it.
     pub fn sign(&mut self, holder: &Holder) -> Res<()> {
         write(&mut self.file, holder).or_broken(|| "cannot write into a lock's file".into())
@@ -169,13 +182,18 @@ fn write(file: &mut File, holder: &Holder) -> io::Result<()> {
     file.write_all(holder.render().as_bytes())
 }
 
+/// The number of the file at `path`, which is made when it is missing. Another file under this name has another one, as long
+/// as anybody still has the first one open.
+pub fn number(path: &Path) -> Res<u64> {
+    let file = open(path)?.metadata().or_broken(|| cannot_take(path))?;
+    Ok(file.ino())
+}
+
 /// Who holds a lock that is held, in words that fit behind "held by" and behind "waiting for it:".
 pub fn describe(path: &Path) -> String {
     // A run that has just got the lock needs a moment to write its name.
     for _ in 0..5 {
-        if let Some(holder) = holder(path)
-            && has_lock(holder.pid, path)
-        {
+        if let Some(holder) = signed_holder(path) {
             return format!(
                 "{} (pid {}, since {})",
                 holder.who,
@@ -206,6 +224,11 @@ pub fn holder(path: &Path) -> Option<Holder> {
     Holder::parse(&text)
 }
 
+/// The same when the one it names really has the lock now. None when whoever has it did not sign: then the text is older.
+pub fn signed_holder(path: &Path) -> Option<Holder> {
+    holder(path).filter(|holder| has_lock(holder.pid, path))
+}
+
 /// Whether anybody holds the lock, without taking it: a probe that takes it could make a starting run wait.
 pub fn is_held(path: &Path) -> Res<bool> {
     let meta = match std::fs::metadata(path) {
@@ -214,7 +237,7 @@ pub fn is_held(path: &Path) -> Res<bool> {
         Err(e) => return Err(e).or_broken(|| format!("cannot read {}", path.display())),
     };
     let (locks, device) = table(path)?;
-    Ok(names(&locks, device, meta.ino()) || holder(path).is_some_and(|h| has_lock(h.pid, path)))
+    Ok(names(&locks, device, meta.ino()) || signed_holder(path).is_some())
 }
 
 /// The files directly in `folder` that are locked by whoever has signed them, by name. While somebody only looks whether a
@@ -229,7 +252,7 @@ pub fn held_in(folder: &Path) -> Res<Vec<(String, Holder)>> {
     let mut held = Vec::new();
     for file in files {
         let file = file.or_broken(doing)?;
-        if let Some(holder) = holder(&file.path()).filter(|h| has_lock(h.pid, &file.path())) {
+        if let Some(holder) = signed_holder(&file.path()) {
             held.push((file.file_name().to_string_lossy().into_owned(), holder));
         }
     }
@@ -308,23 +331,33 @@ fn holding(path: &Path) -> Vec<(u32, String)> {
 
 /// Whether that process has the file open and locked. One that only waits for the lock also has it open, so the
 /// kernel's own note about the descriptor decides.
-fn has_lock(pid: u32, path: &Path) -> bool {
+pub fn has_lock(pid: u32, path: &Path) -> bool {
     let Ok(path) = path.canonicalize() else {
         return false;
     };
-    let Ok(open) = std::fs::read_dir(format!("/proc/{pid}/fd")) else {
-        return false;
-    };
-    open.flatten().any(|fd| {
-        std::fs::read_link(fd.path()).is_ok_and(|target| target == path)
-            && std::fs::read_to_string(format!(
-                "/proc/{pid}/fdinfo/{}",
-                fd.file_name().to_string_lossy()
-            ))
-            .is_ok_and(|info| {
+    open_files(pid).any(|(number, target)| {
+        target == path
+            && std::fs::read_to_string(format!("/proc/{pid}/fdinfo/{number}")).is_ok_and(|info| {
                 info.lines()
                     .any(|l| l.starts_with("lock:") && l.contains("FLOCK"))
             })
+    })
+}
+
+/// Whether that process has a file open that was at `path` and was removed since.
+pub fn has_removed(pid: u32, path: &Path) -> bool {
+    // The kernel puts a word behind the name of such a file.
+    let mut removed = files::real(path).into_os_string();
+    removed.push(" (deleted)");
+    open_files(pid).any(|(_, target)| target == removed)
+}
+
+/// The descriptors of a process and where they lead; none when it has ended or is somebody else's.
+fn open_files(pid: u32) -> impl Iterator<Item = (String, PathBuf)> {
+    let open = std::fs::read_dir(format!("/proc/{pid}/fd"));
+    open.into_iter().flatten().flatten().filter_map(|fd| {
+        let target = std::fs::read_link(fd.path()).ok()?;
+        Some((fd.file_name().to_string_lossy().into_owned(), target))
     })
 }
 

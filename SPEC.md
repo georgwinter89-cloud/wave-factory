@@ -271,7 +271,8 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 - `--wave` takes any name of the form in 4.1, also one that was never planned: outside a wave's worktree it only names the
   record.
 - In a protected project it runs within the shared limit and queue (3.5), also when it was started by hand, and so do
-  `precheck` and `reds rerun`. Part B is for a quiet computer: when somebody holds a slot at its start it says who, and goes on.
+  `precheck`, `reds rerun`, `release dry` and `release publish`. Part B is for a quiet computer: when somebody holds a slot at
+  its start it says who, and goes on.
 - It waits for the gate's lock and says for whom. It refuses a dirty worktree, and too little space on the disk of the
   worktree or of the state folder.
 - Its steps are told where they run, in variables: `WAVE_FACTORY_GATE` (the state folder), `WAVE_FACTORY_WAVE` and
@@ -330,6 +331,12 @@ the names of their files and every line they add, merges included; so do the nam
 address git is set to here, because the release's own commit gets them. Lines that `allow` matches are skipped and counted;
 `forbid` is not applied to `wave-factory.toml`, which holds it.
 
+A private key is one finding as a whole, from its first line to the `-----END ...-----` that fits. Without an end the lines below
+that look like its body belong to it: headers, base64 of 40 characters or more, a shorter last line. Without a first line it is a
+finding when at least three lines on end have exactly 64 or 70 characters of base64 and only the shorter last line and PGP's
+checksum stand between them and an END line of a private key; the scan then names the first of the full lines, and `allow` counts
+for that line and for the last one. Certificates, public keys, lists of hashes and embedded pictures are none.
+
 ### 3.4 Known reds
 
 `factory/KNOWN-REDS.md` holds a table: `| test | message | class | owner | first | last | due | state |`; class load, race,
@@ -385,7 +392,12 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
   and `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along; what a program leaves
   running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
   lock while an older `wait-` file is held gives it back. So who came first is served first, across projects. One whose cargo is
-  gone gives up, and one that is paused (Ctrl-Z) holds up nobody behind it, unless it has the queue's lock already.
+  gone gives up, and one that is paused (Ctrl-Z) holds up nobody behind it.
+- Whoever has `queue.lock` signs it like the other lock files. All who wait share the numbers in `queue.seen`, by which one of
+  them, however many they are, looks twice a second whether the signer is paused. Then it removes the file, and everybody lines up
+  at a new one within about a second. The paused one keeps its `wait-` file: when it goes on it is served by its number, and a slot
+  it was just taking it gives back when it has lost its turn. One that did not sign, as in earlier versions, counts as not
+  paused; a waiting one of an earlier version hangs on the removed file until the paused one goes on, and the others pass it.
 - A slot is given when one is free and the computer and the slice each have `reserve_gb` of memory free. Without room nothing
   new starts, except when no slot is held. Files that the kernel only keeps in memory count as free. Changed settings count
   within a second, also for those that wait.
@@ -396,15 +408,23 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
 - Compilers wait, also clippy's and those of build scripts that use `RUSTC_WRAPPER`; questions such as `rustc -vV` do not. Test
   programs, benchmarks and doc tests wait; what `cargo run` starts does not. A program that runs in a slot takes no second one,
   whatever it starts (`WAVE_FACTORY_SLOT`).
-- A wrapper or a runner that was set, in the environment or in cargo's `config.toml` and what that includes, gets its call
-  inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the flags that cargo gives it
-  (but for those of `cargo --config`); when it does not answer, the program does not start, because the runner may be there to
-  lock it in.
+- A wrapper or a runner that was set, in the environment, in cargo's `config.toml` and what that includes, or with
+  `cargo --config`, gets its call inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the
+  flags that cargo gives it; when it does not answer, the program does not start, because the runner may be there to lock it in.
+- What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
+  cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
+  understood, the program does not start either; nor does it with a config from a pipe, which only cargo could read. A cargo
+  whose file has another name, such as `cargo-1.99`, is known by the variable `CARGO` that it sets. Not covered: `cargo run`,
+  whose program takes cargo's place, so that the line is gone (its compilers are covered); the `--config` of a subcommand of its
+  own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name when
+  `CARGO` was set before to yet another one.
+- The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it.
 - The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
   while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
   the shared limit when the slice was at it, else the memory of the whole computer.
 - Outside the queue: compilers that nobody calls through cargo's wrapper, such as a C compiler or the ones inside `rustdoc`,
-  and commands that set the two variables themselves. The memory limit holds for them all the same.
+  commands that set the two variables themselves, and tests when `cargo --config` names a runner for exactly this target,
+  because cargo then calls that and not ours. The memory limit holds for them all the same.
 
 **`machine protect <folder>`** wants the main checkout of a git project. It writes the script `claude-shell` into the project's
 state folder (3.2), sets `env.CLAUDE_CODE_SHELL_PREFIX` in the project's `.claude/settings.local.json` to its path, and puts
@@ -418,6 +438,9 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
 - The script names the project, because a command may start in a worktree elsewhere. When the program is gone, or an older one
   without `shell` has taken its place, it runs `bash -c` itself. Claude Code takes the value apart at its last ` -`: a state
   folder with that in its path is refused.
+- When it fails after it began to write, it puts back what was there: the settings file, a folder `.claude` it has made, and the
+  line in `.git/info/exclude`. Of a file that somebody else has changed since only our own part goes. The script stays, and the
+  project stays known to `machine::projects()`: alone they do nothing.
 - `unprotect` takes the project off the list and our own entry out of the file; from then on also a running session's commands
   run free.
 

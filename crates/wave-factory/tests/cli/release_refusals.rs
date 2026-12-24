@@ -1,3 +1,5 @@
+mod keys;
+
 use crate::harness::Ran;
 use crate::release::{CHANGES, RELEASE, Site, gated};
 
