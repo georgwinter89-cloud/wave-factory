@@ -76,12 +76,12 @@ These five groups have a meaning, and the owner can switch their points in Welle
 
 ## To try by hand
 
-- [new] Switch a point of the specification, take it back, answer a question. Does the page do what you expect?
+- [works 2026-12-24] Switch a point of the specification, take it back, answer a question. Does the page do what you expect?
   How: `wellenblick --demo --port 8801`, then a bank under "Knowledge", then "Specification"
 - [new] The walk through a finished program, in a project that has no specification yet: does it ask the right things, and not
   too much?
   How: `/wave-factory:spec` in a session of that project
-- [new] Click a test in the list: is it the right file, with the test in it?
+- [works 2026-12-24] Click a test in the list: is it the right file, with the test in it?
   How: the machine "Tests" on the board, then a test
 
 ## Proposed build rules
