@@ -297,7 +297,22 @@ fn rule(now: &Texts, mark: &str, holds: bool) -> Done<Edits> {
     let rule = marked(marks, mark)?;
     let open = receiving(now.open.as_ref(), &Note::Open)?;
     let both = notes::put_back(rules, rule.place.line, open).map_err(refused(""))?;
-    Ok(Edits::one(Note::Open, open, both.open).and(Note::Rules, rules, both.rules))
+    let mut edits = Edits::one(Note::Open, open, both.open).and(Note::Rules, rules, both.rules);
+    edits.said = renumbered(rule.number, all.rules.last().map_or(0, |last| last.number));
+    Ok(edits)
+}
+
+/// What the owner hears when rule `gone` of `last` ones goes: other texts may name the ones behind it by their numbers.
+fn renumbered(gone: usize, last: usize) -> Vec<String> {
+    let first = gone + 1;
+    match last {
+        _ if last < first => Vec::new(),
+        _ if last == first => vec![format!("Rule {first} is rule {gone} now.")],
+        _ => vec![format!(
+            "Rules {first} to {last} are rules {gone} to {} now.",
+            last - 1
+        )],
+    }
 }
 
 /// The file of the wave that has not started, if it is the one that the page means.

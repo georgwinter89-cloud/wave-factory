@@ -35,7 +35,7 @@ NOTES.rules = {
   has: () => allRules(N.data).length > 0,
   waits: () => pointsOf('rules').length,
   draw() {
-    const proposed = pointsOf('rules'), hold = rulesIn(N.data);
+    const proposed = pointsOf('rules'), hold = rulesIn(N.data), { building } = N.data;
     let group = null;
     const row = (r) => {
       const heading = !r.group || r.group === group ? null : WB.el('h4', { class: 'rule-group' }, r.group);
@@ -43,6 +43,8 @@ NOTES.rules = {
       return [heading, ruleRow(true)(r)];
     };
     return [
+      // Every agent reads the rules when it starts, from the very file that a click changes.
+      building && canSwitch() ? WB.el('div', { class: 'card' }, WB.t('notes.rules.running', { wave: building.wave })) : null,
       counted(WB.t('notes.rules.proposed'), proposed.length), ...entries(proposed, 'proposed', ruleRow(false)),
       counted(WB.t('notes.rules.hold'), hold.length), ...entries(hold, 'rules', row).flat(),
     ];

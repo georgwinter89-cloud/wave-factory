@@ -124,16 +124,22 @@ test('to try by hand: works, does not work with a sentence, and back to new', as
 })
 
 test('build rules: a proposal comes into force and goes back, and the server tells of new numbers', async () => {
-  const p = await opened('rules', { post: () => ({ ...notes(), said: ['Rule 3 is now rule 2.'] }) })
+  const p = await opened('rules', { post: () => ({ ...notes(), said: ['Rule 3 is rule 2 now.'] }) })
   assert.match(p.main(), /Proposals1\?Every error names its line\. Also a warning\.nobody wants to search\..*In force2Code✓1\. Search before you write\. Look around\.two versions drift apart\..*Tests✓2\. Never/)
   await p.click(p.at('rule:1:Every error names its line=true'))
-  assert.ok(p.main().includes('Rule 3 is now rule 2.'))
+  assert.ok(p.main().includes('Rule 3 is rule 2 now.'))
   await p.click(p.at('rule:1:Search before you write=false'))
   assert.deepEqual(p.sent(), [{ do: 'rule', mark: 'm:**Every error names its line.** Also a warning. *Why: nobody wants to search.*', holds: true }, { do: 'rule', mark: 'mR1', holds: false }])
 })
 
+test('while a wave is built, the page of the rules says whom a click reaches', async () => {
+  const about = async (over) => (await opened('rules', { state: notes(over) })).main().includes('Wave 003-lists has started')
+  assert.deepEqual([await about({}), await about({ building: null }), await about({ writable: false, why_not: 'why.agent' })], [true, false, false])
+})
+
 test('the waiting wave: lanes, size, and what keeps it from starting', async () => {
   const p = await opened('wave', { post: () => notes() })
+  assert.ok(!p.asked.some((a) => a.path === '/api/document' && a.query.get('key') === 'wave'), 'that one is the plan of the wave on the board')
   assert.match(p.main(), /start it in the chat.*004-pages✓OU The folderpoints of the specification: S4.*CO Colors for codebuilds on DA: take in DA first/)
   assert.match(p.main(), /6 to 12 agents · not with this number of lanes: small.*One point of the specification is still open:S4 What happens when the folder has files\?To the open points/)
   assert.ok('disabled' in p.at('lane:CO=true').attrs && 'disabled' in p.at('size=small').attrs)
@@ -256,6 +262,16 @@ test('an answer from before a change does not undo it', async () => {
   await settle()
   await p.click(p.at('filter:fixed'))
   assert.ok(p.on('spec:1:S3=true'))
+  // None is begun either while a change is on its way: it would be from before that one, and come after it.
+  const [saved, save] = held()
+  p.says.post = () => saved
+  await p.click(p.at('spec:1:S3=false'))
+  const before = p.count('/api/notes')
+  await p.pass(6000)
+  assert.equal(p.count('/api/notes'), before)
+  save(notes())
+  await p.pass(6000)
+  assert.ok(p.on('spec:1:S3=false') && p.count('/api/notes') > before)
 })
 
 test('the keyboard stays on the switch', async () => {

@@ -1,7 +1,7 @@
 //! The project's knowledge files as the page reads them: a fixed list, so that no request can name another file.
 
 use crate::long;
-use crate::notes::Note;
+use crate::notes::{Note, WAVES};
 use crate::redact::Redactor;
 use crate::secrets;
 use crate::source::Source;
@@ -16,7 +16,7 @@ pub const BANKS: [(&str, &str); 8] = [
     ("b:agents", "AGENTS.md"),
     ("b:decisions", "factory/DECISIONS.md"),
     ("b:contracts", "factory/CONTRACTS.md"),
-    ("b:waves", "factory/waves/"),
+    ("b:waves", WAVES),
     ("b:open", "factory/OPEN.md"),
     ("b:reds", "factory/KNOWN-REDS.md"),
     ("b:rules", "factory/BUILD-RULES.md"),
@@ -24,7 +24,7 @@ pub const BANKS: [(&str, &str); 8] = [
 ];
 
 /// The most bytes of a document.
-const MOST: usize = 1 << 20;
+pub const MOST: usize = 1 << 20;
 
 /// A document's first bytes and when it last changed (ms).
 pub type Text = (Vec<u8>, i64);
@@ -45,7 +45,7 @@ pub fn file_of(key: &str, wave: &str) -> Option<String> {
     match key {
         "spec" => return Some("SPEC.md".into()),
         "wave" | "waves" => {
-            return crate::project::plain_name(wave).then(|| format!("factory/waves/{wave}.json"));
+            return crate::project::plain_name(wave).then(|| Note::Wave(wave.into()).path());
         }
         _ => {}
     }

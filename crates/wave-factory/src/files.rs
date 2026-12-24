@@ -165,3 +165,23 @@ pub fn value_of<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines()
         .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The text beside it is the owner's, too, and a commit of the folder would take it along.
+    #[test]
+    fn a_text_that_cannot_be_put_in_place_leaves_nothing_beside() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("SPEC.md");
+        let new = Beside::write(&path, "new", 0o644).unwrap();
+        // No file can take the place of a folder.
+        make_folder(&path.join("inside")).unwrap();
+        assert!(new.put().is_err());
+        let left = std::fs::read_dir(dir.path()).unwrap();
+        let left: Vec<_> = left.map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(left, ["SPEC.md"]);
+        assert!(path.join("inside").is_dir());
+    }
+}

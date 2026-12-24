@@ -11,6 +11,7 @@ mod state;
 pub use state::{State, of_git};
 
 use crate::changes;
+use crate::documents::MOST;
 use crate::long;
 use crate::project::Project;
 use crate::redact::Redactor;
@@ -20,8 +21,6 @@ use crate::testlog::Ran;
 use serde::Serialize;
 use wave_factory::secrets::writing;
 
-/// The most bytes of a file that are read and shown: those of a document.
-const MOST: usize = 1 << 20;
 /// The most places that are shown where several fit.
 const PLACES: usize = 5;
 /// The target that `wave-factory` writes down for doc tests.

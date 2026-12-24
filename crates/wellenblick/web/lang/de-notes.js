@@ -37,6 +37,7 @@ Object.assign(WB.words.de, {
 
   // The build rules.
   'notes.rules.proposed': 'Vorschläge', 'notes.rules.hold': 'Gelten', 'notes.rule': 'Regel: {text}', 'notes.rule.proposed': 'Vorschlag', 'notes.rule.holds': 'Gilt',
+  'notes.rules.running': 'Welle {wave} ist gestartet und noch nicht übernommen. Solange sie läuft, hält sich jeder Agent, der ab jetzt beginnt, an das, was du hier umschaltest, die früheren taten es nicht. Schalte besser erst um, wenn sie zu Ende ist.',
 
   // The wave that has not started.
   'notes.lane.in': 'Dabei', 'notes.lane.out': 'Nicht dabei', 'notes.lane.after': 'baut auf {id} auf', 'notes.lane.stuck': 'baut auf {id} auf: erst {id} dazunehmen',

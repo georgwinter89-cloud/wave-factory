@@ -107,6 +107,9 @@ Some documents are yours to decide on. Wellenblick shows them entry by entry, wi
   the last commit still has it. Nothing is committed: the desk reads the files
   when it plans the next time, and commits them. After that the list is empty.
 - Taking a lane out also takes out the lanes that build on it. A lane comes in only after the one it builds on.
+- A build rule that you switch while a wave runs holds at once for each of its agents that starts after that, and not for those
+  before. The page says so while a wave has started and is not merged; better wait until the wave has ended. When a rule goes, the
+  ones behind it get new numbers, and the page names them.
 - Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
 - **No switch says yes for you.** You start a wave, and allow a merge, a release or a push, in the chat.
 - What you type is committed later. A text that looks like a secret, or that `forbid` matches, is refused.

@@ -1,7 +1,8 @@
 //! The files of a project as a commit has them.
 
-use super::{MOST, cut};
+use super::cut;
 use crate::changes;
+use crate::documents::MOST;
 use crate::git::{read, read_parts};
 use std::cell::Cell;
 use std::collections::BTreeSet;

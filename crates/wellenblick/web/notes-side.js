@@ -3,7 +3,7 @@
 'use strict';
 
 // The lines the notes could not be read from, on the page of their file; those of no page's file stand on all.
-const NOTES_FILES = { spec: ['factory/SPEC.md', 'SPEC.md'], open: ['factory/OPEN.md'], try: ['factory/OPEN.md'], rules: ['factory/BUILD-RULES.md', 'factory/OPEN.md'], wave: ['factory/waves/'] };
+const NOTES_FILES = { spec: ['factory/SPEC.md'], open: ['factory/OPEN.md'], try: ['factory/OPEN.md'], rules: ['factory/BUILD-RULES.md', 'factory/OPEN.md'], wave: ['factory/waves/'] };
 function wrongLines(doc) {
   const of = (line, d) => NOTES_FILES[d].some((file) => line.startsWith(file));
   return items(N.data && N.data.wrong).map(String).filter((line) => of(line, doc) || !Object.keys(NOTES_FILES).some((d) => of(line, d)));

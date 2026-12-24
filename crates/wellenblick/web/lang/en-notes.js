@@ -37,6 +37,7 @@ Object.assign(WB.words.en, {
 
   // The build rules.
   'notes.rules.proposed': 'Proposals', 'notes.rules.hold': 'In force', 'notes.rule': 'Rule: {text}', 'notes.rule.proposed': 'Proposal', 'notes.rule.holds': 'In force',
+  'notes.rules.running': 'Wave {wave} has started and is not merged yet. While it runs, each agent that starts from now on follows what you switch here, and earlier ones did not. Better switch when it has ended.',
 
   // The wave that has not started.
   'notes.lane.in': 'In', 'notes.lane.out': 'Out', 'notes.lane.after': 'builds on {id}', 'notes.lane.stuck': 'builds on {id}: take in {id} first',

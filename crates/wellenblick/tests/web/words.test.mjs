@@ -156,6 +156,22 @@ test('words that were put back leave with their entry, but not what the owner wr
   }
 })
 
+test('words that were put back do not move to the entry that comes in the place of theirs', async () => {
+  const p = await opened('try', tryServer())
+  await p.click(p.at('try:1:Read it on a phone.=works'))
+  p.says.get = () => { const s = reworded('try', 'Read it on a phone.', 'Print a page.'); Object.assign(s.open.groups[3].points[2], { state: 'works', says: null }); return s }
+  await p.pass(6000)
+  assert.deepEqual(p.warns(), [])
+  p.says.post = () => { const s = p.says.get(); s.open.groups[3].points[2].state = 'fails'; return s }
+  await p.click(p.at('try:1:Print a page.=fails'))
+  assert.equal(p.at('try:1:Print a page.:text').value, '')
+  // Nor are they said to be lost when that one goes, too.
+  p.says.get = () => dropped('try', 'Read it on a phone.')
+  await p.pass(6000)
+  assert.ok(!p.main().includes('Print a page.'))
+  assert.deepEqual(p.warns(), [])
+})
+
 test('two texts for questions that are gone at once do not end in one field', async () => {
   const p = await opened('open')
   await p.type(p.at('ask:1:Watch pictures, too?:text'), 'Only small ones')

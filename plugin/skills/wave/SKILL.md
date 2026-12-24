@@ -12,9 +12,9 @@ description: Start a planned Wave Factory wave after the owner's go, stay reacha
   `git diff HEAD -- factory/`, and commit exactly these lines without another question, as the skill `wave-factory:plan` says in
   section 1. Name each of them to the owner. Ask about anything else that is not committed.
 - `wave-factory plan factory/waves/<wave>.json` ran for the file and the notes in `factory/` as they are now. It printed the
-  args, which hold the points of `factory/SPEC.md` in their words. So it runs again after every such commit; say what differs from
-  the plan the owner saw. If the wave is bigger now than what they said go to, or `plan` refuses, do not start: ask, as the
-  skill `wave-factory:plan` says in section 5.
+  args, which hold the points of `factory/SPEC.md` in their words. It runs after the last commit in `factory/`, whatever that
+  commit was, and only the args of that run start the wave. Say what differs from the plan the owner saw. If the wave is bigger
+  now than what they said go to, or `plan` refuses, do not start: ask, as the skill `wave-factory:plan` says in section 5.
 - The main checkout is clean: agents read the project's rules there.
 - The computer is not running a gate. Two of them side by side make tests red that are not.
 - `wave-factory machine` shows who builds on this computer. When lines with `holds:` or `waits:` name other projects, tell the
@@ -49,7 +49,9 @@ questions, plan the next wave, but do not edit files the lanes own, do not start
 alone. Do not wait in a loop; you are told when it ends.
 
 The wave builds the points of `factory/SPEC.md` as they were at its start. When the owner changes one of them meanwhile, say so:
-it holds from the next wave on.
+it holds from the next wave on. The build rules are not kept like that: every agent reads `factory/BUILD-RULES.md` when it starts.
+A rule that the owner switches now reaches the agents that start later and not the earlier ones, and one that goes gives those
+behind it new numbers. Say that, and suggest to switch rules when the wave has ended.
 
 ## 4. After a stop
 

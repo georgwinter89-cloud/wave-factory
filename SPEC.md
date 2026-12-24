@@ -605,7 +605,7 @@ as in section 7), or from the one `--run` names:
 |---|---|
 | `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
-| `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in Wellenblick, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; reads the file and runs `plan` again after it, says what differs, and asks again when the wave got bigger. Never starts it |
+| `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in Wellenblick, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; reads the file and runs `plan` again after it, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
 | `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers Wellenblick, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
 | `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS |
 | `release` | dry, shows it, asks, publish |
@@ -714,7 +714,9 @@ or a relative `XDG_STATE_HOME`.
   started (no branch, no gate, not merged), always those of the main checkout: a point fixed or open, with the owner's answer to
   a question; a point for the next wave or for later; an answer to a point that waits for the owner; what the owner saw when
   trying something; a rule in force or proposed; a lane in or out, with those that build on it; the wave's size. What needs
-  the owner's yes has no switch: the start of a wave, a merge, a release, a push.
+  the owner's yes has no switch: the start of a wave, a merge, a release, a push. Agents read the build rules when they start, so
+  the page of the rules says while a wave is being built that a click reaches its later agents only; and after a click that gave
+  rules new numbers it says which.
 - A click is applied to the file as it is at that moment. The entry is found by a hash of its own text, so that a change elsewhere
   in the file stays and does not refuse the click; an entry that was changed, or that is there twice, does (409). Right before
   the file is replaced it must still say what was read, else the click is applied anew, five times at most. A rule that moves

@@ -8,6 +8,8 @@ use wave_factory::today;
 fn the_owner_s_words_never_become_anything_else() {
     let token = ["ghp", "_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat();
     let broken = format!("{}\n{}", &token[..20], &token[20..]);
+    // Neither line holds a secret, but in the file they are one.
+    let parted = ["pass", "word:\n", "hunter2Xk9QpL4vZ8"].concat();
     let long = "word ".repeat(500);
     for bad in [
         "",
@@ -15,6 +17,7 @@ fn the_owner_s_words_never_become_anything_else() {
         "\u{7}",
         &long,
         &token,
+        &parted,
         "for internal-99",
         "a ••• b",
         "on •••",
@@ -28,7 +31,7 @@ fn the_owner_s_words_never_become_anything_else() {
             let (status, why) = page.refused(&change);
             assert_eq!(status, 422, "{bad}");
             assert!(
-                !why.contains(&token[4..]) && !why.contains("internal"),
+                !why.contains(&token[4..]) && !why.contains("hunter2") && !why.contains("internal"),
                 "{why}"
             );
         }

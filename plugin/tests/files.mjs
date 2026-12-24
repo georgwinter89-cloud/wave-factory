@@ -56,6 +56,9 @@ for (const [name, groups] of [['plan', PLAN_READS], ['accept', ACCEPT_WRITES]]) 
 same('the skills that do not look for the owner\'s switches', ['plan', 'wave', 'accept'].filter(s => !skill(s).includes('git diff HEAD -- factory/')), [])
 if (!/^    git commit -m '.*' -- <the files that hold nothing but switches>$/m.test(skill('plan'))) wrong.push('the skill plan does not say how to commit the switches and nothing else')
 if (!/^    git add factory\/waves\/<wave>\.json\n    git commit -m '.*' -- factory\/waves\/<wave>\.json .*DECISIONS\.md.*SPEC\.md.*OPEN\.md/m.test(skill('plan'))) wrong.push('the skill plan does not say how to commit the plan and nothing else')
+// A click in a wave file that git does not know yet shows in no diff: only a plan after the commit has args that fit the file.
+if (!/^    git add factory\/waves[\s\S]*^    wave-factory plan factory\/waves\/<wave>\.json\n\nOnly the args it prints now start the wave\./m.test(skill('plan'))) wrong.push('the skill plan does not end with a plan after the commit')
+if (!/It runs after the last commit in `factory\/`, whatever that commit was, and only the args of that run start the wave\./.test(skill('wave').replace(/\s+/g, ' '))) wrong.push('the skill wave does not say which args start the wave')
 // The desk and the owner copy these forms. The program's own tests read the example in the template (shapes.rs).
 const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*\n/m)[0]
 same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
