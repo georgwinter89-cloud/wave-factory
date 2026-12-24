@@ -66,20 +66,10 @@ These five groups have a meaning, and the owner can switch their points in Welle
 - Test files over the guide of about 400 lines: crates/wave-factory/src/testlog/parse/tests.rs, tests/cli/harness.rs and
   crates/wellenblick/src/tests/web.rs.
 - `wave-factory release` raises the version in `Cargo.toml` alone; the one of the plugin is raised by hand.
+- Making the repository public, and the first release: the owner said not yet, 2026-12-24.
+- A specification of Wave Factory itself, by a walk through it: the owner wants it later, 2026-12-24.
 
 ## Waiting for the owner
-
-- Making the repository public, and the first release.
-  Answer (2026-12-24): not yet
-- Builds of protected projects get no swap, and their commands always run in bash: the defaults hold until the owner wants
-  something else, since 2026-12-24.
-  Answer (2026-12-24): okay
-- Other users who are logged in on the same computer can read Wellenblick's page while it runs, but save nothing: keep it so?
-  Since 2026-12-24.
-  Answer (2026-12-24): yes
-- Shall Wave Factory itself get a specification, by a walk through it? Decisions and open points stay either way. Since 2026-12-24.
-  Options: yes, now | yes, later | no
-  Answer (2026-12-24): yes, later
 
 ## To try by hand
 

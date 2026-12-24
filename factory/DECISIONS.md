@@ -61,3 +61,23 @@ when a decision changes, replace its entry. Git keeps the old one.
 - Going to a test in the list shows the file it is in.
 - A changed file that is a picture is shown as a picture.
 - The answer to a checker's finding names the fixer who gave it, and a click leads there.
+
+## Programs on the board, and what the desk may propose (2026-12-24)
+- A program of the project, such as Blender, gets a card with its wires at once: from its third call in a wave on, marked as new.
+  The desk enters it in `wave-factory.toml` with a note when it plans or accepts a wave, and tells the owner; that needs no
+  yes of its own.
+- The desk proposes what else would fit the project: a checker of its own, steps of the checks and the gate, new areas. Each needs
+  the owner's yes.
+
+## Build rules keep their numbers (2026-12-24)
+- A rule keeps its number for ever. One that is taken back leaves a gap, and a new one gets the next free number at the end.
+- The rules are fixed for a wave that runs; a click holds from the next wave on.
+
+## Tests of projects without protection (2026-12-24)
+- Only protected projects record their tests. In the others the empty list says why, and a button leads to the setting.
+
+## Answers to what waited (2026-12-24)
+- The repository is not made public yet, and there is no first release yet.
+- Builds of protected projects get no swap, and their commands run in bash: that is fine.
+- Other users who are logged in on the same computer may read Wellenblick's page while it runs, but save nothing: it stays so.
+- Wave Factory gets a specification of its own by a walk through it, but later.
