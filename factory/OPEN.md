@@ -6,6 +6,10 @@ decide.
 
 ## For the next wave
 
+- A click on the desk in Wellenblick shows "Not used in this time." although the desk works (reported by the owner), since
+  2026-12-24: `showPanel` in crates/wellenblick/web/focus.js gives every part without a panel of its own to `station`, which
+  counts only events that aim at the part, and the desk's events start there. It needs a panel with its last steps, as an
+  agent has. The locks show the same line whether held or free: their panel should name who holds each lock.
 - Whether Claude Code uses the shell prefix for the agents of a workflow too was never seen in a real session, since
   2026-12-24: `cat /proc/self/cgroup` there must name `app-wavefactory`.
 - The records do not say which test ran when a program crashed (crates/wave-factory/src/testlog/), since 2026-12-24. Wellenblick
