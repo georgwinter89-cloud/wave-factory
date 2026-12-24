@@ -167,10 +167,8 @@ fn of_project(p: &Project) -> Vec<(&'static str, State)> {
     lines
 }
 
-/// Entries of another form that are named; an old project may have hundreds.
-const SHOWN: usize = 10;
-
-/// The Markdown files in `factory/`. They work whatever their form is, so there is only a hint for each wrong entry.
+/// The Markdown files in `factory/`. Nothing is missing when an entry has another form, so it is a hint here; `plan`
+/// refuses it.
 fn texts(p: &Project) -> Vec<(&'static str, State)> {
     let name = "texts";
     let Some(wrong) = shapes::wrong(&p.here) else {
@@ -182,9 +180,7 @@ fn texts(p: &Project) -> Vec<(&'static str, State)> {
             State::Ok("the entries in factory/ have their form".into()),
         )];
     }
-    let more = wrong.len().saturating_sub(SHOWN);
-    let more = (more > 0).then(|| format!("{more} more entries in factory/ have another form"));
-    let shown = wrong.into_iter().take(SHOWN).chain(more);
+    let shown = shapes::some(wrong).into_iter();
     shown.map(|hint| (name, State::Note(hint))).collect()
 }
 

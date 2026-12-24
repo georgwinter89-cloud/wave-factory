@@ -9,6 +9,7 @@ mod locks;
 mod machine;
 mod merge;
 mod merge_safety;
+mod notes;
 mod permissions;
 mod plan;
 mod precheck;

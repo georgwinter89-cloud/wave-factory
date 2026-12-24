@@ -4,8 +4,8 @@ use crate::config::Part;
 use crate::fail::{Fail, Res, broken};
 use crate::project::Project;
 use crate::{
-    device, doctor, gate, init, machine, merge, out, precheck, reds, release, resume, wavefile,
-    worktree,
+    device, doctor, gate, init, machine, merge, out, precheck, reds, release, resume, shapes,
+    wavefile, worktree,
 };
 use clap::{Parser, Subcommand, ValueEnum};
 use std::ffi::OsString;
@@ -71,6 +71,8 @@ enum Commands {
         #[command(subcommand)]
         command: Option<RedsCommands>,
     },
+    /// Check that the notes in factory/ have the form in which a program can show them
+    Notes,
     /// Merge a wave's result into the main branch, after the owner's yes
     Merge {
         wave: String,
@@ -284,6 +286,7 @@ fn run(command: Commands) -> Res<u8> {
                 Some(RedsCommands::Check) => reds::check(&p),
             }
         }
+        Commands::Notes => shapes::notes(&Project::here()?),
         Commands::Merge { wave, owner_said } => merge::merge(&Project::here()?, &wave, &owner_said),
         Commands::Device(command) => {
             let p = Project::here()?;

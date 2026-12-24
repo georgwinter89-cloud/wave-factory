@@ -133,7 +133,7 @@ hash written with 16 digits.
   told its pid.
 - `results/<wave>/gate-<a|b>[-N]/run.json` and `run.log`; `results/<wave>/wave.json` (the args the wave ran with,
   written by `wave-factory plan`). `run.json` is written at the start and rewritten after every step (write beside, then
-  rename). The first step of part A is always `known reds`. A step that ran as main has it (3.3) is named
+  rename). The first steps of part A are always `known reds` and `notes`. A step that ran as main has it (3.3) is named
   `<name> (as on <main>)`.
 - `results/<wave>/tests/<start in unix ms>-<pid>.json`: the **test record** of one test program, written once when it has
   ended. `slot` (3.5) makes it, so there are records only of protected projects. The newest 500 of a wave stay.
@@ -168,6 +168,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `precheck` | runs `[[precheck]]` in this worktree and counts warnings; a warning is red |
 | `gate <a\|b\|all> --wave W` | runs the gate's steps, one gate at a time, and records them |
 | `reds [list\|rerun\|overdue\|check]` | the known reds, section 3.4 |
+| `notes` | checks the form of the files in `factory/` (docs/formats.md): each entry of another form with file and line, and red then |
 | `merge <wave> --owner-said '<text>'` | merges the wave's result into main when its gate is green. Commits on main since the wave began that touch more than `factory/` ask for another gate afterwards |
 | `device hold <name> --who W --minutes M -- <cmd...>` | runs the command while nobody else has the device; waits for it; stops the command when the minutes are over (counted from its start, exit 1) and says that what it started on the device itself may still run. No hold inside a hold; `WAVE_FACTORY_DEVICE` names the device to the command |
 | `device status` | one line per device: free, or who holds it, also when only a process of a killed run still does |
@@ -197,6 +198,13 @@ check. Without `--name` the project is called like its folder, with a dash for w
 would make a checkout dirty, and the gate refuses that. `doctor` looks at the same, also in a clone, where the lines in
 `.git/info/exclude` are missing. Of several workspaces it looks at each, and what it finds is a note, because only the owner
 knows which of them a step builds.
+
+**notes**
+
+- A program shows the entries of `factory/` one by one, so their form is held where somebody can still put it right. `plan`
+  checks the main checkout as it is, committed or not, and refuses the wave: the desk writes these files.
+- Part A of the gate is red for an entry of another form only in a file that the branch has changed since it left main. The
+  others stood so before, and a wave's agents may not touch most of them; the gate says how many there are.
 
 **The permission proposal** that `init` prints is for `.claude/settings.local.json`, because it names folders of this
 computer. `init` makes the folder of the worktrees, because Claude Code passes over a folder in its settings that is not

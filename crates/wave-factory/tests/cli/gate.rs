@@ -37,8 +37,8 @@ fn a_green_run_is_recorded() {
         .iter()
         .map(|s| s["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["known reds", "tests", "lint"]);
-    assert_eq!(r["steps"][1]["run"], "echo tested");
+    assert_eq!(names, ["known reds", "notes", "tests", "lint"]);
+    assert_eq!(r["steps"][2]["run"], "echo tested");
 }
 
 #[test]
@@ -57,10 +57,10 @@ fn every_step_runs_after_a_red_one_and_each_run_has_its_folder() {
         );
         let r = w.record(&format!("001-parser/{run}"));
         assert_eq!(
-            (r["exit"].as_i64(), r["steps"][1]["exit"].as_i64()),
+            (r["exit"].as_i64(), r["steps"][2]["exit"].as_i64()),
             (Some(1), Some(7))
         );
-        assert_eq!(r["steps"][2]["exit"], 0);
+        assert_eq!(r["steps"][3]["exit"], 0);
     }
 }
 
@@ -72,7 +72,7 @@ fn a_warning_makes_the_gate_red() {
     ));
     w.run(&["gate", "a", "--wave", WAVE])
         .expect(1, &["RED", "tests (1 warning)"]);
-    assert_eq!(w.record("001-parser/gate-a")["steps"][1]["warnings"], 1);
+    assert_eq!(w.record("001-parser/gate-a")["steps"][2]["warnings"], 1);
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn a_signal_stops_the_whole_step_and_the_record_gets_its_end() {
         let r = w.record("001-parser/gate-a");
         assert_eq!(r["exit"], exit);
         assert!(
-            r["end"].is_u64() && r["steps"].as_array().unwrap().len() == 2,
+            r["end"].is_u64() && r["steps"].as_array().unwrap().len() == 3,
             "{r}"
         );
         assert!(!w.root.join("target/never").exists());
@@ -254,9 +254,9 @@ fn the_record_grows_with_every_step_while_the_run_goes_on() {
     let record = wait_for("the record of the first step", || {
         let text = std::fs::read_to_string(&file).ok()?;
         let record: serde_json::Value = serde_json::from_str(&text).unwrap();
-        (record["steps"].as_array()?.len() == 2).then_some(record)
+        (record["steps"].as_array()?.len() == 3).then_some(record)
     });
-    assert_eq!(record["steps"][1]["name"], "first");
+    assert_eq!(record["steps"][2]["name"], "first");
     assert!(record["end"].is_null() && record["exit"].is_null());
     w.write("target/go", "");
     finish(child).expect(0, &[]);

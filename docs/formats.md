@@ -138,6 +138,7 @@ written when the run starts and again after every step. The merge and the releas
   "exit": 0,
   "steps": [
     { "name": "known reds", "run": "wave-factory reds check", "exit": 0, "seconds": 0.0, "warnings": 0 },
+    { "name": "notes", "run": "wave-factory notes", "exit": 0, "seconds": 0.0, "warnings": 0 },
     { "name": "tests", "run": "cargo test --workspace --locked", "exit": 0, "seconds": 51.3, "warnings": 0 }
   ]
 }
@@ -227,8 +228,10 @@ Wave-Agent: build PA
 
 ## Markdown in `factory/`
 
-Each file begins with a few lines that say what belongs into it and how an entry looks. `wave-factory doctor` names an entry
-that looks different, with file and line. That is a hint and no error: older files keep working.
+Each file begins with a few lines that say what belongs into it and how an entry looks. `wave-factory notes` names every entry
+that looks different, with file and line, and is red then. `wave-factory plan` starts no wave beside such an entry, and part A
+of the gate is red when the wave changed the file it stands in. In `doctor` it is a hint. Wellenblick shows such an entry as
+plain text beside the others.
 
 | File | An entry |
 |---|---|

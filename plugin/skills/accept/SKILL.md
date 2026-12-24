@@ -83,10 +83,20 @@ backticks or `$(...)` in the owner's words. If it refuses, it says why. Remove t
 If it says that main moved on after the wave began, run `wave-factory gate all --wave <wave>` in the main checkout afterwards:
 the two have not been tested together. If it names files of the desk's, the owner must have seen them in step 1.
 
-Then the notes, in one commit: what is left goes into `factory/OPEN.md` and what is done leaves it; the owner's answers go
-into `factory/DECISIONS.md`; reds get their rows in `factory/KNOWN-REDS.md`, with the wave or the date they are due. Then:
+Then the notes. Programs read them, so each entry has exactly its form:
 
-    wave-factory reds check
+- What is left goes into `factory/OPEN.md`, one bullet `- <point>` below a line `## <group>`, further lines set in by two
+  spaces; no other text stands below a group. What is done leaves it.
+- The owner's answers go into `factory/DECISIONS.md`: a line `## <title> (<yyyy-mm-dd>)`, nothing but the date in the
+  brackets, and below it bullets `- <what was decided>`.
+- Reds get their rows in `factory/KNOWN-REDS.md`, with the wave or the date they are due.
+
+Check them, and commit only when this is green; it names file and line of what is not right:
+
+    wave-factory notes
+
+Then, after the commit:
+
     wave-factory worktree remove <wave>
 
 `worktree remove` leaves what is not merged or not clean, and says so. Do not remove that by force; ask. It also leaves a
@@ -94,4 +104,5 @@ worktree with files that git ignores, such as a local database or `node_modules/
 those files after a yes, and repeat the command.
 
 If something went wrong in this wave that a rule would have prevented, propose the rule with its reason. It goes into
-`factory/BUILD-RULES.md` only after a yes. Merging publishes nothing: a push or a release needs its own yes.
+`factory/BUILD-RULES.md` only after a yes, as `<next number>. **<core>** <reason>`; `wave-factory notes` checks that too.
+Merging publishes nothing: a push or a release needs its own yes.

@@ -16,6 +16,9 @@
 - The permissions that `init` proposes keep a question only what the owner decides: a merge into the main branch, a push, a
   publication, `gh`. The longer list before stopped waves many times a day, above all at every long job. In a project that has
   it, take the other rules out of `ask` in `.claude/settings.local.json`.
+- The notes in `factory/` keep their form: `wave-factory notes` checks it, `plan` starts no wave beside an entry of another form,
+  and the gate is red when the wave wrote one. In a project from before, run `wave-factory notes` and put right what it names.
+  Wellenblick shows such an entry as plain text and no longer the whole file.
 - Wellenblick has a settings page for the shared memory, the protected projects and the project's `wave-factory.toml`. It is
   the first thing that Wellenblick writes.
 

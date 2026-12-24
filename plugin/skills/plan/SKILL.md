@@ -61,13 +61,20 @@ of an earlier wave, use that branch's commit.
 
     wave-factory plan factory/waves/<wave>.json
 
-It checks the file and prints the table of lanes, the number of agents and the args for the workflow. Correct what it
-refuses; never work around it.
+It checks the file and the notes in `factory/`, and prints the table of lanes, the number of agents and the args for the
+workflow. Correct what it refuses; never work around it. An entry of another form in the notes keeps its words: only its
+form changes.
 
 ## 5. Show and ask
 
 Show the owner: the goal, one plain sentence per lane, the size and the number of agents, what is left out, and what they
 will be able to try afterwards. Then ask: "Shall I commit this plan to the main branch and start the wave?"
 
-**Stop here.** Only a clear yes starts it. After the yes write the owner's decisions into `factory/DECISIONS.md`, commit
-them with the wave file, and use the skill `wave-factory:wave`.
+**Stop here.** Only a clear yes starts it. After the yes write the owner's decisions into `factory/DECISIONS.md`, each in
+exactly this form, because programs read it, and the date alone in the brackets:
+
+    ## <title> (<yyyy-mm-dd>)
+    - <what was decided>
+
+Run `wave-factory plan` once more: it refuses any other form, and the args it prints now are the ones to start with. Commit the
+decisions with the wave file, and use the skill `wave-factory:wave`.

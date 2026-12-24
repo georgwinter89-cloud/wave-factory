@@ -1,5 +1,5 @@
 // The project's knowledge: each document in the form it is written in, and beside it who changed and who read it in this
-// wave. A file in another form than its own is shown as plain Markdown.
+// wave. What has another form than its file asks for is shown as plain Markdown, and the rest beside it as it should be.
 'use strict';
 
 // The documents in their order: a bank of the board, or a file that has none.
@@ -43,29 +43,34 @@ const introOf = (intro, key) => WB.el('div', { class: 'intro' }, WB.someBlocks(i
 
 const DATED = /^(.*\S) *\((\d{4}-\d{2}-\d{2})\)$/;
 
-// Decisions as cards, the newest first. `fresh(title)`: whether this wave wrote it.
+// Decisions as cards, the newest first, and below them as plain text what has no date. `fresh(title)`: whether this wave
+// wrote it.
 function decisions(blocks, key, fresh) {
   const [intro, list] = chapters(blocks);
-  if (!list.length || !list.every((c) => c.title.length < 500 && DATED.test(c.title))) return null;
-  const cards = list.map((c, i) => ({ ...c, i, m: DATED.exec(c.title) }));
+  const all = list.map((c, i) => ({ ...c, i, m: c.title.length < 500 ? DATED.exec(c.title) : null }));
+  const cards = all.filter((c) => c.m), others = all.filter((c) => !c.m);
+  if (!cards.length) return null;
   // Of one day, the later entry stands further down in the file.
   cards.sort((a, b) => (a.m[2] === b.m[2] ? b.i - a.i : a.m[2] < b.m[2] ? 1 : -1));
   const day = (d) => new Date(d + 'T12:00:00').toLocaleDateString(WB.LOCALES[WB.lang], { day: '2-digit', month: '2-digit', year: 'numeric' });
   return [
-    ...someChapters(cards, key, (c, body) => WB.el('section', { class: 'decision' + (fresh(c.title) ? ' new' : '') },
-      WB.el('h4', {}, WB.inline(c.m[1]), WB.el('small', {}, day(c.m[2])), fresh(c.title) ? WB.tag('t-ok', WB.t('docs.new')) : null),
-      body)),
+    ...someChapters([...cards, ...others], key, (c, body) => (c.m
+      ? WB.el('section', { class: 'decision' + (fresh(c.title) ? ' new' : '') },
+        WB.el('h4', {}, WB.inline(c.m[1]), WB.el('small', {}, day(c.m[2])), fresh(c.title) ? WB.tag('t-ok', WB.t('docs.new')) : null),
+        body)
+      : [WB.el('h3', {}, WB.inline(c.title)), ...body])),
     introOf(intro, key),
   ];
 }
 
-// Open points by group: every group holds points alone.
+// Open points by group, each with the number of its points. Other text in a group stands between them.
 function points(blocks, key) {
   const [intro, list] = chapters(blocks);
-  if (!list.length || !list.every((c) => c.blocks.every((b) => b.type === 'item'))) return null;
+  if (!list.length) return null;
+  const count = (c) => c.blocks.filter((b) => b.type === 'item').length;
   return [
     ...someChapters(list, key, (c, body) => [
-      WB.el('h3', {}, WB.inline(c.title), WB.el('small', {}, String(c.blocks.length))),
+      WB.el('h3', {}, WB.inline(c.title), WB.el('small', {}, String(count(c)))),
       ...(c.blocks.length ? body : [WB.dim(WB.t('docs.no_points'))])]),
     introOf(intro, key),
   ];

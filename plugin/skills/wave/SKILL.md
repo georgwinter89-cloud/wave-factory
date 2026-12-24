@@ -8,7 +8,8 @@ description: Start a planned Wave Factory wave after the owner's go, stay reacha
 ## 1. Before the start
 
 - The owner said yes to **this** wave and its size, in this chat. A question, or a yes to something else, is not a go.
-- `wave-factory plan factory/waves/<wave>.json` ran for the file as it is now. It printed the args.
+- `wave-factory plan factory/waves/<wave>.json` ran for the file and the notes in `factory/` as they are now. It printed the
+  args.
 - The main checkout is clean: agents read the project's rules there.
 - The computer is not running a gate. Two of them side by side make tests red that are not.
 - `wave-factory machine` shows who builds on this computer. When lines with `holds:` or `waits:` name other projects, tell the

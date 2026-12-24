@@ -33,3 +33,8 @@ when a decision changes, replace its entry. Git keeps the old one.
 - Only what matters: the merge into the main branch, a push, GitHub commands, a publication. A wave shall run for days without
   the owner at the keyboard.
 - Known and accepted: in a permission mode that allows everything, agents can throw work away without a question.
+
+## The form of the notes is enforced (2026-12-24)
+- Wellenblick shall show the project's documents clearly laid out. So a program holds their form, and not only an instruction:
+  when a wave is planned, and in the gate.
+- One entry of another form does not take the layout from the others.
