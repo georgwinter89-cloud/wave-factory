@@ -45,7 +45,9 @@ fn busy(d: &Disk) -> State {
         limit: Some(20 * GB),
         used: Some(9 * GB),
         shares: vec![Share {
+            id: "atlas-0123abcd".into(),
             name: "atlas".into(),
+            root: Some("/home/alice/atlas".into()),
             bytes: 8 * GB,
         }],
         killed: Some(2),

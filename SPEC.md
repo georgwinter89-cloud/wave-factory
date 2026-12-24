@@ -184,7 +184,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `device status` | one line per device: free, or who holds it, also when only a process of a killed run still does |
 | `release dry <version>` | checks and builds a release and prints what publishing would do; sets and sends nothing |
 | `release publish <version> --owner-said '<text>'` | the same checks again, then the release itself |
-| `machine` | what all projects on this computer share, one line each: the limit, what is used, the slots, who holds one and who waits, the known projects |
+| `machine` | what all projects on this computer share, one line each: the limit, what is used and by which project (with its folder when two have the same name), the slots, who holds one and who waits, the known projects |
 | `machine set [--memory-gb N] [--slots N] [--reserve-gb N]` | writes `machine.toml` and gives the limit to a slice that already runs |
 | `machine protect <folder>`, `machine unprotect <folder>` | puts a project under the limit, or takes that back |
 | `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
@@ -421,7 +421,9 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
   run free.
 
 **In the library**, for Wellenblick: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
-waiters without a lock and without starting a program; what cannot be read is None and never 0. `machine::projects()` gives the
+waiters without a lock and without starting a program; what cannot be read is None and never 0. Each `Share` of the use has the
+`id` that the project's part of the slice carries, the project's name, and its main checkout as `root`: None when the part belongs
+to no project that is protected or known, or their list cannot be read. `machine::projects()` gives the
 protected and the known projects, each with whether cargo or rustc runs for it outside the slice. `machine::protect`,
 `unprotect` and `set` do what the commands do, and refuse for an agent; `check` and `may_protect` only try, and write nothing;
 `remember` adds a project to the known ones.

@@ -12,6 +12,7 @@ use wave_factory::GB;
 use wave_factory::config::Config;
 use wave_factory::machine::{Change, Listed, Owner, Protected, Settings, Share, State, Work};
 use wave_factory::notes;
+use wave_factory::project::short_hash;
 use wave_factory::wavefile::{self, WaveFile};
 
 const CORES: usize = 8;
@@ -92,9 +93,14 @@ impl Computer for Invented {
             pid: 1,
             since: self.began.saturating_sub(ago),
         };
-        let share = |name: &str, tenths: u64| Share {
-            name: name.into(),
-            bytes: tenths * GB / 10,
+        let share = |name: &str, tenths: u64| {
+            let root = self.sibling(name);
+            Share {
+                id: format!("{name}-{}", short_hash(&root)),
+                name: name.into(),
+                root: Some(root),
+                bytes: tenths * GB / 10,
+            }
         };
         State {
             limit: s.limit_of(Some(TOTAL)),

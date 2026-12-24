@@ -21,7 +21,35 @@ impl Drop for Sliced {
         // user's systemd read all its units anew, and it answers nobody meanwhile.
         let kept = self.w.dir.path().join("run/systemd/user.control");
         let _ = std::fs::remove_dir_all(kept.join(format!("{}.d", self.slice)));
+        // A slice that got a limit and never ran anything is none that systemd could stop, and its folder in the kernel's tree
+        // stays. After most tests it is gone by now. The kernel removes no folder that is in use, and a panic in here would
+        // end all tests.
+        let Some(folder) = place(&self.slice) else {
+            return;
+        };
+        let below = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+        let stem = self.slice.trim_end_matches(".slice");
+        for part in below.filter(|e| e.file_name().to_string_lossy().starts_with(stem)) {
+            let _ = std::fs::remove_dir(part.path());
+        }
+        let _ = std::fs::remove_dir(folder);
     }
+}
+
+/// The folder of a test's slice in the kernel's tree, whether it is there or not. Only a name that [`sliced`] made in this
+/// process has one, because it gets removed.
+fn place(slice: &str) -> Option<PathBuf> {
+    if !slice.starts_with(&format!("app-wavefactorytest{}x", std::process::id())) {
+        return None;
+    }
+    let asked = Command::new("systemctl")
+        .args(["--user", "show", "--property=ControlGroup", "--value"])
+        .output()
+        .ok()?;
+    let manager = String::from_utf8(asked.stdout).ok()?;
+    let manager = manager.trim().strip_prefix('/')?;
+    let apps = Path::new("/sys/fs/cgroup").join(manager).join("app.slice");
+    Some(apps.join(slice))
 }
 
 fn systemctl(args: &[&str]) -> bool {
@@ -130,6 +158,69 @@ fn the_neighbour_of_a_greedy_program_lives_and_the_killed_one_says_why() {
     let mut words = neighbour.stdin.take().unwrap();
     words.write_all(b"lives\n").unwrap();
     finish(neighbour).expect(0, &["lives"]);
+}
+
+/// systemd makes the folder with the limit, before anything runs in the slice.
+#[test]
+fn a_test_takes_its_slice_away_also_when_nothing_ran_in_it() {
+    let Some(s) = sliced("reserve_gb = 0") else {
+        return;
+    };
+    let folder = place(&s.slice).expect("the tree of the user's systemd");
+    // Refused behind the limit, as it goes when systemd is too busy.
+    let half = "case \"$*\" in *StartTransientUnit*) echo 'not now' >&2; exit 1;; esac\n\
+                PATH=${PATH#*:} exec busctl \"$@\"";
+    s.w.fake("busctl", half);
+    ran(&mut s.shell("true")).expect(0, &["the shared memory limit does not hold here"]);
+    assert!(folder.join("memory.max").exists(), "{}", folder.display());
+    drop(s);
+    assert!(!folder.exists(), "{}", folder.display());
+
+    let Some(s) = sliced("reserve_gb = 0") else {
+        return;
+    };
+    let folder = place(&s.slice).unwrap();
+    assert_eq!(folder, s.folder());
+    drop(s);
+    assert!(!folder.exists(), "{}", folder.display());
+    assert_eq!(place("app-wavefactory.slice"), None);
+}
+
+/// Two of one name have a number each, and the folder says whose it is.
+#[test]
+fn two_projects_of_one_name_have_a_share_each() {
+    let Some(s) = sliced("reserve_gb = 0") else {
+        return;
+    };
+    let other = s.w.root.with_file_name("other");
+    let clone = ["clone", "--quiet", ".", other.to_str().unwrap()];
+    s.w.git(&s.w.root, &clone);
+    let settings = std::fs::read_to_string(settings_file(&s.w)).unwrap();
+    let both = format!("{settings}[[project]]\npath = \"{}\"\n", other.display());
+    std::fs::write(settings_file(&s.w), both).unwrap();
+    let go = s.w.dir.path().join("go");
+    let start = |(n, root): (usize, &PathBuf)| {
+        let pid = s.w.dir.path().join(format!("pid{n}"));
+        let line = waits(&pid, &go);
+        let child = spawn(&mut s.with(s.w.program(root, &["shell", "--", &line])));
+        pid_in(&pid);
+        child
+    };
+    let roots = [&s.w.root, &other];
+    let held: Vec<_> = roots.into_iter().enumerate().map(start).collect();
+    let listed = s.run(&["machine"]).expect(0, &[]).out;
+    for root in roots {
+        let line = format!("used by parser, {}: ", root.display());
+        assert!(listed.contains(&line), "{line}\n{listed}");
+    }
+    // Off the list, it still uses memory.
+    std::fs::write(settings_file(&s.w), settings).unwrap();
+    let words = "used by parser, in a folder that is not known (parser-";
+    s.run(&["machine"]).expect(0, &[words]);
+    std::fs::write(&go, "").unwrap();
+    for child in held {
+        finish(child).expect(0, &[]);
+    }
 }
 
 #[test]
