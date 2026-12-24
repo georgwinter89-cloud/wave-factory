@@ -13,6 +13,7 @@ mod factory;
 mod fields;
 mod gates;
 mod git;
+mod gitfiles;
 mod gitlog;
 mod guard;
 mod kept;

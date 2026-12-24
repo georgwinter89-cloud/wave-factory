@@ -56,6 +56,10 @@ pub trait Computer: Send + Sync {
     fn waves(&self) -> Result<Vec<(String, Stage)>, String>;
     /// What `wave-factory plan` would say to a wave.
     fn look(&self, wave: &WaveFile) -> Looked;
+    /// Some letters that stay the same as long as an answer about the notes does. None when nobody can tell.
+    fn stamp(&self) -> Option<String> {
+        None
+    }
     /// Whether this note is there and can be replaced, as far as that can be told without writing.
     fn can_write_note(&self, note: &Note) -> bool;
     /// Replaces a note, but only when it still says `old`.
@@ -161,6 +165,10 @@ impl Computer for Here {
 
     fn look(&self, wave: &WaveFile) -> Looked {
         self.places.look(wave)
+    }
+
+    fn stamp(&self) -> Option<String> {
+        self.places.stamp()
     }
 
     fn can_write_note(&self, note: &Note) -> bool {

@@ -35,7 +35,12 @@ pub struct App {
     standing: Arc<Standing>,
     /// Lets one request at a time read transcripts: a wave is using the computer too.
     reading: Arc<Semaphore>,
+    /// What is found at once need not wait behind that.
+    quick: Arc<Semaphore>,
 }
+
+/// How many quick answers are looked up at once.
+const QUICK: usize = 4;
 
 type S = State<Arc<App>>;
 
@@ -44,6 +49,7 @@ pub fn router(stage: Stage, standing: Arc<Standing>, port: u16) -> Router {
         stage,
         standing,
         reading: Arc::new(Semaphore::new(1)),
+        quick: Arc::new(Semaphore::new(QUICK)),
     };
     Router::new()
         .route("/", get(page::index))
@@ -80,18 +86,22 @@ fn json_text(s: String) -> Response {
 
 /// Reads files away from the threads that serve the page.
 async fn off_thread(app: &App, work: impl FnOnce() -> Response + Send + 'static) -> Response {
-    let failed = || StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    let Ok(turn) = app.reading.clone().acquire_owned().await else {
-        return failed();
-    };
+    let done = in_turn(&app.reading, work).await;
+    done.unwrap_or_else(|| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+/// None when the work broke.
+async fn in_turn<T: Send + 'static>(
+    turns: &Arc<Semaphore>,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let turn = turns.clone().acquire_owned().await.ok()?;
     let work = move || {
         // Held by the work itself: it goes on when the page has stopped waiting for it.
         let _turn = turn;
         work()
     };
-    tokio::task::spawn_blocking(work)
-        .await
-        .unwrap_or_else(|_| failed())
+    tokio::task::spawn_blocking(work).await.ok()
 }
 
 async fn info_json(State(app): S) -> Response {

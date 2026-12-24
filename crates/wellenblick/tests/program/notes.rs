@@ -240,3 +240,49 @@ fn a_folder_without_anything_has_no_notes() {
     assert_eq!(p.post("/api/notes", &change.to_string()).0, 409);
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
 }
+
+/// The page asks every four seconds. A stand-in for git counts how often it is started.
+#[test]
+fn a_question_without_a_change_starts_no_git() {
+    let home = |home: &Path| home.join("started");
+    let project = Project::new(|dir| {
+        let double = dir.join("bin/git");
+        let real = std::env::var("PATH").unwrap();
+        let script = format!(
+            "#!/bin/sh\necho x >> '{}'\nPATH='{real}' exec git \"$@\"\n",
+            home(dir).display()
+        );
+        write(&double, &script);
+        fs::set_permissions(&double, fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{real}", dir.join("bin").display());
+        let mut command = program(dir, &["--port", "0", "--project", "notes"]);
+        Running::start(command.env("PATH", path))
+    });
+    let started = || {
+        let file = home(project.root.parent().unwrap());
+        fs::read_to_string(file).unwrap().lines().count()
+    };
+    let first = notes(&project.p);
+    let before = started();
+    assert!(before > 0);
+    for _ in 0..3 {
+        assert_eq!(notes(&project.p), first);
+    }
+    assert_eq!(started(), before);
+
+    // The next answer after a click has it, and is made anew.
+    let (change, _) = &clicks(&first)[0];
+    let (_, clicked) = project.click(change);
+    let made = started();
+    let second = notes(&project.p);
+    assert_eq!(second["changes"], clicked["changes"]);
+    assert_eq!(second["spec"], clicked["spec"]);
+    assert!(started() > made);
+    let made = started();
+    assert_eq!(notes(&project.p), second);
+    assert_eq!(started(), made);
+
+    // So does one after a change that no click made.
+    git(&project.root, &["commit", "-q", "-a", "-m", "Fixed"]);
+    assert_eq!(notes(&project.p)["changes"], json!([]));
+}

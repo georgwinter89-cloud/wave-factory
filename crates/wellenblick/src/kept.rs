@@ -14,6 +14,8 @@ pub struct Kept {
     list: Mutex<HashMap<String, (i64, Option<RunInfo>)>>,
     /// Replays that cannot change any more.
     replays: Mutex<HashMap<String, Arc<String>>>,
+    /// The answer about the notes, and the stamp from before it was made.
+    notes: Mutex<Option<(String, Arc<String>)>>,
 }
 
 fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -42,5 +44,15 @@ impl Kept {
             replays.clear();
         }
         replays.insert(key, Arc::new(body));
+    }
+
+    pub fn notes(&self, stamp: &str) -> Option<Arc<String>> {
+        let notes = held(&self.notes);
+        let (of, body) = notes.as_ref()?;
+        (of == stamp).then(|| body.clone())
+    }
+
+    pub fn keep_notes(&self, stamp: String, body: Arc<String>) {
+        *held(&self.notes) = Some((stamp, body));
     }
 }
