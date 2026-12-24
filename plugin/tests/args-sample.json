@@ -14,7 +14,17 @@
       "shared": ["Cargo.toml"],
       "branch": "lane/PA-001-parser",
       "worktree": "/home/alice/linkcheck-wt/001-parser-PA",
-      "ports": []
+      "ports": [],
+      "points": [
+        {
+          "id": "S2",
+          "text": "A reference link whose definition is missing counts as broken, with the line it stands in."
+        },
+        {
+          "id": "S11",
+          "text": "Which definition counts when one label has two?\n- both in one file\n- the label written in capitals once\nAnswer (2027-03-04): the first one, as in `CommonMark`."
+        }
+      ]
     },
     {
       "id": "FE",
@@ -26,7 +36,8 @@
       "shared": ["Cargo.toml"],
       "branch": "lane/FE-001-parser",
       "worktree": "/home/alice/linkcheck-wt/001-parser-FE",
-      "ports": [[20100, 20199]]
+      "ports": [[20100, 20199]],
+      "points": []
     },
     {
       "id": "RE",
@@ -38,7 +49,17 @@
       "shared": [],
       "branch": "lane/RE-001-parser",
       "worktree": "/home/alice/linkcheck-wt/001-parser-RE",
-      "ports": [[20200, 20299]]
+      "ports": [[20200, 20299]],
+      "points": [
+        {
+          "id": "S2",
+          "text": "A reference link whose definition is missing counts as broken, with the line it stands in."
+        },
+        {
+          "id": "S4",
+          "text": "The JSON report names each link with its file, line, target, state and reason."
+        }
+      ]
     }
   ],
   "project": {
