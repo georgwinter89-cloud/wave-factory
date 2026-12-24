@@ -82,7 +82,7 @@ fn a_key_without_a_first_line_is_found_in_a_message_and_once_in_a_merge() {
 fn lines_of_two_places_are_no_key() {
     let s = Site::new(RELEASE);
     let sums: Vec<String> = (0..4).map(full).collect();
-    let mut lines = vec!["first".to_string(), "second".into(), "third".into()];
+    let mut lines = ["first".to_string(), "second".into(), "third".into()];
     s.w.write("list", &lines.join("\n"));
     s.w.commit("A list");
     lines[0] += &format!("\n{}", sums.join("\n"));
