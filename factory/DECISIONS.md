@@ -45,6 +45,11 @@ when a decision changes, replace its entry. Git keeps the old one.
 - A point is fixed or open. Fixed: the owner decided it, agents keep to it. Open: the owner is asked before the wave that builds
   it starts; until then that wave does not start. Whether a point is built is a sign of its own, which the desk sets.
 
+## Decisions hold against the specification (2026-12-24)
+- The specification is a rough overview. Decisions and open points are what is decided on the way, as things come up; both stay.
+- A decision made during development always holds against the specification, and the specification is then brought in line.
+- The template `AGENTS.md`, and the one of this project, name the specification with this order.
+
 ## Switches in Wellenblick (2026-12-24)
 - Five pages, as the draft in `factory/waves/003-drafts/`: points of the specification fixed or open, open points for the next
   wave or later, what the owner tried works or does not, build rules proposed or in force, lanes of a planned wave in or out.
