@@ -1,4 +1,4 @@
-//! The settings page's side: what holds, and the only request that changes something.
+//! The settings page's side: what holds, and the request that changes it.
 
 use super::{App, S, json, off_thread};
 use crate::settings::{self, Desk, Refusal};
@@ -25,14 +25,18 @@ pub async fn read(State(app): S) -> Response {
 pub async fn save(State(app): S, body: Bytes) -> Response {
     // One at a time: two pages that save at once must see each other's changes.
     off_thread(&app.clone(), move || {
-        let (status, errors) = match settings::save(&desk(&app), &body) {
-            Ok(saved) => return json(&saved),
-            Err(Refusal::Never(e)) => (StatusCode::FORBIDDEN, e),
-            Err(Refusal::Stale) => (StatusCode::CONFLICT, Vec::new()),
-            Err(Refusal::Wrong(e)) => (StatusCode::UNPROCESSABLE_ENTITY, e),
-            Err(Refusal::Failed(e)) => (StatusCode::INTERNAL_SERVER_ERROR, e),
-        };
-        (status, json(&json!({ "errors": errors }))).into_response()
+        settings::save(&desk(&app), &body).map_or_else(refused, |saved| json(&saved))
     })
     .await
+}
+
+/// Why nothing was changed, here and at the switches.
+pub fn refused(why: Refusal) -> Response {
+    let (status, errors) = match why {
+        Refusal::Never(e) => (StatusCode::FORBIDDEN, e),
+        Refusal::Stale(e) => (StatusCode::CONFLICT, e),
+        Refusal::Wrong(e) => (StatusCode::UNPROCESSABLE_ENTITY, e),
+        Refusal::Failed(e) => (StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+    (status, json(&json!({ "errors": errors }))).into_response()
 }

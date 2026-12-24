@@ -83,7 +83,8 @@ fn every_file_of_the_page_is_built_in_and_loaded() {
 fn the_pages_own_tests_run_in_node() {
     let dir = tempfile::tempdir().unwrap();
     let keys: Vec<&str> = Key::ALL.iter().map(|k| k.text()).collect();
-    let snap = demo::wave().snapshot(&demo::ctx().rules);
+    let ctx = demo::ctx();
+    let snap = demo::wave(ctx.computer.clone()).snapshot(&ctx.rules);
     std::fs::write(
         dir.path().join("keys.json"),
         serde_json::to_string(&keys).unwrap(),

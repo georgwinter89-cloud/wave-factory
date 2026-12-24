@@ -21,6 +21,7 @@ mod live_trouble;
 mod locks;
 mod long;
 mod machine;
+mod notes;
 mod page;
 mod peer;
 mod pictures;

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 #[test]
 fn the_demo_is_a_whole_full_wave() {
     let ctx = ctx();
-    let s = wave().snapshot(&ctx.rules);
+    let s = wave(ctx.computer.clone()).snapshot(&ctx.rules);
     assert_eq!(
         (s.run.size.as_str(), s.run.lanes.len(), s.skipped),
         ("full", 3, 0)
@@ -50,6 +50,9 @@ fn the_demo_is_a_whole_full_wave() {
 
 #[test]
 fn the_demo_is_the_same_every_time() {
-    let shot = || serde_json::to_string(&wave().snapshot(&ctx().rules)).unwrap();
+    let shot = || {
+        let ctx = ctx();
+        serde_json::to_string(&wave(ctx.computer.clone()).snapshot(&ctx.rules)).unwrap()
+    };
     assert_eq!(shot(), shot());
 }

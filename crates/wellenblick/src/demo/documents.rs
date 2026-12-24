@@ -1,35 +1,16 @@
-//! The invented project's knowledge files.
+//! The invented project's knowledge files that nobody can change on the page.
 
 /// A file's text by its name from the project's folder on.
 pub fn text(file: &str) -> Option<&'static str> {
     Some(match file {
-        "SPEC.md" => SPEC,
         "AGENTS.md" => AGENTS,
         "factory/DECISIONS.md" => DECISIONS,
         "factory/CONTRACTS.md" => CONTRACTS,
-        "factory/OPEN.md" => OPEN,
         "factory/KNOWN-REDS.md" => REDS,
-        "factory/BUILD-RULES.md" => RULES,
         "factory/UPKEEP.md" => UPKEEP,
         _ => return None,
     })
 }
-
-const SPEC: &str = "\
-# Inkwell
-
-Turns a folder of Markdown files into a small website.
-
-## What it does
-
-- Reads every `.md` file below a folder and writes one page for each.
-- Links between the files become links between the pages.
-- `--watch` builds again when a file changes.
-
-## What it does not do
-
-No scripts on the page, no themes, no server.
-";
 
 const AGENTS: &str = "\
 # Rules for whoever works here
@@ -71,20 +52,6 @@ What one crate promises another.
 | `ListItem::children` is the list inside an item, empty for most; the parser stops at 32 levels, so whoever walks the tree may call itself | `crates/inkwell-core/src/lists.rs` | core | html | `nested.rs` in `crates/inkwell-core/tests/` |
 ";
 
-const OPEN: &str = "\
-# Open
-
-## Bugs
-
-- A link in a heading loses its title.
-
-## Wishes
-
-- Numbered lists with levels.
-- Pictures next to the text.
-- A dark page when the system is dark.
-";
-
 const REDS: &str = "\
 # Known red tests
 
@@ -92,14 +59,6 @@ None right now.
 
 | test | message | class | owner | first | last | due | state |
 |---|---|---|---|---|---|---|---|
-";
-
-const RULES: &str = "\
-# How code is written here
-
-1. **A file has one matter.** Before 400 lines it is split.
-2. **An error names its place:** the file and the line of the text that caused it.
-3. **What a user typed never ends the program.** It becomes text on the page.
 ";
 
 const UPKEEP: &str = "\

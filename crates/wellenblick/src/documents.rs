@@ -1,6 +1,7 @@
 //! The project's knowledge files as the page reads them: a fixed list, so that no request can name another file.
 
 use crate::long;
+use crate::notes::Note;
 use crate::redact::Redactor;
 use crate::secrets;
 use crate::source::Source;
@@ -50,6 +51,16 @@ pub fn file_of(key: &str, wave: &str) -> Option<String> {
     }
     let bank = BANKS.iter().find(|(part, _)| part[2..] == *key)?;
     Some(bank.1.to_string())
+}
+
+/// The file that a key opens in this project: its specification is one the owner decides point by point, and an older
+/// project has only the text at its root.
+pub fn opened(src: &dyn Source, key: &str, wave: &str) -> Option<String> {
+    let points = Note::Spec.path();
+    if key == "spec" && src.document(&points).is_some() {
+        return Some(points);
+    }
+    file_of(key, wave)
 }
 
 pub fn read(red: &Redactor, src: &dyn Source, file: String) -> Document {

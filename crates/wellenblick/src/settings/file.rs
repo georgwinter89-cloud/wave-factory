@@ -1,11 +1,11 @@
-//! Reading a settings file, and whether it can be written.
+//! Reading a file that the page can change, and whether it can be written.
 
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-/// The most bytes of a settings file. A larger one is none.
+/// The most bytes of such a file. A larger one is none.
 const MOST: u64 = 1 << 20;
 
 /// The file's text, None where there is no file. One that is there and cannot be read is an error, a sentence for the
@@ -16,7 +16,7 @@ pub fn text(path: &Path) -> Result<Option<String>, String> {
         m => m.map_err(|e| format!("cannot read {}: {e}", path.display()))?,
     };
     if !m.is_file() || m.len() > MOST {
-        return Err(format!("{} is no settings file", path.display()));
+        return Err(format!("{} is no text of at most 1 MB", path.display()));
     }
     let text = fs::read_to_string(path);
     text.map(Some)

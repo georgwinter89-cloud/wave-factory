@@ -19,6 +19,7 @@ mod locks;
 mod long;
 mod machine;
 mod model;
+mod notes;
 mod page;
 mod peer;
 mod plan;
@@ -46,6 +47,7 @@ mod web;
 mod tests;
 
 use computer::Computer;
+use notes::Places;
 use project::Project;
 use redact::Redactor;
 use rules::Rules;
@@ -200,7 +202,7 @@ fn info(args: &Args, p: &Project, rules: &Rules, notes: Vec<say::Say>) -> Info {
 fn demo_stage(args: &Args) -> (Stage, Info) {
     let ctx = demo::ctx();
     let info = info(args, &ctx.project, &ctx.rules, Vec::new());
-    let wave = Box::new(demo::wave());
+    let wave = Box::new(demo::wave(ctx.computer.clone()));
     let ctx = Arc::new(ctx);
     (Stage::Demo { ctx, wave }, info)
 }
@@ -215,7 +217,7 @@ fn project_stage(args: &Args) -> Result<(Stage, Info), String> {
     let (rules, notes) = setup(&project, &home);
     let info = info(args, &project, &rules, notes);
     let here = Arc::new(computer::Here {
-        root: project.root.clone(),
+        places: Places::of(&project),
     });
     // The settings page offers every project that was shown once. An agent leaves no trace of it.
     if !here.is_an_agents()

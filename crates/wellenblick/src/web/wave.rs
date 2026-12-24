@@ -124,7 +124,7 @@ pub async fn document(State(app): S, Query(q): Query<DocumentQ>) -> Response {
     on_run(app, q.run, move |ctx, src| {
         let red = &ctx.rules.red;
         let wave = runs::describe(red, src, now_ms()).plan.wave;
-        match documents::file_of(&q.key, &wave) {
+        match documents::opened(src, &q.key, &wave) {
             Some(file) => json(&documents::read(red, src, file)),
             None => StatusCode::NOT_FOUND.into_response(),
         }

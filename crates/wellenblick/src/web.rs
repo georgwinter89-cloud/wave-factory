@@ -1,6 +1,7 @@
 //! The HTTP side: the page, the run list, replays, one agent's timeline and the live event stream. What a wave left
-//! behind is in `web/wave.rs`, the settings are in `web/settings.rs`.
+//! behind is in `web/wave.rs`, the settings are in `web/settings.rs`, the switches in `web/notes.rs`.
 
+mod notes;
 mod settings;
 mod stream;
 mod wave;
@@ -95,7 +96,8 @@ pub fn router(stage: Stage, info: Info, port: u16) -> Router {
         .route("/api/testfile", get(wave::testfile))
         .route("/api/document", get(wave::document))
         .route("/api/settings", get(settings::read).post(settings::save))
-        // Of all requests only a change of the settings has a body.
+        .route("/api/notes", get(notes::read).post(notes::save))
+        // Of all requests only a change of the settings or the notes has a body.
         .layer(DefaultBodyLimit::max(64 << 10))
         .with_state(Arc::new(app))
         .layer(axum::middleware::from_fn_with_state(port, guard::guard))
