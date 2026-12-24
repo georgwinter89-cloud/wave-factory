@@ -2,19 +2,34 @@
 //! real shapes and go through the same parsers as a replay; nothing is written to disk.
 
 mod actor;
+mod answers;
+mod changes;
+mod commits;
+mod computer;
+mod documents;
 mod lanes;
+mod reports;
 mod story;
+mod tests;
 
+pub use computer::Invented;
+
+use crate::changes::{Commit, Commits, Folder, Patch};
+use crate::documents::Text;
 use crate::gitlog::BranchLog;
 use crate::launch::Launch;
+use crate::lines::line_time;
 use crate::plan::Plan;
 use crate::project::Project;
 use crate::redact::Redactor;
 use crate::rules::Rules;
-use crate::runs;
+use crate::runs::{self, Ctx, Snapshot};
 use crate::source::Source;
+use crate::testlog::Log;
 use actor::Actor;
+use changes::Made;
 use serde_json::{Value, json};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -57,10 +72,27 @@ fn in_state(file: &str) -> String {
     project().0.state.join(file).display().to_string()
 }
 
-pub fn snapshot(rules: Rules) -> runs::Snapshot {
-    let demo = story::wave();
-    let after = demo.after;
-    runs::snapshot(&Arc::new(rules), &demo, after, i64::MAX / 2)
+/// The invented project with its computer. Its folders are nowhere: what it needs comes from [`Demo`].
+pub fn ctx() -> Ctx {
+    let (p, rules) = project();
+    let computer = Arc::new(Invented::new(&p.root, CONFIG));
+    Ctx::new(
+        p,
+        rules,
+        Path::new(HOME).join(".claude"),
+        HOME.into(),
+        computer,
+    )
+}
+
+pub fn wave() -> Demo {
+    story::wave()
+}
+
+impl Demo {
+    pub fn snapshot(&self, rules: &Arc<Rules>) -> Snapshot {
+        runs::snapshot(rules, self, self.after, i64::MAX / 2)
+    }
 }
 
 /// The whole wave in memory, in the shapes the files have.
@@ -68,7 +100,7 @@ pub struct Demo {
     agents: Vec<Actor>,
     desk: Actor,
     plan: Value,
-    branches: Vec<BranchLog>,
+    commits: Vec<Made>,
     gates: Vec<(String, Value)>,
     start: i64,
     end: i64,
@@ -136,7 +168,52 @@ impl Source for Demo {
     }
 
     fn branches(&self, _: &Plan, _since: i64, _until: i64) -> Result<Vec<BranchLog>, String> {
-        Ok(self.branches.clone())
+        Ok(changes::logs(&self.commits, story::WAVE))
+    }
+
+    fn document(&self, file: &str) -> Option<Text> {
+        let plan = || serde_json::to_string_pretty(&self.plan).ok();
+        let text = match documents::text(file) {
+            Some(text) => text.to_string(),
+            None => plan().filter(|_| file == format!("factory/waves/{}.json", story::WAVE))?,
+        };
+        Some((text.into_bytes(), self.start))
+    }
+
+    fn tests(&self, _: &str) -> Arc<Log> {
+        let (red, mut log) = (project().1.red, Log::default());
+        for record in tests::records(&self.agents, &self.gates) {
+            log.add(&red, record.to_string().as_bytes());
+        }
+        Arc::new(log)
+    }
+
+    fn span(&self, agent: &str) -> (i64, i64) {
+        let mut times = Vec::new();
+        self.transcript(agent, &mut |l| times.extend(line_time(l)));
+        let first = times.first().copied().unwrap_or(0);
+        (first, times.last().copied().unwrap_or(first))
+    }
+
+    fn commits(&self, _: &Plan, _: i64) -> Result<Commits, String> {
+        Ok(Commits {
+            list: self.commits.iter().map(|m| m.commit.clone()).collect(),
+            cut: false,
+        })
+    }
+
+    fn patch(&self, commit: &Commit, path: &OsStr) -> Option<Patch> {
+        let text = changes::patch(&self.commits, &commit.hash, path.to_str()?)?;
+        Some((text, false))
+    }
+
+    /// The invented wave is over: everything is committed.
+    fn folders(&self, _: &Plan, _: &[&str]) -> Vec<Folder> {
+        Vec::new()
+    }
+
+    fn open_patch(&self, _: &Folder, _: &OsStr) -> Option<Patch> {
+        None
     }
 
     fn gates(&self, _wave: &str) -> Vec<(String, Value)> {

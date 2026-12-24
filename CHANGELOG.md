@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- One memory limit and one queue for all sessions on a computer: the commands of protected projects share a systemd slice, so
+  that a build is ended for lack of memory and not Claude Code with its sessions, and their compilers and tests wait for a
+  free slot. `wave-factory machine` shows and sets it, `wave-factory machine protect` puts a project under it.
+- `doctor` says whether the project is protected, and names what fills `/tmp` where that is memory.
+- Every test program of a wave in a protected project leaves a record in the state folder: each test by name, the first lines of
+  a failure, the agent and the commit. The output stays as it was.
+- Every commit of a wave's agent says in its last line who made it: `Wave-Agent: <label>`.
+- docs/formats.md describes the form of the agents' answers, of the records and of the files in `factory/`. The templates say
+  how an entry looks, and `doctor` names entries that look different.
+- Wellenblick shows more of a wave: each agent's report, how full its context is, who changed which file with the diff, every
+  test by name, the project's documents, and who builds or waits on this computer.
+- Wellenblick has a settings page for the shared memory, the protected projects and the project's `wave-factory.toml`. It is
+  the first thing that Wellenblick writes.
+
 ## 0.1.0
 
 The first version.

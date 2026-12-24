@@ -6,16 +6,17 @@ const NEVER = -1e9;
 const MINUTE = 60 * 1000;
 
 WB.Board = class {
-  constructor(agents, run, info) {
+  // `computer`: whether the computer can be read, which gives it a part of the board.
+  constructor(agents, run, info, computer) {
     this.run = run;
     this.agents = new Map(agents.map((a) => [a.id, { ...a, now: null, nowKind: '', waiting: null, waits: new Map(), log: [], bad: 0 }]));
-    this.L = WB.layout(agents, run, info);
+    this.L = WB.layout(agents, run, info, computer);
     this.machines = {};
     for (const k of this.L.machines) {
       this.machines[k] = { busy: new Map(), ok: 0, bad: 0, pass: 0, fail: 0, commits: 0, flash: NEVER, badFlash: NEVER, uses: 0, last: [], angle: 0 };
     }
     this.banks = {};
-    for (const [k] of WB.BANKS) this.banks[k] = { read: 0, write: 0, rP: NEVER, wP: NEVER, last: null };
+    for (const [k] of WB.BANKS) this.banks[k] = { read: 0, write: 0, rP: NEVER, wP: NEVER, last: null, readers: new Set() };
     this.stations = new Map();
     this.used = new Map();
     this.flashes = [];
@@ -147,7 +148,7 @@ WB.Board = class {
       // The desk's notes are steps of the way back.
       const step = { open: 'x:open', rules: 'x:confirm', waves: 'x:next' }[name];
       if (step && e.who === 'desk') this.light(step, e, P);
-    } else if (e.kind !== 'write' && e.dir === 'back') { b.read++; b.rP = P; }
+    } else if (e.kind !== 'write' && e.dir === 'back') { b.read++; b.rP = P; b.readers.add(e.who); }
   }
 
   light(id, e, P) {

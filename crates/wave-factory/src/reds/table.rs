@@ -105,7 +105,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, Vec<String>> {
 }
 
 /// The cells of a table line; `\|` stands for a `|` inside a cell.
-fn cells(line: &str) -> Option<Vec<String>> {
+pub(crate) fn cells(line: &str) -> Option<Vec<String>> {
     let mut out = vec![String::new()];
     let mut chars = line.strip_prefix('|')?.chars().peekable();
     while let Some(c) = chars.next() {

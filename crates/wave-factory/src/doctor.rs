@@ -2,14 +2,16 @@
 
 use crate::config::FILE;
 use crate::fail::{Fail, Res};
+use crate::machine;
 use crate::out;
 use crate::project::{Project, folder_with_config};
+use crate::shapes;
 use crate::space;
 use crate::workspaces;
 use std::process::{Command, Stdio};
 
 /// How a line ends: what to do about it, and whether the factory works without.
-enum State {
+pub enum State {
     Ok(String),
     Missing(String),
     /// Good to have.
@@ -55,6 +57,9 @@ pub fn doctor() -> Res<u8> {
             }
         }
     }
+    let machine = machine::doctor();
+    broken |= machine.broken;
+    lines.extend(machine.lines);
     lines.push(match program("wellenblick", &["--version"], "") {
         (name, State::Missing(_)) => (
             name,
@@ -158,7 +163,29 @@ fn of_project(p: &Project) -> Vec<(&'static str, State)> {
             "install the GitHub CLI, then `gh auth login`: `release` needs it",
         ));
     }
+    lines.extend(texts(p));
     lines
+}
+
+/// Entries of another form that are named; an old project may have hundreds.
+const SHOWN: usize = 10;
+
+/// The Markdown files in `factory/`. They work whatever their form is, so there is only a hint for each wrong entry.
+fn texts(p: &Project) -> Vec<(&'static str, State)> {
+    let name = "texts";
+    let Some(wrong) = shapes::wrong(&p.here) else {
+        return Vec::new();
+    };
+    if wrong.is_empty() {
+        return vec![(
+            name,
+            State::Ok("the entries in factory/ have their form".into()),
+        )];
+    }
+    let more = wrong.len().saturating_sub(SHOWN);
+    let more = (more > 0).then(|| format!("{more} more entries in factory/ have another form"));
+    let shown = wrong.into_iter().take(SHOWN).chain(more);
+    shown.map(|hint| (name, State::Note(hint))).collect()
 }
 
 /// Claude Code reads its settings when a session starts, and passes over a folder in them that is not there.

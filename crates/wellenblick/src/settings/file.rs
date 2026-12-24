@@ -1,0 +1,42 @@
+//! Reading a settings file, and whether it can be written.
+
+use std::fs::{self, OpenOptions};
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+/// The most bytes of a settings file. A larger one is none.
+const MOST: u64 = 1 << 20;
+
+/// The file's text, None where there is no file. One that is there and cannot be read is an error, a sentence for the
+/// owner.
+pub fn text(path: &Path) -> Result<Option<String>, String> {
+    let m = match fs::metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        m => m.map_err(|e| format!("cannot read {}: {e}", path.display()))?,
+    };
+    if !m.is_file() || m.len() > MOST {
+        return Err(format!("{} is no settings file", path.display()));
+    }
+    let text = fs::read_to_string(path);
+    text.map(Some)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+/// Whether the file could be replaced, or made where there is none: asked without writing anything.
+pub fn can_write(path: &Path) -> bool {
+    let real = path.canonicalize();
+    let path = real.as_deref().unwrap_or(path);
+    if path.exists() && OpenOptions::new().write(true).open(path).is_err() {
+        return false;
+    }
+    // The folders that are missing are made; the first one that is there decides.
+    let folder = path.ancestors().skip(1).find(|p| p.is_dir());
+    let writes = |m: fs::Metadata| {
+        let own = m.uid() == wave_factory::user();
+        m.mode() & if own { 0o200 } else { 0o022 } != 0
+    };
+    folder
+        .and_then(|f| fs::metadata(f).ok())
+        .is_some_and(writes)
+}

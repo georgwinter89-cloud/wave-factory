@@ -22,7 +22,7 @@ pub struct Ran {
 }
 
 impl Ran {
-    fn of(output: Output) -> Ran {
+    pub fn of(output: Output) -> Ran {
         Ran {
             code: output.status.code().unwrap_or(-1),
             out: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -62,7 +62,9 @@ impl World {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap().join(folder);
         std::fs::create_dir(&root).unwrap();
-        std::fs::create_dir(dir.path().join("bin")).unwrap();
+        for folder in ["bin", "run"] {
+            std::fs::create_dir(dir.path().join(folder)).unwrap();
+        }
         // Without the last table git would read the developer's own list of ignored files.
         let settings = "[user]\nname = alice\nemail = alice@example.com\n[init]\ndefaultBranch = main\n\
                         [core]\nexcludesFile = /dev/null\nattributesFile = /dev/null\n";
@@ -101,11 +103,14 @@ impl World {
         self.git(folder, &["rev-parse", "HEAD"])
     }
 
-    fn prepare(&self, command: &mut Command) {
+    pub fn prepare(&self, command: &mut Command) {
         let path = std::env::var("PATH").unwrap();
-        // git sets such variables for a hook: a test run started by one would work on the surrounding repository.
         for (key, _) in std::env::vars_os() {
-            if key.as_encoded_bytes().starts_with(b"GIT_") {
+            let name = key.to_string_lossy();
+            // git sets its own for a hook: a test run started by one would work on the surrounding repository. The other
+            // ones are there when the tests run inside a wave, a gate or a slot.
+            let is_runner = name.starts_with("CARGO_TARGET_") && name.ends_with("_RUNNER");
+            if name.starts_with("GIT_") || name.starts_with("WAVE_FACTORY_") || is_runner {
                 command.env_remove(key);
             }
         }
@@ -115,20 +120,25 @@ impl World {
                 format!("{}:{path}", self.dir.path().join("bin").display()),
             )
             .env("XDG_STATE_HOME", self.dir.path().join("state"))
+            .env("XDG_CONFIG_HOME", self.dir.path().join("config"))
+            .env("XDG_RUNTIME_DIR", self.dir.path().join("run"))
+            .env("WAVE_FACTORY_SLICE", "app-wavefactorytest.slice")
             .env("GIT_CONFIG_GLOBAL", self.dir.path().join("gitconfig"))
             .env("GIT_CONFIG_NOSYSTEM", "1");
-        // The tests themselves may run inside a wave or a gate, and with a developer's own settings for the compiler.
         for key in [
-            "WAVE_FACTORY_AGENT",
-            "WAVE_FACTORY_GATE",
-            "WAVE_FACTORY_DEVICE",
+            // It leads to the user's systemd, wherever the runtime folder is.
+            "DBUS_SESSION_BUS_ADDRESS",
+            // A developer's own settings for the compiler.
             "CARGO_TARGET_DIR",
             "CARGO_BUILD_TARGET_DIR",
             "RUSTFLAGS",
             "CARGO_ENCODED_RUSTFLAGS",
             "CARGO_BUILD_RUSTFLAGS",
             "RUSTC_WRAPPER",
+            "CARGO_BUILD_RUSTC_WRAPPER",
             "RUSTC_WORKSPACE_WRAPPER",
+            // Set when nextest runs these tests; a test program then leaves no record.
+            "NEXTEST",
         ] {
             command.env_remove(key);
         }
@@ -145,6 +155,13 @@ impl World {
         let ran = self.git_ran(folder, args);
         assert_eq!(ran.code, 0, "git {args:?}: {}{}", ran.out, ran.err);
         ran.out.trim_end().to_string()
+    }
+
+    /// The agent that the last commit names, read as Wellenblick reads it.
+    pub fn agent_of_head(&self, folder: &Path) -> String {
+        let key = wave_factory::git::WAVE_AGENT;
+        let format = format!("--format=%(trailers:key={key},valueonly)");
+        self.git(folder, &["log", "-1", &format])
     }
 
     /// The program, ready to run in `folder`.

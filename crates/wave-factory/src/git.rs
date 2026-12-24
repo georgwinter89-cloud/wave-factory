@@ -178,6 +178,35 @@ pub fn changes(dir: &Path) -> Res<Vec<String>> {
     Ok(text.lines().map(str::to_string).collect())
 }
 
+/// Where a worktree stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Standing {
+    /// None before the first commit.
+    pub commit: Option<String>,
+    /// None when no branch is checked out.
+    pub branch: Option<String>,
+    /// Whether there are uncommitted changes or untracked files.
+    pub dirty: bool,
+}
+
+/// [`head`], [`branch`] and [`changes`] in one call, for whoever asks at each test program.
+pub fn standing(dir: &Path) -> Res<Standing> {
+    let how = ["--porcelain=v2", "--branch", "--untracked-files=normal"];
+    let text = read(dir, &[&["status"], &how[..]].concat())?;
+    let header = |key: &str| {
+        let value = text.lines().find_map(|line| line.strip_prefix(key));
+        // git writes `(initial)` and `(detached)` where there is none.
+        value
+            .filter(|value| !value.starts_with('('))
+            .map(str::to_string)
+    };
+    Ok(Standing {
+        commit: header("# branch.oid "),
+        branch: header("# branch.head "),
+        dirty: text.lines().any(|line| !line.starts_with('#')),
+    })
+}
+
 /// The files that git ignores, a folder of them as one name with a slash at its end.
 pub fn ignored(dir: &Path) -> Res<Vec<String>> {
     let how = ["--others", "--ignored", "--exclude-standard", "--directory"];
@@ -279,6 +308,9 @@ fn parse_worktrees(text: &str) -> Vec<Worktree> {
     found
 }
 
+/// The trailer that names the agent of a commit: a wave's agents end their messages with the line `Wave-Agent: <label>`.
+pub const WAVE_AGENT: &str = "Wave-Agent";
+
 /// The waves whose result is on `main`: `wave-factory merge` leaves a `Wave:` line in its commit.
 pub fn merged_waves(dir: &Path, main: &str) -> Res<Vec<String>> {
     if commit(dir, main)?.is_none() {
@@ -306,23 +338,4 @@ fn waves_in(dir: &Path, which: &[&str]) -> Res<Vec<String>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_worktree_list_is_read_with_and_without_a_branch() {
-        let text = "worktree /home/alice/parser\0HEAD aa11\0branch refs/heads/main\0\0\
-                    worktree /home/alice/parser-wt/001-core-PA\0HEAD bb22\0detached\0\0";
-        let list = parse_worktrees(text);
-        assert_eq!(list.len(), 2);
-        assert_eq!(
-            (list[0].branch.as_deref(), list[0].head.as_str()),
-            (Some("main"), "aa11")
-        );
-        assert_eq!(
-            list[1].path,
-            PathBuf::from("/home/alice/parser-wt/001-core-PA")
-        );
-        assert_eq!(list[1].branch, None);
-    }
-}
+mod tests;

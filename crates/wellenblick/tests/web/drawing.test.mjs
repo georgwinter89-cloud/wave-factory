@@ -1,34 +1,11 @@
 // Draws every part onto a canvas that only writes down what it is told.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fixture, load, project, wave } from './common.mjs'
+import { canvas, computer, fixture, load, project, wave } from './common.mjs'
 
 const WB = load()
 
-// About as wide as the page's font draws it.
-const width = (text, font) => String(text).length * parseFloat(font.match(/([\d.]+)px/)[1]) * 0.56
-
-function canvas() {
-  const texts = []
-  const gradient = { addColorStop() {} }
-  const own = {
-    font: '10px x', textAlign: 'left',
-    measureText: (t) => ({ width: width(t, own.font) }),
-    fillText: (t, x, y) => texts.push({ t, x, y, w: width(t, own.font), align: own.textAlign }),
-    createLinearGradient: () => gradient, createRadialGradient: () => gradient,
-  }
-  const ctx = new Proxy(own, {
-    get: (o, k) => (k in o ? o[k] : () => {}),
-    set(o, k, v) {
-      assert.ok(v !== undefined && !Number.isNaN(v), `${String(k)} is set to ${v}`)
-      o[k] = v
-      return true
-    },
-  })
-  return { ctx, texts }
-}
-
-function drawAll(b, live) {
+function drawAll(b, live, machine = computer()) {
   const now = performance.now()
   const seen = {}
   const draw = {
@@ -36,6 +13,7 @@ function drawAll(b, live) {
     rack: (c, p) => WB.drawRack(c, p, b, now, live), station: (c, p) => WB.drawStation(c, p, b, now),
     person: (c, p) => WB.drawOwner(c, p, b, now), desk: (c, p) => WB.drawDesk(c, p, b, now),
     script: (c, p) => WB.drawScript(c, p, b, now), locks: (c, p) => WB.drawLocks(c, p, b), chip: (c, p) => WB.drawChip(c, p, 1, '#ffffff'),
+    computer: (c, p) => WB.drawComputer(c, p, machine, now),
   }
   b.count(live)
   for (const p of b.L.parts.values()) {
@@ -63,7 +41,7 @@ test('every part of every board is drawn, in both languages, and its words stay 
       { size: 'full', lanes: 10 }, { size: 'full', lanes: 4, live: true, started: false },
     ]) {
       const { run, agents } = wave(options)
-      const b = new WB.Board(agents, run, project(3))
+      const b = new WB.Board(agents, run, project(3), true)
       b.t = 1500
       drawAll(b, run.live)
     }

@@ -1,0 +1,181 @@
+// Every test of the wave with its latest outcome. A wave has thousands: only the rows in view are elements.
+'use strict';
+
+// The height of a row in pixels, here and in the style sheet, which gets it as `--row`.
+const ROW = 34, SPARE_ROWS = 6;
+const OUTCOME = { failed: '#ff5c6c', ok: '#4dffb0', ignored: '#48615a' };
+const RANK_OF = { failed: 0, ok: 1, ignored: 2 };
+
+// What of the tests is shown. It holds for one wave: another one has other crates and agents, and a filter for one it
+// does not have would hide its red tests.
+const EVERYTHING = { only: 'all', crate: '', who: '', find: '', chosen: '' };
+const T = { run: '', ...EVERYTHING, list: { key: '', rows: [] } };
+
+const testKey = (t) => [t.crate, t.target, t.name].join('|');
+
+// Whether a crash or a kill ended the program. The test that ran then has no result, so no test of the run need be red: only
+// the exit code tells. A test program that comes to its end has 0, or 101 when tests failed.
+const endedEarly = (r) => r.names && r.exit !== 0 && !(r.exit === 101 && r.failed);
+
+// How many tests a run told of.
+const ranOf = (r) => (r.passed || 0) + (r.failed || 0) + (r.ignored || 0);
+
+// The runs of one program that say more than their tests by name do: those whose output held no names, so that the tests are
+// only counted, and all of a program that ended early once, but for the good ones that got no further than it did then. They
+// make up for nothing: a run of a single test starts every program of the crate, and most of them have no test to run. A whole
+// run with as many tests does: a program can also crash behind its last test.
+function tellingRuns(all) {
+  const early = all.filter(endedEarly);
+  if (!early.length) return all.filter((r) => !r.names);
+  const got = Math.max(...early.map(ranOf));
+  return all.filter((r) => r.exit !== 0 || ranOf(r) > got || (r.whole && ranOf(r) >= Math.max(1, got)));
+}
+
+// One row for each test program that has such runs.
+function programRows(runs) {
+  const programs = new Map();
+  for (const r of runs) {
+    const key = testKey({ ...r, name: '' });
+    if (!programs.has(key)) programs.set(key, []);
+    programs.get(key).push(r);
+  }
+  const telling = [...programs].map(([key, all]) => [key, tellingRuns(all)]);
+  return telling.filter(([, all]) => all.length).map(([key, all]) => {
+    all.sort((a, b) => b.start - a.start);
+    const last = all.map((r) => [r.start, r.exit === 0 ? 'ok' : 'failed', r.who, r.agent]);
+    const [{ crate, target, agent, who, start, passed, failed, names, exit }] = all;
+    return {
+      key, crate, target, name: '', outcome: last[0][1], message: '', agent, who, time: start, passed, failed, names, exit, early: endedEarly(all[0]),
+      runs: all.length, reds: last.filter((l) => l[1] === 'failed').length, last: last.slice(0, 10),
+    };
+  });
+}
+
+// Everything the list can show, the red ones first.
+function testRows(data) {
+  const order = (a, b) => RANK_OF[a.outcome] - RANK_OF[b.outcome] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  return [...data.tests.map((t) => ({ ...t, key: testKey(t) })), ...programRows(data.runs)].sort(order);
+}
+
+// The rows that pass the filters. Sorted once per answer and filtered once per change of a filter.
+function shownRows(answer) {
+  const key = JSON.stringify([answer.rev, T.only, T.crate, T.who, T.find]);
+  if (T.list.key === key) return T.list.rows;
+  if (T.list.rev !== answer.rev) T.list = { rev: answer.rev, all: testRows(answer.data) };
+  const find = T.find.trim().toLowerCase();
+  const rows = T.list.all.filter((t) => (T.only === 'all' || (T.only === 'red' ? t.outcome === 'failed' : t.reds > 0))
+    && (!T.crate || t.crate === T.crate) && (!T.who || t.who === T.who || t.last.some((l) => l[2] === T.who))
+    && (!find || (t.target + '::' + t.name).toLowerCase().includes(find)));
+  Object.assign(T.list, { key, rows });
+  return rows;
+}
+
+const light = (outcome) => WB.el('i', { style: 'background:' + (OUTCOME[outcome] || OUTCOME.ignored) });
+const outcomeWord = (outcome) => WB.word('outcome', outcome);
+const nameOf = (t) => t.name || t.target;
+
+// How a program's latest run went.
+function wentOf(t) {
+  if (t.early) return WB.t('tests.ended_early', { code: t.exit == null ? '–' : String(t.exit) });
+  if (t.passed == null) return WB.t('tests.exit_only');
+  return WB.t(t.names ? 'tests.ran_through' : 'tests.only_counted', { counts: WB.t('panel.counts', { pass: t.passed, fail: t.failed || 0 }) });
+}
+
+function testRow(t, i) {
+  return WB.el('button', { class: 'test' + (t.key === T.chosen ? ' on' : ''), style: `top:${i * ROW}px`, 'data-k': t.key, onclick: () => choose(t.key) },
+    WB.el('span', { class: 'st' }, light(t.outcome), outcomeWord(t.outcome)),
+    WB.el('span', { class: 'nm', title: nameOf(t) }, nameOf(t), t.name ? null : WB.el('em', {}, ' ' + wentOf(t))),
+    WB.el('span', {}, t.crate),
+    WB.el('span', {}, WB.who(A.board, t.agent, t.who).name + ', ' + WB.clock(t.time)),
+    WB.el('span', {}, String(t.runs), t.reds ? WB.el('span', { class: 'm' }, ' · ' + WB.t('tests.reds', { n: t.reds })) : null));
+}
+
+function choose(key) {
+  T.chosen = key;
+  drawLarge();
+}
+
+// Up and down go through the list, and the list and the keyboard follow: the row that had it may not be drawn any more.
+function stepTest(e, list) {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step || !T.list.rows.length) return;
+  e.preventDefault();
+  const at = WB.clamp(T.list.rows.findIndex((t) => t.key === T.chosen) + step, 0, T.list.rows.length - 1);
+  if (at * ROW < list.scrollTop) list.scrollTop = at * ROW;
+  if ((at + 2) * ROW > list.scrollTop + list.clientHeight) list.scrollTop = (at + 2) * ROW - list.clientHeight;
+  choose(T.list.rows[at].key);
+  const row = [...list.children[1].children].find((r) => r.dataset.k === T.chosen);
+  if (row) row.focus({ preventScroll: true });
+}
+
+function filterBar(data) {
+  const set = (values) => { Object.assign(T, values); drawLarge(); };
+  const pick = (name, all, options) => {
+    const select = WB.el('select', { 'data-k': name, 'aria-label': WB.t(all), onchange: (e) => set({ [name]: e.target.value }) },
+      WB.el('option', { value: '' }, WB.t(all)), ...options.map(([value, text]) => WB.el('option', { value }, text)));
+    select.value = T[name];
+    return select;
+  };
+  const only = (what) => WB.button('tests.' + what, () => set({ only: what }), { class: T.only === what ? 'on' : '', 'data-k': what });
+  const find = WB.el('input', { type: 'search', placeholder: WB.t('tests.find'), 'aria-label': WB.t('tests.find'), 'data-k': 'find', oninput: (e) => set({ find: e.target.value }) });
+  find.value = T.find;
+  const crates = [...new Set([...data.tests, ...data.runs].map((t) => t.crate))].sort();
+  const people = [...new Set([...data.tests, ...data.runs].map((t) => t.who))].map((w) => [w, WB.who(A.board, null, w).name]);
+  return [
+    only('all'), only('red'), only('was'), find,
+    pick('crate', 'tests.every_crate', crates.map((c) => [c, c])),
+    // Somebody without a name cannot be filtered for: the empty value stands for all.
+    pick('who', 'tests.everyone', people.filter(([w]) => w)),
+    WB.el('span', { class: 'count' }, ''),
+  ];
+}
+
+function testDetail(t) {
+  const agent = WB.who(A.board, t.agent, t.who);
+  return [
+    WB.el('div', { class: 'nm big' }, nameOf(t)), WB.dim([t.crate, t.target].filter(Boolean).join(' · ')),
+    t.name ? null : WB.el('div', { class: 'card' }, wentOf(t)),
+    ...(t.message ? [title('tests.why'), WB.el('pre', { class: 'bad' }, t.message)] : []),
+    title('tests.last'),
+    ...t.last.map(([time, outcome, who, id]) => WB.el('div', { class: 'run' }, light(outcome), WB.el('span', {}, WB.clock(time)), WB.el('span', {}, outcomeWord(outcome)),
+      WB.person(WB.who(A.board, id, who)))),
+    WB.dim(WB.t('tests.runs', { n: t.runs }) + (t.reds ? ' · ' + WB.t('tests.reds', { n: t.reds }) : '')),
+    agent.id ? WB.link(WB.t('tests.changes'), () => openLarge({ view: 'changes', file: '', by: agent.id })) : null,
+  ];
+}
+
+VIEWS.tests = {
+  params: [],
+  build() {
+    const rows = WB.el('div', { class: 'rows' });
+    const list = WB.el('div', { class: 'main list', style: `--row:${ROW}px`, onscroll: () => drawLarge(), onkeydown: (e) => stepTest(e, list) },
+      WB.el('div', { class: 'test heads' }), rows);
+    return [WB.el('div', { class: 'bar' }), list, WB.el('div', { class: 'side' })];
+  },
+  draw(o, [bar, list, side], info) {
+    const [heads, rows] = list.children;
+    const a = answerFor([bar, heads, rows, side, info], rows, 'view:tests', '/api/tests');
+    if (a) this.fill(a, bar, list, side, info);
+    else rows.style.height = 'auto';
+    return WB.t('tests.title');
+  },
+  fill(a, bar, list, side, info) {
+    const [heads, rows] = list.children, run = A.board.run.id;
+    if (T.run !== run) Object.assign(T, EVERYTHING, { run });
+    const shown = shownRows(a);
+    // Programs count as well: a wave whose only red is a crash is not green.
+    fillInfo(info, a.rev, () => Object.keys(OUTCOME).map((k) => WB.el('span', { class: 'st' }, light(k), T.list.all.filter((t) => t.outcome === k).length + ' ' + outcomeWord(k))));
+    WB.fill(bar, [a.rev, T.only, T.crate, T.who], () => filterBar(a.data));
+    bar.children[bar.children.length - 1].textContent = WB.t('tests.count', { shown: shown.length, all: T.list.all.length });
+    WB.fill(heads, 'heads', () => ['outcome', 'test', 'crate', 'latest', 'runs'].map((k) => WB.el('span', {}, WB.t('tests.head.' + k))));
+    rows.style.height = shown.length * ROW + 'px';
+    toTop(list, [T.run, T.only, T.crate, T.who, T.find]);
+    const first = Math.max(0, Math.floor(list.scrollTop / ROW) - SPARE_ROWS);
+    const count = Math.ceil(list.clientHeight / ROW) + 2 * SPARE_ROWS;
+    WB.fill(rows, [T.list.key, first, count, T.chosen], () => (shown.length ? shown.slice(first, first + count).map((t, i) => testRow(t, first + i))
+      : [WB.el('div', { class: 'card' }, WB.t(T.list.all.length ? 'tests.none_match' : 'tests.none'))]));
+    // The chosen one, also when a filter hides it; at first the first one.
+    const t = T.list.all.find((x) => x.key === T.chosen) || shown[0];
+    WB.fill(side, [a.rev, t && t.key], () => (t ? testDetail(t) : []));
+  },
+};

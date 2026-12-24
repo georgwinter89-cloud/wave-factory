@@ -1,6 +1,6 @@
 //! Nothing the project forbids may leave the program, whichever way it came in.
 
-use super::web::{Server, of_project};
+use super::server::{Server, of_project};
 use super::{Disk, RUN, T0, agent, call, git, lines, result, told};
 use crate::secrets::HIDDEN;
 use serde_json::json;

@@ -16,6 +16,14 @@ const FAMILIES = {
   'state.': Object.keys(WB.STATES),
   'lock.': ['held', 'free', 'unknown'],
   'kind.': Object.keys(WB.KINDS).filter((k) => k !== 'other'),
+  'severity.': ['high', 'medium', 'low'],
+  'verdict.': ['fixed', 'rejected', 'later', 'none'],
+  'outcome.': ['ok', 'failed', 'ignored'],
+  'panel.': ['report', 'context', 'history'],
+  'tests.': ['all', 'red', 'was'],
+  'tests.head.': ['outcome', 'test', 'crate', 'latest', 'runs'],
+  'set.why.': ['agent', 'file', 'broken', 'other'],
+  'set.': ['machine', 'project', 'memory_gb', 'slots', 'reserve_gb', 'size', 'scout_model', 'jobs', 'min_free_gb', 'precheck', 'gate_a', 'gate_b', 'devices'],
   'region.': ['knowledge', 'desk', 'lanes', 'machines', 'join', 'gate', 'main', 'back', 'loop'],
 }
 
@@ -30,7 +38,7 @@ function used() {
   for (const [family, names] of Object.entries(FAMILIES)) for (const n of names) keys.add(family + n)
   // The parts of the board: a word and the line below it, or what the panel tells about a bank.
   for (const [k] of WB.BANKS) keys.add('bank.' + k).add(`bank.${k}.about`)
-  for (const p of WB.layout([], null, { devices: [], gate_b: true, release: true }).parts.values()) {
+  for (const p of WB.layout([], null, { devices: [], gate_b: true, release: true }, true).parts.values()) {
     if (p.word) keys.add(p.word)
     if (p.word && p.note == null) keys.add(p.word + '.sub')
   }

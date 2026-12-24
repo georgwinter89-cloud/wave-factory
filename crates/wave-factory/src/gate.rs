@@ -6,6 +6,7 @@ use crate::desk;
 use crate::fail::{OrBroken, Res, broken, refused};
 use crate::git;
 use crate::locks::Lock;
+use crate::machine;
 use crate::out;
 use crate::project::{Lane, Project};
 use crate::reds;
@@ -160,6 +161,9 @@ fn one_part(p: &Project, part: Part, wave: &str, lock: &Lock) -> Res<(u8, String
         &commit[..12],
         record.branch.as_deref().unwrap_or("no branch")
     ));
+    if part == Part::B {
+        say_others();
+    }
     let (own, lost) = steps_of(p, part);
     let steps = [&own[..], &lost[..]].concat();
     let ran = run_steps(p, part, &steps, lock, &folder, &mut record);
@@ -197,6 +201,17 @@ fn one_part(p: &Project, part: Part, wave: &str, lock: &Lock) -> Res<(u8, String
     Ok((record.exit.map_or(1, |e| e as u8), text))
 }
 
+/// Part B is for a quiet computer. Whoever reads its times has to know when it was not; waiting could take for ever.
+fn say_others() {
+    let others: Vec<String> = machine::state().holding.iter().map(machine::said).collect();
+    if !others.is_empty() {
+        out::say(format!(
+            "the computer is not quiet, so what part B measures may be off. At work are: {}",
+            others.join("; ")
+        ));
+    }
+}
+
 fn run_steps(
     p: &Project,
     part: Part,
@@ -221,11 +236,17 @@ fn run_steps(
         });
         record.save(folder)?;
     }
+    let wave = record.wave.clone();
+    let gate = run::Gate {
+        state: &p.state,
+        wave: &wave,
+        part,
+    };
     for step in steps {
         if let Some(signal) = signals::caught() {
             return Ok(Some(signal));
         }
-        let done = run::step(step, &p.here, Some(&p.state), Some(lock), &mut log)?;
+        let done = run::step(step, &p.here, Some(&gate), Some(lock), &mut log)?;
         record.steps.push(done.record);
         record.save(folder)?;
         if done.signal.is_some() {

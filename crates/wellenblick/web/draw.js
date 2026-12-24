@@ -158,6 +158,15 @@ WB.text = function (ctx, s, x, y, size, color, opts) {
   ctx.fillText(t, x, y);
 };
 
+// Draws with another view than the board's: `rect` is what is visible of it (nothing: all), `scale` how large it is shown.
+WB.within = function (rect, scale, draw) {
+  const keep = [WB.viewRect, WB.view.scale];
+  WB.viewRect = rect;
+  WB.view.scale = scale;
+  draw();
+  [WB.viewRect, WB.view.scale] = keep;
+};
+
 // Whether a board rectangle touches the visible part of the board (with a margin for glows and labels).
 WB.inView = function (x, y, w, h) {
   const vr = WB.viewRect;

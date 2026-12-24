@@ -1,11 +1,11 @@
-use crate::demo::{project, snapshot};
+use crate::demo::{ctx, wave};
 use crate::model::State;
 use std::collections::HashSet;
 
 #[test]
 fn the_demo_is_a_whole_full_wave() {
-    let (p, rules) = project();
-    let s = snapshot(rules);
+    let ctx = ctx();
+    let s = wave().snapshot(&ctx.rules);
     assert_eq!(
         (s.run.size.as_str(), s.run.lanes.len(), s.skipped),
         ("full", 3, 0)
@@ -45,11 +45,11 @@ fn the_demo_is_a_whole_full_wave() {
         s.events.iter().any(|e| e.fail.is_some_and(|n| n > 0)),
         "a red test"
     );
-    assert_eq!(p.devices.len(), 1);
+    assert_eq!(ctx.project.devices.len(), 1);
 }
 
 #[test]
 fn the_demo_is_the_same_every_time() {
-    let shot = || serde_json::to_string(&snapshot(project().1)).unwrap();
+    let shot = || serde_json::to_string(&wave().snapshot(&ctx().rules)).unwrap();
     assert_eq!(shot(), shot());
 }

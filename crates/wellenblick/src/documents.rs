@@ -1,0 +1,96 @@
+//! The project's knowledge files as the page reads them: a fixed list, so that no request can name another file.
+
+use crate::long;
+use crate::redact::Redactor;
+use crate::secrets;
+use crate::source::Source;
+use serde::Serialize;
+use serde_json::Value;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::Path;
+
+/// The board's banks: the part's name on the board, and its file or folder. `web/layout.js` has the same list.
+pub const BANKS: [(&str, &str); 8] = [
+    ("b:agents", "AGENTS.md"),
+    ("b:decisions", "factory/DECISIONS.md"),
+    ("b:contracts", "factory/CONTRACTS.md"),
+    ("b:waves", "factory/waves/"),
+    ("b:open", "factory/OPEN.md"),
+    ("b:reds", "factory/KNOWN-REDS.md"),
+    ("b:rules", "factory/BUILD-RULES.md"),
+    ("b:upkeep", "factory/UPKEEP.md"),
+];
+
+/// The most bytes of a document.
+const MOST: usize = 1 << 20;
+
+/// A document's first bytes and when it last changed (ms).
+pub type Text = (Vec<u8>, i64);
+
+#[derive(Serialize)]
+pub struct Document {
+    /// From the project's folder on, as the changes name it.
+    file: String,
+    text: String,
+    changed: Option<i64>,
+    missing: bool,
+    /// Something at its end is not shown.
+    cut: bool,
+}
+
+/// The file a key stands for; nothing for any other word. The bank of the waves is a folder and opens this wave's file.
+pub fn file_of(key: &str, wave: &str) -> Option<String> {
+    match key {
+        "spec" => return Some("SPEC.md".into()),
+        "wave" | "waves" => {
+            return crate::project::plain_name(wave).then(|| format!("factory/waves/{wave}.json"));
+        }
+        _ => {}
+    }
+    let bank = BANKS.iter().find(|(part, _)| part[2..] == *key)?;
+    Some(bank.1.to_string())
+}
+
+pub fn read(red: &Redactor, src: &dyn Source, file: String) -> Document {
+    let Some((bytes, changed)) = src.document(&file) else {
+        return Document {
+            file: red.redact(&file),
+            text: String::new(),
+            changed: None,
+            missing: true,
+            cut: false,
+        };
+    };
+    let all = String::from_utf8_lossy(&bytes);
+    let (head, cut) = long::cut(&all, MOST);
+    // In a JSON text a secret can stand behind escapes, so it is taken apart first.
+    let parsed = file
+        .ends_with(".json")
+        .then(|| serde_json::from_str::<Value>(head).ok())
+        .flatten();
+    let text = parsed
+        .and_then(|v| serde_json::to_string_pretty(&red.value(v)).ok())
+        .unwrap_or_else(|| red.text(head));
+    Document {
+        file: red.redact(&file),
+        text,
+        changed: Some(changed),
+        missing: false,
+        cut,
+    }
+}
+
+/// A file of the list below `root`. A link that leads out of the project, or to a file with secrets, is no document.
+pub fn open(root: &Path, file: &str) -> Option<Text> {
+    let root = root.canonicalize().ok()?;
+    let real = root.join(file).canonicalize().ok()?;
+    let inside = real.strip_prefix(&root).ok()?;
+    if secrets::is_secret_file(&inside.to_string_lossy()) || !fs::metadata(&real).ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    let opened = File::open(&real).ok()?;
+    opened.take(MOST as u64 + 1).read_to_end(&mut bytes).ok()?;
+    Some((bytes, crate::discover::mtime_ms(&real)))
+}

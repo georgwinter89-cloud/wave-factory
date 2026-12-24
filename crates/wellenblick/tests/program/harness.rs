@@ -1,7 +1,9 @@
 //! The programs, started as their user starts them.
 
+use std::fs::Permissions;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::{OnceLock, mpsc};
@@ -29,18 +31,36 @@ pub fn wave_factory() -> &'static Path {
     })
 }
 
-/// A program with a home of its own, so that nothing of the user's is read.
+/// A program with a home of its own, so that nothing of the user's is read or written: neither their settings of the
+/// computer nor the memory their builds share.
 pub fn at_home(home: &Path, program: &Path, args: &[&str]) -> Command {
     let mut c = Command::new(program);
+    for (key, _) in std::env::vars_os() {
+        let name = key.to_string_lossy();
+        // The tests may run inside a wave, a gate or a slot.
+        let is_runner = name.starts_with("CARGO_TARGET_") && name.ends_with("_RUNNER");
+        if name.starts_with("WAVE_FACTORY_") || is_runner {
+            c.env_remove(key);
+        }
+    }
+    // Only a folder that is there and this user's own is taken.
+    let runtime = home.join("runtime");
+    std::fs::create_dir_all(&runtime).unwrap();
+    std::fs::set_permissions(&runtime, Permissions::from_mode(0o700)).unwrap();
     c.args(args)
         .current_dir(home)
         .env("HOME", home)
         .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_RUNTIME_DIR", runtime)
+        .env("WAVE_FACTORY_SLICE", "app-wavefactorytest.slice")
         .env("CLAUDE_CONFIG_DIR", home.join("claude"))
-        // The tests may run inside a wave or a gate.
-        .env_remove("WAVE_FACTORY_AGENT")
-        .env_remove("WAVE_FACTORY_GATE")
-        .env_remove("WAVE_FACTORY_DEVICE");
+        // It leads to the user's systemd, wherever the runtime folder is.
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        // cargo-nextest sets it, and below it `slot` writes no record.
+        .env_remove("NEXTEST")
+        .env_remove("RUSTC_WRAPPER")
+        .env_remove("RUSTC_WORKSPACE_WRAPPER");
     c
 }
 
@@ -88,6 +108,24 @@ impl Running {
         s.read_to_string(&mut answer).unwrap();
         assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
         answer
+    }
+
+    /// Saves settings as the page does: the status and the answer.
+    pub fn save(&self, body: &str) -> (u16, String) {
+        let mut s = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let (host, n) = (format!("127.0.0.1:{}", self.port), body.len());
+        let head =
+            format!("Host: {host}\r\nOrigin: http://{host}\r\nContent-Type: application/json");
+        write!(
+            s,
+            "POST /api/settings HTTP/1.1\r\n{head}\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n{body}"
+        )
+        .unwrap();
+        let mut answer = String::new();
+        s.read_to_string(&mut answer).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        (head[9..12].parse().unwrap(), body.into())
     }
 
     /// Reads the live board from its first message on until `there` finds what it waits for. Gives the open stream.

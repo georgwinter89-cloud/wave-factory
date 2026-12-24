@@ -23,6 +23,8 @@ function click(e) {
     return setFocus(a ? { type: 'agent', id: a.id } : { type: 'rack', id: p.rack });
   }
   setFocus({ type: p.type === 'rack' ? 'rack' : 'part', id: p.id });
+  const view = viewOf(p);
+  if (view) openLarge(view);
 }
 
 function tooltip(e) {
@@ -72,7 +74,8 @@ cv.addEventListener('wheel', (e) => {
   zoomTo({ scale, ox: bx - x / scale, oy: by - y / scale });
 }, { passive: false });
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') stepBack();
+  // The large view keeps the keys to itself, and closes before anything goes back a step.
+  if (A.open) { if (e.key === 'Escape') closeLarge(); } else if (e.key === 'Escape') stepBack();
   else if (e.key === ' ' && A.mode === 'replay' && !['BUTTON', 'SELECT'].includes(e.target.tagName)) {
     e.preventDefault();
     setPlaying(!A.replay.playing);

@@ -82,8 +82,14 @@ fn agent(red: &Redactor, id: &str, label: &str, phase: &str) -> Option<Agent> {
         outcome: Key::Working.into(),
         tools: 0,
         earlier: false,
+        context: None,
+        context_at: Vec::new(),
+        compacted: Vec::new(),
     })
 }
+
+/// The ids of agents from the run before: this word and their place in the arguments' `have`, then `lost`.
+const EARLIER: &str = "earlier";
 
 /// The agents that a wave which goes on after a stop does not start again: their answers came with its arguments. Those
 /// it started all the same are in `list` already.
@@ -104,7 +110,7 @@ pub fn earlier(red: &Redactor, args: &Value, list: &[Agent]) -> Vec<Agent> {
             continue;
         }
         out.extend(
-            agent(red, &format!("earlier{n}"), label, "").map(|a| Agent {
+            agent(red, &format!("{EARLIER}{n}"), label, "").map(|a| Agent {
                 state,
                 outcome: Say::new(Key::Earlier).with("what", said),
                 earlier: true,
@@ -115,13 +121,30 @@ pub fn earlier(red: &Redactor, args: &Value, list: &[Agent]) -> Vec<Agent> {
     out
 }
 
+/// What an agent answered, as the journal has it or the arguments of a wave that goes on; nothing without an answer.
+pub fn answer_of(journal: &[Value], args: Option<&Value>, a: &Agent) -> Option<Value> {
+    let answer = if a.earlier {
+        let n: usize = a.id.strip_prefix(EARLIER)?.parse().ok()?;
+        args?.get("have")?.as_object()?.values().nth(n)?.clone()
+    } else {
+        // An agent that was started once more has not answered yet, whatever it said before.
+        let last = journal.iter().rev().find(|v| {
+            text(v, "agentId") == a.id && matches!(text(v, "type"), "started" | "result")
+        });
+        last?.get("result")?.clone()
+    };
+    Some(unpacked(&answer)).filter(|v| !v.is_null())
+}
+
+/// An answer as it was meant: it may be a text that holds JSON. Any other text is an answer too.
+fn unpacked(v: &Value) -> Value {
+    let parsed = v.as_str().and_then(|t| serde_json::from_str(t).ok());
+    parsed.unwrap_or_else(|| v.clone())
+}
+
 /// What an agent's answer says, in one phrase.
 pub fn outcome(v: &Value) -> Say {
-    // An answer may be a JSON text; any other text is an answer too.
-    let parsed = v
-        .as_str()
-        .map(|t| serde_json::from_str(t).unwrap_or(Value::Bool(true)));
-    let v = parsed.as_ref().unwrap_or(v);
+    let v = &unpacked(v);
     let list = |k: &str| v.get(k).and_then(Value::as_array).map(|a| a.len() as i64);
     let flag = |k: &str| v.get(k).and_then(Value::as_bool);
     if v.is_null() {

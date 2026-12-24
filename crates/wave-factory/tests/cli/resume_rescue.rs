@@ -58,6 +58,7 @@ fn what_a_cut_agent_left_is_committed_and_told_to_the_next() {
     let changed =
         s.w.git(&lane, &["show", "--name-only", "--format=", "HEAD"]);
     assert_eq!(changed, "src/lib.rs\nsrc/new.rs");
+    assert_eq!(s.w.agent_of_head(&lane), "fix PA");
     let wip = s.w.git(&lane, &["rev-parse", "HEAD"]);
 
     let args = s.written();

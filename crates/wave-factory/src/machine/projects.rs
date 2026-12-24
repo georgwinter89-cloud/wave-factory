@@ -1,0 +1,230 @@
+//! Which projects are protected, and which are known without it.
+
+use super::claude;
+use super::owner::Owner;
+use super::settings::{Protected, Settings, changing, is_same};
+use super::slice::Slice;
+use crate::desk;
+use crate::fail::{OrBroken, Res, broken, refused};
+use crate::files;
+use crate::git;
+use crate::processes;
+use crate::project;
+use std::path::{Path, PathBuf};
+
+/// What eats memory while a project builds.
+const BUILDERS: [&str; 4] = ["cargo", "rustc", "clippy-driver", "rustdoc"];
+
+/// A project on this computer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub name: String,
+    /// The main checkout.
+    pub path: PathBuf,
+    pub protected: bool,
+    /// Whether cargo or rustc runs for it outside the slice right now: a terminal, or a session that began before the
+    /// project was protected.
+    pub building_outside: bool,
+}
+
+/// The protected projects and those that the factory or Wellenblick has seen, by name. Folders that are gone are left out.
+pub fn projects() -> Res<Vec<Listed>> {
+    let settings = Settings::load()?;
+    let mut roots: Vec<PathBuf> = settings
+        .projects
+        .iter()
+        .map(|p| files::real(&p.path))
+        .collect();
+    roots.extend(known()?);
+    roots.retain(|root| root.is_dir());
+    roots.sort();
+    roots.dedup();
+    let outside = builders_outside()?;
+    let mut listed: Vec<Listed> = roots
+        .into_iter()
+        .map(|root| {
+            let folders = folders_of(&root);
+            Listed {
+                name: Owner::of(&root).name,
+                protected: settings.protects(&root),
+                building_outside: outside
+                    .iter()
+                    .any(|at| folders.iter().any(|folder| at.starts_with(folder))),
+                path: root,
+            }
+        })
+        .collect();
+    listed.sort_by(|a, b| a.name.cmp(&b.name).then(a.path.cmp(&b.path)));
+    Ok(listed)
+}
+
+/// Keeps the project with this main checkout in the list of those that can be offered to the owner.
+pub fn remember(root: &Path) -> Res<()> {
+    let root = root
+        .canonicalize()
+        .or_broken(|| format!("cannot open {}", root.display()))?;
+    if known()?.contains(&root) {
+        return Ok(());
+    }
+    let _lock = changing()?;
+    add_known(&root)
+}
+
+/// The caller holds [`changing`]; `root` is canonical.
+fn add_known(root: &Path) -> Res<()> {
+    let mut list = known()?;
+    if list.iter().any(|known| known == root) {
+        return Ok(());
+    }
+    list.push(root.into());
+    list.retain(|root| root.is_dir());
+    list.sort();
+    list.dedup();
+    let text = serde_json::to_string_pretty(&list).or_broken(|| "cannot write a path".into())?;
+    files::replace(&known_file()?, &format!("{text}\n"))
+}
+
+fn known_file() -> Res<PathBuf> {
+    Ok(project::state_root()?.join("projects.json"))
+}
+
+fn known() -> Res<Vec<PathBuf>> {
+    let file = known_file()?;
+    let Some(text) = files::text(&file)? else {
+        return Ok(Vec::new());
+    };
+    serde_json::from_str(&text)
+        .or_broken(|| format!("{} is no list of folders: remove it", file.display()))
+}
+
+/// The main checkout and the worktrees, as git keeps them: asked every second, it must not start git each time.
+fn folders_of(root: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(root.join(".git/worktrees"));
+    let mut folders = vec![root.to_path_buf()];
+    for entry in entries.into_iter().flatten().flatten() {
+        // The file names the worktree's own `.git`.
+        if let Ok(Some(text)) = files::text(&entry.path().join("gitdir"))
+            && let Some(folder) = Path::new(text.trim_end()).parent()
+        {
+            folders.push(files::real(folder));
+        }
+    }
+    folders
+}
+
+/// The folders in which cargo or rustc of this user run outside the slice.
+fn builders_outside() -> Res<Vec<PathBuf>> {
+    let slice = Slice::shared()?;
+    let builders =
+        processes::all().filter(|pid| BUILDERS.contains(&processes::name(*pid).as_str()));
+    let outside = builders.filter(|pid| slice.holds(*pid) == Some(false));
+    // Of other users' processes the folder cannot be read.
+    Ok(outside.filter_map(processes::folder).collect())
+}
+
+/// Whether [`protect`] would take this folder; writes nothing. The answer is the main checkout without links.
+pub fn may_protect(folder: &Path) -> Res<PathBuf> {
+    let root = main_checkout(folder)?;
+    claude::may_add(&Owner::named(&root)?)?;
+    Ok(root)
+}
+
+/// Puts the project on the list and the entry into its settings for Claude Code. What it says is for the owner.
+pub fn protect(folder: &Path) -> Res<Vec<String>> {
+    desk::not_an_agent("wave-factory machine protect")?;
+    // Everything that can be wrong is asked before anything is written.
+    let root = may_protect(folder)?;
+    let owner = Owner::named(&root)?;
+    let _lock = changing()?;
+    let mut settings = Settings::load()?;
+    let tracked = git::tracks(&root, claude::SETTINGS)?;
+    // It stays known when the protection ends, and can be offered again.
+    add_known(&root)?;
+    // The gate refuses a checkout with a file that git does not know. It comes before the entry: alone it does no harm.
+    if !tracked && !git::ignores(&root, claude::SETTINGS)? {
+        git::exclude(&root, &format!("/{}", claude::SETTINGS))?;
+    }
+    claude::write_script(&owner)?;
+    let added = claude::add(&owner)?;
+    let listed = settings.protects(&root);
+    if !listed {
+        settings.projects.push(Protected { path: root.clone() });
+        if let Err(e) = settings.save() {
+            // Whoever is told that it failed must not have a project that is protected in part.
+            if added && let Err(stays) = claude::remove(&root) {
+                return Err(e.after(&format!(
+                    "the entry in {} stays ({stays})",
+                    claude::SETTINGS
+                )));
+            }
+            return Err(e);
+        }
+    }
+    let mut said = vec![if added || !listed {
+        format!(
+            "{} is protected from the next start of its Claude Code sessions on",
+            owner.name
+        )
+    } else {
+        format!("{} was protected already", owner.name)
+    }];
+    if tracked {
+        said.push(format!(
+            "git tracks {} of this project, and the entry holds on this computer alone: do not commit it",
+            claude::SETTINGS
+        ));
+    }
+    Ok(said)
+}
+
+/// Takes the project off the list and our entry out of its settings.
+pub fn unprotect(folder: &Path) -> Res<Vec<String>> {
+    desk::not_an_agent("wave-factory machine unprotect")?;
+    let _lock = changing()?;
+    let mut settings = Settings::load()?;
+    // The folder may be gone, and the list still names it.
+    let given =
+        std::path::absolute(folder).or_broken(|| "cannot read the current folder".into())?;
+    let given = files::real(&project::plain(&given));
+    let root = if given.is_dir() && !settings.protects(&given) {
+        main_checkout(&given)?
+    } else {
+        given
+    };
+    let before = settings.projects.len();
+    settings.projects.retain(|p| !is_same(&p.path, &root));
+    let was_listed = settings.projects.len() < before;
+    if was_listed {
+        settings.save()?;
+    }
+    let name = Owner::of(&root).name;
+    let removed = claude::remove(&root).map_err(|e| {
+        e.after(&format!(
+            "{name} is not protected any more, but its entry stays"
+        ))
+    })?;
+    if !was_listed && !removed {
+        return Ok(vec![format!("{name} was not protected")]);
+    }
+    Ok(vec![format!(
+        "{name} is not protected any more: its commands run free from now on"
+    )])
+}
+
+/// The project's root, when `folder` is that and nothing else.
+fn main_checkout(folder: &Path) -> Res<PathBuf> {
+    let folder = folder
+        .canonicalize()
+        .or_broken(|| format!("cannot open {}", folder.display()))?;
+    let top = git::top(&folder)
+        .map_err(|e| broken(format!("{} is no git project: {e}", folder.display())))?;
+    let root = project::main_checkout(&folder)?;
+    if files::real(&top) != folder || root != folder {
+        return Err(refused(format!(
+            "{} is not the project's main checkout: name {}",
+            folder.display(),
+            root.display()
+        )));
+    }
+    Ok(root)
+}

@@ -27,8 +27,8 @@ pub fn rail_of(branch: &str, wave: &str, integrator: &str) -> Option<String> {
     Some(lane.id)
 }
 
-/// The logs of the wave's branches between two times (ms), a lane before the lanes that start from it.
-pub fn logs(repo: &Path, plan: &Plan, since: i64, until: i64) -> Result<Vec<BranchLog>, String> {
+/// The wave's branches with the lane each belongs to, a lane before the lanes that start from it.
+pub fn rails(repo: &Path, plan: &Plan) -> Result<Vec<(String, String)>, String> {
     let refs = [
         "for-each-ref",
         "--format=%(refname:short)",
@@ -41,9 +41,36 @@ pub fn logs(repo: &Path, plan: &Plan, since: i64, until: i64) -> Result<Vec<Bran
         .map(|(b, rail)| (depth(plan, &rail), rail, b))
         .collect();
     found.sort();
-    let hex = plan.base.len() >= 7 && plan.base.chars().all(|c| c.is_ascii_hexdigit());
-    let base = hex.then_some(&plan.base);
-    let log = |range: &str| {
+    Ok(found.into_iter().map(|(_, rail, b)| (rail, b)).collect())
+}
+
+/// The commit the wave starts from, when its plan names one.
+fn base_of(plan: &Plan) -> Option<&str> {
+    let is_hash = plan.base.len() >= 7 && plan.base.chars().all(|c| c.is_ascii_hexdigit());
+    is_hash.then_some(plan.base.as_str())
+}
+
+/// The most commits that are read of one branch.
+pub const COMMITS: usize = 500;
+
+/// Reads what a branch has of the wave: from the wave's first commit on, or where this repository does not have that, the
+/// whole branch. `log` gets the range and whether the time has to bound it.
+pub fn of_branch<T>(
+    plan: &Plan,
+    branch: &str,
+    log: impl Fn(&str, bool) -> Result<T, String>,
+) -> Result<T, String> {
+    match base_of(plan) {
+        Some(base) => log(&format!("{base}..{branch}"), false).or_else(|_| log(branch, true)),
+        None => log(branch, true),
+    }
+}
+
+/// The logs of the wave's branches between two times (ms).
+pub fn logs(repo: &Path, plan: &Plan, since: i64, until: i64) -> Result<Vec<BranchLog>, String> {
+    let most = COMMITS.to_string();
+    // The board's window has an end, so here the time bounds every range.
+    let log = |range: &str, _| {
         let (since, until) = (
             format!("--since=@{}", since / 1000),
             format!("--until=@{}", until / 1000 + 1),
@@ -52,21 +79,19 @@ pub fn logs(repo: &Path, plan: &Plan, since: i64, until: i64) -> Result<Vec<Bran
             "log",
             "--first-parent",
             "-n",
-            "500",
+            &most,
             "--format=%h%x09%ct%x09%P%x09%s",
         ];
         git::read(repo, &[&args[..], &[&since, &until, range, "--"]].concat())
     };
-    // The wave may start from a commit this repository does not have; the time still bounds the log.
-    let of = |branch: &str| match base {
-        Some(b) => log(&format!("{b}..{branch}")).or_else(|_| log(branch)),
-        None => log(branch),
-    };
-    found
+    rails(repo, plan)?
         .into_iter()
-        .map(|(_, rail, branch)| {
+        .map(|(rail, branch)| {
             Ok(BranchLog {
-                lines: of(&branch)?.lines().map(String::from).collect(),
+                lines: of_branch(plan, &branch, log)?
+                    .lines()
+                    .map(String::from)
+                    .collect(),
                 rail,
                 branch,
             })

@@ -18,11 +18,17 @@ const SHAPES: [(&str, &str, bool); 7] = [
     ),
     ("Slack token", r"\bxox[abeoprs]-[A-Za-z0-9-]{10,}", true),
     (
-        "private key",
+        KEY,
         r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----",
         true,
     ),
 ];
+
+/// What [`SHAPES`] calls the first line of a private key.
+const KEY: &str = "private key";
+
+/// Stands for a value that was hidden.
+pub const HIDDEN: &str = "•••";
 
 const SECRET_NAME: &str = r"(?:password|passwd|passphrase|secret[_-]access[_-]key|secret[_-]?key|secret|access[_-]?token|token|api[_-]?key)";
 
@@ -102,6 +108,13 @@ pub struct Hit {
     pub name: String,
     /// The bytes of the line that hold the value.
     pub at: Range<usize>,
+}
+
+impl Hit {
+    /// Whether a private key begins here. Its other lines have no shape of their own, so nothing behind it may be kept.
+    pub fn opens_a_key(&self) -> bool {
+        self.name == KEY
+    }
 }
 
 impl Patterns {
@@ -253,6 +266,10 @@ mod tests {
             ),
         ] {
             assert_eq!(names(&line, Writing::Code), [name], "{name}");
+            let hits = Patterns::new(&[], &[])
+                .unwrap()
+                .secrets(&line, Writing::Code);
+            assert_eq!(hits[0].opens_a_key(), line.contains("BEGIN"), "{name}");
         }
     }
 

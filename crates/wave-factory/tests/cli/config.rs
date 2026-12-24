@@ -226,6 +226,32 @@ fn doctor_has_one_line_for_each_thing() {
 }
 
 #[test]
+fn doctor_names_an_entry_of_another_form_and_stays_green() {
+    let w = World::new(PLAIN);
+    w.run(&["doctor"]).expect(0, &["ok      texts: "]);
+    w.write(
+        "factory/DECISIONS.md",
+        "# Decisions\n\n## Storage\n- One file.\n",
+    );
+    w.write("factory/KNOWN-REDS.md", "# Known reds\n");
+    w.run(&["doctor"]).expect(
+        0,
+        &[
+            "note    texts: factory/DECISIONS.md:3: want `## <title> (<yyyy-mm-dd>)`",
+            "note    texts: factory/KNOWN-REDS.md:1: ",
+        ],
+    );
+    let many = "## Old\n- Entry\n".repeat(30);
+    w.write("factory/DECISIONS.md", &many);
+    let ran = w
+        .run(&["doctor"])
+        .expect(0, &["21 more entries in factory/"]);
+    assert_eq!(ran.out.matches(" texts: ").count(), 11);
+    std::fs::remove_dir_all(w.root.join("factory")).unwrap();
+    assert!(!w.run(&["doctor"]).expect(0, &[]).out.contains("texts"));
+}
+
+#[test]
 fn doctor_says_what_would_turn_the_first_gate_red() {
     let w = World::new(PLAIN);
     w.run(&["doctor"]).expect(

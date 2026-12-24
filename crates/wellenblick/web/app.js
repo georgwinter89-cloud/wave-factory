@@ -5,13 +5,9 @@ let lastFrame = performance.now(), lastUi = 0;
 
 // An answer of the server, or nothing when it has none.
 async function getJson(url) {
-  try {
-    const r = await fetch(url);
-    return r.ok ? await r.json() : null;
-  } catch (e) {
-    A.connected = false;
-    return null;
-  }
+  const { status, data } = await ask(url);
+  if (status === 0) A.connected = false;
+  return status === 200 ? data : null;
 }
 
 // ---- header ----
@@ -58,6 +54,7 @@ const DRAW = {
   desk: (p, b, now) => WB.drawDesk(ctx, p, b, now),
   script: (p, b, now) => WB.drawScript(ctx, p, b, now),
   locks: (p, b) => WB.drawLocks(ctx, p, b),
+  computer: (p, b, now) => WB.drawComputer(ctx, p, machineNow(), now),
   chip: (p, b, now) => WB.drawChip(ctx, p, WB.fade(b.station(p.id).p, now, 2000), '#ffffff'),
 };
 
@@ -90,12 +87,15 @@ function frame(now) {
     header();
     if (A.mode === 'replay') showPlayHead();
     if (A.board) { WB.renderTicker(A.board); showPanel(); }
+    drawLarge();
   }
   requestAnimationFrame(frame);
 }
 
 // ---- modes and language ----
-function setMode(mode, at) {
+// `at`: the moment a replay stops at; `wanted`: what to open once there is a wave.
+function setMode(mode, at, wanted) {
+  closeLarge();
   A.mode = mode;
   $('mode-live').classList.toggle('on', mode === 'live');
   $('mode-replay').classList.toggle('on', mode === 'replay');
@@ -105,10 +105,12 @@ function setMode(mode, at) {
   A.focus = { type: 'board' };
   A.replay.data = null;
   A.missing = '';
+  A.wanted = wanted || null;
+  A.more.clear();
   setNotes(0, []);
   resize();
   if (mode === 'live') {
-    history.replaceState(null, '', '#');
+    writeAddress();
     connect();
     loadRuns().then(showEmpty);
   } else {
@@ -128,7 +130,7 @@ function setLanguage(lang) {
   showNotes();
   showEmpty();
   showCrumbs();
-  showPanel();
+  redraw();
 }
 
 // The command line's language, else the one chosen here before, else the browser's, else English.
@@ -137,22 +139,25 @@ function firstLanguage() {
   return wanted.find((l) => l in WB.words) || 'en';
 }
 
-// `#replay=wf_…` opens a run, `&at=120` stops it two minutes into the wave. Any other address opens the newest wave,
-// and one that names a run nobody knows says so.
+// `#replay=wf_…` opens a run, `&at=120` stops it two minutes into the wave, `&open=tests` opens a view. An address
+// without a run opens the newest wave, and one that names a run nobody knows says so.
 function openAddress() {
-  const m = location.hash.match(/replay=([^&]+)(?:&at=(\d+))?/);
-  if (m && A.runs.some((r) => r.id === m[1])) {
-    $('run-pick').value = m[1];
-    return setMode('replay', m[2] && +m[2]);
+  const p = new URLSearchParams(location.hash.slice(1)), run = p.get('replay'), at = p.get('at'), wanted = openIn(p);
+  if (run && A.runs.some((r) => r.id === run)) {
+    $('run-pick').value = run;
+    return setMode('replay', /^\d+$/.test(at || '') ? +at : null, wanted);
   }
-  setMode(A.info.demo ? 'replay' : 'live');
-  A.missing = m ? m[1].slice(0, 40) : '';
+  setMode(A.info.demo ? 'replay' : 'live', null, run ? null : wanted);
+  A.missing = run ? run.slice(0, 40) : '';
   showNotes();
 }
 
 function listen() {
   $('mode-live').onclick = () => setMode('live');
   $('mode-replay').onclick = () => setMode('replay');
+  $('mode-settings').onclick = () => (A.open && A.open.view === 'settings' ? closeLarge() : openLarge({ view: 'settings' }));
+  $('large-close').onclick = closeLarge;
+  $('large-veil').onclick = closeLarge;
   $('run-pick').onchange = () => setMode('replay');
   $('rp-play').onclick = () => {
     if (A.replay.data && A.replay.t >= A.replay.data.to) seek(A.replay.data.from);
@@ -190,6 +195,9 @@ async function start() {
   listen();
   await loadRuns();
   setLanguage(firstLanguage());
+  // The first project gets the first colour.
+  WB.projectColor(A.info.project);
+  if (A.info.demo) connectDemo();
   openAddress();
   requestAnimationFrame(frame);
 }

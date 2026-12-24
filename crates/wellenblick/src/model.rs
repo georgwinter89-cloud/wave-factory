@@ -111,6 +111,12 @@ pub struct Agent {
     pub tools: u32,
     /// It ended in the run this one goes on from: it has no times and no calls here.
     pub earlier: bool,
+    /// The tokens the model saw and wrote in the latest answer.
+    pub context: Option<u64>,
+    /// The same over the time, as [ms, tokens].
+    pub context_at: Vec<(i64, u64)>,
+    /// When Claude Code summed the context up.
+    pub compacted: Vec<i64>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -142,5 +148,7 @@ pub struct RunInfo {
     /// The lenses of a lane's checkers.
     pub lenses: Vec<String>,
     pub tokens: u64,
+    /// The tokens at which the agents of this run were summed up.
+    pub context_full: Option<u64>,
     pub live: bool,
 }

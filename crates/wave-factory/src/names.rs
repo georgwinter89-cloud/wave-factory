@@ -8,15 +8,27 @@ pub fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(plain)
 }
 
+fn fits_a_file(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')
+}
+
 /// A name that becomes part of a file name.
 pub fn file_name(what: &str, name: &str) -> Result<(), String> {
-    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.');
-    if name.is_empty() || name.starts_with(['.', '-']) || !name.bytes().all(plain) {
+    if name.is_empty() || name.starts_with(['.', '-']) || !name.chars().all(fits_a_file) {
         return Err(format!(
             "{what} is {name:?}: want letters, digits, dashes, underscores and dots"
         ));
     }
     Ok(())
+}
+
+/// A folder's name with a dash for everything that [`file_name`] refuses, a space for example. Empty when nothing is left.
+pub fn plain_name(folder: &str) -> String {
+    let words: Vec<&str> = folder
+        .split(|c| !fits_a_file(c))
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.join("-").trim_start_matches(['.', '-']).into()
 }
 
 /// A path below the project's root in its plain form: no `./`, no slash at the end. `..` and absolute paths leave

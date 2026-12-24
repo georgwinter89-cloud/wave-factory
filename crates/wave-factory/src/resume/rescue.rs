@@ -184,7 +184,7 @@ fn secure(left: &Left, writer: &str, wave: &str, run: &str) -> Res<Found> {
         return Ok(Found::HalfDone(what));
     }
     if !left.changes.is_empty() {
-        commit(folder, &subject, run)?;
+        commit(folder, writer, &subject, run)?;
         out::say(format!(
             "committed what {writer} left in {} as {}",
             folder.display(),
@@ -203,11 +203,12 @@ fn short_head(folder: &Path) -> Res<String> {
 }
 
 /// Commits everything but builds and logs, whatever the project's hooks say.
-fn commit(folder: &Path, subject: &str, run: &str) -> Res<()> {
+fn commit(folder: &Path, writer: &str, subject: &str, run: &str) -> Res<()> {
     let body = format!(
         "All that lay uncommitted in the worktree when the run {run} stopped. An edit may be half done.\n\
          Committed by wave-factory resume."
     );
+    let trailer = format!("{}: {writer}", git::WAVE_AGENT);
     let mut add = vec!["add", "--all"];
     // git takes a pathspec that names something ignored for a mistake, and fails.
     if !git::ignores(folder, "target/x")? {
@@ -229,6 +230,8 @@ fn commit(folder: &Path, subject: &str, run: &str) -> Res<()> {
         subject,
         "-m",
         &body,
+        "-m",
+        &trailer,
     ];
     git::read(folder, &[&how[..], &what[..]].concat())?;
     Ok(())

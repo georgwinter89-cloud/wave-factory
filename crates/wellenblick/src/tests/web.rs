@@ -1,129 +1,10 @@
+//! What the server answers, to whom, and that it leaves the project alone.
+
+use super::server::{of_demo, of_project};
 use super::{Agent, Disk, RUN, agent, append, args, call, changed_at, lines};
-use crate::project::Project;
-use crate::{demo, info, live, web};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::Path;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-/// A running server; it ends with the runtime.
-pub struct Server {
-    addr: SocketAddr,
-    _rt: tokio::runtime::Runtime,
-}
-
-fn serve(stage: web::Stage, info: web::Info) -> Server {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()
-        .unwrap();
-    let listener = rt
-        .block_on(tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))
-        .unwrap();
-    let addr = listener.local_addr().unwrap();
-    let app = web::router(stage, info, addr.port());
-    rt.spawn(async move { axum::serve(listener, app).await });
-    Server { addr, _rt: rt }
-}
-
-pub fn of_project(d: &Disk) -> Server {
-    let ctx = Arc::new(d.ctx());
-    let (_, notes) = crate::setup(&ctx.project, &d.base());
-    let args = crate::parse(std::iter::empty()).ok().unwrap();
-    let info = info(&args, &ctx.project, &ctx.rules, notes);
-    let live = live::start(ctx.clone(), None);
-    serve(web::Stage::Project { ctx, live }, info)
-}
-
-fn of_demo() -> Server {
-    let (project, rules): (Project, _) = demo::project();
-    let info = info(
-        &crate::parse(["--demo".to_string()].into_iter())
-            .ok()
-            .unwrap(),
-        &project,
-        &rules,
-        Vec::new(),
-    );
-    serve(web::Stage::Demo(Box::new(demo::snapshot(rules))), info)
-}
-
-impl Server {
-    fn open(&self, path: &str, host: &str) -> BufReader<TcpStream> {
-        let mut s = TcpStream::connect(self.addr).unwrap();
-        s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-        write!(s, "GET {path} HTTP/1.1\r\n{host}Connection: close\r\n\r\n").unwrap();
-        BufReader::new(s)
-    }
-
-    /// Status, head and body.
-    fn ask(&self, path: &str, host: &str) -> (u16, String, String) {
-        let mut all = Vec::new();
-        self.open(path, host).read_to_end(&mut all).unwrap();
-        let all = String::from_utf8_lossy(&all).into_owned();
-        let (head, body) = all.split_once("\r\n\r\n").unwrap();
-        (
-            head[9..12].parse().unwrap(),
-            head.to_lowercase(),
-            body.to_string(),
-        )
-    }
-
-    fn host(&self) -> String {
-        format!("Host: 127.0.0.1:{}\r\n", self.addr.port())
-    }
-
-    pub fn get(&self, path: &str) -> (u16, String, String) {
-        self.ask(path, &self.host())
-    }
-
-    /// The live stream.
-    pub fn live(&self) -> Stream {
-        let s = self.open("/api/live", &self.host());
-        // Short, so that `wait_for` looks at its clock between two lines.
-        let short = Some(Duration::from_millis(200));
-        s.get_ref().set_read_timeout(short).unwrap();
-        Stream(s)
-    }
-
-    fn json(&self, path: &str) -> Value {
-        let (status, _, body) = self.get(path);
-        assert_eq!(status, 200, "{path}");
-        serde_json::from_str(&body).unwrap()
-    }
-}
-
-pub struct Stream(BufReader<TcpStream>);
-
-impl Stream {
-    /// Reads until every part has come, in any order, and gives the lines; fails when one does not come in time.
-    /// Pings alone do not count as news.
-    pub fn wait_for(&mut self, parts: &[&str]) -> String {
-        let end = Instant::now() + Duration::from_secs(20);
-        let (mut open, mut seen) = (parts.to_vec(), String::new());
-        let mut line = Vec::new();
-        while !open.is_empty() {
-            assert!(Instant::now() < end, "{open:?} never came");
-            match self.0.read_until(b'\n', &mut line) {
-                Ok(0) => panic!("the stream ended before {open:?}"),
-                Ok(_) => {
-                    let text = String::from_utf8_lossy(&line);
-                    open.retain(|part| !text.contains(part));
-                    seen += &text;
-                    line.clear();
-                }
-                // What was read of the line so far stays for the next try.
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-                Err(e) => panic!("{e}"),
-            }
-        }
-        seen
-    }
-}
 
 fn small() -> Vec<Agent> {
     vec![
@@ -215,7 +96,7 @@ fn wrong_ids_find_nothing() {
 #[test]
 fn only_this_computers_own_name_is_answered() {
     let s = of_demo();
-    let port = s.addr.port();
+    let port = s.port();
     for (host, status) in [
         (format!("Host: 127.0.0.1:{port}\r\n"), 200),
         (format!("Host: localhost:{port}\r\n"), 200),
@@ -339,7 +220,7 @@ fn what_is_kept_in_memory_is_given_out_only_while_it_holds() {
 #[test]
 fn another_site_cannot_make_the_server_work() {
     let s = of_demo();
-    let port = s.addr.port();
+    let port = s.port();
     for (header, status) in [
         (String::new(), 200),
         ("Sec-Fetch-Site: same-origin\r\n".into(), 200),
@@ -372,5 +253,8 @@ fn the_demo_needs_no_project() {
             .is_empty()
     );
     assert_eq!(s.get("/api/replay?run=wf_99").0, 404);
-    assert_eq!(s.get("/api/live").0, 404);
+    // The wave is over, but the computer beside it is told as it is now.
+    let first = s.live().wait_for(&["event: snapshot", "\"machine\":{"]);
+    assert!(first.contains("\"run\":null"), "{first}");
+    assert!(first.contains("tidepool"));
 }
