@@ -35,6 +35,7 @@ mod settings;
 mod shell;
 mod source;
 mod sse;
+mod testfile;
 mod testlog;
 mod tokens;
 mod transcript;

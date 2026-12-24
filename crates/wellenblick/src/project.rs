@@ -28,6 +28,8 @@ pub struct Project {
     /// The main checkout itself; the project may be a folder inside it.
     pub checkout: PathBuf,
     pub name: String,
+    /// The branch that finished waves go into.
+    pub main: String,
     pub worktrees: Option<PathBuf>,
     pub state: PathBuf,
     pub prechecks: Vec<Step>,
@@ -102,6 +104,7 @@ impl Project {
             .filter(|n| plain_name(n))
             .or(folder)
             .unwrap_or_else(|| "project".into());
+        let main = project.map(|p| text(p, "main"));
         let gate = config.get("gate").and_then(toml::Value::as_table);
         let part = |k: &str| gate.map_or(Vec::new(), |g| steps(g, k));
         let release = config.get("release").and_then(toml::Value::as_table);
@@ -117,6 +120,9 @@ impl Project {
                 .map(|w| plain(&root.join(w))),
             state,
             name,
+            main: main
+                .filter(|m| !m.is_empty())
+                .unwrap_or_else(|| "main".into()),
             prechecks: steps(config, "precheck"),
             gate_a: part("a"),
             gate_b: part("b"),

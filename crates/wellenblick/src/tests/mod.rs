@@ -35,6 +35,7 @@ mod settings;
 mod settings_file;
 mod settings_projects;
 mod snapshot;
+mod testfile;
 mod testlog;
 mod tokens;
 mod transcript;

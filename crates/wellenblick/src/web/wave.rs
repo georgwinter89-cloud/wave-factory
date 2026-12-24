@@ -7,6 +7,7 @@ use crate::documents;
 use crate::live::now_ms;
 use crate::report as reports;
 use crate::runs;
+use crate::testfile;
 use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -85,6 +86,30 @@ pub async fn tests(State(app): S, Query(q): Query<RunQ>) -> Response {
         let found = runs::describe(&ctx.rules.red, src, now_ms());
         let log = src.tests(&found.plan.wave);
         json(&log.answer(&writers(src, &found.agents, found.run.live)))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+pub struct TestQ {
+    run: String,
+    #[serde(rename = "crate", default)]
+    krate: String,
+    #[serde(default)]
+    target: String,
+    #[serde(default)]
+    name: String,
+}
+
+pub async fn testfile(State(app): S, Query(q): Query<TestQ>) -> Response {
+    on_run(app, q.run, move |ctx, src| {
+        let red = &ctx.rules.red;
+        let log = src.tests(&runs::describe(red, src, now_ms()).plan.wave);
+        let ran = log.newest(&q.krate, &q.target, &q.name);
+        match ran.and_then(|ran| testfile::answer(&ctx.project, red, src, &ran)) {
+            Some(answer) => json(&answer),
+            None => StatusCode::NOT_FOUND.into_response(),
+        }
     })
     .await
 }

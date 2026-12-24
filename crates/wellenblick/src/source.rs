@@ -11,6 +11,7 @@ use crate::lines::line_time;
 use crate::plan::Plan;
 use crate::runs::Ctx;
 use crate::tail::Tail;
+use crate::testfile::{self, State};
 use crate::testlog::Log;
 use serde_json::Value;
 use std::ffi::OsStr;
@@ -40,6 +41,8 @@ pub trait Source {
     fn gates(&self, wave: &str) -> Vec<(String, Value)>;
     /// The wave's test runs.
     fn tests(&self, wave: &str) -> Arc<Log>;
+    /// The project's files as the commit of a test run has them, or the main branch when that one is gone.
+    fn state(&self, commit: &str) -> Option<State<'_>>;
     /// When an agent wrote its first and its last line (ms).
     fn span(&self, agent: &str) -> (i64, i64);
     /// The commits of the wave's branches with their files.
@@ -137,6 +140,11 @@ impl Source for Files<'_> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         logs.of(&self.ctx.rules.red, &self.ctx.project.results(), wave)
+    }
+
+    fn state(&self, commit: &str) -> Option<State<'_>> {
+        let project = &self.ctx.project;
+        testfile::of_git(&project.checkout, &project.main, commit)
     }
 
     fn span(&self, agent: &str) -> (i64, i64) {

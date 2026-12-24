@@ -92,6 +92,7 @@ pub fn router(stage: Stage, info: Info, port: u16) -> Router {
         .route("/api/changes", get(wave::changes))
         .route("/api/picture", get(wave::picture))
         .route("/api/tests", get(wave::tests))
+        .route("/api/testfile", get(wave::testfile))
         .route("/api/document", get(wave::document))
         .route("/api/settings", get(settings::read).post(settings::save))
         // Of all requests only a change of the settings has a body.

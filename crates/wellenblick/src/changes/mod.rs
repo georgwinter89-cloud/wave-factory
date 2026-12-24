@@ -8,7 +8,7 @@ mod who;
 
 pub use commits::{Commit, Commits, commits, patch_of};
 pub use folder::{Folder, folders, patch_in};
-pub use pictures::{Blob, Side, blob_in, blob_of};
+pub use pictures::{Blob, Side, blob, blob_in, blob_of};
 pub use who::{Writer, writers};
 
 use self::pictures::{Picture, TooMany};
@@ -101,8 +101,29 @@ pub struct Wave {
     commits: Commits,
     folders: Vec<Folder>,
     writers: Vec<Writer>,
-    /// The project's folder inside the checkout, with a slash behind it, or empty.
+    /// As [`inside`] gives it.
     inside: String,
+}
+
+/// The project's folder inside the checkout, with a slash behind it, or empty.
+pub fn inside(project: &Project) -> String {
+    let inside = project.root.strip_prefix(&project.checkout);
+    match inside {
+        Ok(p) if !p.as_os_str().is_empty() => format!("{}/", p.to_string_lossy()),
+        _ => String::new(),
+    }
+}
+
+/// A path as the page knows it: from the project's folder on, like every other one. The page's own words are only ever
+/// compared with this.
+pub fn shown(red: &Redactor, inside: &str, path: &str) -> String {
+    match path.strip_prefix(inside) {
+        Some(own) => red.redact(own),
+        None => {
+            let up = "../".repeat(Path::new(inside).components().count());
+            red.redact(&format!("{up}{path}"))
+        }
+    }
 }
 
 impl Wave {
@@ -117,8 +138,6 @@ impl Wave {
             .filter(|w| w.end == i64::MAX)
             .map(|w| w.lane.as_str())
             .collect();
-        let inside = project.root.strip_prefix(&project.checkout);
-        let inside = inside.map_or(String::new(), |p| p.to_string_lossy().into_owned());
         Wave {
             // Git may fail here although it told the board its commits. The list is empty then, and says that something is
             // missing.
@@ -130,11 +149,7 @@ impl Wave {
                 }),
             folders: src.folders(plan, &at_work),
             writers,
-            inside: if inside.is_empty() {
-                inside
-            } else {
-                inside + "/"
-            },
+            inside: inside(project),
         }
     }
 
@@ -147,7 +162,7 @@ impl Wave {
                 agent: agent.clone(),
                 who: who.clone(),
                 time: c.time.checked_mul(1000),
-                path: self.shown(red, file),
+                path: shown(red, &self.inside, &file.path.to_string_lossy()),
                 file,
                 at: At::Commit(c),
             }));
@@ -160,25 +175,12 @@ impl Wave {
                 agent: agent.clone(),
                 who: who.clone(),
                 time: *time,
-                path: self.shown(red, file),
+                path: shown(red, &self.inside, &file.path.to_string_lossy()),
                 file,
                 at: At::Folder(f),
             }));
         }
         out
-    }
-
-    /// A path as the page knows it: from the project's folder on, like every other one. The page's own words are only
-    /// ever compared with this.
-    fn shown(&self, red: &Redactor, file: &Touched) -> String {
-        let path = file.path.to_string_lossy();
-        match path.strip_prefix(self.inside.as_str()) {
-            Some(own) => red.redact(own),
-            None => {
-                let up = "../".repeat(Path::new(&self.inside).components().count());
-                red.redact(&format!("{up}{path}"))
-            }
-        }
     }
 
     /// Whether git had more to tell than was read.

@@ -26,6 +26,7 @@ use crate::redact::Redactor;
 use crate::rules::Rules;
 use crate::runs::{self, Ctx, Snapshot};
 use crate::source::Source;
+use crate::testfile::State;
 use crate::testlog::Log;
 use actor::Actor;
 use changes::Made;
@@ -187,6 +188,10 @@ impl Source for Demo {
             log.add(&red, record.to_string().as_bytes());
         }
         Arc::new(log)
+    }
+
+    fn state(&self, commit: &str) -> Option<State<'_>> {
+        Some(tests::state(commit))
     }
 
     fn span(&self, agent: &str) -> (i64, i64) {
