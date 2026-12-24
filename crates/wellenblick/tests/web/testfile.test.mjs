@@ -82,6 +82,36 @@ test('a file that may have looked different, one that is cut off, and one withou
   assert.deepEqual([p.marked('bad'), p.code.scrollTop], [['42line 42'], 38 * 19])
 })
 
+test('a file without the test’s line is whole, also after only the test was chosen', async () => {
+  let over = answer()
+  const p = await opened(() => over)
+  await p.choose(0)
+  await p.click(p.at('much:false'))
+  assert.equal(p.code.children.length, 5)
+  // One that does not know the line, and one whose text ends before it.
+  for (const [i, line] of [[1, null], [2, 5000]]) {
+    over = answer({}, [place({ line, end: line, text: lines(2000), cut: true })])
+    await p.choose(i)
+    assert.ok(p.code.textContent.includes('line 600') && !p.code.textContent.includes('line 601'))
+    assert.ok(p.code.textContent.includes('The file is longer'))
+    const more = [...p.all(p.code, { cls: 'rest' })]
+    assert.equal(more.length, 1)
+    await p.click(p.find(more[0], {}))
+    assert.ok(p.code.textContent.includes('line 1600'))
+  }
+})
+
+test('a test that ran again has its file asked for again', async () => {
+  let time = 77
+  const p = await opened(undefined, { live: true, say: { '/api/testfile': () => answer(), '/api/tests': () => ({ runs: [runOf()], tests: [testOf(1, { ...RED, time })] }) } })
+  await p.choose(0)
+  assert.equal(p.asks().length, 1)
+  time = 99
+  p.streams[0].say('agents', p.agents.map((a) => ({ ...a, state: 'lost' })))
+  for (let i = 0; i < 4; i++) { p.frames(1, 500); await settle() }
+  assert.equal(p.asks().length, 2)
+})
+
 test('while loading, without a file and after an error the rest of the column is there', async () => {
   let done
   let say = () => new Promise((d) => { done = d })

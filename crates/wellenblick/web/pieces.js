@@ -9,6 +9,9 @@ const title = (key) => WB.el('h3', {}, WB.t(key));
 const head = (name, sub) => [WB.el('h2', {}, name), sub ? WB.dim(sub) : null];
 const table = (rows) => WB.el('div', { class: 'kv' }, ...rows.flatMap(([k, v]) => [WB.el('span', {}, WB.t(k)), WB.el('span', {}, v)]));
 
+// What became of something the owner did: { look, lines }.
+const newsCard = ({ look, lines }, more = '') => WB.el('div', { class: `card ${look} ${more}`.trim(), role: 'status' }, lines.map((l) => WB.el('div', {}, l)));
+
 // Reports and plans are outside input: whatever stands where a text belongs becomes one.
 const asText = (v) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v, null, 1));
 

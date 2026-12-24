@@ -5,32 +5,7 @@ import test from 'node:test'
 import { noNotes, notes } from './answers.mjs'
 import { reply, settle } from './browser.mjs'
 import { serve } from './served.mjs'
-
-// The page with the document `key` open. `get()` and `post(change)` are what the server says; `at` finds a button, `on` says
-// whether it is the one that holds.
-async function opened(key, { state = notes(), post = () => reply(500), ...options } = {}) {
-  const says = { get: () => state, post }
-  const p = await serve({ live: true, ...options, say: { '/api/notes': (q, o) => (o ? says.post(JSON.parse(o.body).change) : says.get()), ...options.say } })
-  await p.show({ view: 'doc', key })
-  const body = p.$('large-body')
-  const at = (k) => p.find(body, { at: k })
-  const on = (k) => at(k).attrs['aria-pressed'] === 'true'
-  return Object.assign(p, {
-    says, at, on, state,
-    main: () => body.children[1].textContent,
-    side: () => body.children[2].textContent,
-    warns: () => [...p.all(body.children[1], { cls: 'warn' })].map((c) => c.textContent),
-    // The number beside a document in the list; nothing where nothing waits.
-    waits: (doc) => { const n = p.find(at(doc), { cls: 'waiting' }); return n ? n.textContent : '' },
-    sent: () => p.asked.filter((a) => a.body).map((a) => a.body.change),
-    // Lets the page draw for some seconds, as the board does.
-    pass: async (ms) => { for (let i = 0; i < ms / 500; i++) { p.frames(1, 500); await settle() } await settle() },
-  })
-}
-// An answer the test holds back: `[promise, done]`.
-const held = () => { let done; return [new Promise((d) => { done = d }), done] }
-const without = (o, ...keys) => { const s = notes(); for (const k of keys) s[k] = null; return Object.assign(s, o) }
-const spec = (id, over, state = notes()) => { Object.assign(state.spec.points.find((x) => x.id === id), over); return state }
+import { held, opened, spec, without } from './switches.mjs'
 
 test('a specification shows its points with their state, by area and by filter', async () => {
   const p = await opened('spec')
@@ -96,6 +71,13 @@ test('a point that no longer fits the filter stays until the filter or the docum
   assert.ok(p.on('spec:1:S3=true'))
   await p.click(p.at('filter:open'))
   assert.ok(!p.at('spec:1:S3=true'))
+  const q = await opened('spec', { post: () => spec('S3', { fixed: true, mark: 'n' }) })
+  await q.click(q.at('filter:open'))
+  await q.click(q.at('spec:1:S3=true'))
+  q.says.get = () => spec('S3', { fixed: true, mark: 'n' })
+  await q.show({ view: 'doc', key: 'rules' })
+  await q.show({ view: 'doc', key: 'spec' })
+  assert.ok(!q.at('spec:1:S3=true') && q.at('spec:1:S4=true'))
 })
 
 test('open points: answers, own words, and the group; a failed try stands among those for the next wave', async () => {
@@ -209,14 +191,26 @@ test('a refusal goes back, says why, and keeps what was typed', async () => {
   await p.show({ view: 'doc', key: 'rules' })
   await p.show({ view: 'doc', key: 'spec' })
   assert.deepEqual([p.warns(), p.at('spec:1:S4:text').value], [[], 'mine'])
+  // What was refused is not said any more once a later click was saved.
+  await p.click(p.at('spec:1:S4:take'))
+  assert.equal(p.warns().length, 1)
+  p.says.post = () => spec('S4', { fixed: true, answer: { date: '2027-03-05', text: 'mine' }, mark: 'n' })
+  await p.click(p.at('spec:1:S4:take'))
+  assert.deepEqual([p.warns(), p.on('spec:1:S4=true')], [[], true])
 })
 
-test('an entry that somebody else changed is read anew, and the page says so', async () => {
-  const p = await opened('spec', { post: () => reply(409, {}) })
-  p.says.get = () => spec('S3', { text: 'Pictures stand below the text.', mark: 'other' })
+test('after a click the document and who changed it are asked for again', async () => {
+  const p = await opened('spec', { post: () => spec('S3', { fixed: true, mark: 'n' }) })
+  const before = ['/api/document', '/api/changes'].map(p.count)
   await p.click(p.at('spec:1:S3=true'))
-  assert.match(p.warns()[0], /^Not saved: Pictures stand beside the text\.Somebody changed this entry/)
-  assert.ok(p.main().includes('Pictures stand below') && p.on('spec:1:S3=false'))
+  assert.deepEqual(['/api/document', '/api/changes'].map((x, i) => p.count(x) > before[i]), [true, true])
+})
+
+test('a switch and a field have a name for a screen reader', async () => {
+  const p = await opened('spec')
+  const { attrs } = p.at('spec:1:S3=true').parent
+  assert.deepEqual([attrs.role, attrs['aria-label']], ['group', 'S3: fixed or open'])
+  assert.equal(p.at('spec:1:S4:text').attrs['aria-label'], 'Your answer')
 })
 
 test('without an answer nobody claims that it was saved, or that it was not', async () => {
@@ -327,9 +321,15 @@ test('the list says how much waits for the owner', async () => {
 })
 
 test('files that cannot be written have no switch that works, and the page says why', async () => {
-  const p = await opened('spec', { state: notes({ writable: false, why_not: 'why.agent' }) })
+  const changes = [{ file: 'factory/SPEC.md', kind: 'spec', text: 'Pictures', from: { fixed: false }, to: { fixed: true }, undo: { do: 'spec', mark: 'mS3', fixed: false, answer: null } }]
+  const p = await opened('spec', { state: notes({ changes, writable: false, why_not: 'why.agent' }) })
   assert.ok('disabled' in p.at('spec:1:S3=true').attrs && !p.at('spec:1:S4:text') && !p.at('spec:1:S5:change'))
-  assert.equal(p.warns().length, 1)
+  assert.deepEqual(p.warns(), [p.get("WB.t('set.why.agent')")])
+  assert.ok(p.side().includes('Open → Fixed') && !p.at('undo:spec:Pictures'))
+  const why = async (why_not) => (await opened('spec', { state: notes({ writable: false, why_not }) })).warns()[0]
+  assert.match(await why('why.file'), /one of these files cannot be read or written/)
+  assert.match(await why('why.broken'), /settings of this computer are broken/)
+  assert.equal(await why('why.new'), p.get("WB.t('set.why.other')"))
 })
 
 test('a document without entries reads as before, and lines nobody can read are named', async () => {
@@ -340,7 +340,7 @@ test('a document without entries reads as before, and lines nobody can read are 
   await p.show({ view: 'doc', key: 'rules' })
   assert.deepEqual(p.warns(), [], 'it stands on the page of its file')
   await p.show({ view: 'doc', key: 'try' })
-  assert.ok(p.main().length > 0)
+  assert.ok(p.main().includes('Words only.'))
 })
 
 test('without the switches the documents still open, and nothing pretends to be up to date', async () => {

@@ -22,7 +22,7 @@ test('before and after stand side by side, each with its size', async () => {
   const [img] = p.images()
   img.heard.load({ target: Object.assign(img, { naturalWidth: 640, naturalHeight: 480 }) })
   assert.equal(p.figures()[0].textContent, 'Before · 640 × 480 pixels · 2 KB')
-  assert.ok(!p.body.textContent.includes('No text'))
+  assert.ok(!p.body.textContent.includes(p.get("WB.t('changes.no_patch')")))
 })
 
 test('a new and a deleted picture stand alone and are named so', async () => {
@@ -61,7 +61,7 @@ test('a click shows the full size over the view; Escape and a click close only t
 test('a file that is no picture keeps its words', async () => {
   const p = await opened(null)
   assert.equal(p.figures().length, 0)
-  assert.ok(p.body.textContent.length > 0)
+  assert.ok(p.body.textContent.includes(p.get("WB.t('changes.no_patch')")))
 })
 
 test('in German, too', async () => {

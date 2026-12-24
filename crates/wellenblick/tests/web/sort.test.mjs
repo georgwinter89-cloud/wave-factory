@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { runOf, testOf } from './answers.mjs'
+import { settle } from './browser.mjs'
 import { serve } from './served.mjs'
 
 const few = () => ({
@@ -140,4 +141,20 @@ test('the choice of the files is kept, and the shown file stays', async () => {
   assert.match(p.find(p.list, { cls: 'on' }).textContent, /mid\.rs/)
   const again = await changes({ kept: Object.fromEntries(p.store) })
   assert.equal(again.names(), 'mid last10 last9 zoo apple')
+  // Also the one that nobody chose: it was the first of the list.
+  const first = await changes()
+  await first.choose('name')
+  assert.match(first.find(first.list, { cls: 'on' }).textContent, /zoo\.rs/)
+})
+
+test('in a live wave the list of files takes in a new answer', async () => {
+  let now = FILES
+  const p = await changes({ live: true, say: { '/api/changes': (q) => (q.get('file') || q.get('id') ? { cut: false, changes: [] } : now) } })
+  await p.choose('name')
+  now = { ...FILES, files: [...FILES.files, file('b/new.rs')] }
+  p.streams[0].say('agents', p.agents.map((a) => ({ ...a, state: 'lost' })))
+  p.frames(2, 500)
+  await settle()
+  await settle()
+  assert.equal(p.names(), 'apple last9 last10 mid new zoo')
 })

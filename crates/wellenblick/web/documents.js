@@ -137,10 +137,10 @@ VIEWS.doc = {
   fill(doc, run, [list, main, side], info) {
     const switches = switchesOf(doc), waits = !!NOTES[doc] && N.status === null;
     // Without a run nothing but the notes can be asked for. A click changes the files, so all of it is asked for again then.
-    const get = (place, url, args) => (run ? want(place, ofRun(url, run.id, args), stampOfAll() + '|' + N.version) : { status: null, data: null, rev: 0 });
+    const get = (place, url, args) => (run ? want(place, ofRun(url, run.id, args), stampOfAll() + '|' + N.version) : NOT_ASKED);
     // The plan of a wave that has not started is not the one of the wave on the board, which the document would be.
     const planned = doc === 'wave' && (waits || !!switches);
-    const text = planned ? { status: null, data: null, rev: 0 } : get('view:doc', '/api/document', { key: doc === 'try' ? 'open' : doc });
+    const text = planned ? NOT_ASKED : get('view:doc', '/api/document', { key: doc === 'try' ? 'open' : doc });
     const files = get('view:files', '/api/changes');
     const paths = files.status === 200 ? files.data.files.map((f) => f.path) : [];
     const known = text.status === 200, notes = NOTES[doc] ? N.rev : 0;

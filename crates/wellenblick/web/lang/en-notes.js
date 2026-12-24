@@ -16,6 +16,8 @@ Object.assign(WB.words.en, {
   // What became of a click.
   'notes.not_saved': 'Not saved: {what}', 'notes.unsure': 'It is not certain that this was saved: {what}',
   'notes.stale': 'Somebody changed this entry in the meantime. Here is how it stands now; look at it and click again.',
+  'notes.reworded': 'What you typed was meant for another wording, which has changed in the meantime: {text}',
+  'notes.lost': 'You had typed this for an entry that is no longer there: {text}', 'notes.lost.drop': 'Throw away',
 
   // The owner's words.
   'notes.answer.given': 'Your answer: {text}', 'notes.answer.field': 'Your answer', 'notes.change': 'change', 'notes.clear': 'take back',
@@ -46,5 +48,6 @@ Object.assign(WB.words.en, {
 
   // The owner's changes.
   'notes.changes': 'Your changes', 'notes.changes.about': 'Wellenblick writes them into the file at once. The desk reads them when it plans the next time, and commits them.',
-  'notes.changes.none': 'None yet.', 'notes.undo': 'Take back', 'notes.undo.of': 'Take back: {text}', 'notes.nothing': 'nothing',
+  'notes.changes.none': 'None yet.', 'notes.undo': 'Take back', 'notes.undo.of': 'Take back: {text}',
+  'notes.undo.hidden': 'A part of the old text is hidden here, so this page cannot bring it back. It is still in the last commit; ask the desk for it.', 'notes.nothing': 'nothing',
 });

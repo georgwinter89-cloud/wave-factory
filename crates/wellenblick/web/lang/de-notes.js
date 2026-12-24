@@ -16,6 +16,8 @@ Object.assign(WB.words.de, {
   // What became of a click.
   'notes.not_saved': 'Nicht gespeichert: {what}', 'notes.unsure': 'Es ist nicht sicher, ob das gespeichert wurde: {what}',
   'notes.stale': 'Jemand hat diesen Eintrag inzwischen geändert. Hier steht er, wie er jetzt ist; sieh ihn dir an und klick noch einmal.',
+  'notes.reworded': 'Was du getippt hast, war für einen anderen Wortlaut gedacht, der inzwischen geändert wurde: {text}',
+  'notes.lost': 'Das hattest du zu einem Eintrag geschrieben, den es nicht mehr gibt: {text}', 'notes.lost.drop': 'Verwerfen',
 
   // The owner's words.
   'notes.answer.given': 'Deine Antwort: {text}', 'notes.answer.field': 'Deine Antwort', 'notes.change': 'ändern', 'notes.clear': 'zurücknehmen',
@@ -46,5 +48,6 @@ Object.assign(WB.words.de, {
 
   // The owner's changes.
   'notes.changes': 'Deine Änderungen', 'notes.changes.about': 'Wellenblick schreibt sie sofort in die Datei. Der Leitstand liest sie beim nächsten Planen und speichert sie in Git.',
-  'notes.changes.none': 'Noch keine.', 'notes.undo': 'Zurücknehmen', 'notes.undo.of': 'Zurücknehmen: {text}', 'notes.nothing': 'nichts',
+  'notes.changes.none': 'Noch keine.', 'notes.undo': 'Zurücknehmen', 'notes.undo.of': 'Zurücknehmen: {text}',
+  'notes.undo.hidden': 'Ein Teil des alten Textes wird hier nicht gezeigt, deshalb lässt er sich hier nicht zurückholen. Er steht noch im letzten Commit; frag den Leitstand danach.', 'notes.nothing': 'nichts',
 });

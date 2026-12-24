@@ -61,15 +61,15 @@ function sortedFiles(all, id) {
   const key = JSON.stringify([all.rev, id, C.sort, WB.lang]);
   if (C.key === key) return C.files;
   const files = all.data.files.filter((f) => !id || f.by.includes(id));
-  const { by, turned } = C.sort, { value, down = false } = FILE_SORTS[by];
-  C.files = value ? WB.sorted(files, value, down !== turned) : turned ? files.reverse() : files;
+  const { value } = FILE_SORTS[C.sort.by], falls = WB.falls(FILE_SORTS, C.sort);
+  C.files = value ? WB.sorted(files, value, falls) : falls ? files.reverse() : files;
   C.key = key;
   return C.files;
 }
 
 // The choice above the list. The file that is shown stays, also where only its place at the top had chosen it.
 function sortBar(o, shown) {
-  const { by, turned } = C.sort, falls = !!FILE_SORTS[by].down !== turned;
+  const { by, turned } = C.sort, falls = WB.falls(FILE_SORTS, C.sort);
   const set = (values) => {
     C.sort = { ...C.sort, ...values };
     WB.keepSort('changes', C.sort);

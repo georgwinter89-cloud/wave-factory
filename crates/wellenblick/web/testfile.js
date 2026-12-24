@@ -50,7 +50,7 @@ function noTestFile([head_, code], key, say) {
 }
 
 // The head: where the file lies and of what state it is.
-function testFileHead(a, f, t, changed) {
+function testFileHead(a, f, changed) {
   const { files, commit, exact } = a.data, set = (values) => () => { Object.assign(T, values); drawLarge(); };
   return [
     ...(files.length > 1 ? [WB.dim(WB.t('tests.file.several')), ...files.map((x, i) => WB.el('button', {
@@ -65,33 +65,31 @@ function testFileHead(a, f, t, changed) {
   ];
 }
 
-// The lines as elements, from the first to the last one that is shown, with a button for more at each end.
-function testFileLines(f, t, shown) {
-  const lines = f.text.split('\n'), bad = failedLines(t.message, f.path);
-  if (lines[lines.length - 1] === '') lines.pop();
-  const { key, from, to, start, end } = shown(lines.length);
+// Which of a file's `count` lines are drawn: `from` to `to`, and the test's own, `start` to `end`. `alone`: only the test,
+// where it is known and lies in the text. `about`: the one to show first, the test's, else the first one that the failure
+// names, else the file's. `bad`: the lines that the failure names.
+function linesShown(f, t, count, bad) {
+  const key = `testfile.${t.key}.${f.path}`, start = f.line || 0, end = f.end || start;
+  const more = (at) => A.more.get(key + at) || 0;
+  if (!T.whole && start && start <= count) return { key, alone: true, from: start, to: Math.min(count, end), start, end, about: start };
+  const about = [start, ...[...bad].sort((a, b) => a - b)].find((n) => n >= 1 && n <= count) || 1;
+  const first = Math.max(1, about - LINES_BEFORE);
+  return { key, alone: false, from: Math.max(1, first - more('.above')), to: Math.min(count, first + LINES_AT_ONCE - 1 + more('.below')), start, end, about };
+}
+
+// The lines as elements, those of `linesShown`, with a button for more at each end where there are more.
+function testFileLines(f, lines, { key, alone, from, to, start, end }, bad) {
   const rest = (n, at) => { const more = A.more.get(key + at) || 0; return WB.rest(more + n, more, key + at); };
   const row = (text, i) => {
     const n = from + i, look = [n >= start && n <= end ? 'mine' : '', bad.has(n) ? 'bad' : ''].filter(Boolean).join(' ');
     return WB.el('div', { class: look }, WB.el('s', {}, n), text);
   };
   return [
-    T.whole ? rest(from - 1, '.above') : null,
+    alone ? null : rest(from - 1, '.above'),
     ...lines.slice(from - 1, to).map(row),
-    T.whole ? rest(lines.length - to, '.below') : null,
-    f.cut && T.whole ? WB.el('div', { class: 'card warn' }, WB.t('tests.file.cut')) : null,
+    alone ? null : rest(lines.length - to, '.below'),
+    f.cut && !alone ? WB.el('div', { class: 'card warn' }, WB.t('tests.file.cut')) : null,
   ];
-}
-
-// Which lines of a file with `count` of them are drawn: `from` to `to`, and the test's own, `start` to `end`. `about`: the
-// one to show first, the test's, else the first one that the failure names, else the file's.
-function linesShown(f, t, count) {
-  const key = `testfile.${t.key}.${f.path}`, start = f.line || 0, end = f.end || start;
-  if (!T.whole && start && start <= count) return { key, from: start, to: Math.min(count, end), start, end };
-  const more = (at) => A.more.get(key + at) || 0;
-  const about = [start, ...[...failedLines(t.message, f.path)].sort((a, b) => a - b)].find((n) => n >= 1 && n <= count) || 1;
-  const first = Math.max(1, about - LINES_BEFORE);
-  return { key, from: Math.max(1, first - more('.above')), to: Math.min(count, first + LINES_AT_ONCE - 1 + more('.below')), start, end, about };
 }
 
 // Fills the parts with the file of the test `t`; empties them without one.
@@ -99,7 +97,7 @@ function drawTestFile(t, parts) {
   const [head_, code] = parts;
   if (!t) return noTestFile(parts, 'none', () => []);
   // Going through the list with the arrow keys, only the test on which they stop is asked for.
-  const a = T.asks !== t.key ? { status: null, data: null, rev: 0 }
+  const a = T.asks !== t.key ? NOT_ASKED
     : want('view:testfile', ofRun('/api/testfile', A.board.run.id, { crate: t.crate, target: t.target, name: t.name }), String(t.time));
   const f = a.status === 200 ? a.data.files[Math.min(T.place, a.data.files.length - 1)] : null;
   if (!f) {
@@ -107,12 +105,18 @@ function drawTestFile(t, parts) {
   }
   const files = want('view:files', ofRun('/api/changes', A.board.run.id), stampOfAll());
   const changed = files.status === 200 && files.data.files.some((x) => x.path === f.path);
-  WB.fill(head_, [a.rev, T.place, T.whole, changed], () => testFileHead(a, f, t, changed));
+  WB.fill(head_, [a.rev, T.place, T.whole, changed], () => testFileHead(a, f, changed));
   code.classList.remove('hidden');
   code.setAttribute('aria-label', f.path);
-  let place = null;
-  WB.fill(code, [a.rev, T.place, T.whole], () => testFileLines(f, t, (count) => (place = linesShown(f, t, count))));
-  const shows = JSON.stringify([t.key, f.path, T.whole]);
-  if (code.wbShows !== shows && place) code.scrollTop = Math.max(0, ((place.about || place.from) - place.from - LINES_ABOVE) * LINE);
+  const shows = JSON.stringify([t.key, f.path, T.whole]), other = code.wbShows !== shows;
   code.wbShows = shows;
+  let top = null;
+  WB.fill(code, [a.rev, T.place, T.whole], () => {
+    const lines = f.text.split('\n'), bad = failedLines(t.message, f.path);
+    if (lines[lines.length - 1] === '') lines.pop();
+    const place = linesShown(f, t, lines.length, bad);
+    top = Math.max(0, (place.about - place.from - LINES_ABOVE) * LINE);
+    return testFileLines(f, lines, place, bad);
+  });
+  if (other && top !== null) code.scrollTop = top;
 }

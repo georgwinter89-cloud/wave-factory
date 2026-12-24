@@ -16,6 +16,9 @@ WB.sortOf = function (list, ways) {
 };
 WB.keepSort = (list, sort) => localStorage.setItem(sortPlace(list), JSON.stringify(sort));
 
+// Whether a list runs from the largest on: `ways[by].down` says so of a way as it is, and `turned` turns it round.
+WB.falls = (ways, { by, turned }) => !!ways[by].down !== turned;
+
 const collator = new Intl.Collator('en', { numeric: true });
 const inOrder = (a, b) => (typeof a === 'string' ? collator.compare(a, b) : a - b);
 

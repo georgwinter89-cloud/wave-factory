@@ -20,25 +20,25 @@ function ruleParts(r) {
 
 const ruleRow = (now) => (r) => {
   const { core, more, why } = ruleParts(r);
+  const lead = [now && r.n != null ? r.n + '. ' : null, ...(core ? [WB.el('b', {}, WB.inline(core)), ' '] : [])].filter(Boolean);
   return entryRow(now ? 'good' : 'ask', [
-    WB.el('p', {}, now && r.n != null ? r.n + '. ' : null, core ? WB.el('b', {}, WB.inline(core)) : null, core ? ' ' : null, WB.inline(more)),
+    ...entryText(more, r.key, lead),
     why ? WB.el('div', { class: 'small' }, WB.inline(why)) : null,
   ], noteSwitch(r, WB.t('notes.rule', { text: inShort(r.core || r.text) }), now,
     [{ value: false, text: WB.t('notes.rule.proposed'), look: 'later' }, { value: true, text: WB.t('notes.rule.holds') }], 'holds',
     ifOther(now, (holds) => switchNote({ do: 'rule', mark: r.mark, holds }, inShort(r.core || r.text)))), now ? '' : 'waits');
 };
 
-const rulesInForce = () => (N.data && N.data.rules ? N.data.rules.rules : []);
-
 NOTES.rules = {
+  // There can be proposals before there is a first rule.
   file: () => (N.data.rules ? N.data.rules.file : 'factory/BUILD-RULES.md'),
-  has: () => allRules(N.data || {}).length > 0,
+  has: () => allRules(N.data).length > 0,
   waits: () => pointsOf('rules').length,
   draw() {
-    const proposed = pointsOf('rules'), hold = rulesInForce();
+    const proposed = pointsOf('rules'), hold = rulesIn(N.data);
     let group = null;
     const row = (r) => {
-      const heading = !r.group || r.group === group ? null : WB.el('h4', {}, r.group);
+      const heading = !r.group || r.group === group ? null : WB.el('h4', { class: 'rule-group' }, r.group);
       group = r.group;
       return [heading, ruleRow(true)(r)];
     };
@@ -50,7 +50,7 @@ NOTES.rules = {
 };
 
 // ---- the wave that has not started ----
-const waitingWave = () => (N.data ? N.data.wave : null);
+const waitingWave = () => N.data.wave;
 const laneName = (l) => [l.id, l.title].filter(Boolean).join(' ');
 
 function laneRow(w, l) {

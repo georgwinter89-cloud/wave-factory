@@ -5,16 +5,19 @@
 
 // How often the notes are read anew while a document is open, in ms: the desk writes in them, too.
 const NOTES_EVERY = 4000;
+// How long the server may take to answer, in ms. Without a limit one lost answer would hold up every later click.
+const NOTES_WAIT = 30000;
 
 // `data`: the server's latest state, `json` the same as it came. `version` counts the states after the first one: what
 // else is shown of these files is asked for again by it. `queue`: the changes on their way, the first one is being sent:
 // { change, what, typed }, `what` the entry in words, `typed` the field its text comes from. `turn`: a reading from before
 // a change is worth nothing. `typed`: what stands in the fields for text, by the key of the field; it stays until it is
-// saved or thrown away. `news`: what became of the last clicks: { look, lines, seen }. `kept`: points that stay in the list
-// although the filter no longer lets them through, so that nothing vanishes under the finger.
+// saved or thrown away. `lost`: what was typed for entries that are gone: { doc, what, text }. `news`: what became of the
+// last clicks: { look, lines, seen }. `kept`: points that stay in the list although the filter no longer lets them through,
+// so that nothing vanishes under the finger.
 const N = {
   data: null, json: '', status: null, version: 0, queue: [], asking: false, turn: 0, polled: null,
-  typed: new Map(), news: null, filter: 'all', kept: new Set(), rev: 0,
+  typed: new Map(), lost: [], news: null, filter: 'all', kept: new Set(), rev: 0,
 };
 
 // Every change of what the page shows goes through here: it is drawn anew only when `rev` says so.
@@ -25,10 +28,21 @@ function updateNotes(values) {
 }
 
 // ---- what the state says ----
-const pointsIn = (data, kind) => (data && data.open ? data.open.groups : []).filter((g) => g.kind === kind).flatMap((g) => g.points);
+const pointsIn = (data, kind) => (data.open ? data.open.groups : []).filter((g) => g.kind === kind).flatMap((g) => g.points);
 const pointsOf = (kind) => pointsIn(N.data, kind);
+const rulesIn = (data) => (data.rules ? data.rules.rules : []);
 // The rules that are proposed, and behind them those that hold.
-const allRules = (data) => [...pointsIn(data, 'rules'), ...(data.rules ? data.rules.rules : [])];
+const allRules = (data) => [...pointsIn(data, 'rules'), ...rulesIn(data)];
+// The entries that have a field for the owner's words, by the document they stand in.
+const withField = (data) => ({ spec: data.spec ? data.spec.points.filter((p) => p.question) : [], open: pointsIn(data, 'waiting'), try: pointsIn(data, 'try') });
+// The owner's words to an entry, or null.
+const wordsOf = (p) => (p.answer ? p.answer.text : p.says || null);
+
+// What the server puts where it hides something (`HIDDEN` in crates/wave-factory/src/secrets.rs). A text with it must not be
+// written back as it is shown.
+const HIDDEN_MARK = '•••';
+const isHidden = (text) => typeof text === 'string' && text.includes(HIDDEN_MARK);
+const whole = (text) => (text && !isHidden(text) ? text : '');
 
 // Gives each entry a `key` of its own that stays when it is switched; its mark does not. Of entries that say the same, the
 // place among them counts.
@@ -41,27 +55,65 @@ function nameEntries(kind, list, words) {
   }
 }
 
+// Takes over a new state. One of another form than the interface's throws here, before it is taken over.
 function takeNotes(data) {
+  const json = JSON.stringify(data), old = N.data;
+  if (json !== N.json) {
+    if (data.spec) nameEntries('spec', data.spec.points, (p) => p.id);
+    nameEntries('point', [...pointsIn(data, 'next'), ...pointsIn(data, 'later')], (p) => p.text);
+    nameEntries('ask', pointsIn(data, 'waiting'), (p) => p.text);
+    nameEntries('try', pointsIn(data, 'try'), (p) => p.text);
+    nameEntries('rule', allRules(data), (r) => r.core || r.text);
+    if (old) {
+      N.version++;
+      keepTyped(withField(old), withField(data));
+    }
+    Object.assign(N, { data, json });
+  }
   N.status = 200;
-  const json = JSON.stringify(data);
-  if (json === N.json) return;
-  if (N.data) N.version++;
-  Object.assign(N, { data, json });
-  if (data.spec) nameEntries('spec', data.spec.points, (p) => p.id);
-  nameEntries('point', [...pointsOf('next'), ...pointsOf('later')], (p) => p.text);
-  nameEntries('ask', pointsOf('waiting'), (p) => p.text);
-  nameEntries('try', pointsOf('try'), (p) => p.text);
-  nameEntries('rule', allRules(data), (r) => r.core || r.text);
 }
 
+// Keeps what was typed for entries that are no longer there. A question whose words were changed is a new entry in the place
+// of the old one: the text moves to it, and the page says so. Any other text stands by itself until the owner throws it away.
+function keepTyped(old, now) {
+  for (const [doc, list] of Object.entries(old)) {
+    const [before, after] = [list, now[doc]].map((all) => new Set(all.map((p) => p.key)));
+    const gone = list.filter((p) => !after.has(p.key)), fresh = now[doc].filter((p) => !before.has(p.key));
+    // The points of the specification keep their number: another one is another point.
+    const same = doc !== 'spec' && gone.length === 1 && fresh.length === 1 && list.indexOf(gone[0]) === now[doc].indexOf(fresh[0]);
+    for (const { key, text: what } of gone) {
+      const text = N.typed.get(key) || '';
+      N.typed.delete(key);
+      if (!text.trim()) continue;
+      if (same) {
+        N.typed.set(fresh[0].key, text);
+        // The keyboard finds the field by its name when it is drawn anew.
+        const { dataset } = document.activeElement || {};
+        if (dataset && dataset.k === fieldOf(key)) dataset.k = fieldOf(fresh[0].key);
+        sayNotes('warn', [WB.t('notes.reworded', { text: inShort(what) })]);
+      } else N.lost.push({ doc, what: inShort(what), text });
+    }
+  }
+}
+// The `data-k` of an entry's field.
+const fieldOf = (key) => key + ':text';
+
 // ---- reading ----
+const askNotes = (options) => ask('/api/notes', { ...options, signal: AbortSignal.timeout(NOTES_WAIT) });
+
 async function readNotes() {
   const { turn } = N;
   N.asking = true;
-  const { status, data } = await ask('/api/notes');
+  const { status, data } = await askNotes();
   N.asking = false;
   if (turn !== N.turn) return;
-  if (status === 200) takeNotes(data); else N.status = status;
+  if (status !== 200) return void (N.status = status);
+  try {
+    takeNotes(data);
+  } catch (e) {
+    console.error(e);
+    N.status = 0;
+  }
 }
 
 // Reads the notes anew, unless an answer with the new state is on its way already.
@@ -117,45 +169,66 @@ function sayNotes(look, lines) {
 
 // What `mark` became by a change of the page's own, for the clicks that still wait: each change of a wave gives its file a
 // new mark, and a rule that moves gives others a new number. A mark that somebody else's change made old stays old, and the
-// server refuses the click: the owner did not see what stands there now.
+// server refuses the click: the owner did not see what stands there now. So a rule is the same one only where all of its text
+// is, and where no other one says the same.
 function marksAfter(change, old, now) {
   const marks = new Map();
   if (change.do === 'rule') {
-    const after = new Map(allRules(now).map((r) => [r.key, r.mark]));
-    for (const { key, mark } of allRules(old)) if (after.has(key)) marks.set(mark, after.get(key));
+    const [before, after] = [old, now].map((data) => {
+      const byText = new Map();
+      for (const { text, mark } of allRules(data)) byText.set(text, byText.has(text) ? null : mark);
+      return byText;
+    });
+    for (const [text, mark] of before) if (mark && after.get(text)) marks.set(mark, after.get(text));
   } else if (partOfWave(change) && old.wave && now.wave && old.wave.name === now.wave.name) marks.set(old.wave.mark, now.wave.mark);
   return marks;
 }
 
-// Why nothing can be changed, or the server's own words.
-const NOTES_REASON = { agent: 'set.why.agent', file: 'notes.why_file' };
-const notesReason = (text) => WB.t(NOTES_REASON[String(text).split('.').pop()] || 'set.why.other');
-const notesError = (e) => (/^\w+\.\w+$/.test(e.text) ? notesReason(e.text) : String(e.text));
+// Words of the owner that a click took out of the file go back into their field: they may stand nowhere else. `mark`: that of
+// the entry that was changed.
+function keepWords(mark, old, now) {
+  for (const [doc, list] of Object.entries(withField(old))) {
+    const was = list.find((p) => p.mark === mark), is = was && withField(now)[doc].find((p) => p.key === was.key);
+    const words = is && wordsOf(is) === null ? whole(wordsOf(was)) : '';
+    if (words && !(N.typed.get(was.key) || '').trim()) N.typed.set(was.key, words);
+  }
+}
+
+const notesWhy = (reason) => whyNot(reason, { file: 'notes.why_file' });
+const notesError = (e) => (/^\w+\.\w+$/.test(e.text) ? notesWhy(e.text) : String(e.text));
 
 // What a refusal says; the notes are read anew where the page can no longer be sure of them.
-async function refusedNote(job, status, data) {
-  const { what } = job, errors = data && Array.isArray(data.errors) ? data.errors : null;
-  if (errors) return sayNotes('warn', [WB.t('notes.not_saved', { what }), ...errors.map(notesError)]);
+async function refusedNote({ what }, status, data) {
+  const errors = items(data && data.errors);
+  if (status !== 409 && errors.length) return sayNotes('warn', [WB.t('notes.not_saved', { what }), ...errors.map(notesError)]);
   sayNotes('warn', status === 409 ? [WB.t('notes.not_saved', { what }), WB.t('notes.stale')] : [WB.t('notes.unsure', { what }), notReached(status)]);
   await readNotes();
 }
 
+async function sendNote(job) {
+  N.turn++;
+  const { status, data } = await askNotes(posting({ change: job.change }));
+  if (status !== 200) return refusedNote(job, status, data);
+  const { said, ...now } = data, old = N.data;
+  takeNotes(now);
+  // What was typed on meanwhile stays.
+  if (job.typed && ['', job.typed.text].includes((N.typed.get(job.typed.key) || '').trim())) N.typed.delete(job.typed.key);
+  keepWords(job.change.mark, old, N.data);
+  const marks = marksAfter(job.change, old, N.data);
+  for (const j of N.queue.slice(1)) j.change = { ...j.change, mark: marks.get(j.change.mark) || j.change.mark };
+  sayNotes('good', items(said).map(String));
+}
+
+// Whatever becomes of a click, the next one has its turn.
 async function sendNotes() {
   while (N.queue.length) {
-    const job = N.queue[0];
-    N.turn++;
-    const { status, data } = await ask('/api/notes', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ change: job.change }),
-    });
-    if (status === 200) {
-      const { said, ...now } = data, old = N.data;
-      takeNotes(now);
-      const marks = marksAfter(job.change, old, N.data);
-      for (const j of N.queue.slice(1)) j.change = { ...j.change, mark: marks.get(j.change.mark) || j.change.mark };
-      // What was typed on meanwhile stays.
-      if (job.typed && ['', job.typed.text].includes((N.typed.get(job.typed.key) || '').trim())) N.typed.delete(job.typed.key);
-      sayNotes('good', items(said).map(String));
-    } else await refusedNote(job, status, data);
+    const [job] = N.queue;
+    try {
+      await sendNote(job);
+    } catch (e) {
+      console.error(e);
+      sayNotes('warn', [WB.t('notes.unsure', { what: job.what }), WB.t('large.broken')]);
+    }
     N.queue.shift();
     updateNotes();
   }

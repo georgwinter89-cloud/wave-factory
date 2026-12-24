@@ -22,7 +22,7 @@ const TEST_SORTS = {
   reds: { value: (t) => t.reds, down: true },
 };
 const T = { run: '', ...EVERYTHING, sort: WB.sortOf('tests', Object.keys(TEST_SORTS)), whole: true, list: { key: '', rows: [] } };
-const testsFall = () => !!TEST_SORTS[T.sort.by].down !== T.sort.turned;
+const testsFall = () => WB.falls(TEST_SORTS, T.sort);
 
 const testKey = (t) => [t.crate, t.target, t.name].join('|');
 

@@ -1,16 +1,13 @@
 // The pages with switches: the specification, what is open, and what the owner tries by hand. Each page is `file`, what it
 // is made of; `has`, whether the notes hold anything for it; `waits`, how much there waits for the owner; and `draw(text)`,
-// its elements, `text` the document itself where it is known.
+// its elements, `text` the document itself where it is known. All but `has` are called only while it holds something, and
+// `has` only once the notes are there: `switchesOf` sees to both.
 'use strict';
 
 const NOTES = {};
 
 // How many entries of a list are drawn at first.
 const ENTRIES_AT_ONCE = 300;
-
-// What the server puts where it hides something. An answer with it must not be written back as it is shown.
-const HIDDEN_MARK = '•••';
-const whole = (text) => (text && !text.includes(HIDDEN_MARK) ? text : '');
 
 // Text of the page's own around an entry must stay short.
 const SHORT = 90;
@@ -20,6 +17,13 @@ const inShort = (text) => { const all = [...String(text)]; return all.length > S
 const SIGNS = { good: '✓', bad: '✗', half: '◐', none: '○', ask: '?', bullet: '•' };
 const entryRow = (sign, body, control, look = '') => WB.el('div', { class: ('point ' + look).trim() },
   WB.el('span', { class: 'sign ' + sign, 'aria-hidden': 'true' }, SIGNS[sign]), WB.el('div', {}, ...body), control || null);
+
+// What an entry says, `lead` in front of it. It can hold a list or a block of code; its first words stand in a line with
+// `lead`.
+function entryText(text, key, lead = []) {
+  const blocks = WB.blocks(text), first = blocks[0] && blocks[0].type === 'text' ? blocks.shift() : null;
+  return [first || lead.length ? WB.el('p', {}, lead, first ? WB.inline(first.text) : null) : null, ...WB.someBlocks(blocks, 'entry.' + key)];
+}
 const small = (...parts) => WB.el('div', { class: 'small' }, parts.filter(Boolean).join(' · '));
 
 // The switch of an entry, `now` its value today. `field`: the name in the change that holds the value; `part`: of a wave,
@@ -36,7 +40,7 @@ const ifOther = (now, act) => (value) => { if (value !== now) act(value); };
 const ANSWER = { given: 'notes.answer.given', field: 'notes.answer.field' };
 const INSTEAD = { given: 'notes.instead.given', field: 'notes.instead.field' };
 function ownWords(entry, { given, options = [], words, send, clear }) {
-  const { key } = entry, on = canSwitch(), busy = !!onItsWay(entry.mark), wait = busy ? 'true' : null, field = key + ':text';
+  const { key } = entry, on = canSwitch(), busy = !!onItsWay(entry.mark), wait = busy ? 'true' : null, field = fieldOf(key);
   // Only while something is written about a given answer is there a field for it.
   const open = on && (given === null || N.typed.has(key));
   const act = (what) => () => { if (!busy) what(); };
@@ -54,13 +58,12 @@ function ownWords(entry, { given, options = [], words, send, clear }) {
     WB.button(busy ? 'set.saving' : 'set.entry.take', act(take), { class: 'go', 'aria-disabled': wait, 'data-k': key + ':take', 'data-then': key + ':change' }),
     given === null ? null : WB.button('set.entry.cancel', act(() => { N.typed.delete(key); updateNotes(); }), { 'aria-disabled': wait, 'data-k': key + ':cancel', 'data-then': key + ':change' }),
   ];
-  const quick = given === null ? options.map((o, i) => WB.el('button', { 'aria-disabled': wait, 'data-k': `${key}:${i}`, 'data-then': key + ':change', onclick: act(() => send(o)) }, o)) : [];
+  const quick = given === null ? options.map((o, i) => WB.el('button', { disabled: isHidden(o), 'aria-disabled': wait, 'data-k': `${key}:${i}`, 'data-then': key + ':change', onclick: act(() => send(o)) }, o)) : [];
   return [...parts, WB.el('div', { class: 'own' }, quick.length ? WB.el('div', {}, quick) : null, text, WB.el('div', {}, buttons))];
 }
 
 // Sends the text of an entry's field, or one that was clicked. Only what came from the field leaves it.
 const sendWords = (entry, change, text) => switchNote(change, inShort(entry.text), text === null ? null : { key: entry.key, text });
-const textOf = (answer) => (answer ? answer.text : null);
 
 // A heading with the number of what stands below it.
 const counted = (name, n) => WB.el('h3', {}, name, WB.el('small', {}, String(n)));
@@ -68,7 +71,7 @@ const entries = (list, key, make) => (list.length ? WB.some(list, 'switches.' + 
 
 // ---- the specification ----
 const SPEC_FILTERS = { all: () => true, fixed: (p) => p.fixed, open: (p) => !p.fixed, unbuilt: (p) => !p.built };
-const specPoints = () => (N.data && N.data.spec ? N.data.spec.points : []);
+const specPoints = () => (N.data.spec ? N.data.spec.points : []);
 
 function setFilter(filter) {
   N.kept.clear();
@@ -76,7 +79,7 @@ function setFilter(filter) {
 }
 
 function specRow(p) {
-  const { building } = N.data, given = textOf(p.answer), unanswered = p.question && given === null;
+  const { building } = N.data, given = wordsOf(p), unanswered = p.question && given === null;
   const sign = p.built ? 'good' : building && building.points.includes(p.id) ? 'half' : 'none';
   const send = (fixed, answer) => {
     N.kept.add(p.id);
@@ -85,7 +88,7 @@ function specRow(p) {
   // A question is fixed with its answer; one whose text is hidden stands in the file already.
   const flip = (fixed) => send(fixed, fixed && p.question ? whole(given) || null : null);
   return entryRow(sign, [
-    WB.el('p', {}, WB.inline(p.text)),
+    ...entryText(p.text, p.key),
     small(p.id, { good: WB.t('notes.built'), half: WB.t('notes.in_work', { wave: building ? building.wave : '' }), none: WB.t('notes.not_built') }[sign],
       !p.fixed && !p.question ? WB.t('notes.unconfirmed') : '', !p.fixed && unanswered ? WB.t('notes.answer_first') : ''),
     ...(p.question ? ownWords(p, { given, words: ANSWER, send: (text) => send(true, text) }) : []),
@@ -94,7 +97,7 @@ function specRow(p) {
 }
 
 NOTES.spec = {
-  file: () => (N.data.spec ? N.data.spec.file : 'factory/SPEC.md'),
+  file: () => N.data.spec.file,
   has: () => specPoints().length > 0,
   waits: () => specPoints().filter(SPEC_FILTERS.open).length,
   draw() {
@@ -116,19 +119,19 @@ NOTES.spec = {
 
 // ---- what is open ----
 function askRow(p) {
-  const given = textOf(p.answer), send = (text) => sendWords(p, { do: 'answer', mark: p.mark, text }, text);
+  const given = wordsOf(p), send = (text) => sendWords(p, { do: 'answer', mark: p.mark, text }, text);
   return entryRow(given === null ? 'ask' : 'good', [
-    WB.el('p', {}, WB.inline(p.text)), ...ownWords(p, { given, options: items(p.options), words: ANSWER, send, clear: () => send(null) }),
+    ...entryText(p.text, p.key), ...ownWords(p, { given, options: items(p.options), words: ANSWER, send, clear: () => send(null) }),
   ], null, given === null ? 'waits' : '');
 }
 
-const pointRow = (now) => (p) => entryRow('bullet', [WB.el('p', {}, WB.inline(p.text))], noteSwitch(p, WB.t('notes.when', { text: inShort(p.text) }), now,
+const pointRow = (now) => (p) => entryRow('bullet', entryText(p.text, p.key), noteSwitch(p, WB.t('notes.when', { text: inShort(p.text) }), now,
   [{ value: 'next', text: WB.t('notes.group.next') }, { value: 'later', text: WB.t('notes.group.later'), look: 'later' }], 'to',
   ifOther(now, (to) => switchNote({ do: 'point', mark: p.mark, to }, inShort(p.text)))));
 
 // What does not work is work for the next wave. It stands in the file among the tries, and only there.
 const failedRow = (p) => entryRow('bad', [
-  WB.el('p', {}, WB.inline(p.text)),
+  ...entryText(p.text, p.key),
   p.says ? WB.el('div', { class: 'given' }, WB.t('notes.instead.given', { text: p.says })) : null,
   WB.el('div', { class: 'small' }, WB.link(WB.t('notes.failed_try'), () => openLarge({ view: 'doc', key: 'try' }), { 'data-k': 'open:' + p.key })),
 ]);
@@ -138,11 +141,11 @@ const failedTries = () => pointsOf('try').filter((p) => p.state === 'fails');
 function otherGroups(text) {
   const groups = N.data.open.groups.filter((g) => g.kind === 'other'), names = new Set(groups.map((g) => g.name));
   if (text !== null) return groupsOfPoints(chapters(WB.blocks(text))[1].filter((c) => names.has(c.title)), 'doc.open');
-  return groups.flatMap((g) => [counted(g.name, g.points.length), ...entries(g.points, 'other.' + g.name, (p) => entryRow('bullet', [WB.el('p', {}, WB.inline(p.text))]))]);
+  return groups.flatMap((g) => [counted(g.name, g.points.length), ...entries(g.points, 'other.' + g.name, (p) => entryRow('bullet', entryText(p.text, 'other.' + p.text)))]);
 }
 
 NOTES.open = {
-  file: () => (N.data.open ? N.data.open.file : 'factory/OPEN.md'),
+  file: () => N.data.open.file,
   // A file with groups of its own names alone is read as before.
   has: () => !!N.data.open && N.data.open.groups.some((g) => g.kind !== 'other'),
   waits: () => pointsOf('waiting').filter((p) => !p.answer).length,
@@ -162,9 +165,9 @@ function tryRow(p) {
   const send = (state, says) => sendWords(p, { do: 'try', mark: p.mark, state, says }, says);
   const tried = p.state !== 'new';
   return entryRow({ works: 'good', fails: 'bad' }[p.state] || 'none', [
-    WB.el('p', {}, WB.inline(p.text)), p.how ? WB.el('div', { class: 'small' }, WB.inline(p.how)) : null,
+    ...entryText(p.text, p.key), p.how ? WB.el('div', { class: 'small' }, WB.inline(p.how)) : null,
     tried && p.date ? small(WB.t('notes.tried', { date: p.date })) : null,
-    ...(p.state === 'fails' ? ownWords(p, { given: p.says || null, words: INSTEAD, send: (text) => send('fails', text) }) : []),
+    ...(p.state === 'fails' ? ownWords(p, { given: wordsOf(p), words: INSTEAD, send: (text) => send('fails', text) }) : []),
   // The state that is on goes back to a new one.
   ], noteSwitch(p, WB.t('notes.result', { text: inShort(p.text) }), p.state, ['works', 'fails'].map((value) => ({ value, text: WB.t('notes.state.' + value), look: value })),
     'state', (state) => send(state === p.state ? 'new' : state, null)));

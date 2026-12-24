@@ -150,9 +150,10 @@ async function loadSettings() {
   updateSettings();
 }
 
-// Why nothing can be saved: a reason the page has words for, or that it cannot be.
-function whyNot(reason) {
-  const key = 'set.why.' + String(reason).split('.').pop();
+// Why nothing can be saved: a reason the page has words for, or that it cannot be. `own`: the phrases of another view, by
+// the last part of the reason.
+function whyNot(reason, own = {}) {
+  const part = String(reason).split('.').pop(), key = own[part] || 'set.why.' + part;
   return WB.t(key) === key ? WB.t('set.why.other') : WB.t(key);
 }
 
@@ -174,9 +175,7 @@ async function saveSettings() {
   // An answer to a question from before this save would bring the old state back.
   S.turn++;
   updateSettings({ saving: true, news: null });
-  const { status, data } = await ask('/api/settings', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: S.data.seen, ...S.draft }),
-  });
+  const { status, data } = await ask('/api/settings', posting({ seen: S.data.seen, ...S.draft }));
   S.saving = false;
   if (status === 200) {
     // What was saved is what the server says, not what was asked for.

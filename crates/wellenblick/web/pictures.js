@@ -22,7 +22,7 @@ function pictureOf(label, p, name) {
 // The pictures of a change, `{ before, after }`, or nothing where it has none.
 WB.pictures = function (picture, path) {
   if (!picture || (!picture.before && !picture.after)) return null;
-  const { before, after } = picture, name = path.slice(path.lastIndexOf('/') + 1);
+  const { before, after } = picture, name = fileName(path);
   return WB.el('div', { class: 'pictures' },
     before ? pictureOf(after ? 'changes.picture.before' : 'changes.picture.deleted', before, name) : null,
     after ? pictureOf(before ? 'changes.picture.after' : 'changes.picture.new', after, name) : null);

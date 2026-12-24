@@ -172,7 +172,7 @@ canvas.curve { width: 100%; display: block; }
 .rest { padding: 6px 12px; }
 .diff { font-family: "DejaVu Sans Mono", monospace; font-size: 12.2px; line-height: 1.6; white-space: pre; overflow-x: auto; padding: 5px 0; background: #050d0a; }
 .diff > div { min-width: max-content; padding-right: 12px; }
-.diff s { text-decoration: none; display: inline-block; width: 50px; text-align: right; color: #4f6f62; padding-right: 12px; user-select: none; }
+.diff s, .code s { text-decoration: none; display: inline-block; width: 50px; text-align: right; color: #4f6f62; padding-right: 12px; user-select: none; }
 .diff .add { background: #0d3322; color: #c9ffe4; }
 .diff .del { background: #381219; color: #ffd0d5; }
 .diff .same { color: #8fb0a2; }
@@ -307,7 +307,6 @@ button.go { background: var(--acc); color: #04120c; border-color: var(--acc); fo
 .choice .pick button { padding: 4px 10px; font-size: 12px; }
 .code { flex: 1; min-height: 0; overflow: auto; background: #050d0a; font-family: "DejaVu Sans Mono", monospace; font-size: 12.2px; white-space: pre; padding-bottom: 10px; }
 .code > div:not(.rest):not(.card) { height: var(--line); line-height: var(--line); min-width: max-content; padding-right: 12px; color: #8fb0a2; border-left: 3px solid transparent; }
-.code s { text-decoration: none; display: inline-block; width: 50px; text-align: right; color: #4f6f62; padding-right: 12px; user-select: none; }
 #large-body .code > .mine { background: #0d2a1f; color: #d9f3e6; border-color: var(--acc); }
 #large-body .code > .bad { background: #381219; color: #ffd0d5; border-color: #ff5c6c; }
 .code .rest, .code .card { font-family: Inter, "DejaVu Sans", sans-serif; white-space: normal; }

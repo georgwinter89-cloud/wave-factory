@@ -35,7 +35,7 @@ function foot() {
     : n ? changes.map((c) => WB.el('span', { class: 'delta' }, c.label + ': ' + c.from + ' → ', WB.el('b', {}, c.to)))
       : [WB.t(S.tab === 'machine' ? 'set.when.machine' : 'set.when.project')];
   return [
-    S.news ? WB.el('div', { class: 'card ' + S.news.look, role: 'status' }, ...S.news.lines.map((l) => WB.el('div', {}, l))) : null,
+    S.news ? newsCard(S.news) : null,
     isTyped() ? WB.el('div', { class: 'open' }, WB.t('set.entry.open', { list: WB.t('set.' + S.edit.list) })) : null,
     WB.el('div', { class: 'what' }, ...what),
     WB.button('set.reset', resetSettings, { disabled: (!n && !S.edit) || S.saving, 'data-k': 'reset' }),

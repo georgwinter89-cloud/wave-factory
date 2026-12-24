@@ -26,7 +26,7 @@ export async function serve({ live = false, say = {}, over = {}, hash = '#replay
   }
   const answer = (url, options) => {
     const [path, query] = url.split('?')
-    asked.push({ url, path, query: new URLSearchParams(query), body: options && JSON.parse(options.body) })
+    asked.push({ url, path, query: new URLSearchParams(query), body: options && options.body && JSON.parse(options.body) })
     return answers[path] ? answers[path](new URLSearchParams(query), options) : reply(404)
   }
   const p = await open(answer, { hash: live ? open_ : hash + open_, kept })

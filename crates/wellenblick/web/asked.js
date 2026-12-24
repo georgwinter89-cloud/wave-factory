@@ -17,6 +17,12 @@ async function ask(url, options) {
   }
 }
 
+// The options of a request that hands something over.
+const posting = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+// What stands in the place of an answer while nothing was asked.
+const NOT_ASKED = { status: null, data: null, rev: 0 };
+
 // The latest question of each place of the page, such as `panel:report`, with its answer.
 const asked = new Map();
 let answers = 0;

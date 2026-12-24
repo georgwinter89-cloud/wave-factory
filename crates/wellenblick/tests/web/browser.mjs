@@ -101,7 +101,7 @@ export async function open(answer, { hash = '', languages = ['en-GB'], stored = 
   const page = { onError: (e) => { throw e }, later: () => {}, streams: [], store: new Map([...Object.entries(kept), ...(stored ? [['wellenblick.lang', stored]] : [])]), now: performance.now() }
   let next = null
   const sandbox = {
-    performance, console: { ...console, error: (e) => page.onError(e) }, URLSearchParams,
+    performance, console: { ...console, error: (e) => page.onError(e) }, URLSearchParams, AbortSignal,
     document: {
       get activeElement() { return active },
       documentElement: {}, getElementById: (id) => byId.get(id) || null,
