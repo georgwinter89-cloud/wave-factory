@@ -3,6 +3,7 @@
 use crate::config::FILE;
 use crate::fail::{OrBroken, Res};
 use crate::files;
+use crate::git;
 use crate::names;
 use crate::project;
 use serde::Deserialize;
@@ -96,8 +97,31 @@ fn root_here() -> Option<PathBuf> {
     project::main_checkout(&folder).ok()
 }
 
-/// The state folder of the current command's project, to write into it; None outside of every project.
-pub(crate) fn state_folder() -> Res<Option<PathBuf>> {
-    let root = root_here();
-    root.map(|root| Owner::named(&root)?.state()).transpose()
+/// The state folder of the project that a program in this folder, the current one, works for, to write into it; None outside of
+/// every project. The folder comes before the variable, which names the project that the session was started in: its agents may
+/// work in another one.
+pub(crate) fn state_folder(folder: &Path) -> Res<Option<PathBuf>> {
+    let around = match around(folder)? {
+        Some(owner) => Some(owner),
+        None => root_here().map(|root| Owner::named(&root)).transpose()?,
+    };
+    around.map(|owner| owner.state()).transpose()
+}
+
+/// The project whose checkout the folder lies in, called as [`project::Project::find`] calls it, so that both name one state
+/// folder. None where there is none: outside of git, in a submodule, in a repository without a wave-factory.toml.
+fn around(folder: &Path) -> Res<Option<Owner>> {
+    let Ok(here) = git::top(folder) else {
+        return Ok(None);
+    };
+    let Ok(root) = project::main_checkout(&here) else {
+        return Ok(None);
+    };
+    // Until it is merged, the file may be in the worktree alone.
+    let checkouts = [&root, &here];
+    let Some(checkout) = checkouts.into_iter().find(|c| c.join(FILE).is_file()) else {
+        return Ok(None);
+    };
+    let name = Owner::named(checkout)?.name;
+    Ok(Some(Owner { name, root }))
 }

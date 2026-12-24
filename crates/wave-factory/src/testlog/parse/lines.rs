@@ -1,6 +1,6 @@
 //! The forms of libtest's lines, and of the arguments that choose between them.
 
-use super::{Outcome, Sums};
+use super::Outcome;
 use std::ffi::OsString;
 
 /// What a line says about a test.
@@ -11,9 +11,48 @@ pub enum Said {
     Measured,
 }
 
+/// What the call of a test program says about its output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Call {
+    /// libtest prints dots, so a line that names a test is not its own.
+    pub is_quiet: bool,
+    /// libtest names each test before it runs. With more threads it does so only when one has ended.
+    pub has_one_thread: bool,
+}
+
+impl Call {
+    /// Of a program that is called with these arguments from here, so with the same environment.
+    pub fn with(args: &[OsString]) -> Call {
+        let set = std::env::var("RUST_TEST_THREADS").ok();
+        let cores = || std::thread::available_parallelism().map_or(1, |n| n.get());
+        Call {
+            is_quiet: asks_for_dots(args),
+            has_one_thread: threads(args, set.as_deref(), cores) == Some(1),
+        }
+    }
+}
+
+/// How many threads libtest takes: what the arguments say, else the variable, else one for each core. None when it takes none
+/// of that and ends with an error.
+fn threads(args: &[OsString], set: Option<&str>, cores: impl Fn() -> usize) -> Option<usize> {
+    let mut args = args.iter().map(|arg| arg.to_string_lossy());
+    while let Some(arg) = args.next() {
+        if arg == "--" {
+            break;
+        }
+        if arg == "--test-threads" {
+            return args.next()?.parse().ok();
+        }
+        if let Some(count) = arg.strip_prefix("--test-threads=") {
+            return count.parse().ok();
+        }
+    }
+    set.map_or_else(|| Some(cores()), |set| set.parse().ok())
+}
+
 /// Whether libtest prints dots instead of names when it is called with these arguments. A format that is named decides, as
 /// it does in libtest.
-pub fn asks_for_dots(args: &[OsString]) -> bool {
+fn asks_for_dots(args: &[OsString]) -> bool {
     let mut args = args.iter().map(|arg| arg.to_string_lossy());
     let mut is_quiet = false;
     while let Some(arg) = args.next() {
@@ -33,34 +72,6 @@ pub fn asks_for_dots(args: &[OsString]) -> bool {
         }
     }
     is_quiet
-}
-
-/// How many tests a line like `running 3 tests` announces.
-pub fn header(line: &str) -> Option<usize> {
-    let (count, noun) = line.strip_prefix("running ")?.split_once(' ')?;
-    let count = count.parse().ok()?;
-    (noun == "test" || noun == "tests").then_some(count)
-}
-
-/// `test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.01s`
-pub fn result(line: &str) -> Option<(bool, Sums)> {
-    let rest = line.strip_prefix("test result: ")?;
-    let (is_ok, rest) = match rest.strip_prefix("ok. ") {
-        Some(rest) => (true, rest),
-        None => (false, rest.strip_prefix("FAILED. ")?),
-    };
-    let mut parts = rest.split("; ");
-    let mut next =
-        |word: &str| -> Option<usize> { parts.next()?.strip_suffix(word)?.trim_end().parse().ok() };
-    let (passed, failed, ignored) = (next("passed")?, next("failed")?, next("ignored")?);
-    Some((
-        is_ok,
-        Sums {
-            passed,
-            failed,
-            ignored,
-        },
-    ))
 }
 
 /// `test <name> ... <outcome>`. A name can have spaces in it, as those of doc tests have.
@@ -96,4 +107,46 @@ pub fn test_line(line: &str) -> Option<(&str, Option<Said>)> {
 /// `---- <name> stdout ----` above what a test printed.
 pub fn output_of(line: &str) -> Option<&str> {
     line.strip_prefix("---- ")?.strip_suffix(" stdout ----")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(args: &str) -> Vec<OsString> {
+        args.split(' ').map(OsString::from).collect()
+    }
+
+    #[test]
+    fn the_arguments_say_whether_libtest_prints_dots() {
+        for (args, is_quiet) in [
+            ("", false),
+            ("quiet --exact", false),
+            ("-q", true),
+            ("lexer --quiet --test-threads=1", true),
+            ("--format terse", true),
+            ("--format=terse", true),
+            ("-q --format pretty", false),
+            ("--format=pretty --quiet", false),
+            ("-- -q", false),
+        ] {
+            assert_eq!(asks_for_dots(&words(args)), is_quiet, "{args}");
+        }
+    }
+
+    #[test]
+    fn the_arguments_come_before_the_variable_and_that_before_the_cores() {
+        for (args, set, count) in [
+            ("--test-threads 1", Some("4"), Some(1)),
+            ("lexer --test-threads=3 --exact", Some("1"), Some(3)),
+            ("lexer", Some("1"), Some(1)),
+            ("lexer", None, Some(8)),
+            ("-- --test-threads=1", None, Some(8)),
+            ("--test-threads", None, None),
+            ("--test-threads=x", Some("1"), None),
+            ("lexer", Some("x"), None),
+        ] {
+            assert_eq!(threads(&words(args), set, || 8), count, "{args} {set:?}");
+        }
+    }
 }

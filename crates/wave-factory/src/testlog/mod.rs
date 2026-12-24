@@ -2,6 +2,7 @@
 //! sees all of it. Whatever fails here is said once, and changes neither the output nor the end of the program.
 
 mod hide;
+pub mod libtest;
 mod parse;
 mod place;
 mod record;
@@ -13,7 +14,7 @@ use crate::clock;
 use crate::fail::Res;
 use crate::machine::{forget, note_once};
 use hide::{cut, hide};
-use parse::{Parser, asks_for_dots};
+use parse::{Call, Parser};
 use place::Place;
 use record::Record;
 use std::ffi::OsString;
@@ -38,8 +39,7 @@ pub struct Program {
     pub args: Vec<String>,
     /// rustdoc made it.
     is_doc_test: bool,
-    /// Asked to print dots.
-    is_quiet: bool,
+    call: Call,
 }
 
 impl Program {
@@ -48,10 +48,17 @@ impl Program {
         let shown = |arg: &OsString| cut(&hide(&arg.to_string_lossy()).text, ARG).to_string();
         Program {
             package: package.unwrap_or_default(),
+            // rustdoc writes the arguments of a doc test into the program, where nobody sees them.
+            call: match target {
+                Some(_) => Call::with(args),
+                None => Call {
+                    has_one_thread: false,
+                    ..Call::with(args)
+                },
+            },
             is_doc_test: target.is_none(),
             target: target.unwrap_or_else(|| DOCUMENTATION.into()),
             args: args.iter().take(ARGS).map(shown).collect(),
-            is_quiet: asks_for_dots(args),
         }
     }
 
@@ -76,7 +83,7 @@ pub fn begin(program: Program) -> Option<Log> {
     }
     let place = said(Place::here())??;
     Some(Log {
-        parser: Parser::new(program.is_quiet),
+        parser: Parser::new(program.call),
         program,
         place,
         start: clock::now_ms(),
@@ -96,7 +103,7 @@ impl Log {
         let exit = status.code().unwrap_or_else(by_signal);
         let found = self.parser.finish(exit);
         // rustdoc makes a program of its own for some doc tests. It says nothing, and there can be hundreds.
-        if self.program.is_doc_test && !found.is_libtest {
+        if self.program.is_doc_test && found.total.is_none() {
             return;
         }
         let record = Record::new(self.program, &self.place, (self.start, exit), found);

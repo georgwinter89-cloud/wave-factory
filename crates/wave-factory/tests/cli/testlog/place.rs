@@ -1,10 +1,10 @@
 //! Which wave, agent and commit a record names.
 
 use super::{WAVE, bare, folder, only, records, slot};
-use crate::harness::{PLAIN, World};
+use crate::harness::{PLAIN, World, write};
 use crate::machine::{PROGRAM, ran};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[test]
 fn the_wave_comes_from_the_variable_the_worktree_or_the_branch() {
@@ -49,6 +49,84 @@ fn without_git_the_record_has_no_commit() {
         (&record["commit"], &record["dirty"]),
         (&json!(""), &json!(true))
     );
+}
+
+/// The names of the wave's records in a state folder.
+fn records_in(state: &Path) -> usize {
+    let folder = state.join("results").join(WAVE).join("tests");
+    std::fs::read_dir(folder).map_or(0, |files| files.count())
+}
+
+/// A session that was started for one project runs a wave of another. Both are called parser, so only the hash of the folder
+/// tells their state folders apart.
+#[test]
+fn the_record_goes_to_the_project_the_program_runs_in() {
+    let (first, second) = (World::new(PLAIN), World::new(PLAIN));
+    let lane = second.dir.path().canonicalize().unwrap().join("lane");
+    let branch = format!("lane/PA-{WAVE}");
+    second.git(
+        &second.root,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            &branch,
+            lane.to_str().unwrap(),
+        ],
+    );
+    let state = |folder: &Path| -> PathBuf {
+        let ran = first.run_in(folder, &["config", "--json"]).expect(0, &[]);
+        let config: Value = serde_json::from_str(&ran.out).unwrap();
+        config["state"].as_str().unwrap().into()
+    };
+    let (of_first, of_second) = (state(&first.root), state(&lane));
+    assert_ne!(of_first, of_second);
+    let run = |folder: &Path| {
+        let mut command = bare(&first, folder, "echo x");
+        command
+            .env("WAVE_FACTORY_PROJECT", &first.root)
+            .env("WAVE_FACTORY_WAVE", WAVE);
+        assert_eq!(ran(&mut command).expect(0, &["x\n"]).err, "");
+        (records_in(&of_first), records_in(&of_second))
+    };
+    assert_eq!(run(&lane.join("src")), (0, 1));
+    // A repository inside that is no project of its own says nothing: the variable does.
+    let nested = lane.join("vendor");
+    std::fs::create_dir(&nested).unwrap();
+    second.git(&nested, &["init", "--quiet"]);
+    assert_eq!(run(&nested), (1, 1));
+}
+
+/// `init` was run in a lane, and nothing of it is on the main branch yet.
+#[test]
+fn a_config_that_only_the_worktree_has_names_the_project() {
+    let w = World::named("tool", PLAIN);
+    let lane = w.dir.path().canonicalize().unwrap().join("lane");
+    w.git(
+        &w.root,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "--detach",
+            lane.to_str().unwrap(),
+        ],
+    );
+    w.git(&w.root, &["rm", "--quiet", "wave-factory.toml"]);
+    let ran_config = w.run_in(&lane, &["config", "--json"]).expect(0, &[]);
+    let config: Value = serde_json::from_str(&ran_config.out).unwrap();
+    let state = PathBuf::from(config["state"].as_str().unwrap());
+    let mut command = bare(&w, &lane, "echo x");
+    ran(command.env("WAVE_FACTORY_WAVE", WAVE)).expect(0, &[]);
+    assert_eq!(records_in(&state), 1, "{}", state.display());
+    // A name that is no good cannot name a folder, and a record beside the right one would be lost without a word.
+    write(
+        &lane.join("wave-factory.toml"),
+        "[project]\nname = \"../x\"\n",
+    );
+    ran(&mut command).expect(0, &["no record of this test program is kept", "../x"]);
+    assert_eq!(records_in(&state), 1);
 }
 
 #[test]

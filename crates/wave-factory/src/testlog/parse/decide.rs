@@ -1,6 +1,6 @@
 //! What of all that was seen is kept: names only when one reading of the output, and no other, fits libtest's sums.
 
-use super::{At, Found, Outcome, Parser, Result, Said, Seen, Sums, Test};
+use super::{At, Found, Outcome, Parser, Part, Result, Said, Seen, Sums, Test};
 use std::collections::HashSet;
 
 impl Parser {
@@ -18,7 +18,7 @@ impl Parser {
             (sums(&tests) == result.sums).then_some(tests)
         };
         let has_middle = self.seen.iter().any(|seen| seen.at == At::Middle);
-        let whole = if self.is_quiet || self.has_too_many {
+        let whole = if self.call.is_quiet || self.has_too_many {
             None
         } else if let Some(tests) = fitting(&[At::Start]) {
             // A name elsewhere may be a real one whose place a printed line has taken.
@@ -34,10 +34,11 @@ impl Parser {
             }
         };
         Found {
-            is_libtest: true,
+            total: self.total,
             sums: Some(result.sums),
             names: whole.is_some(),
             tests: whole.unwrap_or_else(|| self.failures(&result.failed)),
+            running: Vec::new(),
         }
     }
 
@@ -48,18 +49,31 @@ impl Parser {
             Some(Said::Measured) | None => None,
         };
         // The arguments do not always tell: rustdoc writes them into a bundle of doc tests.
-        let is_quiet = self.is_quiet || self.seen.is_empty();
+        let is_quiet = self.call.is_quiet || self.seen.is_empty();
         let tests = if is_quiet {
             self.failures(&self.quiet_failures)
         } else {
             self.tests(&[At::Start], said)
         };
         Found {
-            is_libtest: true,
+            total: self.total,
             sums: (!is_quiet).then(|| sums(&tests)),
             names: !is_quiet && !self.has_too_many,
             tests,
+            running: self.still_running().into_iter().collect(),
         }
+    }
+
+    /// The test that had begun and not ended. Only with one thread the output holds that, and only as long as each line stands
+    /// where libtest would put it: a wrong name would send somebody to a test that is innocent.
+    fn still_running(&self) -> Option<String> {
+        let is_told = self.call.has_one_thread && !self.call.is_quiet && !self.is_unclear;
+        // Another program that a test ran was cut off as well, and later names may have counted as its own.
+        let is_own = self.inner.is_none() && self.part == Part::Results;
+        // The last line ended like an outcome: that of the test, or a word that it printed.
+        let is_open = self.ending.is_none();
+        let index = self.running.filter(|_| is_told && is_own && is_open)?;
+        Some(self.seen[index].name.clone())
     }
 
     fn tests(&self, places: &[At], outcome: impl Fn(&Seen) -> Option<Outcome>) -> Vec<Test> {

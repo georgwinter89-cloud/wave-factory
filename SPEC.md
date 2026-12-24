@@ -142,7 +142,11 @@ hash written with 16 digits.
   rename). The first steps of part A are always `known reds` and `notes`. A step that ran as main has it (3.3) is named
   `<name> (as on <main>)`.
 - `results/<wave>/tests/<start in unix ms>-<pid>.json`: the **test record** of one test program, written once when it has
-  ended. `slot` (3.5) makes it, so there are records only of protected projects. The newest 500 of a wave stay.
+  ended. `slot` (3.5) makes it, so there are records only of what a protected project's session runs. It goes to the project
+  whose checkout or worktree the program runs in, though the session may have been started for another; where that folder belongs
+  to no project with a `wave-factory.toml`, to the one that `WAVE_FACTORY_PROJECT` names. Of a program that did not get through it
+  has `total`, the number of tests that the program announced, and `running`, the test that ran, when the output holds
+  that: with one thread. The newest 500 of a wave stay.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
 - `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5).
 

@@ -1,5 +1,6 @@
 //! The records of test programs that ran in a slot, and the agent that a merge keeps.
 
+mod crash;
 mod output;
 mod place;
 
@@ -103,6 +104,10 @@ fn cargo_test_leaves_a_record_of_each_test_program() {
     // The first run writes Cargo.lock.
     let (_, record) = test("cargo test --lib good", 0);
     assert_eq!(sums(&record), json!([1, 0, 0, true, 0]));
+    assert_eq!(
+        (&record["total"], &record["running"]),
+        (&json!(1), &json!([]))
+    );
     let head = w.commit("Its lock");
 
     let (ran, record) = test("cargo test --lib -- --test-threads=2", 101);
@@ -147,6 +152,7 @@ fn cargo_test_leaves_a_record_of_each_test_program() {
         (Some("own"), vec![])
     );
     assert_eq!(sums(&record), json!([null, null, null, false, 3]));
+    assert_eq!(record["total"], Value::Null);
 
     // The one that is a program of its own has no record.
     let (_, record) = test("cargo test --doc", 0);
