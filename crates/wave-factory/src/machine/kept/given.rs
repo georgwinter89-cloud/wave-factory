@@ -193,7 +193,7 @@ mod tests {
         let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
         let alias = |name: &str| {
             let words = match name {
-                "xtask" => "run --package xtask --",
+                "chores" => "run --package chores --",
                 "strict" => "--config strict.toml test",
                 "deep" => "strict --lib",
                 "test" => "run --",
@@ -219,7 +219,7 @@ mod tests {
             ("run --config a input --config b", &["a"]),
             ("r -p tiny --bin two --config a input --config b", &["a"]),
             // An alias may end with the two dashes, or bring its own.
-            ("--config a xtask build --config b", &["a"]),
+            ("--config a chores build --config b", &["a"]),
             ("deep --config a", &["strict.toml", "a"]),
             // cargo's own command counts before an alias of its name.
             ("test --config a", &["a"]),
