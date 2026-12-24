@@ -26,8 +26,8 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## What Wellenblick shows and sets (2026-12-23)
 - New to see: an agent's report, how full its context is, which agent made which change, every test by name, the project's
   documents. The pages look as the drafts in `factory/waves/002-drafts/`.
-- A settings page: limits, protected projects, the project's own values. It is the only place where Wellenblick writes. The
-  owner's yes for a merge and a release is no setting there either.
+- A settings page: limits, protected projects, the project's own values. Beside it Wellenblick writes only what its switches
+  change (below). The owner's yes for a merge and a release is no setting there either.
 
 ## What Claude Code asks the owner in a project (2026-12-24)
 - Only what matters: the merge into the main branch, a push, GitHub commands, a publication. A wave shall run for days without
@@ -38,3 +38,15 @@ when a decision changes, replace its entry. Git keeps the old one.
 - Wellenblick shall show the project's documents clearly laid out. So a program holds their form, and not only an instruction:
   when a wave is planned, and in the gate.
 - One entry of another form does not take the layout from the others.
+
+## How the finished program shall be: SPEC.md in factory/ (2026-12-24)
+- It is recorded with the owner when a project is set up, in a walk through the finished program; what is there already is the
+  draft, and only the gaps are asked about. Every question may be skipped.
+- A point is fixed or open. Fixed: the owner decided it, agents keep to it. Open: the owner is asked before the wave that builds
+  it starts; until then that wave does not start. Whether a point is built is a sign of its own, which the desk sets.
+
+## Switches in Wellenblick (2026-12-24)
+- Five pages, as the draft in `factory/waves/003-drafts/`: points of the specification fixed or open, open points for the next
+  wave or later, what the owner tried works or does not, build rules proposed or in force, lanes of a planned wave in or out.
+- Only the owner switches. A click is their yes to exactly that change, so the desk commits it without another question.
+- There is no switch for starting a wave, a merge, a push or a release.
