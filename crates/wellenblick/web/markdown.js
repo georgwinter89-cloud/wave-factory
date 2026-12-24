@@ -13,6 +13,8 @@ const DEEPEST = 10;
 // How much is drawn at first: blocks of a text, rows of a table. The rest comes on request.
 WB.BLOCKS_AT_ONCE = 1500;
 const ROWS_AT_ONCE = 400;
+// The rows of all tables of a text together.
+WB.ROWS_OF_ALL = 1500;
 // How many columns a table has at most, and how many pieces of code, bold and plain text one paragraph; what comes behind
 // them is named, or stays plain text. No text that somebody reads comes near them.
 const MOST_COLUMNS = 50, MOST_PIECES = 1000;
@@ -101,7 +103,7 @@ WB.inline = function (s) {
       } else { plain += ticks; i += ticks.length; }
     } else if (s.startsWith('**', i) && (bold || find('**', i + 2) >= 0)) {
       flush();
-      if (bold) { out.push(WB.el('b', {}, bold)); bold = null; } else bold = [];
+      if (bold) { out.push(WB.el('b', {}, bold)); bold = null; pieces++; } else bold = [];
       i += 2;
     } else if (s[i] === '[') {
       const mid = find('](', i + 1), end = mid < 0 ? -1 : find(')', mid + 2);
@@ -117,15 +119,16 @@ WB.inline = function (s) {
 };
 
 // A row that is shorter than the head ends with one cell over the rest of its width: filled up cell by cell, a small text
-// could make millions of them.
-function tableOf(b, key) {
+// could make millions of them. `room`: how many rows the text's tables may still have at once.
+function tableOf(b, key, room) {
   const width = Math.min(b.head.length, MOST_COLUMNS), more = b.head.length - width;
   const row = (tag, r) => WB.el('tr', {}, r.slice(0, width).map((c) => WB.el(tag, {}, WB.inline(c))),
     r.length < width ? WB.el(tag, { colspan: width - r.length }) : null);
-  const part = `${key}.table.${b.line}`, shown = A.more.get(part) || ROWS_AT_ONCE;
+  const n = Math.min(ROWS_AT_ONCE, room.rows), [first, rest] = WB.first(b.rows, `${key}.table.${b.line}`, n);
+  room.rows -= Math.min(n, b.rows.length);
   return WB.el('div', { class: 'wide' },
-    WB.el('table', {}, WB.el('thead', {}, row('th', b.head)), WB.el('tbody', {}, b.rows.slice(0, shown).map((r) => row('td', r)))),
-    WB.rest(b.rows.length, shown, part),
+    WB.el('table', {}, WB.el('thead', {}, row('th', b.head)), WB.el('tbody', {}, first.map((r) => row('td', r)))),
+    rest,
     more ? WB.dim(WB.t('docs.more_columns', { n: more })) : null,
     b.rows.length ? null : WB.dim(WB.t('docs.no_rows')));
 }
@@ -139,13 +142,13 @@ const BLOCK = {
 };
 
 // Blocks as elements; items that follow each other become lists in lists. `key`: for what is unfolded.
-function blocksToElements(blocks, key) {
+function blocksToElements(blocks, key, room) {
   const out = [];
   let lists = [];
   for (const b of blocks) {
     if (b.type !== 'item') {
       lists = [];
-      out.push(BLOCK[b.type](b, key));
+      out.push(BLOCK[b.type](b, key, room));
       continue;
     }
     while (lists.length > 1 && lists[lists.length - 1].indent > b.indent) lists.pop();
@@ -165,10 +168,10 @@ function blocksToElements(blocks, key) {
   return out;
 }
 
-// The first `n` of many blocks as elements, and a button for more of them.
-WB.someBlocks = function (blocks, key, n = WB.BLOCKS_AT_ONCE) {
-  const shown = A.more.get(key) || n;
-  return [...blocksToElements(blocks.slice(0, shown), key), WB.rest(blocks.length, shown, key)].filter(Boolean);
+// The first `n` of many blocks as elements, and a button for more of them. Several parts of one text share their `room`.
+WB.someBlocks = function (blocks, key, n = WB.BLOCKS_AT_ONCE, room = { rows: WB.ROWS_OF_ALL }) {
+  const [first, rest] = WB.first(blocks, key, n);
+  return [...blocksToElements(first, key, room), rest].filter(Boolean);
 };
 
 WB.markdown = (text, key) => WB.someBlocks(WB.blocks(text), key);

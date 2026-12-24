@@ -201,7 +201,8 @@ test('what cannot be written can be read, with the reason', async () => {
     return p.foot.textContent
   }
   assert.match(await why('agent'), /an agent started this Wellenblick/)
-  assert.match(await why('set.why.file'), /files cannot be written/)
+  assert.match(await why('settings.file'), /cannot be read or written/)
+  assert.match(await why('settings.broken'), /are broken/)
   assert.match(await why('something new'), /Nothing can be changed here at the moment/)
   const p = await opened({ get: () => { const s = settings(); s.project.locked = ['gate_a[0]', 'size']; return s } })
   await p.click(p.button('tab.project'))
@@ -342,6 +343,39 @@ test('settings that cannot be read say so and can be asked for again', async () 
   p.says.get = () => settings()
   await p.click(p.find(p.main, { text: 'Try again' }))
   assert.match(p.main.textContent, /Protected projects/)
+})
+
+test('why nothing was saved is said, and what the owner should hear about what was', async () => {
+  const p = await opened({ post: () => reply(403, { errors: [{ key: '', text: 'settings.broken' }] }) })
+  await p.drag(24)
+  await p.click(p.button('save'))
+  assert.match(p.news(), /^Nothing was saved:.*the settings of this computer are broken/)
+  p.says.post = () => reply(500, { errors: [{ key: 'memory_gb', text: 'the disk is full' }] })
+  await p.click(p.button('save'))
+  assert.equal(p.news(), 'Saving failed:Memory: the disk is full')
+  assert.deepEqual([p.deltas(), p.canSave()], [['Memory: 32 GB → 24 GB'], true])
+  p.says.post = () => ({ ...settings({ machine: { memory_gb: 24 } }), done: ['memory_gb'], said: ['the builds that run keep the old limit'], uncommitted: false })
+  await p.click(p.button('save'))
+  assert.equal(p.news(), 'Saved.the builds that run keep the old limit')
+})
+
+test('a value above the page’s end can be lowered step by step and raised again', async () => {
+  const p = await opened({ get: () => { const s = settings({ machine: { reserve_gb: 40 } }); s.machine.total = 64 * 2 ** 30; return s } })
+  assert.ok(off(p.button('reserve_gb1')))
+  await p.click(p.button('reserve_gb-1'))
+  assert.deepEqual(p.deltas(), ['Reserve: 40 GB → 39 GB'])
+  await p.click(p.button('reserve_gb1'))
+  assert.deepEqual(p.deltas(), [])
+})
+
+test('the keyboard stays on the button that was pressed', async () => {
+  const p = await opened()
+  const button = p.button('slots1')
+  button.focus()
+  await p.click(button)
+  const now = p.button('slots1')
+  assert.ok(now !== button, 'the page was drawn anew')
+  assert.equal(p.get('document.activeElement'), now)
 })
 
 test('a missing value and a zero mean the default, and the reserve may be nothing', async () => {

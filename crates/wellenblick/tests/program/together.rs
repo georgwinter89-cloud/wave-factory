@@ -19,6 +19,9 @@ min_free_gb = 0
 name = "pi"
 "#;
 
+const MANIFEST: &str =
+    "[package]\nname = \"notes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace]\n";
+
 const WAVE: &str = r#"{"wave":"001-notes","size":"small","goal":"Notes can be found","base":"main",
 "lanes":[{"id":"PA","title":"Find notes","areas":["notes"],"owned":["src/"],"text":"Do it."}]}"#;
 
@@ -69,7 +72,11 @@ fn the_board_shows_what_wave_factory_writes_and_holds() {
     let home = home.path().canonicalize().unwrap();
     let root = home.join("notes");
     write(&root.join("wave-factory.toml"), CONFIG);
-    write(&root.join("src/lib.rs"), "");
+    write(&root.join("Cargo.toml"), MANIFEST);
+    write(
+        &root.join("src/lib.rs"),
+        "#[test]\nfn a_note_is_found() {}\n",
+    );
     git(&root, &["init", "-q", "-b", "main"]);
     git(&root, &["add", "."]);
     git(&root, &["commit", "-q", "-m", "Start"]);
@@ -124,12 +131,27 @@ fn the_board_shows_what_wave_factory_writes_and_holds() {
         said.contains("known reds") && said.contains("slow tests") && said.contains("act.gate_red")
     });
 
-    // The record of a test run, as `wave-factory slot` leaves it.
-    let record = r#"{"format":"wave-factory/tests/1","wave":"001-notes","agent":"build PA","commit":"abc1234","dirty":false,
-        "crate":"notes","target":"lib","args":[],"start":1767600000000,"end":1767600001000,"exit":0,"passed":1,"failed":0,
-        "ignored":0,"names":true,"tests":[{"name":"a_note_is_found","outcome":"ok","message":""}]}"#;
-    let state = wave_factory::project::state_dir(&home.join("state"), "notes", &root);
-    write(&state.join("results/001-notes/tests/1.json"), record);
+    // A test that cargo runs through the program leaves its record.
+    let runner = format!("{} slot", wave_factory().display());
+    let mut tests = at_home(&home, Path::new(env!("CARGO")), &["test", "--lib"]);
+    let arch = std::env::consts::ARCH.to_uppercase();
+    tests
+        .current_dir(&root)
+        .env(
+            format!("CARGO_TARGET_{arch}_UNKNOWN_LINUX_GNU_RUNNER"),
+            runner,
+        )
+        .env("CARGO_TARGET_DIR", home.join("target"))
+        .env("CARGO_HOME", home.join("cargo"))
+        .env("WAVE_FACTORY_WAVE", "001-notes")
+        .env("WAVE_FACTORY_AGENT", "build PA");
+    // rustup would look for its toolchains in the test's home.
+    if let Some(real) =
+        std::env::var_os("HOME").filter(|_| std::env::var_os("RUSTUP_HOME").is_none())
+    {
+        tests.env("RUSTUP_HOME", Path::new(&real).join(".rustup"));
+    }
+    assert!(tests.status().unwrap().success());
     let tests = board.get("/api/tests?run=wf_01");
     assert!(tests.contains(r#""name":"a_note_is_found""#), "{tests}");
     assert!(tests.contains(r#""who":"build PA""#), "{tests}");

@@ -1,4 +1,5 @@
 // Loads the page's scripts without a browser, as the page does: one after the other into one global scope.
+import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,6 +22,31 @@ export function load() {
   context.WB.view = { scale: 1, focus: null }
   context.WB.viewRect = null
   return context.WB
+}
+
+// About as wide as the page's font draws it.
+const width = (text, font) => String(text).length * parseFloat(font.match(/([\d.]+)px/)[1]) * 0.56
+
+// A canvas that writes down its texts, and each rectangle as [colour, x, y, width, height].
+export function canvas() {
+  const texts = [], rects = []
+  const gradient = { addColorStop() {} }
+  const own = {
+    font: '10px x', textAlign: 'left',
+    measureText: (t) => ({ width: width(t, own.font) }),
+    fillText: (t, x, y) => texts.push({ t, x, y, w: width(t, own.font), align: own.textAlign }),
+    fillRect: (...r) => rects.push([own.fillStyle, ...r]),
+    createLinearGradient: () => gradient, createRadialGradient: () => gradient,
+  }
+  const ctx = new Proxy(own, {
+    get: (o, k) => (k in o ? o[k] : () => {}),
+    set(o, k, v) {
+      assert.ok(v !== undefined && !Number.isNaN(v), `${String(k)} is set to ${v}`)
+      o[k] = v
+      return true
+    },
+  })
+  return { ctx, texts, rects }
 }
 
 // What the Rust test wrote for this run: `keys.json` and `demo.json`.

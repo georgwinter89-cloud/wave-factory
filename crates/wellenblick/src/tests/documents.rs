@@ -95,10 +95,12 @@ fn what_is_no_file_of_the_project_is_missing() {
     symlink(d.base().join("outside.md"), &spec).unwrap();
     assert_eq!(ask(&d, "spec"), missing, "a link that leads out");
     fs::remove_file(&spec).unwrap();
-    d.write(&d.root().join(".env"), "A=b");
-    symlink(".env", &spec).unwrap();
-    assert_eq!(ask(&d, "spec"), missing, "a link to a file with secrets");
-    fs::remove_file(&spec).unwrap();
+    for secret in [".env", "01-ca.key"] {
+        d.write(&d.root().join(secret), "A=b");
+        symlink(secret, &spec).unwrap();
+        assert_eq!(ask(&d, "spec"), missing, "a link to {secret}");
+        fs::remove_file(&spec).unwrap();
+    }
     fs::create_dir(&spec).unwrap();
     assert_eq!(ask(&d, "spec"), missing);
     d.write(&d.root().join("CLAUDE.md"), "rules\n");

@@ -134,7 +134,7 @@ fn a_cut_never_leaves_half_a_word() {
 
 #[test]
 fn every_pattern_has_its_word_in_the_quick_check() {
-    use crate::secrets::may_hold;
+    use crate::secrets::{NAMES, may_hold};
     // One text for each pattern of this program, and what they all have in common.
     for s in [
         "pwd=x",
@@ -158,6 +158,9 @@ fn every_pattern_has_its_word_in_the_quick_check() {
         &token(),
     ] {
         assert!(may_hold(s), "{s}");
+    }
+    for name in NAMES.split('|') {
+        assert!(may_hold(&name.replace('?', "")), "{name}");
     }
     assert!(!may_hold("fn main() { println!(\"hello\"); }"));
 }

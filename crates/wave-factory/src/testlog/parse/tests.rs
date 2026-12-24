@@ -215,6 +215,15 @@ fn a_line_that_only_looks_like_a_result_is_no_test() {
     );
     let found = read(&text, 0);
     assert!(!found.names && found.tests.is_empty(), "{:?}", told(&found));
+    // The same with a name in the middle of a line that would fit.
+    let text = format!(
+        "\nrunning 2 tests\nhalftest fake ... ok\nrunning 1 test\ntest x ... ok\ntest real ... ok\n{}\
+         test runs_a ... ok\n{}",
+        end(1, 0, 0),
+        end(2, 0, 0)
+    );
+    let found = read(&text, 0);
+    assert!(!found.names && found.tests.is_empty(), "{:?}", told(&found));
     // A false list of failures does no harm, because the last one counts, and neither does the name of a real test.
     let text = format!(
         "\nrunning 2 tests\ntest a ... ok\ntest b ... FAILED\nfailures:\n    a\n{failures}{}",

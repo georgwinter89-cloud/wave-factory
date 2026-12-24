@@ -5,9 +5,7 @@ use crate::settings::file;
 use std::path::{Path, PathBuf};
 use wave_factory::config::FILE;
 use wave_factory::machine::{self, Change, Listed, Settings, State};
-use wave_factory::{git, project};
-
-pub const GB: u64 = 1 << 30;
+use wave_factory::{GB, files};
 
 /// What holds where machine.toml names no value.
 #[derive(Clone, Copy, Debug, serde::Serialize)]
@@ -91,7 +89,7 @@ impl Computer for Here {
     }
 
     fn is_an_agents(&self) -> bool {
-        std::env::var_os("WAVE_FACTORY_AGENT").is_some_and(|a| !a.is_empty())
+        wave_factory::agent().is_some()
     }
 
     fn can_write(&self) -> bool {
@@ -103,23 +101,7 @@ impl Computer for Here {
     }
 
     fn may_protect(&self, folder: &Path) -> Result<PathBuf, String> {
-        let folder = folder
-            .canonicalize()
-            .map_err(|e| format!("{}: {e}", folder.display()))?;
-        if !folder.is_dir() {
-            return Err(format!("{} is no folder", folder.display()));
-        }
-        let top =
-            git::top(&folder).map_err(|_| format!("{} is no git project", folder.display()))?;
-        let root = said(project::main_checkout(&folder))?;
-        if root != folder || top.canonicalize().unwrap_or(top) != folder {
-            return Err(format!(
-                "{} is not the project's main checkout: name {}",
-                folder.display(),
-                root.display()
-            ));
-        }
-        Ok(folder)
+        said(machine::may_protect(folder))
     }
 
     fn set(&self, change: &Change) -> Result<Vec<String>, String> {
@@ -138,6 +120,9 @@ impl Computer for Here {
         if self.config_text()?.as_deref() != Some(old) {
             return Err(format!("{FILE} was changed a moment ago"));
         }
-        file::replace(&self.config(), new).map_err(|e| format!("cannot write {FILE}: {e}"))
+        // A link stays one: the file behind it changes.
+        let file = files::real(&self.config());
+        let mode = files::mode(&file).ok_or_else(|| format!("{FILE} is gone"))?;
+        said(files::replace_as(&file, new, mode))
     }
 }

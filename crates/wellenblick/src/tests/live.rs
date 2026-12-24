@@ -1,5 +1,5 @@
 use super::{Disk, RUN, T0, agent, append, args, call, changed_at, git, lines, result, told};
-use crate::live::{Msg, Shared, Watch, attend, now_ms};
+use crate::live::{Msg, Shared, Watch, now_ms};
 use crate::locks::Hold;
 use crate::model::State;
 use crate::say::Key;
@@ -7,15 +7,15 @@ use serde_json::json;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 
-struct Page {
-    watch: Watch,
-    shared: Mutex<Shared>,
-    tx: broadcast::Sender<Msg>,
+pub struct Page {
+    pub watch: Watch,
+    pub shared: Mutex<Shared>,
+    pub tx: broadcast::Sender<Msg>,
     rx: broadcast::Receiver<Msg>,
 }
 
 impl Page {
-    fn new(d: &Disk, follow: Option<&str>) -> Self {
+    pub fn new(d: &Disk, follow: Option<&str>) -> Self {
         let (tx, rx) = broadcast::channel(256);
         Page {
             watch: Watch::new(Arc::new(d.ctx()), follow.map(String::from)),
@@ -26,7 +26,7 @@ impl Page {
     }
 
     /// Looks this many times; the names of the messages that were sent.
-    fn look(&mut self, times: usize) -> Vec<String> {
+    pub fn look(&mut self, times: usize) -> Vec<String> {
         for _ in 0..times {
             self.watch.step(&self.shared, &self.tx);
         }
@@ -35,12 +35,12 @@ impl Page {
             .collect()
     }
 
-    fn state(&self) -> Shared {
+    pub fn state(&self) -> Shared {
         self.shared.lock().unwrap().clone()
     }
 }
 
-fn shown_runs(p: &Page) -> Option<String> {
+pub fn shown_runs(p: &Page) -> Option<String> {
     p.state().run.map(|r| r.id)
 }
 
@@ -182,37 +182,6 @@ fn a_commit_appears_once_on_its_lanes_rail() {
         ("rail:PA", Key::CommitOn)
     );
     assert!(p.state().notes.is_empty());
-}
-
-#[test]
-fn a_project_git_cannot_read_says_why_no_commits_come() {
-    let d = Disk::without_git();
-    d.run(&d.root(), RUN, &[agent(1, "build PA", "Build", 0, 60)]);
-    d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
-    let mut p = Page::new(&d, None);
-    let sent = p.look(3);
-    assert!(sent.contains(&"notes".to_string()), "{sent:?}");
-    assert_eq!(p.state().notes[0].key, Key::NoGit);
-
-    // Another run whose wave nobody knows: git is not asked for it, and what it said of the first is over.
-    d.run(&d.root(), "wf_02", &[agent(7, "build CL", "Build", 0, 60)]);
-    p.look(20);
-    assert_eq!(shown_runs(&p).as_deref(), Some("wf_02"));
-    assert_eq!(p.state().notes, []);
-}
-
-#[test]
-fn the_word_about_git_goes_once_git_can_be_read() {
-    let d = Disk::without_git();
-    d.run(&d.root(), RUN, &[agent(1, "build PA", "Build", 0, 60)]);
-    d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
-    let mut p = Page::new(&d, None);
-    p.look(3);
-    assert_eq!(p.state().notes[0].key, Key::NoGit);
-    std::fs::remove_file(d.root().join(".git")).unwrap();
-    git(&d.root(), &["init", "-q", "-b", "main"]);
-    assert!(p.look(30).contains(&"notes".to_string()));
-    assert_eq!(p.state().notes, []);
 }
 
 #[test]
@@ -375,42 +344,4 @@ fn live_and_replay_tell_the_same_tokens() {
     );
     record(0);
     assert_eq!(both(), (15, 15));
-}
-
-#[test]
-fn a_look_that_breaks_is_told_and_the_watch_begins_again() {
-    let d = Disk::configured();
-    d.run(&d.root(), RUN, &[agent(1, "build PA", "Build", 0, 60)]);
-    let mut p = Page::new(&d, Some(RUN));
-    let calm = attend(&mut p.watch, &p.shared, &p.tx, Watch::step);
-    let pause = attend(&mut p.watch, &p.shared, &p.tx, |_, _, _| {
-        panic!("an invented break")
-    });
-    assert!(pause > calm);
-    assert_eq!(p.state().notes[0].key, Key::LiveBroke);
-    assert!(p.look(1).contains(&"notes".to_string()));
-    let s = p.state();
-    assert_eq!(
-        (s.run.unwrap().id, s.events.len()),
-        (RUN.to_string(), 3),
-        "each event once"
-    );
-}
-
-#[test]
-fn a_break_is_told_until_the_view_works_again() {
-    let d = Disk::configured();
-    d.run(&d.root(), RUN, &[agent(1, "build PA", "Build", 0, 60)]);
-    let mut p = Page::new(&d, Some(RUN));
-    attend(&mut p.watch, &p.shared, &p.tx, |_, _, _| {
-        panic!("an invented break")
-    });
-    let told = |p: &Page| p.state().notes.iter().map(|n| n.key).collect::<Vec<_>>();
-    // The first look begins the wave anew, and a page that opens again reads its notes from there.
-    assert!(p.look(1).contains(&"reload".to_string()));
-    assert_eq!(told(&p), [Key::LiveBroke]);
-    p.look(100);
-    assert_eq!(told(&p), [Key::LiveBroke], "commits were read since");
-    p.look(500);
-    assert_eq!(told(&p), []);
 }

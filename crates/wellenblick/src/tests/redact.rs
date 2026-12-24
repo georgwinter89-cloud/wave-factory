@@ -99,6 +99,12 @@ fn every_kind_of_secret_is_hidden() {
         "gh auth login --with-token <<< hunter2",
         "gh secret set TOKEN -b\"hunter2\"",
         "psql postgres://alice:a@hunter2@host/notes",
+        // Two colons are no path when no name follows, or when a job of GitHub's says a value so.
+        "DB_PASSWORD::=hunter2",
+        "::set-output name=password::hunter2",
+        "::save-state name=api_token::hunter2",
+        "\"password\"::\"hunter2\"",
+        "\"password\"::hunter2",
         // Only the scan of `wave-factory` knows these.
         "DB_PASSWORD_PROD=correct-hunter2",
     ] {
@@ -144,6 +150,10 @@ fn what_stands_around_a_secret_stays() {
             "{\"cookie\": •••], \"page\": 2}",
         ),
         ("TOKEN=hunter2; ls", "TOKEN=•••; ls"),
+        (
+            "lexer::token::tests::reads_a_number, use token::{next, peek}, token::<u8>()",
+            "lexer::token::tests::reads_a_number, use token::{next, peek}, token::<u8>()",
+        ),
     ] {
         assert_eq!(red.redact(text), want);
     }

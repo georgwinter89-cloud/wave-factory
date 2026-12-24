@@ -146,10 +146,13 @@ test('a finding gets the verdict of its own lane, of the last fixer done, and of
   // Started again and done, and once more and cut off; the other lane's fixer began last of all.
   const again = { ...first, id: 'again', start: first.start + 500 }, lost = { ...first, id: 'lost', start: first.start + 600, state: 'lost' }
   of('HT', 'fix').start = first.start + 700
-  agents.push(again, lost)
+  // The list need not have them in the order in which they began.
+  agents.unshift(again)
+  agents.push(lost)
+  const after = agents.find((a) => a.lane === 'IN' && a.role === 'fix' && a.post)
   const says = (reason) => ({ kind: 'fix', earlier: false, findings_for: [{ n: 1, lens: 'safety', ...FOUND[0] }, { n: 2, lens: 'tests', ...FOUND[0] }],
     data: { ...reports.fix.data, verdicts: [{ n: 1, verdict: 'fixed', reason: reason + ' safety' }, { n: 2, verdict: 'rejected', reason: reason + ' tests' }] } })
-  const fixers = { [first.id]: 'too early', again: 'the right one', lost: 'cut off', [of('HT', 'fix').id]: 'the other lane' }
+  const fixers = { [first.id]: 'too early', again: 'the right one', lost: 'cut off', [of('HT', 'fix').id]: 'the other lane', [of('IN', 'fix').id]: 'the first round', [after.id]: 'the last round' }
   const p = await serve({ say: {
     '/api/replay': () => ({ run, agents, events: [], from: 1000, to: 5000, skipped: 0, notes: [] }),
     '/api/report': (q) => (fixers[q.get('id')] ? says(fixers[q.get('id')]) : reports.find),
@@ -158,4 +161,6 @@ test('a finding gets the verdict of its own lane, of the last fixer done, and of
   assert.equal(await verdict('PA', 'tests'), 'rejectedthe right one tests')
   assert.equal(await verdict('PA', 'safety'), 'fixedthe right one safety')
   assert.equal(await verdict('HT', 'tests'), 'rejectedthe other lane tests')
+  // The integrator's lane is checked in two rounds.
+  assert.equal(await verdict('IN', 'tests'), 'rejectedthe first round tests')
 })

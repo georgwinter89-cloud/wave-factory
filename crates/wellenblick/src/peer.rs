@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::net::{IpAddr, SocketAddr};
-use std::os::unix::fs::MetadataExt;
 
 /// Whether the program at the other end of the connection between `peer` and this server's `own` address belongs to the
 /// user of this one. What cannot be told counts as no.
@@ -11,12 +10,7 @@ pub fn is_same_user(peer: SocketAddr, own: SocketAddr) -> bool {
     let mut found = lists
         .iter()
         .filter_map(|list| owner(&fs::read_to_string(list).ok()?, peer, own));
-    found.next().is_some_and(|user| Some(user) == me())
-}
-
-/// The user this program runs as.
-pub fn me() -> Option<u32> {
-    Some(fs::metadata("/proc/self").ok()?.uid())
+    found.next() == Some(wave_factory::user())
 }
 
 /// An open connection. The kernel lists one that was closed as the root user's, whoever had it.

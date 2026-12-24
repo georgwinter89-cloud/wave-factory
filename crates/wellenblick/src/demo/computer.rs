@@ -1,17 +1,15 @@
 //! The invented computer: two other projects build on it, and one agent waits for its turn. What is saved on the settings
 //! page changes this one alone, in memory. The tests use it too, so that none of them reads or writes the real one.
 
-use crate::computer::{Computer, Defaults, GB};
+use crate::computer::{Computer, Defaults};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
+use wave_factory::GB;
 use wave_factory::machine::{Change, Listed, Owner, Protected, Settings, Share, State, Work};
 
 const CORES: usize = 8;
 const TOTAL: u64 = 32 * GB;
-/// What holds without a setting: the share of the memory, and the reserve.
-const LIMIT_GB: u64 = 22;
-const RESERVE_GB: u64 = 2;
 
 pub struct Invented {
     root: PathBuf,
@@ -56,28 +54,9 @@ impl Invented {
     }
 
     fn changed(&self, change: &Change) -> Result<Settings, String> {
-        let mut s = held(&self.settings).clone();
-        s.memory_gb = change.memory_gb.unwrap_or(s.memory_gb);
-        s.slots = change.slots.unwrap_or(s.slots);
-        s.reserve_gb = change.reserve_gb.or(s.reserve_gb);
-        let limit = if s.memory_gb == 0 {
-            LIMIT_GB
-        } else {
-            s.memory_gb
-        };
-        if s.memory_gb > TOTAL / GB {
-            return Err(format!(
-                "memory_gb = {}: this computer has only 32 GB",
-                s.memory_gb
-            ));
-        }
-        let reserve = s.reserve_gb.unwrap_or(RESERVE_GB);
-        if limit <= reserve {
-            return Err(format!(
-                "memory_gb = {limit} is not above reserve_gb = {reserve}: there would never be room"
-            ));
-        }
-        Ok(s)
+        let settings = held(&self.settings);
+        let new = settings.with(change, Some(TOTAL));
+        new.map_err(|e| e.to_string())
     }
 }
 
@@ -99,10 +78,7 @@ impl Computer for Invented {
             bytes: tenths * GB / 10,
         };
         State {
-            limit: Some(match s.memory_gb {
-                0 => LIMIT_GB * GB,
-                gb => gb * GB,
-            }),
+            limit: s.limit_of(Some(TOTAL)),
             used: Some(112 * GB / 10),
             shares: vec![share("tidepool", 64), share("lantern", 45)],
             killed: Some(1),
@@ -119,10 +95,11 @@ impl Computer for Invented {
     }
 
     fn defaults(&self) -> Defaults {
+        let d = Settings::default();
         Defaults {
-            memory_gb: Some(LIMIT_GB),
+            memory_gb: d.limit_of(Some(TOTAL)).map(|bytes| bytes / GB),
             slots: CORES,
-            reserve_gb: RESERVE_GB,
+            reserve_gb: d.reserve_of(Some(TOTAL)).div_ceil(GB),
         }
     }
 

@@ -75,8 +75,14 @@ WB.long = function (text, key, whole) {
 
 // The first `n` of many elements and a button for more of them. `items` are made into elements only when shown.
 WB.some = function (items, key, n, make) {
+  const [first, rest] = WB.first(items, key, n);
+  return [...first.map(make), rest].filter(Boolean);
+};
+
+// As many of a list as are shown, `n` until somebody asked for more, and the button for the others or null.
+WB.first = function (list, key, n) {
   const shown = A.more.get(key) || n;
-  return [...items.slice(0, shown).map(make), WB.rest(items.length, shown, key)].filter(Boolean);
+  return [list.slice(0, shown), WB.rest(list.length, shown, key)];
 };
 
 // The button for what is not shown yet of `all` things, or nothing.

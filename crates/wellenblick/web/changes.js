@@ -4,13 +4,15 @@
 // The rows of patches drawn at first: per change, and for all of them together. The rest comes on request.
 const ROWS_EACH = 200, ROWS_ALL = 1200;
 
-// The file somebody means. A path from an agent's call or a report can be longer than git's, from the worktree on, and
-// can end with a line number. The file of exactly this name comes first, then the longest path that it ends with: a wave
-// changes `Cargo.toml` and `crates/core/Cargo.toml`.
+// The file of the wave that somebody means, or null. A path from an agent's call or a report can end with a line number and
+// begin with the worktree, `wt/<name>/`. Only of a path from the computer's root is the beginning not known: there the
+// longest of the wave's paths that it ends with counts. Of any other one that would be a guess, and `docs/README.md` is not
+// `README.md`.
 function meantFile(files, wanted) {
-  const path = wanted.replace(/:\d+(?:[:-]\d+)*$/, '');
-  const inside = files.filter((f) => path.endsWith('/' + f.path)).sort((a, b) => b.path.length - a.path.length);
-  return files.find((f) => f.path === path) || inside[0] || null;
+  const path = wanted.replace(/:\d+(?:[:-]\d+)*$/, ''), inside = path.replace(/^wt\/[^/]+\//, '');
+  const exact = files.find((f) => f.path === path) || files.find((f) => f.path === inside);
+  if (exact || !/^~?\//.test(path)) return exact || null;
+  return files.filter((f) => path.endsWith('/' + f.path)).sort((a, b) => b.path.length - a.path.length)[0] || null;
 }
 
 const changeTime = (c) => (c.commit ? WB.clock(c.time) + ' · ' + c.commit : WB.t('changes.open'));
@@ -71,7 +73,8 @@ VIEWS.changes = {
   fill(o, all, list, main, info) {
     const files = all.data.files.filter((f) => !o.by || f.by.includes(o.by));
     // Without a file: all of an agent's changes, or the first file of the wave.
-    const shown = o.file ? meantFile(files, o.file) : o.by ? null : files[0] || null;
+    const meant = o.file ? meantFile(all.data.files, o.file) : null;
+    const shown = files.includes(meant) ? meant : o.file || o.by ? null : files[0] || null;
     const missed = o.file && !shown ? WB.t('changes.not_this', { file: o.file }) : '';
     const sum = (what) => files.reduce((n, f) => n + (f[what] || 0), 0);
     fillInfo(info, [all.rev, o.by], () => [

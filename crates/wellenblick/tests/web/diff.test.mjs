@@ -105,3 +105,20 @@ test('files of the same name in several folders are told apart, by a click and b
     assert.equal(shown(), path)
   }
 })
+
+test('a file the wave did not change is not mistaken for another one of its name', async () => {
+  const of = (path, by) => ({ path, added: 1, removed: 0, by: [by], open: false })
+  const list = { files: [of('Cargo.toml', 'a0'), of('README.md', 'a0'), of('crates/core/Cargo.toml', 'a2')], cut: false }
+  const p = await serve({ say: { '/api/changes': (q) => (q.get('file') || q.get('id') ? { changes: [change()], cut: false } : list) } })
+  for (const [file, by] of [
+    ['crates/core/Cargo.toml', 'a0'], ['wt/002-x-PA/crates/core/Cargo.toml', 'a0'], ['crates/cli/Cargo.toml', ''],
+    ['wt/002-x-PA/crates/cli/Cargo.toml:4', ''], ['docs/README.md', ''], ['/x/wt/myREADME.md', ''],
+  ]) {
+    const before = p.asked.length
+    await p.show({ view: 'changes', file, by })
+    assert.ok(p.text().includes(file + ' was not changed in this selection'), file)
+    assert.deepEqual(p.asked.slice(before).map((a) => a.query.get('file')).filter(Boolean), [], file)
+  }
+  await p.show({ view: 'changes', file: 'wt/002-x-PA/crates/core/Cargo.toml:4', by: 'a2' })
+  assert.equal(p.asked.at(-1).query.get('file'), 'crates/core/Cargo.toml')
+})

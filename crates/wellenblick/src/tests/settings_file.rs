@@ -4,7 +4,7 @@ use super::{CONFIG, Disk, rules};
 use crate::computer::{Computer, Here};
 use crate::settings::config::{Key, Setting, shown};
 use crate::settings::edit::edit;
-use crate::settings::file::{can_write, replace, text};
+use crate::settings::file::{can_write, text};
 use serde_json::{Value, json};
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -264,12 +264,13 @@ fn the_page_sees_the_file_s_values_and_which_it_must_not_change() {
 
 #[test]
 fn a_file_is_replaced_whole_with_its_mode_and_behind_its_link() {
-    let d = Disk::new();
-    let (file, link) = (d.base().join("a file.toml"), d.base().join("link.toml"));
-    fs::write(&file, CONFIG).unwrap();
+    let d = Disk::configured();
+    let link = d.root().join(wave_factory::config::FILE);
+    let file = d.base().join("a file.toml");
+    fs::rename(&link, &file).unwrap();
     fs::set_permissions(&file, Permissions::from_mode(0o640)).unwrap();
     symlink(&file, &link).unwrap();
-    replace(&link, "new").unwrap();
+    Here { root: d.root() }.write_config(CONFIG, "new").unwrap();
     assert!(link.is_symlink());
     assert_eq!(text(&link), Ok(Some("new".into())));
     assert_eq!(
@@ -282,13 +283,8 @@ fn a_file_is_replaced_whole_with_its_mode_and_behind_its_link() {
     fs::write(&file, vec![b'#'; (1 << 20) + 1]).unwrap();
     assert!(text(&link).is_err());
     assert_eq!(text(&d.base().join("none.toml")), Ok(None));
-    let left = fs::read_dir(d.base()).unwrap().flatten();
-    assert!(
-        !left
-            .into_iter()
-            .any(|e| e.file_name().to_string_lossy().contains("wellenblick"))
-    );
-    assert!(replace(&d.base().join("none.toml"), "x").is_err());
+    let mut left = fs::read_dir(d.base()).unwrap().flatten();
+    assert!(!left.any(|e| e.file_name().to_string_lossy().starts_with(".a file")));
 }
 
 #[test]

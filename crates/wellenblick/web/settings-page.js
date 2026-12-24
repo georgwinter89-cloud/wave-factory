@@ -1,9 +1,10 @@
 // The settings page in the large view: its two pages, the foot with every change, and the controls they share.
 'use strict';
 
-// A number with − and +. `step` and the limits are in the value's own unit.
-function stepper(part, key, step, min, max) {
-  const v = chosen(part, key), off = locked(part, key);
+// A number with − and +. `step` and the limits are in the value's own unit. What holds may lie above `most`, set by hand in
+// the file: it must be possible to lower it step by step, and to come back to it.
+function stepper(part, key, step, min, most) {
+  const v = chosen(part, key), off = locked(part, key), max = Math.max(most, holds(S.data, part, key) || 0);
   const button = (sign, d, word) => WB.el('button', {
     'data-k': key + d, 'aria-label': WB.t(word), disabled: off || (d < 0 ? v <= min : v >= max),
     onclick: () => change(part, key, WB.clamp(v + d * step, min, max)),
@@ -30,15 +31,9 @@ function tabButton(tab, about) {
     WB.t('set.' + tab), WB.el('small', {}, about));
 }
 
-// Why nothing can be saved: a reason the page has words for, or that it cannot be.
-function whyNot() {
-  const key = 'set.why.' + String(S.data.why_not).split('.').pop();
-  return WB.t(key) === key ? WB.t('set.why.other') : WB.t(key);
-}
-
 function foot() {
   const changes = changesToSave(), n = changes.length;
-  const what = !S.data.writable ? [whyNot()]
+  const what = !S.data.writable ? [whyNot(S.data.why_not)]
     : n ? changes.map((c) => WB.el('span', { class: 'delta' }, c.label + ': ' + c.from + ' → ', WB.el('b', {}, c.to)))
       : [WB.t(S.tab === 'machine' ? 'set.when.machine' : 'set.when.project')];
   return [

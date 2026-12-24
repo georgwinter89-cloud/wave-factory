@@ -22,7 +22,7 @@ const FAMILIES = {
   'panel.': ['report', 'context', 'history'],
   'tests.': ['all', 'red', 'was'],
   'tests.head.': ['outcome', 'test', 'crate', 'latest', 'runs'],
-  'set.why.': ['agent', 'file', 'other'],
+  'set.why.': ['agent', 'file', 'broken', 'other'],
   'set.': ['machine', 'project', 'memory_gb', 'slots', 'reserve_gb', 'size', 'scout_model', 'jobs', 'min_free_gb', 'precheck', 'gate_a', 'gate_b', 'devices'],
   'region.': ['knowledge', 'desk', 'lanes', 'machines', 'join', 'gate', 'main', 'back', 'loop'],
 }

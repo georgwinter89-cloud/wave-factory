@@ -335,6 +335,7 @@ fn what_is_not_committed_yet_shows_while_the_writer_works() {
     m.write(&pa, ".gitignore", "target\n");
     m.write(&pa, "target/big", "ignored");
     m.write(&pa, "secrets/.env", "A=b\n");
+    m.write(&pa, "01-ca.key", "words\n");
     m.write(&pa, "bin", "\0");
     std::os::unix::fs::symlink("/etc/passwd", pa.join("link")).unwrap();
     let ctx = m.wave(&[at_work(1, "build PA")], true);
@@ -350,6 +351,7 @@ fn what_is_not_committed_yet_shows_while_the_writer_works() {
         open,
         [
             ".gitignore",
+            "01-ca.key",
             "bin",
             "link",
             "new.rs",
@@ -380,7 +382,7 @@ fn what_is_not_committed_yet_shows_while_the_writer_works() {
             "@@ -0,0 +1,2 @@\n+fn new() {}\n+fn more() {}\n\\ No newline at end of file\n"
         )
     );
-    for path in ["bin", "link", "secrets/.env"] {
+    for path in ["01-ca.key", "bin", "link", "secrets/.env"] {
         assert_eq!(of(path)["patch"], Value::Null, "{path}");
     }
     // Once the agent has answered, the folder is nobody's.

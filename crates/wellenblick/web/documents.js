@@ -30,14 +30,13 @@ const CHAPTERS_AT_ONCE = 300;
 
 // The first chapters as elements: `make(chapter, elements of its blocks)` gives a list of them.
 function someChapters(list, key, make) {
-  const shown = A.more.get(key) || CHAPTERS_AT_ONCE;
-  let room = WB.BLOCKS_AT_ONCE;
-  const out = list.slice(0, shown).flatMap((c, i) => {
-    const n = Math.min(room, c.blocks.length);
-    room -= n;
-    return make(c, WB.someBlocks(c.blocks, `${key}.${i}`, n));
+  const [first, rest] = WB.first(list, key, CHAPTERS_AT_ONCE), room = { blocks: WB.BLOCKS_AT_ONCE, rows: WB.ROWS_OF_ALL };
+  const out = first.flatMap((c, i) => {
+    const n = Math.min(room.blocks, c.blocks.length);
+    room.blocks -= n;
+    return make(c, WB.someBlocks(c.blocks, `${key}.${i}`, n, room));
   });
-  return [...out, WB.rest(list.length, shown, key)];
+  return [...out, rest];
 }
 
 const introOf = (intro, key) => WB.el('div', { class: 'intro' }, WB.someBlocks(intro.blocks, key + '.intro'));
@@ -82,14 +81,14 @@ function plan(text, key) {
   }
   if (!w || typeof w.goal !== 'string' || !Array.isArray(w.lanes)) return [WB.el('pre', {}, text)];
   const row = (tag, r) => WB.el('tr', {}, ...r.map((x) => WB.el(tag, {}, x)));
-  const shown = A.more.get(key) || CHAPTERS_AT_ONCE, lanes = w.lanes.slice(0, shown);
+  const [lanes, rest] = WB.first(w.lanes, key, CHAPTERS_AT_ONCE);
   return [
     title('docs.goal'), WB.el('p', {}, w.goal),
     title('panel.lanes'),
     WB.el('div', { class: 'wide' }, WB.el('table', {},
       WB.el('thead', {}, row('th', ['docs.lane', 'docs.task', 'docs.begins'].map((k) => WB.t(k)))),
       WB.el('tbody', {}, lanes.map((l) => row('td', [asText(l && l.id), asText(l && l.title), l && l.after ? WB.t('rack.after', { id: asText(l.after) }) : WB.t('docs.at_once')]))))),
-    WB.rest(w.lanes.length, shown, key),
+    rest,
     ...lanes.filter((l) => l && l.text).map((l) => WB.el('details', {}, WB.el('summary', {}, WB.t('rack.lane', { id: asText(l.id) })), WB.el('div', { class: 'long' }, asText(l.text)))),
   ];
 }
@@ -137,7 +136,8 @@ VIEWS.doc = {
         : text.data.missing ? [WB.el('div', { class: 'card' }, WB.t('docs.missing', { file: text.data.file }))]
           : WB.document(doc, text.data.text, addedLines(changes));
       // Most documents begin with a heading of their own.
-      return body[0] && body[0].tagName === 'H2' ? body : [WB.el('h2', {}, docTitle(doc)), ...body];
+      const whole = body[0] && body[0].tagName === 'H2' ? body : [WB.el('h2', {}, docTitle(doc)), ...body];
+      return [...whole, text.status === 200 && text.data.cut ? WB.el('div', { class: 'card warn' }, WB.t('docs.cut')) : null];
     });
     toTop(main, doc);
     const readers = [...((A.board && A.board.banks[bankOf(doc)]) || { readers: [] }).readers];

@@ -6,8 +6,7 @@ use crate::tokens;
 use regex_lite::{Captures, Regex};
 use std::sync::OnceLock;
 
-/// Stands for whatever was hidden, in every language.
-pub const HIDDEN: &str = "•••";
+pub use wave_factory::secrets::HIDDEN;
 
 /// Pieces of a value in quotes. A shell joins pieces that touch: `ab'c d'"e"` is one value. A quote that never closes,
 /// because the text was cut, ends with the text.
@@ -27,7 +26,7 @@ fn word() -> String {
 /// The names that mean a secret wherever a value is given to them, also in source code. They begin or end other names as
 /// well: `DB_PASSWORD`, `token_2`.
 pub const NAMES: &str = "token|password|passwd|passphrase|secret|psk|api_?key";
-/// What each of them holds.
+/// What each of them holds; a test asks each name of `NAMES` for its word.
 const NAMES_HOLD: [&str; 5] = ["token", "pass", "secret", "psk", "key"];
 
 struct Patterns {
@@ -240,7 +239,7 @@ pub fn is_secret_file(path: &str) -> bool {
     patterns().risky.is_match(path)
 }
 
-/// Hides what is assigned to a telling name. The `:` in `token::tests::reads` assigns nothing.
+/// Hides what is assigned to a telling name.
 fn assignments(p: &Patterns, s: &str, code: bool) -> String {
     let (mut out, mut from) = (String::with_capacity(s.len()), 0);
     let mut at = 0;
@@ -248,9 +247,8 @@ fn assignments(p: &Patterns, s: &str, code: bool) -> String {
         let rest = &s[name.end()..];
         // What is no secret may still hold one: the search goes on right behind the sign.
         at = name.end();
-        let is_path = name.as_str().ends_with(':') && rest.starts_with(':');
-        let is_secret =
-            !is_path && (!code || p.strong.is_match(name.as_str()) && opening(rest).is_some());
+        let is_secret = !is_path(&s[..name.end()], name.as_str(), rest)
+            && (!code || p.strong.is_match(name.as_str()) && opening(rest).is_some());
         if is_secret && let Some(value) = p.value.find(rest) {
             out.push_str(&s[from..name.end()]);
             out.push_str(HIDDEN);
@@ -259,6 +257,22 @@ fn assignments(p: &Patterns, s: &str, code: bool) -> String {
         }
     }
     out + &s[from..]
+}
+
+/// Whether the sign behind the name is the first half of the one in `token::tests::reads`, which assigns nothing. `before`
+/// ends with it. In `::set-output name=token::X` a job of GitHub's names a value, and X is that.
+fn is_path(before: &str, name: &str, rest: &str) -> bool {
+    let Some(part) = rest.strip_prefix(':').filter(|_| name.ends_with(':')) else {
+        return false;
+    };
+    let begins = |c: char| c.is_alphabetic() || matches!(c, '_' | '<' | '{' | '*');
+    let in_word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
+    let said = before.trim_end_matches(':').trim_end_matches(in_word);
+    let mut commands = ["::set-output name=", "::save-state name="].iter();
+    !name.contains(['"', '\''])
+        // The text may have been cut right there.
+        && part.chars().next().is_none_or(begins)
+        && !commands.any(|command| said.ends_with(command))
 }
 
 /// Hides the values of `Authorization` and `Cookie`, which have words and spaces of their own: up to the quote that

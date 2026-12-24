@@ -1,32 +1,9 @@
 // Draws every part onto a canvas that only writes down what it is told.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { computer, fixture, load, project, wave } from './common.mjs'
+import { canvas, computer, fixture, load, project, wave } from './common.mjs'
 
 const WB = load()
-
-// About as wide as the page's font draws it.
-const width = (text, font) => String(text).length * parseFloat(font.match(/([\d.]+)px/)[1]) * 0.56
-
-function canvas() {
-  const texts = []
-  const gradient = { addColorStop() {} }
-  const own = {
-    font: '10px x', textAlign: 'left',
-    measureText: (t) => ({ width: width(t, own.font) }),
-    fillText: (t, x, y) => texts.push({ t, x, y, w: width(t, own.font), align: own.textAlign }),
-    createLinearGradient: () => gradient, createRadialGradient: () => gradient,
-  }
-  const ctx = new Proxy(own, {
-    get: (o, k) => (k in o ? o[k] : () => {}),
-    set(o, k, v) {
-      assert.ok(v !== undefined && !Number.isNaN(v), `${String(k)} is set to ${v}`)
-      o[k] = v
-      return true
-    },
-  })
-  return { ctx, texts }
-}
 
 function drawAll(b, live, machine = computer()) {
   const now = performance.now()

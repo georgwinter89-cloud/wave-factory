@@ -306,14 +306,14 @@ address git is set to here, because the release's own commit gets them. Lines th
 
 ### 3.4 Known reds
 
-`factory/KNOWN-REDS.md` holds a table: `| test | message | class | owner | first | last | due | state |`; class load,
-race, bug or environment; state open or closed; `first` and `last` are dates, `due` is a wave name or a date yyyy-mm-dd;
-a `|` inside a cell is written `\|`. A row labels a red; it never turns a red gate green. `reds` alone lists the open
-rows. `reds rerun <command...>` runs a command three times while it holds the gate's lock, so that no gate runs beside
-it: green 3 of 3 means load (exit 0), else real (exit 1). A command that does not start, a cargo that gives up before the
-first test (the code does not compile), or a run in which no test ran (ignored ones did not) gives no verdict (exit 2). `reds overdue` lists open rows past their date or whose wave has a
-merged result, and is red when there is one. `reds check` holds the table's form (the gate's part A runs it first,
-always).
+`factory/KNOWN-REDS.md` holds a table: `| test | message | class | owner | first | last | due | state |`; class load, race,
+bug or environment; state open or closed; `first` and `last` are dates, `due` is a wave name or a date yyyy-mm-dd; a `|`
+inside a cell is written `\|`. A row labels a red; it never turns a red gate green. `reds` alone lists the open rows.
+`reds rerun <command...>` runs a command three times while it holds the gate's lock, so that no gate runs beside it: green 3 of 3
+means load (exit 0), else real (exit 1). A command that does not start, a cargo that gives up before the first test (the code
+does not compile), or a run in which no test ran (ignored ones did not) gives no verdict (exit 2). `reds overdue` lists open
+rows past their date or whose wave has a merged result, and is red when there is one. `reds check` holds the table's form
+(the gate's part A runs it first, always).
 
 ### 3.5 What all projects on a computer share
 
@@ -604,71 +604,74 @@ branch and worktrees.
 ## 7. The program `wellenblick`
 
 `wellenblick [--project DIR] [--port 8790] [--run wf_ID] [--lang en|de] [--claude-dir DIR]`, or
-`wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into the
-program. It only reads, but for the settings page and the entry with which the library remembers the project for that page. `--port 0` takes a free port; the address is the one line it prints. Exit 2: wrong use, a port in use, a
-`--project` or `--claude-dir` that is no folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`.
+`wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into
+the program. It only reads, but for the settings page and the entry with which the library remembers the project for that page. `--port 0` takes a free
+port; the address is the one line it prints. Exit 2: wrong use, a port in use, a `--project` or `--claude-dir` that is no
+folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`.
 
-- Finds the project, its state folder and its locks, and asks git, with the library of `wave-factory`, so that both always mean
-  the same. Only the config is read by code of its own, because it is forgiving: Wellenblick also works without `wave-factory.toml` or with a broken one (defaults, a
-  note on the page; when `forbid` cannot be read, one that says so). Git is asked about that folder, whatever `GIT_DIR`
-  says. Transcripts: `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<path with every character except ASCII
-  letters and digits as ->/` of the project root and of every parent up to the git root's parent that has a folder
-  there; a name over 200 characters is cut there and found by its beginning.
+- Finds the project, its state folder and its locks, and asks git, with the library of `wave-factory`, so that both always
+  mean the same. Only the config is read by code of its own, because it is forgiving: Wellenblick also works without
+  `wave-factory.toml` or with a broken one (defaults, a note on the page; when `forbid` cannot be read, one that says so).
+  Git is asked about that folder, whatever `GIT_DIR` says. Transcripts: `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<path with
+  every character except ASCII letters and digits as ->/` of the project root and of every parent up to the git root's parent
+  that has a folder there; a name over 200 characters is cut there and found by its beginning.
 - A run is a wave when its arguments are a wave's (4.1) and one of its agents carries a label of section 4.4. Without such
   arguments all its agents must carry one, and one is a `build` or only scouts have started. A label the journal does not
   name comes from the agent's `agent-<id>.meta.json`. A run in a parent's folder counts only when its arguments or an
   agent's task name this project.
 - Wave name, size, goal and lanes come from the stored `wave.json`, else from the arguments the desk started the
   workflow with, else from the labels alone. The task's line `ITEM <ID>: <title>` names what an agent works on.
-- A run that goes on after a stop is shown as the same wave. The agents in its `have` that it did not start again stand on the
-  board as done from the beginning, those in `lost` as lost, both marked as of an earlier run: they have no times, steps or
-  phases here, because these are in the replay of that run.
+- A run that goes on after a stop is shown as the same wave. The agents in its `have` that it did not start again stand on
+  the board as done from the beginning, those in `lost` as lost, both marked as of an earlier run: they have no times, steps
+  or phases here, because these are in the replay of that run.
 - Shows: owner, desk, the project's knowledge files as banks (section 6's files), the wave script, one rack per lane
   with the agents that size has (a small wave has no empty slots for missing ones), the integrator, the gate (from
   `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`, web, files, git.
   Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run` lines.
 - The locks of the gate and of every device are shown, the one of releases and merges is not. A lock is free, held or
-  unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. Tokens: the
-  run's record once there is one, before it the sum of the agents' answers, each answer counted once.
+  unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. Tokens: the run's record once there is
+  one, before it the sum of the agents' answers, each answer counted once.
 - Live over Server-Sent Events: the newest wave, which stays on the board for 12 hours after its last change. Replay of any
-  past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and
-  the page says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the
-  view has worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
+  past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and the page
+  says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the view has
+  worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
 - An agent's report is its answer as the workflow's schema has it. One of an earlier run stands in the arguments (`have`); a
   fixer's findings are the answers of its lane's checkers. An answer of another shape is shown as it is.
 - An agent's context is what the model saw and wrote in its latest answer, cache reads included; how full a context can be
   is the median of what Claude Code wrote down when it summed one up (`compactMetadata.preTokens`).
-- Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself changed,
-  and what a writer at work has not committed yet. A commit's trailer `Wave-Agent: <label>` names who made it; without one it is
-  the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB, and what git
-  could not tell counts as cut too. A binary file and one that
-  is taken for a file of secrets have no patch.
+- Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself
+  changed, and what a writer at work has not committed yet. A commit's trailer `Wave-Agent: <label>` names who made it;
+  without one it is the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB, and
+  what git could not tell counts as cut too. A binary file and one that is taken for a file of secrets have no patch.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A record of another
   format or a broken one is skipped and counted.
-- Documents are the banks' files and `SPEC.md` from the project's own checkout, at most 1 MB of each. The page names one by a
-  key. No path from the page is opened: one that names a change is compared with those git gave.
-- This computer (3.5): the shared limit, what the projects use of it, who holds a slot and who waits, looked at every two seconds and sent
-  when something changed. Other projects are named by their name, on the settings page also by their folder.
-- The settings page changes the values of machine.toml, which projects are protected (3.5, with all that
-  `machine protect` writes), and in `wave-factory.toml` the size,
-  the scouts' model, jobs, the gate's free space, the steps of precheck and gate, and the devices. Nothing there names the owner's yes to a
-  merge or a release. Everything sent is checked before anything is written; a step that fails takes back the ones before it.
-  In `wave-factory.toml` every other byte stays, and `wave-factory`'s own reader must accept the result; the change is not
-  committed, and the answer says so. A value that redaction would touch is locked: neither shown nor written.
-- Settings are saved only for a request that names this page as its one Origin, comes from a program of the same user, is JSON and has
-  at most 64 KB; 409 when a file has changed since the page read it, 422 with every wrong value. Started by an agent
-  (`WAVE_FACTORY_AGENT`), with a file that cannot be written, or one of the two or the list of known projects that cannot be
-  read, it saves nothing. A project whose shown folder is also another's, because `forbid` hides both names, is protected and
-  unprotected only by the command.
+- Documents are the banks' files and `SPEC.md` from the project's own checkout, at most 1 MB of each; the page says when the
+  rest is left out. The page names one by a key. No path from the page is opened: one that names a change is compared with
+  those git gave.
+- This computer (3.5): the shared limit, what the projects use of it, who holds a slot and who waits, looked at every two
+  seconds and sent when something changed. Other projects are named by their name, on the settings page also by their folder.
+- The settings page changes the values of machine.toml, which projects are protected (3.5, with all that `machine protect`
+  writes), and in `wave-factory.toml` the size, the scouts' model, jobs, the gate's free space, the steps of precheck and
+  gate, and the devices. Nothing there names the owner's yes to a merge or a release. Everything sent is checked before
+  anything is written; a step that fails takes back the ones before it. In `wave-factory.toml` every other byte stays, and
+  `wave-factory`'s own reader must accept the result; the change is not committed, and the answer says so. What the library
+  says about a change is passed on. A value that redaction would touch is locked: neither shown nor written.
+- Settings are saved only for a request that names this page as its one Origin, comes from a program of the same user, is
+  JSON and has at most 64 KB; 409 when a file has changed since the page read it, 422 with every wrong value, 500 when
+  writing failed and the steps before it were taken back. Started by an agent (`WAVE_FACTORY_AGENT`), with a file that cannot
+  be written, or one of the two or the list of known projects that cannot be read, it saves nothing and answers 403 with the
+  reason. A project whose shown folder is also another's, because `forbid` hides both names, is protected and unprotected
+  only by the command.
 - `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
-  tests, documents and a computer of its own. It reads no project and no transcripts; settings saved there change the demo only.
+  tests, documents and a computer of its own. It reads no project and no transcripts; settings saved there change the demo
+  only.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
   events with a key and values; every visible word is in `web/lang/en.js` and `web/lang/de.js`; a test holds both to the
   same keys.
-- Redaction of secrets and of what `forbid` matches before anything leaves the program: everything the secret scan (3.3) finds
-  and more shapes, because a command line writes a secret in more ways than a file (values never shown); of a file or command that touches secrets, no output at all.
-  A name like `x.key` is taken for such a file unless the text shows a field of source code: a search for it, a numbered line
-  of another file, an assignment, a comparison or a call.
+- Redaction of secrets and of what `forbid` matches before anything leaves the program: everything the secret scan (3.3)
+  finds and more shapes, because a command line writes a secret in more ways than a file (values never shown); of a file or
+  command that touches secrets, no output at all. A name like `x.key` is taken for such a file unless the text shows a field
+  of source code: a search for it, a numbered line of another file, an assignment, a comparison or a call.
 - Answers only requests whose Host is `127.0.0.1` or `localhost` with its port, and its data only to its own page, not to
   other sites; reads transcripts for one request at a time; a Content-Security-Policy allows only its own files;
   whatever comes from a transcript is shown as text, never as HTML.

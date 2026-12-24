@@ -2,8 +2,8 @@
 //! for the demo, and for whoever asks for something else.
 
 use super::changes::commit;
+use super::server::{Server, of_demo, of_project};
 use super::testlog::record;
-use super::web::{Server, of_demo, of_project};
 use super::{Agent, CONFIG, Disk, RUN, agent, args, git};
 use crate::secrets::HIDDEN;
 use serde_json::{Value, json};

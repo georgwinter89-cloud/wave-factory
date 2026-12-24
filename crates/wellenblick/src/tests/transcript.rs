@@ -156,6 +156,8 @@ fn what_a_tool_reads_from_a_secret_file_is_hidden() {
     let table = [
         ("Read", json!({ "file_path": "/home/alice/notes/.env" })),
         ("Read", json!({ "file_path": "/home/alice/.netrc" })),
+        // A line that a search has numbered looks the same.
+        ("Read", json!({ "file_path": "01-ca.key" })),
         (
             "Read",
             json!({ "file_path": "/home/alice/.cargo/credentials.toml" }),

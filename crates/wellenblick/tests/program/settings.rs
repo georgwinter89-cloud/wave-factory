@@ -123,9 +123,12 @@ fn a_save_that_fails_leaves_an_older_protection_alone() {
     let home = tempfile::tempdir().unwrap();
     let home = home.path().canonicalize().unwrap();
     project(&home);
-    let other = home.join("other");
-    fs::create_dir(&other).unwrap();
-    git(&other, &["init", "-q", "-b", "main"]);
+    let [other, third] = ["other", "third"].map(|name| {
+        let folder = home.join(name);
+        fs::create_dir(&folder).unwrap();
+        git(&folder, &["init", "-q", "-b", "main"]);
+        folder
+    });
     let own = json!({ "env": { "CLAUDE_CODE_SHELL_PREFIX": "/bin/own" } });
     write(&other.join(".claude/settings.local.json"), &own.to_string());
     std::os::unix::fs::symlink(home.join("notes"), home.join("link")).unwrap();
@@ -140,9 +143,25 @@ fn a_save_that_fails_leaves_an_older_protection_alone() {
     let (status, answer) = protect(&["~/link", "~/other"]);
     assert_eq!(status, 422, "{answer}");
     assert!(answer.contains("protected already"), "{answer}");
-    // What only the library knows is told with its reason.
-    let (_, answer) = protect(&["~/other"]);
+    // What only the library knows is told with its reason, before anything is written.
+    let (status, answer) = protect(&["~/third", "~/other"]);
+    assert_eq!(status, 422, "{answer}");
     assert!(answer.contains("CLAUDE_CODE_SHELL_PREFIX"), "{answer}");
+    let entry = third.join(".claude/settings.local.json");
+    assert!(!entry.exists());
+
+    // A folder that cannot be written is only noticed in the middle: what was done before it is taken back.
+    let full = home.join("full");
+    fs::create_dir_all(full.join(".claude")).unwrap();
+    git(&full, &["init", "-q", "-b", "main"]);
+    let mode = |mode| fs::set_permissions(full.join(".claude"), fs::Permissions::from_mode(mode));
+    mode(0o555).unwrap();
+    let (status, answer) = protect(&["~/third", "~/full"]);
+    mode(0o755).unwrap();
+    assert_eq!(status, 500, "{answer}");
+    assert!(answer.contains("~/full"), "{answer}");
+    let left = fs::read_to_string(entry).unwrap();
+    assert!(!left.contains("claude-shell"), "{left}");
     assert_eq!(files(&home), before);
     assert_eq!(
         fs::read_to_string(other.join(".claude/settings.local.json")).unwrap(),

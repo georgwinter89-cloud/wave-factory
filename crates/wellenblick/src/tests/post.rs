@@ -1,7 +1,7 @@
 //! The one request that changes something, and everybody it is refused to.
 
 use super::computer::{Test, Trouble};
-use super::web::{Server, of_ctx, of_demo, of_strangers};
+use super::server::{Server, of_ctx, of_demo, of_strangers};
 use super::{CONFIG, Disk};
 use crate::computer::Computer;
 use serde_json::{Value, json};

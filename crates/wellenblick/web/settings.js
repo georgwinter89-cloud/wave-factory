@@ -150,12 +150,24 @@ async function loadSettings() {
   updateSettings();
 }
 
-// What went wrong with a value: `key` names it, `text` is a phrase of the page or the server's own words.
+// Why nothing can be saved: a reason the page has words for, or that it cannot be.
+function whyNot(reason) {
+  const key = 'set.why.' + String(reason).split('.').pop();
+  return WB.t(key) === key ? WB.t('set.why.other') : WB.t(key);
+}
+
+// What went wrong: `key` names the value, if it is about one; `text` is a reason why nothing can be saved, or the server's
+// own words.
 const errorLine = (e) => {
+  if (/^settings\.\w+$/.test(e.text)) return whyNot(e.text);
+  if (!e.key) return String(e.text);
   const [field] = String(e.key).match(/^\w*/);
   const named = [...FIELDS.machine, ...FIELDS.project].includes(field);
-  return (named ? WB.t('set.' + field) : nameOfPath(String(e.key))) + ': ' + WB.t(String(e.text));
+  return (named ? WB.t('set.' + field) : nameOfPath(String(e.key))) + ': ' + String(e.text);
 };
+
+// What stands above the server's errors, by its status: the values cannot be, nothing can be changed here, writing failed.
+const REFUSED = { 403: 'set.refused', 422: 'set.refused', 500: 'set.failed' };
 
 async function saveSettings() {
   if (frozen() || !changesToSave().length) return;
@@ -170,12 +182,12 @@ async function saveSettings() {
   if (status === 200) {
     S.draft = nothingChanged();
     takeState(data);
-    S.news = { look: 'good', lines: [WB.t('set.saved'), ...(project ? [WB.t('set.saved.project')] : []), ...(guard ? [WB.t('set.saved.protect')] : [])] };
+    S.news = { look: 'good', lines: [WB.t('set.saved'), ...(project ? [WB.t('set.saved.project')] : []), ...(guard ? [WB.t('set.saved.protect')] : []), ...(data.said || []).map(String)] };
   } else if (status === 409) {
     S.news = { look: 'warn', lines: [WB.t('set.meanwhile'), WB.t('set.kept')] };
     await loadSettings();
-  } else if (status === 422 && data && Array.isArray(data.errors)) {
-    S.news = { look: 'warn', lines: [WB.t('set.refused'), ...data.errors.map(errorLine)] };
+  } else if (REFUSED[status] && data && Array.isArray(data.errors)) {
+    S.news = { look: 'warn', lines: [WB.t(REFUSED[status]), ...data.errors.map(errorLine)] };
   } else S.news = { look: 'warn', lines: [WB.t('set.not_saved'), notReached(status)] };
   updateSettings();
 }

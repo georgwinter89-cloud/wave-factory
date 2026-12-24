@@ -2,7 +2,6 @@
 
 use super::computer::Test;
 use super::{Disk, RUN, agent, args};
-use crate::computer::GB;
 use crate::live::{Shared, Watch};
 use crate::machine::Machine;
 use crate::secrets::HIDDEN;
@@ -10,6 +9,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
+use wave_factory::GB;
 use wave_factory::machine::{Owner, Share, State, Work};
 
 fn work(name: &str, root: PathBuf, agent: Option<&str>) -> Work {

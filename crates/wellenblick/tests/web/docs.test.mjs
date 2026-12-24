@@ -150,6 +150,20 @@ test('what is too large to draw at once is drawn in parts, and nothing is lost w
   assert.ok(size(spans) < 2000)
   assert.ok(spans[0].textContent.endsWith('`a` `a`') && spans[0].textContent.length > 390000)
   assert.ok(size(all('**' + '`a` '.repeat(130000) + '**')) < 2000)
+  assert.ok(size(all('a ' + '****'.repeat(250000))) < 2000)
+  // Many tables, each of them small enough.
+  const tables = all(('|a|\n|-|\n' + 'x|\n'.repeat(400) + '\n').repeat(750))
+  assert.ok(size(tables) < 12000, String(size(tables)))
+  assert.match(tables[3].textContent, /show 100 more$/)
+  assert.match(tables[749].textContent, /^ashow 400 more$/)
+})
+
+test('a document that the server cut says so', async () => {
+  for (const cut of [true, false]) {
+    const p = await serve({ say: doc('# Open\n\n## Next\n\n- a\n', { cut }) })
+    await p.show({ view: 'doc', key: 'open' })
+    assert.equal(main(p).textContent.includes('The document is longer; the rest is left out.'), cut)
+  }
 })
 
 test('thousands of decisions or open points come in parts', async () => {

@@ -1,7 +1,7 @@
 // The computer beside the locks, and the bar of an agent's context.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { computer, load, project, wave } from './common.mjs'
+import { canvas, computer, load, project, wave } from './common.mjs'
 import { settle } from './browser.mjs'
 import { serve } from './served.mjs'
 
@@ -119,6 +119,8 @@ test('the page says when it saw the limit end a build, and only then', async () 
   other.get("setFocus({ type: 'part', id: 'computer' })")
   p.frames(10)
   assert.match(p.text('panel'), /ended one program\. Its code is not the reason\. last at \d\d:\d\d/)
+  // It hears of the computer again, and nothing was ended since.
+  other.streams[0].say('machine', computer({ killed: 1, used: 2 ** 30 }))
   other.frames(10)
   assert.match(other.text('panel'), /ended one program\. Its code is not the reason\.Builds use/)
 })
@@ -131,19 +133,11 @@ test('what is not known of the computer is left out, not made up', async () => {
   assert.match(p.text('panel'), /Builds use17 GBFree20 GBPlaces/)
 })
 
-// A canvas that writes down each rectangle as [colour, x, y, width, height].
-function rectangles() {
-  const out = []
-  const own = { measureText: (t) => ({ width: String(t).length * 5 }), fillRect: (...r) => out.push([own.fillStyle, ...r]) }
-  const ctx = new Proxy(own, { get: (o, k) => (k in o ? o[k] : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true } })
-  return { ctx, out }
-}
-
 test('the computer’s part shows the memory by project and a light for each place', () => {
   const WB = load()
   WB.lang = 'en'
   const colors = ['notes', 'paper boat'].map(WB.projectColor), part = { x: 0, y: 0, w: 348, h: 130, word: 'part.computer' }
-  const drawn = (m) => { const { ctx, out } = rectangles(); WB.drawComputer(ctx, part, computer(m), 0); return out }
+  const drawn = (m) => { const { ctx, rects } = canvas(); WB.drawComputer(ctx, part, computer(m), 0); return rects }
   // 320 wide for 32 GB: ten for each. What no project is known for has a colour of its own.
   const all = drawn({ used: 20 * 2 ** 30 })
   const bar = all.filter((r) => r[4] === 20)
@@ -155,7 +149,7 @@ test('the computer’s part shows the memory by project and a light for each pla
 test('memory that is nearly full stands out', () => {
   const WB = load()
   WB.lang = 'en'
-  const edge = (m) => { let seen; WB.chip = (ctx, x, y, w, h, o) => { seen = o.edge }; WB.drawComputer(rectangles().ctx, { x: 0, y: 0, w: 348, h: 130, word: 'part.computer' }, computer({ waiting: [], ...m }), 0); return seen }
+  const edge = (m) => { let seen; WB.chip = (ctx, x, y, w, h, o) => { seen = o.edge }; WB.drawComputer(canvas().ctx, { x: 0, y: 0, w: 348, h: 130, word: 'part.computer' }, computer({ waiting: [], ...m }), 0); return seen }
   assert.deepEqual([edge({}), edge({ used: 31 * 2 ** 30 })], ['#2f4a40', '#ffb347'])
 })
 
@@ -166,9 +160,9 @@ test('the bar of the context is drawn in the agent’s slot', () => {
   const board = new WB.Board(agents, run, project(), false)
   const bars = (t) => {
     board.t = t
-    const { ctx, out } = rectangles()
+    const { ctx, rects } = canvas()
     WB.drawRack(ctx, board.L.parts.get('rack:PA'), board, 0, false)
-    return out.filter((r) => r[0] === '#143026').length
+    return rects.filter((r) => r[0] === '#143026').length
   }
   assert.deepEqual([bars(500), bars(5000)], [0, agents.length])
 })

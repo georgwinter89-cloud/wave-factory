@@ -6,7 +6,7 @@ const SPARE_GB = 3;
 // Where their use is not known, this part of the memory should stay free of builds.
 const SPARE_PART = 0.2;
 // Where the steppers end. The program allows more: these only stop a slip of the finger. More places than this for each
-// core gain nothing; a reserve of more than half the memory would keep builds from ever starting.
+// core gain nothing; a reserve of more than half the memory would mostly let only one build run at a time.
 const MOST_PER_CORE = 4, MOST_RESERVE_PART = 0.5;
 // The same where the computer's cores or memory are not known.
 const CORES_UNKNOWN = 16, MOST_RESERVE_GB = 64;
@@ -132,7 +132,7 @@ function machinePage(lightsAt) {
     WB.el('div', { class: 'sec' },
       WB.el('div', { class: 'top' },
         WB.el('div', {}, WB.el('h3', {}, WB.t('set.slots.title')), WB.el('p', {}, WB.t('set.slots.about', { n: S.data.machine.defaults.slots }))),
-        stepper('machine', 'slots', 1, 1, Math.max(MOST_PER_CORE * (cores || CORES_UNKNOWN), chosen('machine', 'slots')))),
+        stepper('machine', 'slots', 1, 1, MOST_PER_CORE * (cores || CORES_UNKNOWN))),
       lightsAt),
     WB.el('div', { class: 'sec' }, settingRow('reserve_gb', 'set.reserve.about', stepper('machine', 'reserve_gb', 1, 0, total ? Math.floor(gb(total) * MOST_RESERVE_PART) : MOST_RESERVE_GB))),
     WB.el('div', { class: 'sec' },
