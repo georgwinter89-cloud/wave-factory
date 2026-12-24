@@ -2,14 +2,17 @@
 //! script it names. The file is the owner's: only the entry changes, and every other byte stays.
 
 mod edit;
+mod undo;
 
 use super::owner::{Owner, PROJECT};
 use super::runtime;
-use crate::fail::{Fail, Res, broken, refused};
+use crate::fail::{Fail, OrBroken, Res, broken, refused};
 use crate::files;
 use crate::project;
 use crate::shell::quote;
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
+pub use undo::{Ours, Undo};
 
 /// The variable of Claude Code: a program that gets each command line as its one argument.
 pub const KEY: &str = "CLAUDE_CODE_SHELL_PREFIX";
@@ -137,10 +140,10 @@ pub fn may_add(owner: &Owner) -> Res<String> {
     Ok(value)
 }
 
-/// Puts the entry into the file; true when that changed it.
-pub fn add(owner: &Owner) -> Res<bool> {
+/// Puts the entry into the file; true when that changed it. `undo` learns what it takes to have it as before.
+pub fn add(owner: &Owner, undo: &mut Undo) -> Res<bool> {
     let value = may_add(owner)?;
-    change(&owner.root, |text| match text {
+    change(&owner.root, undo, |text| match text {
         Some(text) => edit::set(text, KEY, &value),
         None => edit::set("{}\n", KEY, &value),
     })
@@ -151,11 +154,17 @@ pub fn remove(root: &Path) -> Res<bool> {
     if entry(root)? != Entry::Ours {
         return Ok(false);
     }
-    change(root, |text| edit::remove(text.unwrap_or("{}"), KEY))
+    change(root, &mut Undo::default(), |text| {
+        edit::remove(text.unwrap_or("{}"), KEY)
+    })
 }
 
 /// Replaces the file as a whole. Claude Code writes it as well: what came in between is read again.
-fn change(root: &Path, new: impl Fn(Option<&str>) -> Result<String, String>) -> Res<bool> {
+fn change(
+    root: &Path,
+    undo: &mut Undo,
+    new: impl Fn(Option<&str>) -> Result<String, String>,
+) -> Res<bool> {
     let file = settings_file(root)?;
     let folder = file.parent().expect("it lies in .claude");
     for _ in 0..5 {
@@ -164,10 +173,15 @@ fn change(root: &Path, new: impl Fn(Option<&str>) -> Result<String, String>) -> 
         if old.as_ref() == Some(&text) {
             return Ok(false);
         }
-        files::make_folder(folder)?;
+        match std::fs::create_dir(folder) {
+            Ok(()) => undo.made(folder),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e).or_broken(|| format!("cannot make {}", folder.display())),
+        }
         let mode = files::mode(&file).unwrap_or(0o600);
         if files::text(&file)? == old {
             files::replace_as(&file, &text, mode)?;
+            undo.changed(&file, old, text, Ours::Entry(root.into()));
             return Ok(true);
         }
     }

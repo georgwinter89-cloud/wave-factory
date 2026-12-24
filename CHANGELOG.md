@@ -42,6 +42,9 @@
   view fits a narrow window.
 - Wellenblick no longer counts whoever only reads a knowledge file as a writer of it when the reading is done by a Python script or
   when the file is copied.
+- `wave-factory release dry` and `release publish` build within the shared memory limit and the queue, as the gate does.
+- `wave-factory machine protect` that fails leaves the project as it was: no empty settings file, no folder `.claude`, no line for
+  git.
 
 ## 0.1.0
 

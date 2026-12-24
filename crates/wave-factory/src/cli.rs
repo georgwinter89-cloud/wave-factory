@@ -310,6 +310,7 @@ fn run(command: Commands) -> Res<u8> {
         }
         Commands::Release(command) => {
             let p = Project::here()?;
+            machine::enter(&p.root);
             match command {
                 ReleaseCommands::Dry { version } => check(release::dry(&p, &version)),
                 ReleaseCommands::Publish {

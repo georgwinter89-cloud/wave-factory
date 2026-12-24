@@ -1,6 +1,6 @@
 //! Which projects are protected, and which are known without it.
 
-use super::claude;
+use super::claude::{self, Ours, Undo};
 use super::owner::Owner;
 use super::settings::{Protected, Settings, changing, is_same};
 use super::slice::Slice;
@@ -140,26 +140,23 @@ pub fn protect(folder: &Path) -> Res<Vec<String>> {
     let tracked = git::tracks(&root, claude::SETTINGS)?;
     // It stays known when the protection ends, and can be offered again.
     add_known(&root)?;
-    // The gate refuses a checkout with a file that git does not know. It comes before the entry: alone it does no harm.
-    if !tracked && !git::ignores(&root, claude::SETTINGS)? {
-        git::exclude(&root, &format!("/{}", claude::SETTINGS))?;
-    }
-    claude::write_script(&owner)?;
-    let added = claude::add(&owner)?;
     let listed = settings.protects(&root);
-    if !listed {
-        settings.projects.push(Protected { path: root.clone() });
-        if let Err(e) = settings.save() {
-            // Whoever is told that it failed must not have a project that is protected in part.
-            if added && let Err(stays) = claude::remove(&root) {
-                return Err(e.after(&format!(
-                    "the entry in {} stays ({stays})",
-                    claude::SETTINGS
-                )));
-            }
-            return Err(e);
+    let mut undo = Undo::default();
+    let done = put(
+        &owner,
+        tracked,
+        (!listed).then_some(&mut settings),
+        &mut undo,
+    );
+    let added = done.map_err(|e| {
+        // Whoever is told that it failed must not have a project that is protected in part.
+        let stays = undo.back();
+        if stays.is_empty() {
+            e
+        } else {
+            e.after(&stays.join("; "))
         }
-    }
+    })?;
     let mut said = vec![if added || !listed {
         format!(
             "{} is protected from the next start of its Claude Code sessions on",
@@ -175,6 +172,46 @@ pub fn protect(folder: &Path) -> Res<Vec<String>> {
         ));
     }
     Ok(said)
+}
+
+/// Everything that [`protect`] writes into the project, and the list when `settings` is there; true when the entry is new.
+fn put(
+    owner: &Owner,
+    tracked: bool,
+    settings: Option<&mut Settings>,
+    undo: &mut Undo,
+) -> Res<bool> {
+    let root = &owner.root;
+    // The gate refuses a checkout with a file that git does not know. It comes before the entry: alone it does no harm.
+    if !tracked && !git::ignores(root, claude::SETTINGS)? {
+        exclude(root, undo)?;
+    }
+    claude::write_script(owner)?;
+    let added = claude::add(owner, undo)?;
+    if let Some(settings) = settings {
+        settings.projects.push(Protected { path: root.clone() });
+        settings.save()?;
+    }
+    Ok(added)
+}
+
+/// Keeps the settings file out of git, on this computer alone.
+fn exclude(root: &Path, undo: &mut Undo) -> Res<()> {
+    let line = format!("/{}", claude::SETTINGS);
+    let folder = git::common_dir(root)?.join("info");
+    let file = folder.join("exclude");
+    let before = files::text(&file)?;
+    let is_new = !folder.exists();
+    let done = git::exclude(root, &line);
+    if is_new && folder.exists() {
+        undo.made(&folder);
+    }
+    // Also when it failed: the file may have been made by then.
+    let after = files::text(&file)?;
+    if let Some(after) = after.filter(|after| before.as_ref() != Some(after)) {
+        undo.changed(&file, before, after, Ours::Line(line));
+    }
+    done
 }
 
 /// Takes the project off the list and our entry out of its settings.

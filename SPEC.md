@@ -261,7 +261,8 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 - `--wave` takes any name of the form in 4.1, also one that was never planned: outside a wave's worktree it only names the
   record.
 - In a protected project it runs within the shared limit and queue (3.5), also when it was started by hand, and so do
-  `precheck` and `reds rerun`. Part B is for a quiet computer: when somebody holds a slot at its start it says who, and goes on.
+  `precheck`, `reds rerun`, `release dry` and `release publish`. Part B is for a quiet computer: when somebody holds a slot at
+  its start it says who, and goes on.
 - It waits for the gate's lock and says for whom. It refuses a dirty worktree, and too little space on the disk of the
   worktree or of the state folder.
 - Its steps are told where they run, in variables: `WAVE_FACTORY_GATE` (the state folder), `WAVE_FACTORY_WAVE` and
@@ -408,6 +409,9 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
 - The script names the project, because a command may start in a worktree elsewhere. When the program is gone, or an older one
   without `shell` has taken its place, it runs `bash -c` itself. Claude Code takes the value apart at its last ` -`: a state
   folder with that in its path is refused.
+- When it fails after it began to write, it puts back what was there: the settings file, a folder `.claude` it has made, and the
+  line in `.git/info/exclude`. Of a file that somebody else has changed since only our own part goes. The script stays, and the
+  project stays known to `machine::projects()`: alone they do nothing.
 - `unprotect` takes the project off the list and our own entry out of the file; from then on also a running session's commands
   run free.
 
