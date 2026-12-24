@@ -55,3 +55,4 @@ when a decision changes, replace its entry. Git keeps the old one.
 - The lists of tests and of changed files can be sorted in another way.
 - Going to a test in the list shows the file it is in.
 - A changed file that is a picture is shown as a picture.
+- The answer to a checker's finding names the fixer who gave it, and a click leads there.
