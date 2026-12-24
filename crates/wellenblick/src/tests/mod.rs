@@ -14,6 +14,7 @@ mod discover;
 mod documents;
 mod gates;
 mod gitlog;
+mod knowledge;
 mod launch;
 mod live;
 mod live_trouble;

@@ -17,7 +17,7 @@ pub fn call(rules: &Rules, w: &[String], desk: bool) -> (u8, Call) {
         ("device", _) => (30, Call::new(Kind::Read, "", Key::DeviceStatus)),
         ("gate", "all") => {
             let mut c = Call::new(Kind::Test, "g:A", Key::GateAll);
-            c.also.push("g:B".into());
+            c.also.push((c.kind, "g:B".into()));
             (95, c)
         }
         ("gate", part) => {
@@ -33,7 +33,7 @@ pub fn call(rules: &Rules, w: &[String], desk: bool) -> (u8, Call) {
         }
         ("merge", wave) => {
             let mut c = Call::new(Kind::Git, "r:main", say(Key::MergesMain, "what", wave));
-            c.also.push("r:yes".into());
+            c.also.push((c.kind, "r:yes".into()));
             (95, c)
         }
         ("release", "publish") => (
@@ -86,7 +86,7 @@ fn hold(rules: &Rules, w: &[String], desk: bool) -> Call {
         .filter_map(|s| pick(rules, s, desk))
         .max_by_key(|p| p.prio);
     if let Some(p) = work.filter(|p| matches!(p.call.kind, Kind::Build | Kind::Test)) {
-        c.also.push(p.call.target);
+        c.also.push((c.kind, p.call.target));
     }
     c
 }

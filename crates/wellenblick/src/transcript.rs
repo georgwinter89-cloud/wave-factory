@@ -258,8 +258,8 @@ impl Parser {
         }
         let id = b.id.clone().unwrap_or_default();
         self.tools += 1;
-        for target in targets(&c) {
-            let mut e = Event::new(t, &self.who, c.kind, Dir::Out, target, c.say.clone());
+        for (kind, target) in targets(&c) {
+            let mut e = Event::new(t, &self.who, kind, Dir::Out, target, c.say.clone());
             e.detail = c.detail.clone();
             e.size = c.size;
             e.call = short_id(&id);
@@ -309,8 +309,8 @@ impl Parser {
             _ if c.secret || secrets::touches(first) => HIDDEN.to_string(),
             _ => self.rules.red.first_line(&text, 140),
         };
-        for target in targets(&c) {
-            let mut e = Event::new(t, &self.who, c.kind, Dir::Back, target, c.say.clone());
+        for (kind, target) in targets(&c) {
+            let mut e = Event::new(t, &self.who, kind, Dir::Back, target, c.say.clone());
             e.detail = shown.clone();
             e.size = text.len() as u64;
             e.call = short_id(&id);
@@ -327,10 +327,13 @@ impl Parser {
     }
 }
 
-/// Every part a call talks to; none for a call that talks to nothing, except a wait, which shows at the agent.
-fn targets(c: &Call) -> impl Iterator<Item = &String> {
-    let main = (!c.target.is_empty() || c.kind == Kind::Wait).then_some(&c.target);
-    main.into_iter().chain(&c.also)
+/// Every part a call talks to, and what it does there; none for a call that talks to nothing, except a wait, which shows
+/// at the agent.
+fn targets(c: &Call) -> impl Iterator<Item = (Kind, &str)> {
+    let main =
+        (!c.target.is_empty() || c.kind == Kind::Wait).then_some((c.kind, c.target.as_str()));
+    let also = c.also.iter().map(|(kind, target)| (*kind, target.as_str()));
+    main.into_iter().chain(also)
 }
 
 /// The end of a call's id is enough to pair it with its result.
