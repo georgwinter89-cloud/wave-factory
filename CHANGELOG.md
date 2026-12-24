@@ -49,6 +49,10 @@
 - `wave-factory reds rerun` no longer takes a script's own line like `running all tests` for a test program that ran nothing.
 - Two projects of the same name have a number each for the memory they use: `wave-factory machine` puts the folder behind the name,
   and Wellenblick's settings page shows each number at its project.
+- Wellenblick has a machine for each program of the project and for one that a wave calls again and again, and `wellenblick --programs`
+  lists the latter. It takes a changed `wave-factory.toml` over without a new start. It shows the goal and the tasks of the wave that is
+  being built beside the next one, the desk's own commits among the changes, since when a lock is held, and how far a test
+  program got that crashed. Its settings have the programs and say how many jobs `0` means. Notes and pictures open faster.
 
 ## 0.1.0
 

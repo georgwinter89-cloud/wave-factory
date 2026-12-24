@@ -30,8 +30,9 @@ wellenblick
 | `--lang en\|de` | the page's language; without it, your last choice on the page, else the browser's |
 | `--claude-dir DIR` | Claude Code's folder; without it, `$CLAUDE_CONFIG_DIR` or `~/.claude` |
 | `--demo` | the invented wave; goes only with `--port` and `--lang` |
+| `--programs` | list as JSON which programs the newest wave, or the one of `--run`, called again and again without `wave-factory.toml` naming them, and end |
 
-Leave it running: the next wave appears by itself. Ctrl+C stops it.
+Leave it running: the next wave appears by itself, and a change of `wave-factory.toml` holds within some seconds. Ctrl+C stops it.
 
 ## Reading the board
 
@@ -43,16 +44,20 @@ lights up when it is first used.
 |---|---|
 | Knowledge, left | the files every agent works from, `AGENTS.md` and those in `factory/`, with how often they were read and written |
 | Desk, top | you, your answers, the desk's current step, and its helpers outside the wave |
-| Locks | the gate and every test device: free, held and by whom, or unknown when the system does not tell |
+| Locks | the gate and every test device: free, held, by whom and since when, or unknown when the system does not tell |
 | Wave script | the phases of the wave, and which one it is in |
 | Lanes, middle | one rack per lane, one slot per agent: its light, what it does now, its last commands |
 | Joining | the integrator and the checks of the joined work; a small wave has none |
 | Gate, and below | the gate's parts, your yes, main, the release, and the way back to the next wave |
 | This computer | the memory all protected projects share, how much of it each of them uses, and who holds a place for a compiler or a test program or waits for one |
-| Machines, right | compiler, tests, quick checks, your devices, web, files, git: what runs there, for whom, and the counts |
+| Machines, right | compiler, tests, quick checks, your devices, programs, web, files, git: what runs there, for whom, and the counts |
 
 Three steps of the way back happen where no transcript tells of them: you try the result, a mistake is found, a rule is
 drafted. They are on the board so that the way is whole, but they never light up.
+
+**Programs** are those that `wave-factory.toml` names with `[[program]]`, such as Blender. Another one that is no everyday command gets
+its machine once a wave has called it three times. Wellenblick sees the commands of the agents; what a script or a build starts
+by itself it does not see.
 
 The lights: green is working, orange waits, blue is done, red was cut off, dark has not started. A lane that starts
 after another says so in its title bar.
@@ -65,15 +70,17 @@ a fixer's verdict on each of them. At a checker's finding stands which fixer ans
 how full its context is, and when Claude Code summed it up.
 
 **Changes.** The wave's changed files, each with who changed it, when it last changed and the change itself; also what an
-agent has not committed yet. Sort them by folder, name, changed lines, time or who changed them; the arrow turns the order
+agent has not committed yet, and what the desk itself committed to the main branch while the wave ran. Sort them by folder, name, changed lines, time or who changed them; the arrow turns the order
 around. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB; a click shows it in full size. Of a
 picture that Git LFS keeps elsewhere only the size is known.
 
 **Tests.** Every test by name, with its latest result and how often it was red; a click on the head of a column sorts by it.
 A test program that crashed or was stopped is red there too, with its exit code, although none of its tests may be. It stays
 red until a good run gets further than it did, or runs the whole program without arguments: a run of a few other tests does
-not show that anything was repaired. A click on a test shows its file as it was when the test ran, at the test's first line.
+not show that anything was repaired. With it stands how many tests the program had announced and, where that is known, which one
+ran when it ended. A click on a test shows its file as it was when the test ran, at the test's first line.
 "Only the test" and "The whole file" choose how much of it; for a test that a macro makes it is the whole test program.
+Only a protected project writes its tests down; in another one the list stays empty.
 
 **Documents.** The project's knowledge files and its specification, as they are in your checkout now: `factory/SPEC.md`, or
 the `SPEC.md` in the project's folder when there is no such file.
@@ -108,8 +115,8 @@ Some documents are yours to decide on. Wellenblick shows them entry by entry, wi
   when it plans the next time, and commits them. After that the list is empty.
 - Taking a lane out also takes out the lanes that build on it. A lane comes in only after the one it builds on.
 - A build rule that you switch while a wave runs holds at once for each of its agents that starts after that, and not for those
-  before. The page says so while a wave has started and is not merged; better wait until the wave has ended. When a rule goes, the
-  ones behind it get new numbers, and the page names them.
+  before. The page says so while a wave has started and is not merged; better wait until the wave has ended.
+- While a wave is being built, its goal and the tasks of its lanes stand there beside those of the next one.
 - Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
   Once it has started, its plan still lists a lane that you took out, as "Out" and without its task.
 - **No switch says yes for you.** You start a wave, and allow a merge, a release or a push, in the chat.
@@ -121,7 +128,7 @@ Some documents are yours to decide on. Wellenblick shows them entry by entry, wi
 The page "Settings" changes two files. What belongs to **this computer** is in `machine.toml` and holds for all projects:
 the shared memory, how many compilers and test programs run at once, the reserve, and which projects are protected. What
 belongs to **this project** is in its `wave-factory.toml`: the usual size of a wave, the scouts' model, jobs, the free space the
-gate wants, the steps of the quick checks and of the gate, and the test devices. Protecting a project does what
+gate wants, the steps of the quick checks and of the gate, the test devices and the programs. Protecting a project does what
 `wave-factory machine protect` does: it also puts an entry into that project's `.claude/settings.local.json`.
 
 - In `wave-factory.toml` only the value you changed is written. Your comments and everything else stay.
@@ -130,7 +137,7 @@ gate wants, the steps of the quick checks and of the gate, and the test devices.
 - If a file changed after the page read it, nothing is saved either: look at the new values and save again.
 - A value that holds something Wellenblick hides, such as a token in a command, is locked. Change it in the file.
 - Your yes before a merge and a release is no setting. Nothing on this page can give it.
-- The board itself takes changed devices and steps up when you start Wellenblick again.
+- The board takes the change over by itself, within some seconds.
 
 **A step's command runs later on your computer, with your rights.** So the page saves only for a browser of your own user, and
 not at all when an agent started Wellenblick.
@@ -140,8 +147,8 @@ not at all when an agent started Wellenblick.
 | You see | It means |
 |---|---|
 | "No wave yet" | no wave of this project was found; it appears once one starts. Check that you started Wellenblick in the right project, and Claude Code too: a wave started from a session in another folder is not found |
-| a note that `wave-factory.toml` is missing or cannot be read | the board works with defaults: no devices, no gate part B, no release |
-| a note that your `forbid` patterns cannot be read, or that one entry is no valid regex | what they should hide is **not** hidden. Repair `wave-factory.toml`, then start Wellenblick again |
+| a note that `wave-factory.toml` is missing or cannot be read | the board works with defaults: no devices, no gate part B, no release. If the file could be read before, what it said then goes on holding |
+| a note that your `forbid` patterns cannot be read, or that one entry is no valid regex | what they should hide is **not** hidden. Repair `wave-factory.toml`; that holds by itself |
 | a note that Git shows no commits | Git cannot read the project; its own reason stands in the note. Everything else is shown |
 | a note that the address names no wave | the run in the page's address does not exist here; the live board is shown instead |
 | a note that the live view hit an error | it has started again by itself. The note goes away once the view has worked for five minutes. If it comes back, please report it, with what the terminal shows |

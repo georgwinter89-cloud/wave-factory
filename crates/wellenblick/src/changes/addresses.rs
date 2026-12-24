@@ -47,7 +47,7 @@ impl Addresses {
     }
 
     pub fn find(&self, run: &str, key: &str) -> Option<Address> {
-        let all = Some(&self.all).filter(|_| self.run == run)?;
+        let all = (self.run == run).then_some(&self.all)?;
         all.get(key).cloned()
     }
 }
