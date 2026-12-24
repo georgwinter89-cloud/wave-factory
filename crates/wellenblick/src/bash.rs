@@ -161,11 +161,10 @@ fn peel_words(mut w: Vec<String>, bg: bool, out: &mut Vec<Simple>, depth: u8) {
                 i += 1;
             }
         } else if x == "function" {
-            i += if w.get(i + 1).is_some_and(|x| defined(x).is_some()) {
-                1
-            } else {
-                2
-            };
+            // With brackets, right behind the name or as a word of their own, the arms beside this one take the name.
+            let is_bare = w.get(i + 1).is_some_and(|x| defined(x).is_none())
+                && w.get(i + 2).is_none_or(|x| x != "()");
+            i += if is_bare { 2 } else { 1 };
         } else if w.get(i + 1).is_some_and(|x| x == "()") {
             i += 2;
         } else if x.starts_with('(') && !x.starts_with("((") {

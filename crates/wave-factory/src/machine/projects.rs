@@ -27,9 +27,9 @@ pub struct Listed {
     pub building_outside: bool,
 }
 
-/// The protected projects and those that the factory or Wellenblick has seen, by name. Folders that are gone are left out.
-pub fn projects() -> Res<Vec<Listed>> {
-    let settings = Settings::load()?;
+/// The main checkouts of the protected projects and of those that the factory or Wellenblick has seen. Folders that are gone
+/// are left out.
+pub(super) fn roots(settings: &Settings) -> Res<Vec<PathBuf>> {
     let mut roots: Vec<PathBuf> = settings
         .projects
         .iter()
@@ -39,8 +39,14 @@ pub fn projects() -> Res<Vec<Listed>> {
     roots.retain(|root| root.is_dir());
     roots.sort();
     roots.dedup();
+    Ok(roots)
+}
+
+/// The projects of `roots`, by name.
+pub fn projects() -> Res<Vec<Listed>> {
+    let settings = Settings::load()?;
     let outside = builders_outside()?;
-    let mut listed: Vec<Listed> = roots
+    let mut listed: Vec<Listed> = roots(&settings)?
         .into_iter()
         .map(|root| {
             let folders = folders_of(&root);
@@ -215,8 +221,7 @@ fn exclude(root: &Path, undo: &mut Undo) -> Res<()> {
     let after = files::text(&file)?;
     if let Some(after) = after.filter(|after| before.as_ref() != Some(after)) {
         // Somebody else may have written between the two looks. Then the text from before is not what was there.
-        let added = after.strip_prefix(before.as_deref().unwrap_or_default());
-        let is_ours_alone = added.is_some_and(|added| line.starts_with(added.trim()));
+        let is_ours_alone = is_ours_alone(before.as_deref().unwrap_or_default(), &after, &line);
         // The owner's file may be a link, and is there by now. The link itself stays as it is.
         let file = files::real(&file);
         undo.changed(
@@ -227,6 +232,12 @@ fn exclude(root: &Path, undo: &mut Undo) -> Res<()> {
         );
     }
     done
+}
+
+/// Whether `after` is `before` with our line behind it, or the part of it that was written before an error, and nothing else.
+fn is_ours_alone(before: &str, after: &str, line: &str) -> bool {
+    let added = after.strip_prefix(before);
+    added.is_some_and(|added| line.starts_with(added.trim()))
 }
 
 /// Takes the project off the list and our entry out of its settings.
@@ -279,4 +290,24 @@ fn main_checkout(folder: &Path) -> Res<PathBuf> {
         )));
     }
     Ok(root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_ours_alone;
+
+    /// When a protection fails, the text from before comes back only if nobody else has written meanwhile.
+    #[test]
+    fn a_line_of_somebody_else_is_noticed() {
+        let line = "/.claude/settings.local.json";
+        let alone = |before: &str, after: &str| is_ours_alone(before, after, line);
+        assert!(alone("", &format!("{line}\n")));
+        assert!(alone("*.log\n", &format!("*.log\n{line}\n")));
+        assert!(alone("*.log", &format!("*.log\n{line}\n")));
+        // The disk was full.
+        assert!(alone("*.log\n", "*.log\n/.claude/set"));
+        assert!(!alone("*.log\n", &format!("*.log\n*.tmp\n{line}\n")));
+        assert!(!alone("*.log\n", &format!("*.log\n{line}\n*.tmp\n")));
+        assert!(!alone("*.log\n", &format!("*.txt\n{line}\n")));
+    }
 }

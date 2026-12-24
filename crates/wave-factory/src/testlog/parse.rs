@@ -6,8 +6,9 @@
 mod decide;
 mod lines;
 
-use super::hide::{hide, kept_name};
+use super::hide::{end_of_key, hide, kept_name};
 use super::libtest::{announced, totals};
+use crate::secrets::{HIDDEN, Trail};
 use crate::steps::warnings::plain;
 pub use lines::Call;
 use lines::{Said, output_of, test_line};
@@ -122,8 +123,9 @@ pub struct Parser {
     quiet_failures: Vec<String>,
     messages: HashMap<String, String>,
     kept: usize,
-    /// The failure whose output is read.
+    /// The failure whose output is read, and what of its lines may be a private key without a first line.
     current: Option<String>,
+    trail: Trail,
     list: Vec<String>,
     result: Option<Result>,
 }
@@ -204,11 +206,16 @@ impl Parser {
             if self.quiet_failures.len() < TESTS {
                 self.quiet_failures.push(kept_name(name));
             }
-        } else if let Some((name, said)) = line.rfind("test ").and_then(|at| test_line(&line[at..]))
-        {
-            // Perhaps the next test, behind what a thread of the one before has printed.
-            self.is_unclear = true;
-            if said.is_some() && !name.contains(' ') {
+        } else {
+            // Perhaps the next test, behind what a thread of the one before has printed. The first place counts here: a test
+            // may print the word itself, behind its name.
+            let first = line.find("test ");
+            self.is_unclear |= first.is_some_and(|at| test_line(&line[at..]).is_some());
+            let last = line.rfind("test ").and_then(|at| test_line(&line[at..]));
+            if let Some((name, said)) = last
+                && said.is_some()
+                && !name.contains(' ')
+            {
                 self.see(name, said, At::Middle);
             }
         }
@@ -273,6 +280,7 @@ impl Parser {
                     if self.messages.len() < TESTS {
                         self.messages.insert(name.clone(), String::new());
                         self.current = Some(name);
+                        self.trail = Trail::default();
                     }
                 }
                 _ => self.message_line(line),
@@ -288,13 +296,25 @@ impl Parser {
             .messages
             .get_mut(name)
             .expect("put there with the name");
-        if message.len() >= MESSAGE || self.kept >= MESSAGES {
+        let before = message.len();
+        // Also when nothing more is kept: only its end shows that the lines above were a key.
+        if let Some(start) = end_of_key(&mut self.trail, line, before) {
+            message.truncate(start);
+            message.push_str(HIDDEN);
+            message.push('\n');
+            message.truncate(message.floor_char_boundary(MESSAGE));
+            self.kept = self.kept - before + message.len();
+            if hide(line).is_key {
+                self.current = None;
+            }
+            return;
+        }
+        if before >= MESSAGE || self.kept >= MESSAGES {
             return;
         }
         if message.is_empty() && line.trim().is_empty() {
             return;
         }
-        let before = message.len();
         let hidden = hide(line);
         message.push_str(&hidden.text);
         message.push('\n');

@@ -60,6 +60,10 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
         )
     );
     assert_eq!(point(5, 0)["core"], "Every error names its line.");
+    assert_eq!(point(5, 0)["was"], Value::Null);
+    let held = OPEN.to_string() + "- **Old.** x\n  Was: rule 7\n";
+    let held = Page::new(Trouble::default(), &[("factory/OPEN.md", &held)]).state();
+    assert_eq!(held["open"]["groups"][5]["points"][1]["was"], 7);
     let rule = shown(&v["rules"]["rules"][1]);
     assert_eq!(
         rule,

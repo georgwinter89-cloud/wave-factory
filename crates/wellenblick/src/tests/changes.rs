@@ -167,7 +167,8 @@ fn every_commit_has_its_files_and_who_made_it() {
             "time": T0 + 200_000 })
     );
     assert_eq!(file(&list, "ein Name/größe.txt")["by"], json!(["a0000001"]));
-    assert_eq!(file(&list, "notes.md")["by"], json!([]));
+    assert_eq!(file(&list, "notes.md")["by"], json!(["desk"]));
+    assert_eq!(file(&list, "b.bin")["by"], json!(["somebody new"]));
     assert_eq!(file(&list, "b.bin")["added"], Value::Null);
     assert_eq!(list["files"].as_array().unwrap().len(), 4);
     let c = one["changes"].as_array().unwrap();

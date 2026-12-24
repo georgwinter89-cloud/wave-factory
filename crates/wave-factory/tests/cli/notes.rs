@@ -1,10 +1,9 @@
 //! The notes in `factory/`: their form, where it is only said and where it stops a wave, and the build rules that a wave gets.
 
-use crate::harness::{PLAIN, World, lane, plugin_test, wave_file};
+use crate::harness::{PLAIN, World, commands_told, lane, wave_file};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 const WAVE: &str = "001-parser";
 const GOOD: &str = "# Decisions\n\n## Storage (2027-03-04)\n- One file.\n";
@@ -188,7 +187,7 @@ fn the_command_for_the_rules_prints_those_of_the_base() {
         let (args, _) = planned(&w);
         w.write("factory/BUILD-RULES.md", "# Build rules\n\n9. **z.** x\n");
         w.commit("Other rules");
-        let told = commands(&args);
+        let told = commands_told(&args.to_string());
         let shows: BTreeSet<&String> = told.iter().filter(|c| c.contains("BUILD-RULES")).collect();
         let [command] = shows.into_iter().collect::<Vec<_>>()[..] else {
             panic!("one command: {told:?}");
@@ -209,27 +208,6 @@ fn the_command_for_the_rules_prints_those_of_the_base() {
             proposed.out
         );
     }
-}
-
-/// What stands in backticks in the texts of all agents.
-fn commands(args: &Value) -> Vec<String> {
-    let mut node = Command::new("node")
-        .arg(plugin_test("commands.mjs"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("the tests need Node");
-    let mut input = node.stdin.take().unwrap();
-    input.write_all(args.to_string().as_bytes()).unwrap();
-    drop(input);
-    let out = node.wait_with_output().unwrap();
-    assert!(out.status.success());
-    let lines = String::from_utf8(out.stdout).unwrap();
-    let command = |line: &str| {
-        let line: Value = serde_json::from_str(line).unwrap();
-        line["command"].as_str().unwrap().to_string()
-    };
-    lines.lines().map(command).collect()
 }
 
 /// git would print the name that a link leads to, and no rules.

@@ -80,6 +80,10 @@ fn a_program_of_its_own_is_found_behind_what_starts_it() {
             "blender",
         ),
         (
+            "function render () { blender -b \"$1\"; }; render a.blend",
+            "blender",
+        ),
+        (
             "function render(){ blender -b \"$1\"; }; render a.blend",
             "blender",
         ),
@@ -137,6 +141,9 @@ fn a_word_that_is_no_program_of_its_own_gets_no_card() {
         "N=\"$(grep -E \"passed|green\" f | tail -1)\"; echo $N",
         "echo \"$(sed 's/)//' f | grep -v \"$(cat a | grep \"x|green\")\") passed|green\"",
         "echo \"$(cat f # it's a|green)\n)\"",
+        "echo \"$(cat f # it's\n grep \"x|green|y\" f)\"",
+        "echo \"$(grep -E \"a\\\"|green|y\" f)\"",
+        "echo \"$(cat \"$(sed 's/\"//' a)\" | grep \"x|green|y\")\"",
         "$HOME/notes/tools/render a",
         "${HOME}/notes-wt/002-search-PA/tools/render a",
         "++ a",
@@ -154,6 +161,14 @@ fn a_word_that_is_no_program_of_its_own_gets_no_card() {
     for name in READERS.iter().chain(&WRITERS) {
         assert_eq!(shown(&format!("{name} a")), None, "{name}");
     }
+}
+
+/// Brackets that are never closed are looked for once. Again behind each of them, this would take minutes.
+#[test]
+fn a_long_text_of_open_brackets_is_read_once() {
+    let text = format!("echo \"{}", "$(".repeat(100_000));
+    assert_eq!(crate::quotes::segments(&text), [(text.clone(), false)]);
+    assert_eq!(crate::quotes::words(&text), ["echo", &text[6..]]);
 }
 
 /// Where the config names no folder for the worktrees they lie where `wave-factory` puts them.

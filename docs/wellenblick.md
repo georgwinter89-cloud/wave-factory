@@ -70,14 +70,16 @@ a fixer's verdict on each of them. At a checker's finding stands which fixer ans
 how full its context is, and when Claude Code summed it up.
 
 **Changes.** The wave's changed files, each with who changed it, when it last changed and the change itself; also what an
-agent has not committed yet, and what the desk itself committed to the main branch while the wave ran. Sort them by folder, name, changed lines, time or who changed them; the arrow turns the order
-around. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB; a click shows it in full size. Of a
+agent has not committed yet, and what the desk itself committed to the main branch while the wave ran. The choice above the list
+shows the changes of one agent, of the desk, or those of nobody known. Sort them by folder, name, changed lines, time or who
+changed them; the arrow turns the order around. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB; a click shows it in full size. Of a
 picture that Git LFS keeps elsewhere only the size is known.
 
 **Tests.** Every test by name, with its latest result and how often it was red; a click on the head of a column sorts by it.
-A test program that crashed or was stopped is red there too, with its exit code, although none of its tests may be. It stays
-red until a good run gets further than it did, or runs the whole program without arguments: a run of a few other tests does
-not show that anything was repaired. With it stands how many tests the program had announced and, where that is known, which one
+A test program that ended before all its tests had a result is red there too, with its exit code, although none of its tests may
+be. It stays red until a later run comes to its end and tells of as many tests as the program had announced, or runs the whole
+program without arguments: a run of a few other tests does not show that anything was repaired. A red test in that later run
+stands under its own name. With it stands how many tests the program had announced and, where that is known, which one
 ran when it ended. A click on a test shows its file as it was when the test ran, at the test's first line.
 "Only the test" and "The whole file" choose how much of it; for a test that a macro makes it is the whole test program.
 Only a protected project writes its tests down; in another one the list stays empty.

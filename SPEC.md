@@ -224,7 +224,8 @@ knows which of them a step builds.
   begins in by `notes`, `doctor`, `plan` and the gate.
 - A build rule keeps its number for ever. One that goes back to the proposals leaves a gap, and its proposal remembers the number in
   a line `Was: rule <n>`, with `, first of <group>` behind it when it was the first one of its group. Taken up again it gets the
-  number and its old place; when somebody has given the number away meanwhile, it gets a new one. A new rule stands last and gets
+  number and its old place; when somebody has given the number away meanwhile, it gets a new one. A group in that line that the
+  rules do not have is refused: the rule would else stand in another one. A new rule stands last and gets
   the highest number of all rules and all `Was:` lines plus one. Numbers that go down or are there twice are entries of another
   form.
 
@@ -741,7 +742,8 @@ or a relative `XDG_STATE_HOME`.
 - Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself
   changed, and what a writer at work has not committed yet. A commit's trailer `Wave-Agent: <label>` names who made it;
   without one it is the lane's writer whose time covers it, else nobody. The desk's own commits belong to them, too: those
-  on the main branch from the wave's start until its merge, or without one until its end. A patch is cut at 200 KB, an answer at 2 MB, and
+  on the main branch from the wave's start until its merge, or without one until its end. The list can be asked for one agent,
+  for the desk, or for whom nobody can name. A patch is cut at 200 KB, an answer at 2 MB, and
   what git could not tell counts as cut too. A binary file and one that is taken for a file of secrets have no patch. Each
   file has the time of its latest change.
 - A changed picture (PNG, JPEG, GIF, WebP, AVIF, BMP, SVG) is shown before and after, at most 20 MB of each. Its first bytes
@@ -751,8 +753,10 @@ or a relative `XDG_STATE_HOME`.
   to an address of the list, for up to 4,000 of them, and answers one of these without reading the wave again. When more come,
   the earlier ones are forgotten and looked up again.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
-  has a row of its own when its tests are only counted, or when it ended early once, by a crash or a kill: it is red then until
-  a run that ends with exit code 0 tells of more tests than it did, or of as many without having been given arguments. Each run
+  has a row of its own when its tests are only counted, or when it ended early once: it is red then, whatever its exit code,
+  because an announced test has no result. The first later run that got through makes up for it, also one with red tests, which
+  stand under their own names: it ran the whole program, or tells of as many tests as the others had announced. Where the
+  announced number is unknown it has to tell of more than they did, or of as many without having been given arguments. Each run
   says how many tests its program had announced, which ones ran when it was ended, and whether it got through: the outcomes add
   up to the announced number, or it was started with `--bench` and ended with exit code 0 or 101, because no sum counts the
   benchmarks. Without the announced number that is unknown. The answer also says whether the project is protected (3.5),
@@ -772,7 +776,9 @@ or a relative `XDG_STATE_HOME`.
 - The settings page changes the values of machine.toml, which projects are protected (3.5, with all that `machine protect`
   writes), and in `wave-factory.toml` the size, the scouts' model, jobs, the gate's free space, the steps of precheck and
   gate, the devices and the programs. It says how many jobs `jobs = 0` means here. A program's `command` is not on the page:
-  one of the same name that is sent without it keeps it, and an empty one removes it. Nothing there names the owner's yes to a merge or a release. Everything sent is checked before
+  one of the same name that is sent without it keeps it, and an empty one removes it. When somebody else has changed a list
+  meanwhile, only what the owner changed in it is put on top, field by field; a list that is hidden for a while is put on top of
+  the next state that shows it. Nothing there names the owner's yes to a merge or a release. Everything sent is checked before
   anything is written; a step that fails takes back the ones before it. In `wave-factory.toml` every other byte stays, and
   `wave-factory`'s own reader must accept the result; the change is not committed, and the answer says so. What the library
   says about a change is passed on. A value that redaction would touch is locked: neither shown nor written.

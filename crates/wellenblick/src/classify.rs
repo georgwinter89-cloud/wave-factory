@@ -48,8 +48,10 @@ impl Call {
     }
 }
 
-/// The bank a path belongs to, if it is one of the project's knowledge files.
+/// The bank a path belongs to, if it is one of the project's knowledge files. Git names a file of a commit with it in front:
+/// `git show 1a2b3c:factory/OPEN.md`.
 pub fn bank_of(path: &str) -> Option<&'static str> {
+    let path = path.rsplit(':').next().unwrap_or(path);
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     let last = *parts.last()?;
     if matches!(last, "AGENTS.md" | "CLAUDE.md") {
@@ -175,17 +177,29 @@ pub fn judge(kind: Kind, text: &str, is_error: bool) -> Outcome {
 }
 
 /// Passed and failed of all test programs together. A line can stand behind a name or a number that `grep` put there.
+/// cargo-nextest prints what a failed test said, and the test programs' own sums in it, before a summary that has them all.
 fn test_counts(text: &str) -> Option<(u32, u32)> {
+    let add = |sum: Option<(u32, u32)>, (passed, failed): (u32, u32)| {
+        let (a, b) = sum.unwrap_or((0, 0));
+        Some((passed.saturating_add(a), failed.saturating_add(b)))
+    };
     let of_libtest = |l: &str| {
         let t = libtest::totals(&l[l.find("test result: ")?..])?;
         Some((number(t.passed), number(t.failed)))
     };
-    text.lines()
-        .filter_map(|l| of_libtest(l).or_else(|| of_nextest(l)))
-        .fold(None, |sum, (passed, failed)| {
-            let (a, b) = sum.unwrap_or((0, 0));
-            Some((passed.saturating_add(a), failed.saturating_add(b)))
-        })
+    let (mut summaries, mut behind) = (None, None);
+    for line in text.lines() {
+        if let Some(counts) = of_libtest(line) {
+            behind = add(behind, counts);
+        } else if let Some(counts) = of_nextest(line) {
+            summaries = add(summaries, counts);
+            behind = None;
+        }
+    }
+    match behind {
+        Some(counts) => add(summaries, counts),
+        None => summaries,
+    }
 }
 
 fn number(n: usize) -> u32 {

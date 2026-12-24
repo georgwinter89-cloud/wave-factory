@@ -179,7 +179,7 @@ the gate's.
 | `ignored` | how many were ignored; `null` as above |
 | `total` | how many tests the program announced in its line `running N tests`; `null` when it had no such line. New: a record from before lacks it, which means the same as `null` |
 | `names` | whether `tests` names every test that the three sums count |
-| `tests` | each test with its `name`, its `outcome` (`ok`, `failed` or `ignored`) and the `message`: the first lines of a failure, at most 2000 bytes, else `""` |
+| `tests` | each test with its `name`, its `outcome` (`ok`, `failed` or `ignored`) and the `message`: the first lines of a failure, at most 2000 bytes, else `""`. A secret in it is hidden, also a private key whose first line is missing |
 | `running` | the names of the tests that had begun and have no outcome, at most 100; `[]` when the program got through or nobody can say it. New: a record from before lacks it, which means the same as `[]` |
 
 - `running` names a test only when the output holds it. libtest names a test before it runs only with one thread
@@ -340,7 +340,8 @@ point that is moved goes into the first.
   the rule with the next lower number, in that rule's group. When it was the first rule of its group, the line names the group,
   `Was: rule 10, first of Tests`, and it comes back as the first one below that group's line. While such a rule waits, the ones that
   stood behind it in its group come back below that line as well, though theirs name no group. When another rule has the number by
-  now, it gets a new one like any other proposal. Any other text behind `Was:` is an entry of another form.
+  now, it gets a new one like any other proposal. Any other text behind `Was:` is an entry of another form, a comment or a block of
+  code behind the group's name too.
 
 ### What a click changes
 
@@ -357,7 +358,8 @@ every other byte stays, line ends included.
 - A rule that is taken back becomes the last proposal, with a line `Was:`. The other rules keep their numbers. It is refused when one
   of its further lines is set in by too little to be moved, or when the numbers in the file do not go up.
 - A comment below an answer or the owner's words stays. When one stands between their lines, they are not replaced, and the message
-  names the line. In the same way a rule is not taken up when a comment would go along with its line `Was:`.
+  names the line. In the same way a rule is not taken up when a comment would go along with its line `Was:`, nor when
+  `BUILD-RULES.md` has no group with the name in that line: it may hold words that somebody wrote behind the name.
 - The way back gives the same file, with these exceptions:
   - the place of a point in its group;
   - the place of a line `Answer` or `Says` that was taken out, which comes back as the last one of its entry;

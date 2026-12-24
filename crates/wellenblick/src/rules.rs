@@ -40,18 +40,13 @@ impl Rules {
         ] {
             known.extend(steps.iter().filter_map(|s| known_step(s, place)));
         }
-        let programs = p.programs.iter().map(|p| Program {
-            name: p.name.clone(),
-            note: p.note.clone(),
-            command: p.command.clone(),
-        });
         let mut own = [&p.root, &p.checkout, &p.state, &p.worktrees]
             .map(Clone::clone)
             .to_vec();
         own.extend(["/tmp", "/var/tmp", "/dev/shm"].map(PathBuf::from));
         own.push(std::env::temp_dir());
         Rules {
-            programs: programs.collect(),
+            programs: p.programs.clone(),
             red,
             known,
             own,

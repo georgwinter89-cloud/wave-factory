@@ -116,6 +116,43 @@ fn a_wave_without_any_name_does_not_blame_the_desk() {
     assert_eq!(all[2..], [is("Late", "desk"), is("Named", "build PA")]);
 }
 
+/// The page offers whoever stands in a file's `by`, and asks for the changes of that one.
+#[test]
+fn the_desk_and_nobody_can_be_chosen_like_an_agent() {
+    let m = Made::new();
+    let root = m.d.root();
+    let pa = m.worktree("lane/PA-002-search", "main");
+    note(&m, &pa, 20, "Built", "");
+    m.write(&pa, "Built.md", "y\n");
+    commit(&pa, 900, "Late", "");
+    note(&m, &root, 30, "Decided", "");
+    let ctx = m.wave(&[worker(1, "build PA", 0, 50)], false);
+    let of = |id: Option<&str>| {
+        let (_, v) = m.ask(&ctx, None, id);
+        let all = v["changes"].as_array().unwrap().iter();
+        all.map(|c| c["subject"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let (list, _) = m.ask(&ctx, None, None);
+    assert_eq!(file(&list, "Built.md")["by"], json!(["a0000001", ""]));
+    assert_eq!(file(&list, "Decided.md")["by"], json!(["desk"]));
+    assert_eq!(of(None), ["Built", "Decided", "Late"]);
+    assert_eq!(of(Some("a0000001")), ["Built"]);
+    assert_eq!(of(Some("desk")), ["Decided"]);
+    assert_eq!(of(Some("")), ["Late"]);
+
+    // An empty name in the address is no missing one.
+    let s = super::server::of_ctx(&m.d, ctx);
+    let subjects = |ask: &str| {
+        let v = s.json(&format!("/api/changes?run={RUN}&{ask}"));
+        let all = v["changes"].as_array().unwrap().iter();
+        all.map(|c| c["subject"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(subjects("id="), ["Late"]);
+    assert_eq!(subjects("id=desk"), ["Decided"]);
+}
+
 #[test]
 fn a_file_of_the_desk_is_in_the_list_and_has_its_patch() {
     let m = Made::new();
@@ -127,7 +164,7 @@ fn a_file_of_the_desk_is_in_the_list_and_has_its_patch() {
     let (list, v) = m.ask(&ctx, Some("factory/OPEN.md"), None);
     assert_eq!(
         file(&list, "factory/OPEN.md"),
-        &json!({ "path": "factory/OPEN.md", "added": 1, "removed": 0, "by": [], "open": false, "time": T0 + 10_000 })
+        &json!({ "path": "factory/OPEN.md", "added": 1, "removed": 0, "by": ["desk"], "open": false, "time": T0 + 10_000 })
     );
     let c = &v["changes"][0];
     assert_eq!(

@@ -57,13 +57,6 @@ fn records_in(state: &Path) -> usize {
     std::fs::read_dir(folder_in(state)).map_or(0, |files| files.count())
 }
 
-/// The state folder of the project around `folder`, for programs that run as those of `w`.
-fn state_in(w: &World, folder: &Path) -> PathBuf {
-    let ran = w.run_in(folder, &["config", "--json"]).expect(0, &[]);
-    let config: Value = serde_json::from_str(&ran.out).unwrap();
-    config["state"].as_str().unwrap().into()
-}
-
 /// A program of the wave that runs in `folder`, in a session that was started for the project `w`.
 fn started_for(w: &World, folder: &Path) -> Command {
     let mut command = bare(w, folder, "echo x");
@@ -91,7 +84,7 @@ fn the_record_goes_to_the_project_the_program_runs_in() {
             lane.to_str().unwrap(),
         ],
     );
-    let (of_first, of_second) = (state_in(&first, &first.root), state_in(&first, &lane));
+    let (of_first, of_second) = (first.state_in(&first.root), first.state_in(&lane));
     assert_ne!(of_first, of_second);
     let run = |folder: &Path| {
         let ran = ran(&mut started_for(&first, folder)).expect(0, &["x\n"]);
@@ -120,7 +113,7 @@ fn the_record_goes_to_the_project_the_program_runs_in() {
 #[test]
 fn where_git_cannot_tell_the_project_no_record_is_kept() {
     let (first, second) = (World::new(PLAIN), World::new(PLAIN));
-    let (of_first, of_second) = (first.state(), state_in(&first, &second.root));
+    let (of_first, of_second) = (first.state(), first.state_in(&second.root));
     let refused = |command: &mut Command| {
         let ran = ran(command).expect(0, &["no record of this test program is kept"]);
         assert_eq!(ran.out, "x\n");
@@ -157,7 +150,7 @@ fn a_config_that_only_the_worktree_has_names_the_project() {
         ],
     );
     w.git(&w.root, &["rm", "--quiet", "wave-factory.toml"]);
-    let state = state_in(&w, &lane);
+    let state = w.state_in(&lane);
     let mut command = bare(&w, &lane, "echo x");
     ran(command.env("WAVE_FACTORY_WAVE", WAVE)).expect(0, &[]);
     assert_eq!(records_in(&state), 1, "{}", state.display());
@@ -179,7 +172,7 @@ fn in_a_gate_the_record_goes_to_the_gate_s_project() {
     w.fake("probe", &format!("exec '{PROGRAM}' slot echo tested"));
     w.run(&["gate", "a", "--wave", WAVE]).expect(0, &["GREEN"]);
     assert_eq!(records_in(&w.state()), 1);
-    assert_eq!(records_in(&state_in(&w, &other.root)), 0);
+    assert_eq!(records_in(&w.state_in(&other.root)), 0);
 }
 
 #[test]

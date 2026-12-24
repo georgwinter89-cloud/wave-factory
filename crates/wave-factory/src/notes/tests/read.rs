@@ -180,6 +180,8 @@ fn a_number_that_a_proposal_names_has_one_form() {
         "rule 7 or 8",
         "rule 7, first of",
         "rule 7,first of A",
+        "rule 7, first of A <!-- x -->",
+        "rule 7, first of A\n\n  ```\n  x\n  ```",
         "rule 18446744073709551615",
         "rule 7\n  Was: rule 8",
     ] {

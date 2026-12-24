@@ -1,6 +1,6 @@
 //! Secrets go before a text is kept: a test prints whatever it works with.
 
-use crate::secrets::{HIDDEN, Patterns, Writing};
+use crate::secrets::{HIDDEN, Patterns, Trail, Writing};
 use std::sync::OnceLock;
 
 /// Kept of a test's name.
@@ -12,14 +12,23 @@ pub struct Hidden {
     pub is_key: bool,
 }
 
+fn patterns() -> &'static Patterns {
+    static PATTERNS: OnceLock<Patterns> = OnceLock::new();
+    PATTERNS.get_or_init(|| Patterns::new(&[], &[]).expect("the scan's own patterns"))
+}
+
+/// Whether a private key without a first line ends in this line, the next one of a text that `trail` goes along with. Gives
+/// the `at` of the line that it began in.
+pub fn end_of_key(trail: &mut Trail, line: &str, at: usize) -> Option<usize> {
+    let key = patterns().end_of_key(trail, line, || at.to_string())?;
+    Some(key.place.parse().expect("the number put there"))
+}
+
 /// One line without what looks like a secret. It has to be the whole line: a token that was cut is not found any more.
 pub fn hide(line: &str) -> Hidden {
-    static PATTERNS: OnceLock<Patterns> = OnceLock::new();
-    let patterns =
-        PATTERNS.get_or_init(|| Patterns::new(&[], &[]).expect("the scan's own patterns"));
     let mut text = line.to_string();
     let mut is_key = false;
-    for hit in patterns.secrets(line, Writing::Text).iter().rev() {
+    for hit in patterns().secrets(line, Writing::Text).iter().rev() {
         // The key itself may stand on the same line, with its line ends written as \n.
         let is_begin = hit.opens_a_key();
         let end = if is_begin { text.len() } else { hit.at.end };

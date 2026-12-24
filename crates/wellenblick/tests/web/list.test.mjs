@@ -204,6 +204,18 @@ test('of runs without names the newest one counts, in whatever order they come',
   assert.match(p.rows.textContent, /^redpages only counted: 7 green, 2 red.*3 · red 1×$/)
 })
 
+test('a run that only counted its tests is made up for by the next green one, also when it got through a crash itself', async () => {
+  const counted = (over) => runOf({ names: false, ignored: 0, ...over })
+  const first = async (...runs) => (await opened({ runs, tests: [] })).names()[0]
+  assert.match(await first(counted({ start: 1800, exit: 101, passed: 7, failed: 2 }), counted({ start: 1900, passed: 1 })), /only counted: 1 green, 0 red/)
+  // The red one got through what had crashed, so nothing but itself is open then.
+  assert.match(await first(
+    runOf({ start: 1700, exit: 134, passed: 5, ignored: 0, complete: false, total: 10 }),
+    counted({ start: 1800, exit: 101, passed: 9, failed: 1, complete: true, total: 10, whole: true }),
+    counted({ start: 1900, passed: 1, complete: true, total: 1 }),
+  ), /only counted: 1 green, 0 red/)
+})
+
 test('a run that says whether it is complete makes up for a crash only when it is, and only a later one', async () => {
   const crashed = runOf({ exit: 134, passed: 5, ignored: 0, complete: false, total: 48, running: [] })
   const after = (over) => runOf({ start: 1900, ignored: 0, whole: true, passed: 3, running: [], ...over })

@@ -4,32 +4,8 @@ import test from 'node:test'
 import { settings } from './answers.mjs'
 import { reply, settle } from './browser.mjs'
 import { computer } from './common.mjs'
-import { serve } from './served.mjs'
+import { done, opened } from './settings.mjs'
 
-// The page with the settings open; `get` and `post` are what the server says.
-async function opened({ get = () => settings(), post = () => reply(500), machine = computer(), lang = 'en' } = {}) {
-  const says = { get, post }
-  const p = await serve({ live: true, lang, say: { '/api/settings': (q, options) => (options ? says.post(JSON.parse(options.body), options) : says.get()) } })
-  p.streams[0].say('machine', machine)
-  await p.show({ view: 'settings' })
-  const [nav, main, foot] = p.$('large-body').children
-  const button = (at) => p.find(p.$('large-body'), { at })
-  return Object.assign(p, {
-    says, nav, main, foot, button,
-    slider: [...p.all(main, {})].find((e) => e.tagName === 'INPUT' && e.attrs.type === 'range'),
-    message: () => p.find(main, { cls: 'card' }).textContent,
-    deltas: () => [...p.all(foot, { cls: 'delta' })].map((d) => d.textContent),
-    news: () => (p.find(foot, { cls: 'card' }) || { textContent: '' }).textContent,
-    canSave: () => !('disabled' in button('save').attrs),
-    sent: () => p.asked.filter((a) => a.body).map((a) => a.body),
-    drag: async (gb) => { const s = [...p.all(main, {})].find((e) => e.attrs.type === 'range'); s.value = String(gb); s.heard.input({ target: s }); await settle() },
-  })
-}
-// The answer to a save that did all of it.
-const done = (body, over) => ({
-  ...settings(over), said: [], uncommitted: Object.keys(body.project).length > 0,
-  done: [...Object.keys(body.machine), ...Object.keys(body.project), ...body.protect, ...body.unprotect],
-})
 const off = (e) => 'disabled' in e.attrs || e.disabled === true
 
 test('the memory limit: what it means, and both warnings', async () => {
@@ -124,71 +100,6 @@ test('commands and devices are changed, added and removed as whole lists', async
   ])
   await p.click(p.button('save'))
   assert.deepEqual(p.sent()[0].project, { precheck: [{ name: 'clippy', run: 'cargo clippy --all-targets' }], devices: [{ name: 'pi', note: 'on the shelf' }] })
-})
-
-test('when somebody else changed the files, it says what, and keeps the input', async () => {
-  const p = await opened({ post: () => reply(409, { error: 'changed' }) })
-  await p.drag(24)
-  await p.click(p.button('tab.project'))
-  await p.click(p.button('precheck.1'))
-  await p.type(p.button('edit.text'), 'mine')
-  p.says.get = () => settings({ machine: { slots: 8 }, project: { precheck: [{ name: 'clippy', run: 'cargo clippy' }] }, seen: { machine: 'm2', project: 'p2' } })
-  await p.click(p.button('save'))
-  assert.match(p.news(), /changed the settings in the meantime.*Places: 20 → 8.*format: cargo fmt --check → –.*your input is still here/)
-  assert.deepEqual(p.deltas(), ['Memory: 32 GB → 24 GB'])
-  await p.click(p.find(p.main, { text: 'Take over' }))
-  assert.deepEqual(p.deltas().at(-1), 'Quick checks: clippy: cargo clippy → clippy: mine', 'the entry is found again where it stands now')
-  p.says.post = (body) => done(body, { machine: { slots: 8, ...body.machine }, project: body.project })
-  await p.click(p.button('save'))
-  assert.deepEqual(p.sent()[1].seen, { machine: 'm2', project: 'p2' })
-  assert.match(p.news(), /^Saved/)
-})
-
-// The page after a save that was refused because the file has changed: `old` stood in it, the owner did `act`, `now` stands there.
-async function meanwhile(old, act, now) {
-  const p = await opened({ get: () => settings({ project: { programs: old } }), post: () => reply(409, { error: 'changed' }) })
-  await p.click(p.button('tab.project'))
-  const edit = async (at, field, text) => { await p.click(p.button(at)); await p.type(p.button('edit.' + field), text) }
-  const take = () => p.click(p.find(p.main, { text: 'Take over' }))
-  await act({ ...p, edit, take })
-  p.says.get = () => settings({ project: { programs: now }, seen: { machine: 'm1', project: 'p2' } })
-  await p.click(p.button('save'))
-  return Object.assign(p, { take, again: async () => { await p.click(p.button('save')); return p.sent().at(-1).project.programs } })
-}
-
-test('a list that somebody else changed too keeps their changes: only what the owner changed is put on top', async () => {
-  const blender = { name: 'Blender', note: 'draws pictures', command: 'blender' }, jq = { name: 'jq', note: '' }
-  const five = { ...blender, command: 'blender-5' }, rg = { name: 'rg', note: 'searches' }
-  // Another entry was edited.
-  const p = await meanwhile([blender, jq], async ({ edit, take }) => { await edit('programs.1', 'text', 'reads JSON'); await take() }, [five, jq, rg])
-  assert.match(p.news(), /Programs: Blender: draws pictures \(command: blender\) → Blender: draws pictures \(command: blender-5\)/)
-  assert.deepEqual(p.deltas(), ['Programs: jq → jq: reads JSON'])
-  assert.deepEqual(await p.again(), [five, { name: 'jq', note: 'reads JSON' }, rg])
-  // The same entry, also under another name.
-  const same = await meanwhile([blender, jq], async ({ edit, take }) => { await edit('programs.0', 'text', 'renders'); await take(); await edit('programs.0', 'name', 'Blender 5'); await take() }, [five, jq])
-  assert.deepEqual(await same.again(), [{ name: 'Blender 5', note: 'renders', command: 'blender-5' }, jq])
-  // Both changed one field: the owner's words count, and the foot says what they replace.
-  const both = await meanwhile([blender], async ({ edit, take }) => { await edit('programs.0', 'text', 'mine'); await take() }, [{ ...five, note: 'theirs' }])
-  assert.deepEqual(both.deltas(), ['Programs: Blender: theirs → Blender: mine'])
-  // Taken out, by the owner and by somebody else.
-  const out = await meanwhile([blender, jq], async (page) => { await page.click(page.button('programs.0')); await page.click(page.find(page.main, { text: 'Remove' })) }, [five, jq, rg])
-  assert.deepEqual(await out.again(), [jq, rg])
-  const gone = await meanwhile([blender, jq], async ({ edit, take }) => { await edit('programs.1', 'text', 'reads JSON'); await take() }, [rg])
-  assert.deepEqual(await gone.again(), [rg, { name: 'jq', note: 'reads JSON' }], 'what the owner wrote is not lost, and Blender does not come back')
-  // Both entered the same program: what the owner left empty is no change.
-  const twice = await meanwhile([jq], async ({ edit, take }) => { await edit('programs.add', 'name', 'Blender'); await take(); await edit('programs.add', 'name', 'rg'); await take() }, [jq, five])
-  assert.deepEqual(await twice.again(), [jq, five, { name: 'rg', note: '' }])
-})
-
-test('an entry that is still being typed goes on from what the file holds by then', async () => {
-  const blender = { name: 'Blender', note: 'draws pictures', command: 'blender' }, now = { name: 'Blender', note: 'draws', command: 'blender-5' }
-  const p = await meanwhile([blender], async ({ edit, click, button }) => {
-    await click(button('jobs4'))
-    await edit('programs.0', 'name', 'Blender 5')
-  }, [now])
-  assert.deepEqual([p.button('edit.name').value, p.button('edit.text').value], ['Blender 5', 'draws'])
-  await p.take()
-  assert.deepEqual(await p.again(), [{ name: 'Blender 5', note: 'draws', command: 'blender-5' }])
 })
 
 test('a value the server refuses is named, and nothing is lost', async () => {
@@ -356,27 +267,6 @@ test('the automatic number of cores is the one the server names, and without one
   assert.match(await about(5), /, here 5\.$/)
   assert.match(await about(7), /, here 7\.$/)
   assert.match(await about(undefined), /cores\.$/)
-})
-
-test('what somebody else has set to the same meanwhile is no change any more', async () => {
-  const p = await opened({ post: () => reply(409, { error: 'changed' }) })
-  await p.drag(24)
-  await p.click(p.button('slots-1'))
-  await p.click(p.button('project./home/x/trial'))
-  await p.click(p.button('project./home/x/paper boat'))
-  await p.click(p.button('project./home/x/notes'))
-  p.says.get = () => {
-    const s = settings({ machine: { memory_gb: 24 }, seen: { machine: 'm2', project: 'p1' } })
-    const [, boat, trial] = s.machine.projects
-    Object.assign(trial, { protected: true })
-    Object.assign(boat, { protected: false })
-    return s
-  }
-  await p.click(p.button('save'))
-  assert.deepEqual(p.deltas(), ['Places: 20 → 19', 'notes: protected → without protection'])
-  await p.click(p.button('reserve_gb1'))
-  await p.click(p.button('save'))
-  assert.deepEqual(p.sent()[1], { seen: { machine: 'm2', project: 'p1' }, machine: { slots: 19, reserve_gb: 3 }, project: {}, protect: [], unprotect: ['/home/x/notes'] })
 })
 
 test('when the new state cannot be read, that is said and the known one stays', async () => {

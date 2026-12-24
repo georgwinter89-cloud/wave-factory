@@ -1,5 +1,5 @@
 use super::rules;
-use crate::redact::cap;
+use crate::redact::{Redactor, cap};
 use crate::secrets::{HIDDEN, is_secret_file, touches};
 
 /// Tokens are put together here, so that no scanner takes this file for a leak.
@@ -300,4 +300,18 @@ fn commands_that_print_secrets_are_known() {
     ] {
         assert!(!touches(cmd), "{cmd}");
     }
+}
+
+/// Line by line nothing of it looks like a secret.
+#[test]
+fn a_private_key_without_its_first_line_is_hidden_and_not_committed() {
+    let red = Redactor::default();
+    let full = format!("{}\n", "a1B2c3D4".repeat(8));
+    let end = format!("{0}END PRIVATE {1}{0}", "-----", "KEY");
+    let text = format!("the file:\n{}MIIE==\n{end}\ntwo", full.repeat(3));
+    assert!(red.holds_hidden(&text));
+    assert_eq!(red.redact(&text), "the file:\n•••\ntwo");
+    assert!(!red.holds_hidden(&text.replace(&end, "the end")));
+    // Only a key goes over several lines: these say nothing.
+    assert!(!red.holds_hidden("the password:\na1b2c3d4e5f6\n"));
 }

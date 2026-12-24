@@ -351,3 +351,25 @@ fn line_by_line_a_key_without_a_first_line_is_named_by_its_first_full_one() {
         );
     }
 }
+
+/// A list of check sums in one line has thousands of places where a key may begin. A copy of the line for each of them would
+/// take minutes.
+#[test]
+fn a_long_line_is_kept_once() {
+    let patterns = Patterns::new(&[], &[]).unwrap();
+    let entry = format!("{}  name\\n", "0a1b2c3d".repeat(8));
+    let end = mark("END", &format!("PRIVATE {}", "KEY"));
+    for text in [entry.repeat(500), format!("{entry}{end} ").repeat(500)] {
+        let kept = std::cell::Cell::new(0);
+        let mut trail = Trail::default();
+        for text in [&text, &line(1, 64)] {
+            let place = || {
+                kept.set(kept.get() + 1);
+                String::new()
+            };
+            assert_eq!(patterns.end_of_key(&mut trail, text, place), None);
+        }
+        // The full line below it is one more place.
+        assert!(kept.get() <= 2, "{}", kept.get());
+    }
+}

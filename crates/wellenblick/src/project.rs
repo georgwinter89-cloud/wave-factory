@@ -5,22 +5,13 @@ use crate::git;
 use crate::say::{Key, Say};
 use std::path::{Path, PathBuf};
 use toml::Table;
-use wave_factory::config::FILE as CONFIG;
+use wave_factory::config::{FILE as CONFIG, Program};
 use wave_factory::project::{folder_with_config, main_checkout, plain, state_dir};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Device {
     pub name: String,
     pub note: String,
-}
-
-/// A program of the project that agents use, and that is no shared device.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Program {
-    pub name: String,
-    pub note: String,
-    /// How it is called; none when it is like its name.
-    pub command: Option<String>,
 }
 
 /// A named command of the config: a quick check or a step of the gate.

@@ -138,6 +138,18 @@ test('a program that was taken out of the config goes, and a changed config chan
   assert.equal(p.$('project').textContent, 'other')
 })
 
+test('a new word for a device and a new check reach the board, each for itself', async () => {
+  const p = await live()
+  p.get('A.was = A.board')
+  p.s.say('info', config([], { devices: [{ name: 'device0', note: 'in the cellar' }] }))
+  assert.equal(p.get("A.board.L.parts.get('m:dev-device0').note"), 'in the cellar')
+  assert.ok(p.get('A.was === A.board'), 'only words have changed')
+  const gate = await live({ info: { gate_b: false } })
+  assert.ok(!gate.get("A.board.L.parts.has('g:B')"))
+  gate.s.say('info', config([], { gate_b: true }))
+  assert.ok(gate.get("A.board.L.parts.has('g:B')"))
+})
+
 test('what the config got while no stream was open is asked for when one opens', async () => {
   const p = await live({ seen: noticed('ffmpeg') })
   p.page.info = config([{ name: 'ffmpeg', note: 'cuts films' }])

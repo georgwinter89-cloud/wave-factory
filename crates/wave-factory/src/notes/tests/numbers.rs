@@ -58,8 +58,9 @@ fn every_rule_that_goes_leaves_a_gap_and_comes_back_byte_for_byte() {
     let single = "# R\n\n**A**\n\n1. **a.** x\n";
     let headed = "# R\n1. **a** x\n\n2. **b** x\n\n3. **c** x\n";
     let below_it = "# R\n\n**A**\n1. **a** x\n\n2. **b** x\n\n3. **c** x\n";
+    let set_off = "# R\n\n**A**\n\n1. **a** x\n2. **b** x\n3. **c** x\n";
     for file in [
-        RULES, LOOSE, template, tight, bare, spaced, mixed, single, headed, below_it,
+        RULES, LOOSE, template, tight, bare, spaced, mixed, single, headed, below_it, set_off,
     ] {
         for text in shapes(file) {
             // Where the kind of line end changes, a line gets that of its neighbour: see
@@ -138,12 +139,30 @@ fn orders<T: Copy>(all: &[T]) -> Vec<Vec<T>> {
 #[test]
 fn a_group_gets_its_rules_back_whatever_went_and_came_first() {
     let template = include_str!("../../../templates/BUILD-RULES.md");
+    // One empty line for each rule that is away, wherever they belong.
+    let loose = "**A**\n\n1. **a** x\n\n2. **b** x\n\n3. **c** x\n\n4. **d** x\n\n5. **e** x\n";
+    let more = "1. **z** x\n\n2. **y** x\n\n3. **w** x\n\n4. **v** x\n\n**A**\n\n5. **a** x\n\n6. **b** x\n\n7. **c** x\n\n8. **d** x\n";
+    let not_set_off = more.replace("**A**\n\n", "**A**\n");
     // Two groups that lose all their rules.
     let small = "**A**\n1. **a** x\n2. **b** x\n**B**\n3. **c** x\n4. **d** x\n**C**\n5. **e** x\n";
     for (file, starts) in [
         (RULES, vec![3, 10, 11]),
         (template, vec![10, 11, 15]),
         (small, vec![1, 2, 3, 4]),
+        // All but the first one name no group.
+        (
+            "**A**\n1. **a** x\n**B**\n2. **b** x\n3. **c** x\n4. **d** x\n",
+            vec![2, 3, 4],
+        ),
+        (LOOSE, vec![2, 3, 12]),
+        (loose, vec![2, 3]),
+        (loose, vec![1, 2, 3]),
+        (loose, vec![3, 4, 5]),
+        (more, vec![1, 2, 3]),
+        (more, vec![3, 4, 5, 6]),
+        (more, vec![5, 6, 7]),
+        (more, vec![6, 7, 8]),
+        (&not_set_off, vec![5, 6, 7]),
     ] {
         let orders = orders(&starts);
         for down in &orders {
@@ -188,10 +207,8 @@ fn a_number_written_by_hand_has_its_place_as_well() {
     let (_, group, new) = place("rule 6, first of B", text);
     assert_eq!(group.as_deref(), Some("B"));
     assert!(new.contains("**B**\n\n6. **n** x\n7. **c** x"), "{new}");
-    // The group is gone, or no longer where the number belongs.
-    for was in ["rule 6, first of C", "rule 6, first of A"] {
-        assert_eq!(place(was, text).1.as_deref(), Some("A"), "{was}");
-    }
+    // The group is no longer where the number belongs.
+    assert_eq!(place("rule 6, first of A", text).1.as_deref(), Some("A"));
     let (_, group, new) = place("rule 1", text);
     assert_eq!(group.as_deref(), Some("A"));
     assert!(new.starts_with("**A**\n\n1. **n** x\n2. **a** x"), "{new}");
@@ -272,10 +289,31 @@ fn a_comment_beside_the_old_number_is_not_lost() {
         ),
     ] {
         let text = format!("## Proposed build rules\n{entry}");
-        let Err(Refusal::Unfit(why)) = take_up(&text, 2, "1. **a** x\n") else {
+        let Err(Refusal::Unfit(why)) = take_up(&text, 2, "1. **a** x\n**Tests**\n") else {
             panic!("the comment is lost: {entry}");
         };
         assert!(why.starts_with(&format!("line {line} stands ")), "{why}");
+    }
+    // Words behind the group's name are not the name.
+    let held = "**Code**\n1. **a** x\n\n**Tests**\n12. **t** x\n";
+    for (entry, why) in [
+        (
+            "rule 10, first of Tests <!-- ask Kim before this comes back -->",
+            "no entry that can be changed",
+        ),
+        (
+            "rule 10, first of Tests\n\n  ```\n  code\n  ```",
+            "no entry that can be changed",
+        ),
+        (
+            "rule 10, first of Tests\n  Only when Kim has agreed.",
+            "`**Tests Only when Kim has agreed.**`",
+        ),
+        ("rule 10, first of Test", "`**Test**`"),
+    ] {
+        let text = format!("## Proposed build rules\n- **A.** a\n  Was: {entry}\n");
+        let said = take_up(&text, 2, held).unwrap_err().to_string();
+        assert!(said.contains(why), "{said}");
     }
     // One that is set in stays with the rule.
     let text =

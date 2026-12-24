@@ -64,19 +64,21 @@
 - In a protected project a runner, a wrapper or compiler flags given with `cargo --config` count as they do for cargo alone, and
   a doc test gets the runner of its target.
 - A build that is paused (Ctrl-Z) while it is the first in the queue no longer holds up everybody behind it.
-- The secret scan knows a private key as a whole and no longer only its first line, and finds one whose first line is missing.
-- Wellenblick has a card for every program that the project names, and one for a program that a wave calls often without being
-  named. The settings change the list. The desk and the locks open a panel of their own, and `factory/SPEC.md` is on the board.
-- Wellenblick shows the running wave beside the one that waits, each with its goal and the full task of its lanes. A rule of
-  `BUILD-RULES.md` keeps its number, a proposal says which rule it replaces, and the rules say when they reach the agents.
+- The secret scan knows a private key as a whole and no longer only its first line, and finds one whose first line is missing. The
+  records of tests and Wellenblick hide such a one as well.
+- Wellenblick has a card for every program that the project names, and one for a program that a wave calls again and again without
+  being named; `wellenblick --programs` lists the latter. The settings change the list and say how many jobs `0` means. The desk
+  and the locks open a panel of their own, with how long a lock is held, and `factory/SPEC.md` is on the board.
+- Wellenblick takes a changed `wave-factory.toml` over without a new start. Notes and pictures open faster.
+- Wellenblick shows the wave that is being built beside the next one, each with its goal and the full task of its lanes. A proposal
+  says which rule it replaces, and the rules say when they reach the agents.
 - Wellenblick says why a project without protection has no tests. A test program that crashed, or that a test ended before the
-  others had run, stays red until a complete run got through, and names the test that ran, where that is known.
-- Wellenblick's settings keep what somebody else changed in the same list meanwhile, and put only the owner's own change on top.
-- Wellenblick lists the changes of one agent, of the desk, or of nobody known, and says so while a picture loads.
-- Wellenblick has a machine for each program of the project and for one that a wave calls again and again, and `wellenblick --programs`
-  lists the latter. It takes a changed `wave-factory.toml` over without a new start. It shows the goal and the tasks of the wave that is
-  being built beside the next one, the desk's own commits among the changes, since when a lock is held, and how far a test
-  program got that crashed. Its settings have the programs and say how many jobs `0` means. Notes and pictures open faster.
+  others had run, stays red until a complete run got through; it says how far it got and names the test that ran, where that is
+  known.
+- Wellenblick's settings keep what somebody else changed in the same list meanwhile, and put only the owner's own change on top,
+  also when the list could not be read in between.
+- Wellenblick shows the desk's own commits among the changes, lists the changes of one agent, of the desk, or of nobody known, and
+  says so while a picture loads.
 
 ## 0.1.0
 

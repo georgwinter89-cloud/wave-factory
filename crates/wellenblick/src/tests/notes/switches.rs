@@ -179,10 +179,9 @@ fn a_rule_goes_into_the_other_file_and_comes_back() {
     );
     let v = page.click(&c["undo"]);
     assert_eq!((&v["changes"], &v["said"]), (&json!([]), &json!([])));
-    // The library may note the number that the rule had for a moment.
-    let bare = |text: &String| text.replace("\n  Was: rule 3\n", "\n");
-    let texts: Vec<_> = page.texts().iter().map(bare).collect();
-    assert_eq!(texts, [SPEC, OPEN, RULES, WAVE]);
+    // It held for a moment, and nobody else gets the number that it had.
+    let kept = format!("{OPEN}  Was: rule 3\n");
+    assert_eq!(page.texts(), [SPEC, &kept, RULES, WAVE]);
 
     // One with others behind it goes, and nothing is told but the change itself.
     let cores = |v: &Value| {

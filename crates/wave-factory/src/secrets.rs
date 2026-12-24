@@ -12,7 +12,7 @@ use std::ops::Range;
 
 /// The shapes of the tokens the scan knows. A match counts only when it has a letter and a digit, unless the shape
 /// alone is proof.
-const SHAPES: [(&str, &str, bool); 7] = [
+const SHAPES: [(&str, &str, bool); 6] = [
     ("GitHub token", r"\bgh[pousr]_[A-Za-z0-9]{36,}", false),
     ("GitHub token", r"\bgithub_pat_[A-Za-z0-9_]{40,}", false),
     ("AWS access key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", true),
@@ -23,14 +23,9 @@ const SHAPES: [(&str, &str, bool); 7] = [
         false,
     ),
     ("Slack token", r"\bxox[abeoprs]-[A-Za-z0-9-]{10,}", true),
-    (
-        KEY,
-        r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----",
-        true,
-    ),
 ];
 
-/// What [`SHAPES`] calls the first line of a private key.
+/// The name of the pattern for a private key, which is more than one line and has no shape here.
 const KEY: &str = "private key";
 
 /// Stands for a value that was hidden.
@@ -158,18 +153,11 @@ impl Patterns {
             ))
         });
         Ok(Patterns {
-            // A key is more than the line that has its shape. It stays in the list because Wellenblick's own test reads there
-            // what the scan knows (crates/wellenblick/src/tests/long.rs).
             shapes: SHAPES
                 .iter()
-                .filter(|(name, ..)| *name != KEY)
                 .map(|(name, text, proof)| (name.to_string(), fixed(text), *proof))
                 .collect(),
-            keys: SHAPES
-                .iter()
-                .find(|(name, ..)| *name == KEY)
-                .map(|(_, begin, _)| Keys::new(begin).expect("a pattern of this file"))
-                .expect("it is in the list"),
+            keys: Keys::new(),
             forbidden: forbidden.collect::<Result<_, String>>()?,
             allowed: allow
                 .iter()

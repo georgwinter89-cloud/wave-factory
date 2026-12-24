@@ -3,8 +3,9 @@
 use super::GroupKind;
 use super::body::{Word, body, value_in};
 use super::lines::{Line, Span, outline};
-use super::rules::countable;
+use super::rules::{Numbered, countable};
 use super::words::spaced;
+use std::collections::BTreeSet;
 
 /// Between the number and the group, when the rule was the first one below the group's line.
 const FIRST_OF: &str = ", first of ";
@@ -16,6 +17,16 @@ pub struct Was {
     /// The group that the rule was the first one of. Once it is gone, nothing else tells whether its place is above or below
     /// the group's line.
     pub first_of: Option<String>,
+}
+
+/// A rule on its way back, and how many of its neighbours wait in OPEN.md as well.
+#[derive(Debug)]
+pub struct Back {
+    pub was: Was,
+    /// Those that belong between it and what stands above it now: its group's line, or the rule with the next lower number.
+    pub before: usize,
+    /// Those that belong between it and the rule with the next higher number.
+    pub after: usize,
 }
 
 pub const FORM: &str = "want `Was: rule <n>`, or `Was: rule <n>, first of <group>`";
@@ -35,7 +46,11 @@ impl Was {
             "" => None,
             rest => Some(spaced(rest.strip_prefix(FIRST_OF)?)),
         };
-        let is_named = first_of.as_ref().is_none_or(|group| !group.is_empty());
+        // A comment, a block of code or a list behind the name is somebody's words, and no name.
+        let is_name = |group: &String| {
+            !group.is_empty() && !["<!--", "```", "~~~"].iter().any(|no| group.contains(no))
+        };
+        let is_named = !rest.contains('\n') && first_of.as_ref().is_none_or(is_name);
         (number > 0 && is_named).then_some(Was { number, first_of })
     }
 
@@ -45,21 +60,51 @@ impl Was {
         format!("rule {}{group}", self.number)
     }
 
-    /// With its group, when the rule that was the first one there waits in OPEN.md as well. Its own line names none, because that
-    /// one still stood above it. `lower` is the next lower number that is in force: only what comes behind it can tell.
-    pub fn with_group(self, lines: &[Line], lower: usize) -> Was {
-        let own = |span: Span| {
+    /// With what the other proposals tell of its place among `all` that are in force. When the first rule of its group waits as
+    /// well, its own line names no group, because that one still stood above it.
+    pub fn coming_back(self, lines: &[Line], all: &[Numbered]) -> Back {
+        let read = |span: Span| {
             let body = body(lines, span, "", &[Word::Was]);
             Was::read(&body.field(Word::Was)?.text)
         };
-        let others = proposed(lines).into_iter().filter_map(own);
-        let between = others.filter(|w| lower < w.number && w.number < self.number);
-        let first = between
-            .filter(|w| w.first_of.is_some())
-            .max_by_key(|w| w.number);
-        Was {
-            number: self.number,
-            first_of: self.first_of.or(first.and_then(|w| w.first_of)),
+        let lower = all.iter().rfind(|rule| rule.number < self.number);
+        let higher = all.iter().find(|rule| rule.number > self.number);
+        let is_between = |w: &Was| {
+            lower.is_none_or(|rule| rule.number < w.number)
+                && higher.is_none_or(|rule| w.number < rule.number)
+        };
+        let others = proposed(lines).into_iter().filter_map(read);
+        let others: Vec<Was> = others.filter(is_between).collect();
+        let below = || others.iter().filter(|w| w.number < self.number);
+        let named = below().filter(|w| w.first_of.is_some());
+        let its_own = named.max_by_key(|w| w.number);
+        let its_own = its_own.and_then(|w| w.first_of.clone());
+        let first_of = self.first_of.or(its_own);
+        let group = lower.and_then(|rule| rule.group);
+        let start = if first_of.is_none() || group.map(|(_, name)| spaced(name)) == first_of {
+            0
+        } else {
+            // The group's line comes behind the lower one. Several rules can have been the first below it, each after the one
+            // before it had gone. Whatever stands above them all belongs to the group before.
+            let same = below().filter(|w| w.first_of == first_of);
+            same.map(|w| w.number).min().unwrap_or(self.number)
+        };
+        let count = |from: usize, to: usize| {
+            let numbers = others.iter().map(|w| w.number);
+            let own: BTreeSet<usize> = numbers.filter(|n| (from..to).contains(n)).collect();
+            own.len()
+        };
+        let (before, after) = (
+            count(start, self.number),
+            count(self.number + 1, usize::MAX),
+        );
+        Back {
+            was: Was {
+                number: self.number,
+                first_of,
+            },
+            before,
+            after,
         }
     }
 }

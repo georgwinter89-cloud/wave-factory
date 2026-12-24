@@ -470,9 +470,10 @@ Good to know:
 - A test that starts cargo has one slot for everything it does, however many compilers that are.
 - `cargo nextest` starts each test on its own, so each waits for a slot, and it counts the wait as the test's time: give its
   time limits some room.
-- A wrapper such as sccache, or a runner of your own, keeps working inside the slot. Only what a command sets with
-  `cargo --config` is not seen. Only C code that a build
-  script compiles no longer finds sccache by itself: set `CC="sccache cc"` for that.
+- A wrapper such as sccache, or a runner of your own, keeps working inside the slot, also one that a command sets with
+  `cargo --config`. Not seen are the `--config` of `cargo nextest`, an alias that `--config` itself sets, and what it sets for a
+  program that `cargo run` starts. C code that a build script compiles no longer finds sccache by itself: set
+  `CC="sccache cc"` for that.
 - What you start in a terminal of your own is not under the limit, with the exception of `wave-factory gate`,
-  `wave-factory precheck` and `wave-factory reds rerun`.
+  `wave-factory precheck`, `wave-factory reds rerun`, `wave-factory release dry` and `wave-factory release publish`.
 - It needs a Linux with systemd. Without it there is no memory limit, but the queue works.

@@ -63,15 +63,24 @@ pub fn waits(pid: &Path, go: &Path) -> String {
     format!("echo $$ > '{}'; {until}", pid.display())
 }
 
-/// A program that has a slot until `go` is there. It writes its number into the file `pid`.
+/// Shell words that compute until `go` is there. Whoever sleeps instead stands still for the queue, and after ten seconds the
+/// next one starts beside it: on a busy computer a test needs longer than that. They end with the test, too.
+pub fn computes(w: &World, go: &Path) -> String {
+    format!(
+        "while [ ! -e '{}' ] && [ -d '{}' ] && kill -0 {}; do :; done",
+        go.display(),
+        w.root.display(),
+        std::process::id()
+    )
+}
+
+/// A program that has a slot and works until `go` is there. It writes its number into the file `<name>.pid`.
 pub fn holds(w: &World, name: &str) -> (Child, PathBuf) {
     let at = |end: &str| w.dir.path().join(format!("{name}.{end}"));
-    let (pid, go) = (at("pid"), at("go"));
-    let script = waits(&pid, &go);
-    let child = spawn(
-        w.program(&w.root, &["slot", "sh", "-c", &script])
-            .env("WAVE_FACTORY_AGENT", name),
-    );
+    let go = at("go");
+    let script = format!("echo $$ > '{}'; {}", at("pid").display(), computes(w, &go));
+    let mut slot = w.program(&w.root, &["slot", "sh", "-c", &script]);
+    let child = spawn(slot.env("WAVE_FACTORY_AGENT", name));
     (child, go)
 }
 

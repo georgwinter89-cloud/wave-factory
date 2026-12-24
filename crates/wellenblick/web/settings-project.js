@@ -13,7 +13,6 @@ const secondOf = (list) => (listsOfThings.includes(list) ? 'note' : 'run');
 const MADE_OF = new WeakMap();
 const madeOf = (e) => (MADE_OF.has(e) ? MADE_OF.get(e) : e.name);
 const madeFrom = (entry, name) => { MADE_OF.set(entry, name); return entry; };
-const entryNamed = (list, name) => list.find((e) => e.name === name);
 
 // The owner's list `mine`, made of `old`, on top of `now`, which the file holds by now: only what the owner changed is put
 // into it, field by field. A list is saved as a whole, and would else bring back what somebody else has changed since.

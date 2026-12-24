@@ -201,8 +201,7 @@ impl Desk<'_> {
             how: p.how.as_ref().map(shown),
             says: p.says.as_ref().map(shown),
             core: p.core.as_ref().map(shown),
-            // The library reads no such number yet.
-            was: None,
+            was: p.was,
         }
     }
 

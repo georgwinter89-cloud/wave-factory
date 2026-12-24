@@ -361,6 +361,11 @@ fn only_the_projects_knowledge_files_are_banks() {
     assert_eq!(bank_of("factory/CONTRACTS.md"), Some("b:contracts"));
     assert_eq!(bank_of("factory/waves/001.json"), Some("b:waves"));
     assert_eq!(bank_of("/x/factory/SPEC.md"), Some("b:spec"));
+    // A file as a commit has it.
+    assert_eq!(bank_of("1a2b3c:factory/OPEN.md"), Some("b:open"));
+    assert_eq!(bank_of("main:tools/factory/OPEN.md"), Some("b:open"));
+    assert_eq!(bank_of("1a2b3c:AGENTS.md"), Some("b:agents"));
+    assert_eq!(bank_of("1a2b3c:docs/OPEN.md"), None);
     assert_eq!((bank_of("SPEC.md"), bank_of("/x/SPEC.md")), (None, None));
     assert_eq!(bank_of("docs/OPEN.md"), None);
     assert_eq!(bank_of("factory/src/main.rs"), None);

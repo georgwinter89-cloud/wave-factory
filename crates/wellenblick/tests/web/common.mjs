@@ -49,8 +49,8 @@ export function canvas() {
   return { ctx, texts, rects }
 }
 
-// What the Rust test wrote for this run: `keys.json`, `demo.json`, and the server's answers about the demo's notes: `notes.json`,
-// and `saved.json` after a click.
+// What the Rust test wrote for this run: `keys.json`, `demo.json`, and the server's answers about the demo: `info.json`, its
+// notes `notes.json`, and `saved.json` after a click.
 export const fixture = (name) => JSON.parse(readFileSync(join(process.env.WELLENBLICK_FIXTURES, name), 'utf8'))
 
 const LENSES = ['correctness', 'safety', 'tests', 'upkeep']
@@ -101,9 +101,12 @@ export const project = (devices = 1, full = true) => ({
   devices: Array.from({ length: devices }, (_, i) => ({ name: 'device' + i, note: 'on the shelf' })),
 })
 
-// The demo's project. The fixture holds the wave alone, so what its config names is written here, and never read from the
-// events: a call that is aimed at no card has to fail the demo's tests.
-export const demoProject = () => ({ ...project(0), devices: [{ name: 'pi', note: '' }], programs: [] })
+// The demo's project, with what its config names as the server tells it. It is never read from the events: a call that is aimed
+// at no card has to fail the demo's tests.
+export function demoProject() {
+  const { devices, programs } = fixture('info.json')
+  return { ...project(0), devices, programs }
+}
 
 // `n` programs of a config.
 export const programs = (n) => Array.from({ length: n }, (_, i) => ({ name: 'Program ' + i, note: 'draws pictures' }))

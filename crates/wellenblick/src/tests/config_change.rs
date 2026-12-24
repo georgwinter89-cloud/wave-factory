@@ -148,6 +148,8 @@ fn another_command_of_a_program_sorts_the_wave_anew() {
     o.says(&format!("{CONFIG}{}", program.replace("b5", "b6")));
     let sent = p.look(4);
     assert!(sent.contains(&"reload".to_string()), "{sent:?}");
+    // What the page knows of the project is old as well.
+    assert!(sent.contains(&"info".to_string()), "{sent:?}");
     assert_eq!(targets(&p), ["m:app-b5", "m:app-Blender"]);
 }
 

@@ -1,13 +1,11 @@
 //! The permissions that `init` proposes, held against the commands the workflow tells its agents to type. In a wave
 //! nobody sits there to answer a question, so a command that no rule fits stops its agent.
 
-use crate::harness::{PLAIN, World, lane, plugin_test, wave_file};
+use crate::harness::{PLAIN, World, commands_told, lane, wave_file};
 use regex_lite::{Captures, Regex, escape};
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 const BOARD: &str = "[[device]]\nname = \"board\"\nnote = \"on the shelf\"\n";
 
@@ -118,29 +116,20 @@ fn told(w: &World) -> BTreeSet<String> {
         .plan_file(&wave_file("001-parser", "full", lanes))
         .expect(0, &[])
         .out;
-    let mut node = Command::new("node")
-        .arg(plugin_test("commands.mjs"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut input = node.stdin.take().unwrap();
-    input.write_all(args.as_bytes()).unwrap();
-    drop(input);
-    let done = node.wait_with_output().unwrap();
-    assert!(done.status.success());
-    let lines = String::from_utf8(done.stdout).unwrap();
-    let command = |line: &str| -> String {
-        let line: Value = serde_json::from_str(line).unwrap();
-        line["command"].as_str().unwrap().into()
-    };
-    lines.lines().map(command).collect()
+    commands_told(&args).into_iter().collect()
 }
 
 fn holds(root: &str) {
     let w = World::named(root, &format!("{PLAIN}{BOARD}"));
     let rules = proposal(&w);
+    // Only a base that has rules has a command that shows them.
+    w.write("factory/BUILD-RULES.md", "# Build rules\n\n1. **a.** x\n");
+    w.commit("Agree on the rules");
     let told = told(&w);
+    assert!(
+        told.iter()
+            .any(|c| c.contains(" show ") && c.contains("BUILD-RULES"))
+    );
     let worktrees = w.root.parent().unwrap().join("parser-wt");
     assert!(told.len() > 30, "{told:?}");
     let mut asked = BTreeSet::new();

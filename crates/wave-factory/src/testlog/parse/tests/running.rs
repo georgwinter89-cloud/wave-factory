@@ -66,6 +66,12 @@ fn a_test_that_has_ended_is_not_named_when_the_next_name_is_hidden() {
     runs("test a ... hi\nok\n.test b ... ok\n.", None);
     runs("test a ... hi\nok.\n.test b ... ", None);
     runs("test a ... hi\nok.\n.test b ... ok\n.", None);
+    // The next test prints the word itself.
+    runs("test a ... hi\nok\n.test b ... my test here", None);
+    runs(
+        "test a ... hi\nok\n.test b ... starting test \nmore\n",
+        None,
+    );
 }
 
 #[test]

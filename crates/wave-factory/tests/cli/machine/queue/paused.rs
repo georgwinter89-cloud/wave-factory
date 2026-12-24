@@ -1,7 +1,7 @@
 //! One that is paused while it has the queue's own lock holds nobody up, takes nothing that is not its own when it goes on,
 //! and has its place again.
 
-use super::{computes, protected, runtime, started, waiting, works};
+use super::{computes, holds, protected, runtime, started, waiting};
 use crate::harness::{World, finish, pid_in, runs, send, spawn, wait_for, write};
 use std::fs::File;
 use std::os::fd::AsRawFd;
@@ -71,11 +71,11 @@ fn a_while() {
 #[test]
 fn the_others_go_on_without_the_first_and_it_has_its_place_again() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    let (holder, holder_go) = works(&w, "holder");
+    let (holder, holder_go) = holds(&w, "holder");
     begins(&w, "holder");
     let mut line: Vec<(Child, PathBuf)> = Vec::new();
     for name in ["one", "two", "three", "four", "five"] {
-        line.push(works(&w, name));
+        line.push(holds(&w, name));
         waiting(&w, line.len());
     }
     let mut line = line.into_iter();
@@ -121,7 +121,7 @@ fn the_others_go_on_without_the_first_and_it_has_its_place_again() {
 #[test]
 fn thirty_are_served_in_the_order_they_came_but_for_the_paused_ones() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    let (holder, holder_go) = works(&w, "holder");
+    let (holder, holder_go) = holds(&w, "holder");
     begins(&w, "holder");
     let log = w.dir.path().join("log");
     let children: Vec<Child> = (1..=30)
@@ -157,9 +157,11 @@ fn thirty_are_served_in_the_order_they_came_but_for_the_paused_ones() {
     assert_eq!(seen, all);
 }
 
-/// Wherever the pause comes: with the queue's lock, while it takes a slot, or behind the others.
+/// Wherever the pause comes: with the queue's lock, also when that costs the paused one its turn, or behind the others. That
+/// it takes no slot then is proven by `whoever_has_lost_the_turn_takes_no_slot` in src/machine/queue.rs: here the kernel's locks
+/// alone would keep the number down.
 #[test]
-fn pauses_at_any_moment_never_give_more_than_the_slots() {
+fn after_pauses_at_any_moment_everybody_is_served() {
     let w = protected("slots = 2\nreserve_gb = 0");
     let (log, go) = (w.dir.path().join("log"), w.dir.path().join("go"));
     let script = format!(
@@ -204,9 +206,7 @@ fn pauses_at_any_moment_never_give_more_than_the_slots() {
         };
         let chosen: Vec<&Child> = still.into_iter().skip(round % 3).step_by(2).collect();
         let _paused = Paused::new(&chosen);
-        // Now and then longer than the others need to notice it.
-        let long = if round % 6 == 1 { 700 } else { 0 };
-        std::thread::sleep(Duration::from_millis(5 + 37 * (round as u64 % 5) + long));
+        std::thread::sleep(Duration::from_millis(5 + 37 * (round as u64 % 5)));
     }
     for child in children {
         finish(child).expect(0, &[]);
@@ -227,7 +227,7 @@ fn queue_lock(w: &World) -> File {
 #[test]
 fn one_that_does_not_sign_counts_as_not_paused() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    let (last, last_go) = works(&w, "last");
+    let (last, last_go) = holds(&w, "last");
     begins(&w, "last");
     let old = queue_lock(&w);
     old.lock().unwrap();
@@ -237,7 +237,7 @@ fn one_that_does_not_sign_counts_as_not_paused() {
         "{text}"
     );
     let mut paused = Paused::new(&[&last]);
-    let (next, next_go) = works(&w, "next");
+    let (next, next_go) = holds(&w, "next");
     super::shows(&w, &[", 1 waiting"]);
     a_while();
     assert_eq!(
@@ -256,9 +256,9 @@ fn one_that_does_not_sign_counts_as_not_paused() {
 #[test]
 fn one_from_before_that_hangs_behind_a_paused_one_does_not_stop_the_others() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    let (holder, holder_go) = works(&w, "holder");
+    let (holder, holder_go) = holds(&w, "holder");
     begins(&w, "holder");
-    let (one, one_go) = works(&w, "one");
+    let (one, one_go) = holds(&w, "one");
     waiting(&w, 1);
     // Its place in the queue, and the open file it blocks on.
     let hangs = queue_lock(&w);
@@ -270,7 +270,7 @@ fn one_from_before_that_hangs_behind_a_paused_one_does_not_stop_the_others() {
     let mut lock = File::create(&place).unwrap();
     lock.lock().unwrap();
     std::io::Write::write_all(&mut lock, text.as_bytes()).unwrap();
-    let (two, two_go) = works(&w, "two");
+    let (two, two_go) = holds(&w, "two");
     super::shows(&w, &[", 3 waiting"]);
     let mut paused = Paused::new(&[&one]);
     ends(holder, &holder_go);

@@ -6,7 +6,7 @@ use super::change::{closed, comments_kept, edited, nothing_on, point_on, proven,
 use super::lines::{Line, Section, Span, ending, outline, scan};
 use super::placing::{below, is_blank, rule_taken_out, with_rule};
 use super::read::words;
-use super::rules::{countable, is_first_of_group, numbered, out_of_order, ruled};
+use super::rules::{countable, groups, is_first_of_group, numbered, out_of_order, ruled};
 use super::was::{Was, highest};
 use super::words::{spaced, wrapped};
 use super::{Group, GroupKind, Open, OpenPoint, Place, Refusal, Rule, open, rules};
@@ -217,6 +217,23 @@ fn in_order(lines: &[Line]) -> Result<(), Refusal> {
     }
 }
 
+/// Refuses a rule whose line `Was:` names a group that is not there. It may be more than a name: words that somebody wrote behind
+/// it would go with the line.
+fn has_group(lines: &[Line], was: &Was, line: usize) -> Result<(), Refusal> {
+    let Some(name) = &was.first_of else {
+        return Ok(());
+    };
+    if groups(lines)
+        .iter()
+        .any(|(_, group)| spaced(group) == *name)
+    {
+        return Ok(());
+    }
+    Err(unfit(format!(
+        "line {line} of OPEN.md: BUILD-RULES.md has no line `**{name}**`: put the group's name right, or take it out"
+    )))
+}
+
 /// Takes the proposed rule on this line of OPEN.md up into BUILD-RULES.md. One that held before gets its number and its place
 /// again. A new one, or one whose number somebody has given away, becomes the last, with a number that no rule ever had.
 pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchanged, Refusal> {
@@ -237,15 +254,13 @@ pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchang
     let its = body(&lines, span, "", words(kind));
     let was = its.field(Word::Was).and_then(|f| Was::read(&f.text));
     let was = was.filter(|was| numbers().all(|number| number != was.number));
-    if was.is_some() {
+    if let Some(was) = &was {
         in_order(&old)?;
+        has_group(&old, was, lines[its.fields[0].first].n)?;
     }
-    let was = was.map(|was| {
-        let lower = numbers().filter(|number| *number < was.number).max();
-        was.with_group(&lines, lower.unwrap_or(0))
-    });
-    let number = match &was {
-        Some(was) => was.number,
+    let back = was.map(|was| was.coming_back(&lines, &numbered(&old)));
+    let number = match &back {
+        Some(back) => back.was.number,
         None => {
             let last = numbers().chain(highest(&lines)).max().unwrap_or(0);
             let next = countable(&(last + 1).to_string());
@@ -263,7 +278,7 @@ pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchang
     )?;
     let piece = marked_anew(&bare, bare_span, "- ", &format!("{number}. "))?;
 
-    let (range, piece, group) = with_rule(rules_text, &piece, was.as_ref());
+    let (range, piece, group) = with_rule(rules_text, &piece, back.as_ref());
     let mut wanted_rules = rules(rules_text);
     let above = wanted_rules.rules.iter().rposition(|r| r.number < number);
     let new_rule = Rule {

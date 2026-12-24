@@ -56,7 +56,7 @@ struct FileInfo {
     path: String,
     added: Option<u64>,
     removed: Option<u64>,
-    /// The agents who changed it, in their order.
+    /// Who changed it, in their order, as [`Change::by`] calls them.
     by: Vec<String>,
     /// Also changed and not committed yet.
     open: bool,
@@ -101,6 +101,14 @@ struct Change<'a> {
     /// The file as the page knows it.
     path: String,
     at: At<'a>,
+}
+
+impl Change<'_> {
+    /// Who the page asks for to get this change: the agent's id, or for one without an agent what stands in `who`: the desk, a
+    /// name that no agent of the wave has, or nothing where nobody can say it.
+    fn by(&self) -> &str {
+        self.agent.as_deref().unwrap_or(&self.who)
+    }
 }
 
 /// What git has about a wave, and who may have done it.
@@ -226,7 +234,9 @@ impl Wave {
             add(&mut info.removed, c.file.removed);
             info.open |= matches!(c.at, At::Folder(_));
             info.time = info.time.max(c.time);
-            info.by.extend(c.agent.filter(|a| !info.by.contains(a)));
+            if !info.by.iter().any(|by| by == c.by()) {
+                info.by.push(c.by().to_string());
+            }
         }
         FileList {
             files: all.into_values().collect(),
@@ -234,17 +244,16 @@ impl Wave {
         }
     }
 
-    /// The changes of one file, of one agent, or of one agent to one file.
+    /// The changes of one file, of one agent, or of one agent to one file. `by` is what a file's `by` names, and also empty.
     pub fn patches(
         &self,
         red: &Redactor,
         src: &dyn Source,
         file: Option<&str>,
-        agent: Option<&str>,
+        by: Option<&str>,
     ) -> ChangeList {
-        let wanted = |c: &Change| {
-            file.is_none_or(|f| c.path == f) && agent.is_none_or(|a| c.agent.as_deref() == Some(a))
-        };
+        let wanted =
+            |c: &Change| file.is_none_or(|f| c.path == f) && by.is_none_or(|by| c.by() == by);
         let (mut out, mut size, mut cut) = (Vec::new(), 0, self.is_cut());
         let mut given = Given::default();
         for c in self.changes(red).into_iter().filter(wanted) {

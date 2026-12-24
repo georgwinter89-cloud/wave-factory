@@ -52,6 +52,22 @@ fn the_summary_of_nextest_tells_a_red_run_behind_a_pipe() {
             "{line}"
         );
     }
+    // It shows what a failed test printed, and the program's own sum in that. What comes behind the summary is another run.
+    let sum = |passed: u8, failed: u8| {
+        let word = if failed == 0 { "ok" } else { "FAILED" };
+        format!(
+            "test result: {word}. {passed} passed; {failed} failed; 0 ignored; 0 measured; 2 filtered out\n"
+        )
+    };
+    let said = format!(
+        "        FAIL [   0.003s] zz tests::b\n--- STDOUT:              zz tests::b ---\n\nrunning 1 test\n{}\
+         ------------\n     Summary [   0.005s] 3 tests run: 2 passed, 1 failed, 0 skipped\n",
+        sum(0, 1)
+    );
+    let o = judge(Kind::Test, &said, false);
+    assert_eq!((o.ok, o.pass, o.fail), (false, Some(2), Some(1)));
+    let o = judge(Kind::Test, &format!("{said}{}", sum(4, 0)), false);
+    assert_eq!((o.ok, o.pass, o.fail), (false, Some(6), Some(1)));
     for line in [
         "Summary [x] 3 files run: 2 passed, 1 failed",
         "Summary [x] 3 tests run: all failed",

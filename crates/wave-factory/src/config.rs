@@ -119,7 +119,7 @@ pub struct Device {
 }
 
 /// A program of the project that agents use, and that is no shared device.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Program {
     pub name: String,

@@ -28,6 +28,10 @@ const HEADERS: [&str; 7] = [
 /// Both lines have this, and hardly any other one.
 const DASHES: &str = "-----";
 
+/// The first line of a key, and the last one.
+const BEGIN: &str = r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----";
+const END: &str = r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----";
+
 #[derive(Debug)]
 pub struct Keys {
     begin: Regex,
@@ -58,12 +62,12 @@ pub struct Key {
 }
 
 impl Keys {
-    /// `begin` is the expression for the first line.
-    pub fn new(begin: &str) -> Result<Keys, regex_lite::Error> {
-        Ok(Keys {
-            begin: Regex::new(begin)?,
-            end: Regex::new(&begin.replace("BEGIN", "END"))?,
-        })
+    pub fn new() -> Keys {
+        let fixed = |text: &str| Regex::new(text).expect("a pattern of this file");
+        Keys {
+            begin: fixed(BEGIN),
+            end: fixed(END),
+        }
     }
 
     /// Where the text holds a private key, from its first line to its last. Line ends may also be written as `\n`, or be
@@ -260,7 +264,7 @@ impl Trail {
         let mut from = 0;
         for mark in keys.marks(line) {
             // One that is in this line as a whole is found there without a trail.
-            let is_new = self.takes(line, between(from, mark.at.start), &place);
+            let is_new = self.takes(line, between(from, mark.at.start));
             let before = std::mem::take(self);
             if mark.is_begin {
                 self.below = Some(Below::default());
@@ -269,12 +273,18 @@ impl Trail {
             }
             from = mark.at.end;
         }
-        self.takes(line, from..line.len(), &place);
+        // Kept once for a line: a long one can hold thousands of places where a key may begin.
+        if self.takes(line, from..line.len()) {
+            self.first = Some(Full {
+                place: place(),
+                line: line.into(),
+            });
+        }
         found
     }
 
-    /// Takes a part of a line. Whether what may be a key now begins in it.
-    fn takes(&mut self, line: &str, part: Range<usize>, place: impl Fn() -> String) -> bool {
+    /// Takes a part of a line. Whether what may be a key behind it began in it; `first` is then for the caller to set.
+    fn takes(&mut self, line: &str, part: Range<usize>) -> bool {
         let mut is_new = false;
         for unit in units(line, part) {
             let bare = &line[unit];
@@ -284,11 +294,8 @@ impl Trail {
             self.below = None;
             if self.rest.begins_with(bare) {
                 is_new = true;
-                self.first = Some(Full {
-                    place: place(),
-                    line: line.into(),
-                });
             } else if self.rest.full == 0 {
+                is_new = false;
                 self.first = None;
             }
         }

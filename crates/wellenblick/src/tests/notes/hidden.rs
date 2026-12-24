@@ -168,7 +168,7 @@ fn no_place_of_the_answer_shows_what_is_hidden() {
 #[test]
 fn every_switch_works_beside_what_is_hidden_and_shows_none_of_it() {
     let page = page();
-    let before = texts(&page);
+    let mut before = texts(&page);
     let v = page.state();
     let mark = |place: &str| v.pointer(place).unwrap()["mark"].clone();
     let wave = |word: &str, with: Value| {
@@ -228,10 +228,11 @@ fn every_switch_works_beside_what_is_hidden_and_shows_none_of_it() {
             v = page.click(&v["changes"][0]["undo"]);
             is_clean(&v);
         }
-        // The library may note the number that a rule had for a moment.
-        let bare = |text: &String| text.replace("\n  Was: rule 2\n", "\n");
-        let after: Vec<_> = texts(&page).iter().map(bare).collect();
-        assert_eq!((&v["changes"], after), (&json!([]), before.clone()));
+        if change["do"] == "rule" {
+            // It keeps the number that it had for a moment.
+            before[1] += "  Was: rule 2\n";
+        }
+        assert_eq!((&v["changes"], texts(&page)), (&json!([]), before.clone()));
     }
 }
 
