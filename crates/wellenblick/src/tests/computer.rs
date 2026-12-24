@@ -111,6 +111,9 @@ impl Computer for Test {
     fn defaults(&self) -> Defaults {
         self.rest.defaults()
     }
+    fn automatic_jobs(&self) -> usize {
+        self.rest.automatic_jobs()
+    }
     fn settings(&self) -> Result<Settings, String> {
         if self.trouble.broken {
             return Err("machine.toml: broken".into());

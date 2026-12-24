@@ -68,6 +68,8 @@ struct ProjectSettings {
     values: Map<String, Value>,
     /// The keys that only a hand in the file can change.
     locked: Vec<&'static str>,
+    /// How many cargo jobs an agent gets here when `jobs` is 0.
+    auto_jobs: usize,
 }
 
 /// What both files said when the page read them.
@@ -194,6 +196,7 @@ impl Desk<'_> {
                 name: self.red.line(self.name, 60),
                 values,
                 locked,
+                auto_jobs: c.automatic_jobs(),
             },
             seen,
             writable: why_not.is_none(),

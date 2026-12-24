@@ -41,8 +41,8 @@ pub fn of(red: &Redactor, src: &dyn Source, found: &Found, id: &str) -> Option<R
     let entries: Vec<Value> = entries(&src.journal()).collect();
     let answer = |a: &Agent| answer_of(&entries, found.args.as_ref(), a);
     let agent = all.iter().find(|a| a.id == id)?;
-    let data = answer(agent)?;
-    let kind = form(&agent.role, &data);
+    let mut data = answer(agent)?;
+    let kind = form(&agent.role, &mut data);
     let given = (kind == Form::Fix).then(|| findings_for(agent, all, &answer));
     Some(Report {
         kind,
@@ -56,46 +56,87 @@ pub fn of(red: &Redactor, src: &dyn Source, found: &Found, id: &str) -> Option<R
 enum Is {
     Text,
     Yes,
-    Texts,
-    Things,
-    /// A number, or nothing.
     Number,
+    Texts,
+    /// A list of things with these fields.
+    Things(Fields),
 }
 
-/// The fields of each schema of `plugin/workflows/wave.js`. Those before `then` must be there; the others may be missing,
-/// because earlier versions did not have all of them, but may not be anything else.
-type Shape = (&'static [(&'static str, Is)], &'static [(&'static str, Is)]);
+/// A field that must be there. Any other one may be missing or null, because earlier versions did not have all of them.
+const MUST: bool = true;
+const MAY: bool = false;
 
-const WORK: &[(&str, Is)] = &[
-    ("files", Is::Texts),
-    ("tests", Is::Things),
-    ("test_count", Is::Text),
-    ("warnings", Is::Number),
-    ("reds", Is::Things),
-    ("for_owner", Is::Texts),
-    ("for_lanes", Is::Things),
-    ("shared_files", Is::Texts),
-    ("later", Is::Texts),
-    ("head", Is::Text),
-    ("done", Is::Yes),
+type Fields = &'static [(&'static str, Is, bool)];
+
+const FINDING: Fields = &[
+    ("severity", Is::Text, MAY),
+    ("file", Is::Text, MAY),
+    ("problem", Is::Text, MUST),
+    ("fix", Is::Text, MAY),
+];
+const VERDICT: Fields = &[
+    ("n", Is::Number, MUST),
+    ("verdict", Is::Text, MUST),
+    ("reason", Is::Text, MAY),
+];
+const TEST: Fields = &[("run", Is::Text, MUST), ("result", Is::Text, MAY)];
+const RED: Fields = &[
+    ("test", Is::Text, MUST),
+    ("message", Is::Text, MAY),
+    ("cause", Is::Text, MAY),
+];
+const REQUEST: Fields = &[
+    ("lane", Is::Text, MAY),
+    ("file", Is::Text, MAY),
+    ("need", Is::Text, MUST),
+];
+const LANE: Fields = &[
+    ("id", Is::Text, MUST),
+    ("files", Is::Texts, MUST),
+    ("error", Is::Text, MAY),
+];
+const WORK: Fields = &[
+    ("files", Is::Texts, MAY),
+    ("tests", Is::Things(TEST), MAY),
+    ("test_count", Is::Text, MAY),
+    ("warnings", Is::Number, MAY),
+    ("reds", Is::Things(RED), MAY),
+    ("for_owner", Is::Texts, MAY),
+    ("for_lanes", Is::Things(REQUEST), MAY),
+    ("shared_files", Is::Texts, MAY),
+    ("later", Is::Texts, MAY),
+    ("head", Is::Text, MAY),
+    ("done", Is::Yes, MAY),
 ];
 
-fn shape(kind: Form) -> Shape {
+/// The fields of each schema of `plugin/workflows/wave.js`, in one or two parts. The page takes apart no other ones.
+fn shape(kind: Form) -> [Fields; 2] {
     match kind {
-        Form::Map => (&[("map", Is::Text)], &[]),
-        Form::Build => (&[("summary", Is::Text)], WORK),
-        Form::Fix => (&[("summary", Is::Text), ("verdicts", Is::Things)], WORK),
-        Form::Find => (&[("findings", Is::Things)], &[]),
-        Form::Scope => (&[("lanes", Is::Things)], &[]),
-        Form::Branch => (
-            &[("commit", Is::Text), ("files", Is::Texts)],
-            &[("error", Is::Text)],
-        ),
-        Form::Other => (&[], &[]),
+        Form::Map => [&[("map", Is::Text, MUST)], &[]],
+        Form::Build => [&[("summary", Is::Text, MUST)], WORK],
+        Form::Fix => [
+            &[
+                ("summary", Is::Text, MUST),
+                ("verdicts", Is::Things(VERDICT), MUST),
+            ],
+            WORK,
+        ],
+        Form::Find => [&[("findings", Is::Things(FINDING), MUST)], &[]],
+        Form::Scope => [&[("lanes", Is::Things(LANE), MUST)], &[]],
+        Form::Branch => [
+            &[
+                ("commit", Is::Text, MUST),
+                ("files", Is::Texts, MUST),
+                ("error", Is::Text, MAY),
+            ],
+            &[],
+        ],
+        Form::Other => [&[], &[]],
     }
 }
 
-fn form(role: &str, v: &Value) -> Form {
+/// The kind of an answer. Of every kind but `Other` each field of its form is there afterwards, with its type or null.
+fn form(role: &str, v: &mut Value) -> Form {
     let kind = match role {
         "scout" => Form::Map,
         "build" | "integrate" => Form::Build,
@@ -105,25 +146,46 @@ fn form(role: &str, v: &Value) -> Form {
         "branch" => Form::Branch,
         _ => Form::Other,
     };
-    let (must, may) = shape(kind);
-    let fits = v.is_object()
-        && must
-            .iter()
-            .all(|(k, is)| v.get(k).is_some_and(|v| holds(v, *is)))
-        && may
-            .iter()
-            .all(|(k, is)| v.get(k).is_none_or(|v| v.is_null() || holds(v, *is)));
-    if fits { kind } else { Form::Other }
+    let parts = shape(kind);
+    // An answer of another form goes to the page as it came.
+    if !v.is_object() || !parts.iter().all(|fields| fits(v, fields)) {
+        return Form::Other;
+    }
+    for fields in parts {
+        complete(v, fields);
+    }
+    kind
+}
+
+fn fits(v: &Value, fields: Fields) -> bool {
+    let field = |(name, is, must): &(&str, Is, bool)| match v.get(name) {
+        None | Some(Value::Null) => !must,
+        Some(v) => holds(v, *is),
+    };
+    v.is_object() && fields.iter().all(field)
 }
 
 fn holds(v: &Value, is: Is) -> bool {
-    let all = |good: fn(&Value) -> bool| v.as_array().is_some_and(|a| a.iter().all(good));
+    let all = |good: &dyn Fn(&Value) -> bool| v.as_array().is_some_and(|a| a.iter().all(good));
     match is {
         Is::Text => v.is_string(),
         Is::Yes => v.is_boolean(),
         Is::Number => v.is_number(),
-        Is::Texts => all(Value::is_string),
-        Is::Things => all(Value::is_object),
+        Is::Texts => all(&Value::is_string),
+        Is::Things(fields) => all(&|v| fits(v, fields)),
+    }
+}
+
+/// Puts null where a field is missing.
+fn complete(v: &mut Value, fields: Fields) {
+    let Some(thing) = v.as_object_mut() else {
+        return;
+    };
+    for (name, is, _) in fields {
+        let v = thing.entry(*name).or_insert(Value::Null);
+        if let (Is::Things(fields), Some(all)) = (is, v.as_array_mut()) {
+            all.iter_mut().for_each(|v| complete(v, fields));
+        }
     }
 }
 
@@ -158,7 +220,15 @@ fn findings_for(
             one.insert("n".into(), (out.len() + 1).into());
             one.insert("lens".into(), a.lens.clone().into());
             one.extend(f.as_object().cloned().unwrap_or_default());
-            out.push(Value::Object(one));
+            let mut one = Value::Object(one);
+            complete(&mut one, FINDING);
+            // The checker's own report is shown as it came when a field has another form; here it is one among good ones.
+            for (name, is, _) in FINDING {
+                if !one[*name].is_null() && !holds(&one[*name], *is) {
+                    one[*name] = one[*name].to_string().into();
+                }
+            }
+            out.push(one);
         }
     }
     (!heard.is_empty()).then_some(Value::Array(out))

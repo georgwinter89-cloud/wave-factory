@@ -8,6 +8,7 @@ use crate::rules::Rules;
 use crate::say::{Key, Say};
 use crate::{secrets, shell};
 use serde_json::Value;
+use wave_factory::libtest;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Call {
@@ -56,7 +57,8 @@ pub fn bank_of(path: &str) -> Option<&'static str> {
     }
     let name = match parts.iter().rposition(|p| *p == "factory") {
         Some(i) => *parts.get(i + 1)?,
-        None if parts.len() == 1 && last != "waves" => last,
+        // The project's root has a file of this name, too.
+        None if parts.len() == 1 && !matches!(last, "waves" | "SPEC.md") => last,
         None => return None,
     };
     let is_it = |file: &str| {
@@ -172,19 +174,16 @@ pub fn judge(kind: Kind, text: &str, is_error: bool) -> Outcome {
     }
 }
 
-/// Sums cargo's `test result: … N passed; M failed` lines: passed and failed.
+/// Passed and failed of all test programs together. A line can stand behind a name or a number that `grep` put there.
 fn test_counts(text: &str) -> Option<(u32, u32)> {
-    let before = |l: &str, word: &str| -> Option<u32> {
-        let head = &l[..l.find(word)?];
-        head.split(|c: char| !c.is_ascii_digit())
-            .rfind(|x| !x.is_empty())?
-            .parse()
-            .ok()
-    };
+    let number = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     text.lines()
-        .filter_map(|l| Some((before(l, " passed")?, before(l, " failed")?)))
-        .fold(None, |sum, (p, f)| {
+        .filter_map(|l| libtest::totals(&l[l.find("test result: ")?..]))
+        .fold(None, |sum, t| {
             let (a, b) = sum.unwrap_or((0, 0));
-            Some((p.saturating_add(a), f.saturating_add(b)))
+            Some((
+                number(t.passed).saturating_add(a),
+                number(t.failed).saturating_add(b),
+            ))
         })
 }

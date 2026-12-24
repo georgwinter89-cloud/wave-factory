@@ -17,6 +17,8 @@ pub fn edit(text: &str, key: &Key, new: &Setting) -> Result<String, String> {
     if doc.to_string() != shape.plain {
         return Err(odd.into());
     }
+    let old = read(text).and_then(|c| Setting::of(&c, key));
+    let new = &with_commands(old, new.clone());
     apply(&mut doc, key, new).ok_or(odd)?;
     let edited = shape.back(&doc.to_string());
     Config::parse(&edited)?;
@@ -137,12 +139,40 @@ fn put(table: &mut dyn TableLike, key: &str, mut new: Value) {
     }
 }
 
+/// The new value with what the page does not show of the old one.
+fn with_commands(old: Option<Setting>, mut new: Setting) -> Setting {
+    let Setting::List(_, all) = &mut new else {
+        return new;
+    };
+    let old = match old {
+        Some(Setting::List(_, old)) => old,
+        _ => Vec::new(),
+    };
+    let same = pairs(&old, all);
+    for (n, e) in all.iter_mut().enumerate() {
+        let before = same.iter().position(|to| *to == Some(n));
+        let command = e.command.take();
+        let command = command.or_else(|| old[before?].command.clone());
+        e.command = command.filter(|c| !c.is_empty());
+    }
+    new
+}
+
 /// Sets an entry's fields. One without a note gets none.
 fn fill(table: &mut dyn TableLike, second: &str, e: &Entry) {
     for (key, text) in [("name", &e.name), (second, &e.text)] {
         let old = table.get(key).and_then(Item::as_str);
         if old != Some(text) && !(old.is_none() && text.is_empty()) {
             put(table, key, text.as_str().into());
+        }
+    }
+    match &e.command {
+        Some(command) if table.get("command").and_then(Item::as_str) != Some(command) => {
+            put(table, "command", command.as_str().into());
+        }
+        Some(_) => {}
+        None => {
+            table.remove("command");
         }
     }
 }
@@ -155,13 +185,13 @@ struct Steps {
     add: Vec<usize>,
 }
 
-/// An entry is known by its name; one that got another name, by what else it says or by its place.
-fn compare(old: &[Entry], new: &[Entry]) -> Steps {
+/// For each old entry the new one that it is. It is known by its name; one that got another name, by what else it says or by
+/// its place.
+fn pairs(old: &[Entry], new: &[Entry]) -> Vec<Option<usize>> {
     let mut stay: Vec<Option<usize>> = old
         .iter()
         .map(|o| new.iter().position(|n| n.name == o.name))
         .collect();
-    let free = |stay: &[Option<usize>], n: usize| !stay.contains(&Some(n));
     for (i, o) in old
         .iter()
         .enumerate()
@@ -172,6 +202,15 @@ fn compare(old: &[Entry], new: &[Entry]) -> Steps {
         let same_place = (old.len() == new.len() && free(&stay, i)).then_some(i);
         stay[i] = same_text.or(same_place);
     }
+    stay
+}
+
+fn free(stay: &[Option<usize>], n: usize) -> bool {
+    !stay.contains(&Some(n))
+}
+
+fn compare(old: &[Entry], new: &[Entry]) -> Steps {
+    let mut stay = pairs(old, new);
     let kept: Vec<usize> = stay.iter().flatten().copied().collect();
     if !kept.is_sorted() {
         // Another order: the places stay, and what they say moves.
@@ -216,6 +255,10 @@ fn entry_of(t: &dyn TableLike, second: &str) -> Option<Entry> {
     Some(Entry {
         name: text("name")?,
         text: text(second)?,
+        command: match t.get("command") {
+            Some(command) => Some(command.as_str()?.into()),
+            None => None,
+        },
     })
 }
 

@@ -111,6 +111,73 @@ fn changing_one_step_keeps_the_others() {
     assert!(turned.contains("# no tests") && turned.contains("# Slower."));
 }
 
+/// The page does not show how a program is called: what it sends without that keeps it.
+#[test]
+fn a_program_keeps_how_it_is_called() {
+    const PROGRAMS: &str = "\n# Draws.\n[[program]]\nname = \"Blender\"\ncommand = \"blender-5\"   # the newest\nnote = \"the models\"\n\n[[program]]\nname = \"ffmpeg\"\n";
+    let text = &format!("{FULL}{PROGRAMS}");
+    let same = |v: Value, old: &str, new: &str| {
+        assert_eq!(text.matches(old).count(), 1, "{old}");
+        assert_eq!(change(text, "programs", v).unwrap(), text.replace(old, new));
+    };
+    let values = |text: &str| shown(&rules().red, Some(text)).0["programs"].clone();
+    let ffmpeg = json!({ "name": "ffmpeg", "note": "" });
+    let blender = json!({ "name": "Blender", "note": "the models", "command": "blender-5" });
+    assert_eq!(values(text), json!([blender, ffmpeg]));
+
+    let without = json!({ "name": "Blender", "note": "all models" });
+    same(json!([without, ffmpeg]), "the models", "all models");
+    let renamed = json!({ "name": "Blender-5", "note": "the models" });
+    same(json!([renamed, ffmpeg]), "\"Blender\"", "\"Blender-5\"");
+    let other = json!({ "name": "Blender", "note": "the models", "command": "/opt/blender" });
+    same(json!([other, ffmpeg]), "blender-5", "/opt/blender");
+    let mut none = blender.clone();
+    none["command"] = json!("");
+    let line = "command = \"blender-5\"   # the newest\n";
+    same(json!([none, ffmpeg]), line, "");
+    same(json!([blender]), "\n[[program]]\nname = \"ffmpeg\"\n", "");
+
+    // In another order each keeps its own.
+    let bare = json!({ "name": "Blender", "note": "the models" });
+    let turned = change(text, "programs", json!([ffmpeg, bare])).unwrap();
+    assert_eq!(values(&turned), json!([ffmpeg, blender]));
+    // In a project without any.
+    let first = change(FULL, "programs", json!([blender, ffmpeg])).unwrap();
+    assert!(first.starts_with(FULL.trim_end()), "{first}");
+    assert_eq!(values(&first), json!([blender, ffmpeg]));
+    let inline = "program = [{ name = \"Blender\", command = \"b5\" }]\n[project]\nname = \"x\"\n";
+    let noted = change(
+        inline,
+        "programs",
+        json!([{ "name": "Blender", "note": "n" }]),
+    )
+    .unwrap();
+    let want = json!([{ "name": "Blender", "note": "n", "command": "b5" }]);
+    assert_eq!(values(&noted), want, "{noted}");
+
+    // What `wave-factory` would refuse.
+    let mut twice = ffmpeg.clone();
+    twice["command"] = json!("blender-5");
+    let mut words = ffmpeg.clone();
+    words["command"] = json!("ffmpeg -i x");
+    for (list, why) in [
+        (json!([blender, twice]), "the same command"),
+        (json!([words]), "without arguments"),
+        (json!([{ "name": "a/b", "note": "" }]), "name"),
+        (json!([{ "name": "a", "path": "b" }]), "entries"),
+    ] {
+        let said = change(text, "programs", list).unwrap_err();
+        assert!(said.contains(why), "{said}");
+    }
+    // The page never sees a hidden one, and cannot change it unseen.
+    let secret = text.replace("blender-5", "internal-7");
+    let (values, locked) = shown(&rules().red, Some(&secret));
+    assert_eq!(
+        (&values["programs"], locked),
+        (&json!(null), vec!["programs"])
+    );
+}
+
 #[test]
 fn a_removed_step_takes_only_its_own_comment_along() {
     let last = change(
@@ -258,7 +325,7 @@ fn the_page_sees_the_file_s_values_and_which_it_must_not_change() {
         Some("[project]\nname = 'x'\n[wave]\nsizes = 1\n"),
     ] {
         let (v, locked) = shown(red, broken);
-        assert_eq!((v.len(), locked.len()), (8, 8), "{broken:?}");
+        assert_eq!((v.len(), locked.len()), (9, 9), "{broken:?}");
         assert!(v["size"].is_string());
     }
 }

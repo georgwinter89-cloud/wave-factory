@@ -95,7 +95,10 @@ pub async fn tests(State(app): S, Query(q): Query<RunQ>) -> Response {
     on_run(app, q.run, |ctx, src| {
         let found = runs::describe(&ctx.rules.red, src, now_ms());
         let log = src.tests(&found.plan.wave);
-        json(&log.answer(&writers(src, &found.agents, found.run.live)))
+        // Settings that cannot be read say nothing about this project.
+        let settings = ctx.computer.settings().ok();
+        let protected = settings.map(|s| s.protects(&ctx.project.root));
+        json(&log.answer(protected, &writers(src, &found.agents, found.run.live)))
     })
     .await
 }

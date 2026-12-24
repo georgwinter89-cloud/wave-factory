@@ -12,8 +12,9 @@ use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 /// The board's banks: the part's name on the board, and its file or folder. `web/layout.js` has the same list.
-pub const BANKS: [(&str, &str); 8] = [
+pub const BANKS: [(&str, &str); 9] = [
     ("b:agents", "AGENTS.md"),
+    ("b:spec", "factory/SPEC.md"),
     ("b:decisions", "factory/DECISIONS.md"),
     ("b:contracts", "factory/CONTRACTS.md"),
     ("b:waves", WAVES),

@@ -360,6 +360,8 @@ fn only_the_projects_knowledge_files_are_banks() {
     assert_eq!(bank_of("factory/UPKEEP.md"), Some("b:upkeep"));
     assert_eq!(bank_of("factory/CONTRACTS.md"), Some("b:contracts"));
     assert_eq!(bank_of("factory/waves/001.json"), Some("b:waves"));
+    assert_eq!(bank_of("/x/factory/SPEC.md"), Some("b:spec"));
+    assert_eq!((bank_of("SPEC.md"), bank_of("/x/SPEC.md")), (None, None));
     assert_eq!(bank_of("docs/OPEN.md"), None);
     assert_eq!(bank_of("factory/src/main.rs"), None);
     assert_eq!(bank_of(""), None);
@@ -367,7 +369,8 @@ fn only_the_projects_knowledge_files_are_banks() {
 
 #[test]
 fn an_answer_tells_success_and_the_test_counts() {
-    let green = "test result: ok. 7 passed; 0 failed\ntest result: ok. 5 passed; 0 failed";
+    let green = "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+12:test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s";
     let o = judge(Kind::Test, green, false);
     assert_eq!((o.ok, o.pass, o.fail), (true, Some(12), Some(0)));
     let red = "Exit code 101\ntest result: FAILED. 6 passed; 1 failed; 0 ignored";
@@ -375,6 +378,12 @@ fn an_answer_tells_success_and_the_test_counts() {
     assert_eq!((o.ok, o.pass, o.fail), (false, Some(6), Some(1)));
     assert!(!judge(Kind::Build, "error: could not compile `store`", false).ok);
     assert!(!judge(Kind::Build, "error[E0308]: mismatched types", false).ok);
+    let own = "In all 7 passed and 2 failed: 3 passed, 1 failed\ntest result: bad. 3 passed; 1 failed; 0 ignored";
+    assert_eq!(
+        judge(Kind::Test, own, false).pass,
+        None,
+        "not cargo's words"
+    );
     let o = judge(Kind::Build, "Finished", false);
     assert_eq!((o.ok, o.pass), (true, None));
 }

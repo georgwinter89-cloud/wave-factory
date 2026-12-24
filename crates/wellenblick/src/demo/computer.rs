@@ -128,6 +128,10 @@ impl Computer for Invented {
         }
     }
 
+    fn automatic_jobs(&self) -> usize {
+        CORES / 4
+    }
+
     fn settings(&self) -> Result<Settings, String> {
         Ok(held(&self.settings).clone())
     }

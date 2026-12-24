@@ -1,7 +1,10 @@
 //! The records of test runs that `wave-factory` leaves in the state folder.
 
-use super::{Agent, Disk, RUN, T0, agent, append, args, changed_at, rules};
+use super::computer::{Test, Trouble};
+use super::server::of_ctx;
+use super::{Agent, CONFIG, Disk, RUN, T0, agent, append, args, changed_at, rules};
 use crate::changes::Writer;
+use crate::computer::Computer;
 use crate::live::{Shared, Watch};
 use crate::redact::Redactor;
 use crate::runs;
@@ -11,7 +14,7 @@ use crate::testlog::Logs;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 
 /// A record as `wave-factory slot` writes it, `t` seconds after `T0`; the tests as (name, outcome, message).
@@ -53,7 +56,7 @@ impl Folder {
             .logs
             .of(red, &self.d.base().join("results"), "002-search");
         (
-            serde_json::to_value(log.answer(writers)).unwrap(),
+            serde_json::to_value(log.answer(None, writers)).unwrap(),
             log.broken(),
         )
     }
@@ -93,7 +96,7 @@ fn each_test_is_there_once_with_its_latest_outcome() {
         v["runs"][0],
         json!({ "agent": null, "who": "build PA", "start": T0 + 10_000, "end": T0 + 10_500, "commit": "abc1234",
                 "dirty": true, "crate": "store", "target": "lib", "exit": 101, "passed": 0, "failed": 1, "ignored": 0,
-                "names": true, "whole": false })
+                "total": null, "complete": null, "running": [], "names": true, "whole": false })
     );
     let tests = v["tests"].as_array().unwrap();
     assert_eq!(tests.len(), 3);
@@ -158,7 +161,10 @@ fn a_record_that_is_none_is_counted_until_it_is_whole() {
 #[test]
 fn a_wave_without_test_runs_has_none() {
     let (r, mut f) = (rules(), Folder::new());
-    assert_eq!(f.look(&r.red, &[]), (json!({ "runs": [], "tests": [] }), 0));
+    assert_eq!(
+        f.look(&r.red, &[]),
+        (json!({ "protected": null, "runs": [], "tests": [] }), 0)
+    );
 }
 
 #[test]
@@ -304,4 +310,90 @@ fn the_live_board_counts_a_broken_record_too() {
     assert_eq!(shared.lock().unwrap().skipped, 1);
     let told = std::iter::from_fn(|| rx.try_recv().ok()).filter(|m| m.0 == "skipped");
     assert_eq!(told.count(), 1);
+}
+
+/// A crash leaves fewer results than the program had announced.
+#[test]
+fn a_run_says_whether_every_announced_test_has_its_result() {
+    let (r, mut f) = (rules(), Folder::new());
+    let crashed = |with: Value| {
+        let mut run = record(1, "build PA", &[("a", "ok", ""), ("b", "ignored", "")]);
+        for (key, value) in with.as_object().unwrap() {
+            run[key] = value.clone();
+        }
+        run
+    };
+    let table = [
+        (json!({}), Value::Null),
+        (json!({ "total": null }), Value::Null),
+        (json!({ "total": 2 }), json!(true)),
+        (json!({ "total": 3, "exit": 134 }), json!(false)),
+        // A test can end its program as if nothing had been.
+        (json!({ "total": 3, "exit": 0 }), json!(false)),
+        // With dots for names nobody counted before the end.
+        (
+            json!({ "total": 3, "exit": 139, "passed": null, "failed": null, "ignored": null }),
+            json!(false),
+        ),
+        // Benchmarks are in no sum.
+        (
+            json!({ "total": 3, "exit": 0, "args": ["--bench"] }),
+            json!(true),
+        ),
+        (
+            json!({ "total": 3, "exit": 134, "args": ["--bench"] }),
+            json!(false),
+        ),
+        (
+            json!({ "total": 0, "passed": 0, "ignored": 0 }),
+            json!(true),
+        ),
+    ];
+    for (n, (with, _)) in table.iter().enumerate() {
+        let mut run = crashed(with.clone());
+        run["start"] = json!(T0 + n as i64);
+        f.write(&format!("{n}.json"), &run.to_string());
+    }
+    let (v, broken) = f.look(&r.red, &[]);
+    assert_eq!(broken, 0);
+    for (n, (with, want)) in table.iter().enumerate() {
+        let run = &v["runs"][n];
+        assert_eq!(&run["complete"], want, "{with}");
+        assert_eq!(run["total"], with["total"], "{with}");
+    }
+
+    let names: Vec<String> = (0..200).map(|n| format!("t{n}_of_internal-9")).collect();
+    let run = crashed(json!({ "total": 300, "exit": 134, "running": names }));
+    f.write("last.json", &run.to_string());
+    let (v, _) = f.look(&r.red, &[]);
+    let run = v["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["total"] == 300);
+    let running = run.unwrap()["running"].as_array().unwrap();
+    assert_eq!((running.len(), &running[0]), (100, &json!("t0_of_•••")));
+}
+
+/// Without protection nobody writes the tests down, and an empty list has to say why.
+#[test]
+fn the_page_hears_whether_the_project_is_protected() {
+    let asked = |trouble: Trouble, is_on: bool| {
+        let d = Disk::configured();
+        d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
+        d.run(&d.root(), RUN, &[agent(1, "build PA", "", 0, 60)]);
+        let computer = Test::new(&d.root(), CONFIG, trouble);
+        if !is_on {
+            computer.unprotect(&d.root()).unwrap();
+        }
+        let ctx = d.ctx_on(Arc::new(computer));
+        of_ctx(&d, ctx).json(&format!("/api/tests?run={RUN}"))["protected"].clone()
+    };
+    assert_eq!(asked(Trouble::default(), true), json!(true));
+    assert_eq!(asked(Trouble::default(), false), json!(false));
+    let broken = Trouble {
+        broken: true,
+        ..Trouble::default()
+    };
+    assert_eq!(asked(broken, true), json!(null));
 }
