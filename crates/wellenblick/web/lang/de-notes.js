@@ -37,9 +37,11 @@ Object.assign(WB.words.de, {
 
   // The build rules.
   'notes.rules.proposed': 'Vorschläge', 'notes.rules.hold': 'Gelten', 'notes.rule': 'Regel: {text}', 'notes.rule.proposed': 'Vorschlag', 'notes.rule.holds': 'Gilt',
-  'notes.rules.running': 'Welle {wave} ist gestartet und noch nicht übernommen. Solange sie läuft, hält sich jeder Agent, der ab jetzt beginnt, an das, was du hier umschaltest, die früheren taten es nicht. Schalte besser erst um, wenn sie zu Ende ist.',
+  'notes.rules.running': 'Welle {wave} ist gestartet und noch nicht übernommen. Ihre Regeln stehen fest: Was du hier umschaltest, gilt ab der nächsten Welle.',
+  'notes.rule.was': 'war Regel {number} und bekommt diese Nummer wieder',
 
-  // The wave that has not started.
+  // The wave that runs, and the one that has not started.
+  'notes.wave.runs': 'läuft', 'notes.wave.waits': 'wartet', 'notes.lane.show': 'Aufgabe zeigen', 'notes.lane.hide': 'Aufgabe verbergen',
   'notes.lane.in': 'Dabei', 'notes.lane.out': 'Nicht dabei', 'notes.lane.after': 'baut auf {id} auf', 'notes.lane.stuck': 'baut auf {id} auf: erst {id} dazunehmen',
   'notes.lane.spec': 'Punkte der Spezifikation: {ids}', 'notes.agents': '{least} bis {most} Agenten',
   'notes.size.never': 'nicht mit so vielen Spuren: {sizes}', 'notes.wave.no_lane': 'Ohne Spur gibt es keine Welle.',

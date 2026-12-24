@@ -47,7 +47,7 @@ function agentHistory(board, a, all, live) {
   // A path is a detail without spaces of a call that reads or writes.
   const isFile = (e) => (e.kind === 'write' || e.kind === 'read') && e.detail && !e.detail.includes(' ');
   const files = [...new Set(out.filter(isFile).map((e) => e.detail))].slice(-14);
-  const shown = events.filter((e) => e.kind !== 'other').slice(-160).reverse();
+  const shown = events.filter((e) => e.kind !== 'other').slice(-160);
   return [
     task ? WB.dim(task.detail) : null,
     table([
@@ -60,10 +60,12 @@ function agentHistory(board, a, all, live) {
     ]),
     ...(files.length ? [title('panel.files'), WB.el('div', { class: 'files' }, ...files.map((f) => WB.el('div', {}, placeLink(f, a.id)))),
       WB.link(WB.t('changes.of_agent'), () => openLarge({ view: 'changes', file: '', by: a.id }))] : []),
-    title('panel.steps'),
-    ...(shown.length ? shown.map((e) => eventRow(e)) : [WB.dim(WB.t(a.earlier ? 'panel.steps_earlier' : 'panel.nothing_yet'))]),
+    ...stepRows(shown, a.earlier ? 'panel.steps_earlier' : 'panel.nothing_yet'),
   ];
 }
+
+// The steps of an agent or of the desk, the newest first; `none` is said where there are none.
+const stepRows = (events, none) => [title('panel.steps'), ...(events.length ? events.slice().reverse().map((e) => eventRow(e)) : [WB.dim(WB.t(none))])];
 
 // Each returns the panel's elements.
 const PANELS = {
@@ -137,6 +139,56 @@ const PANELS = {
     return [...head(WB.label(p), WB.sub(p)), table(rows), opener(p), title('panel.last'), ...last.map((e) => eventRow(e, WB.shortWho(board, e.who)))];
   },
 
+  desk(board, p) {
+    const { steps, log, last, now } = board.desk;
+    return [
+      ...head(WB.label(p), WB.sub(p)),
+      table([
+        ['panel.now', board.deskWorks() ? WB.say(now.say) : WB.t('desk.waits')],
+        ['panel.last_step', last ? WB.clock(last.t) : '–'],
+        ['panel.calls', String(steps)],
+      ]),
+      ...stepRows(log, 'panel.nothing_yet'),
+    ];
+  },
+
+  // One program, or the several that share a card.
+  program(board, p) {
+    const calls = (p.holds || [p]).flatMap((m) => board.machines[m.key].last).sort((a, b) => a.t - b.t).slice(-30);
+    const names = (ids) => [...new Set(ids.map((who) => WB.shortWho(board, who)))].join(', ');
+    const { uses, bad } = board.counts(p), busy = board.busyAt(p).map((b) => b.who);
+    const users = (p.holds || [p]).flatMap((m) => [...board.machines[m.key].users]);
+    const one = (m) => WB.el('div', { class: 'lane' }, WB.el('b', {}, m.name),
+      ' ' + WB.t('program.counts', { n: board.machines[m.key].uses, bad: board.machines[m.key].bad }),
+      m.fresh ? WB.dim(WB.t('program.fresh')) : m.note ? WB.dim(m.note) : null);
+    return [
+      ...head(WB.label(p), WB.sub(p)),
+      p.fresh ? WB.el('div', { class: 'card' }, WB.t('program.fresh')) : null,
+      table([
+        ['panel.now', busy.length ? names(busy) : WB.t('machine.idle')], ['panel.users', names(users) || '–'],
+        ['panel.runs', String(uses)], ['panel.errors', String(bad)],
+      ]),
+      ...(p.holds ? [title('panel.programs'), ...p.holds.map(one)] : []),
+      title('panel.last'), ...(calls.length ? calls.reverse().map((e) => eventRow(e, WB.shortWho(board, e.who))) : [WB.dim(WB.t('panel.nothing_yet'))]),
+    ];
+  },
+
+  locks(board, p) {
+    // As they are now, or nothing where nobody knows them.
+    const locks = board.heldLocks;
+    const row = (l) => {
+      // A lock file may name nobody: then only that it is held is known.
+      const held = l.state === 'held', who = held && l.who ? WB.who(board, null, l.who) : null;
+      const state = who ? [WB.t('lock.by') + ' ', WB.person(who)] : [WB.t('lock.' + l.state)];
+      return WB.el('div', { class: 'place' },
+        WB.el('i', { style: 'background:' + WB.PADLOCK[l.state] }),
+        WB.el('div', {}, WB.el('b', {}, WB.lockName(l)), ' · ', ...state,
+          held && l.since ? WB.el('span', { class: 's' }, WB.t('computer.since', { t: WB.clock(l.since) })) : null));
+    };
+    const all = locks || [];
+    return [...head(WB.label(p), WB.sub(p)), ...(all.length ? all.map(row) : [WB.dim(WB.t(locks ? 'lock.none' : 'lock.replay'))])];
+  },
+
   bank(board, p) {
     const b = board.banks[p.key];
     const last = b.last ? [WB.dim(WB.t('panel.last_change', { what: WB.eventLine(b.last.e, b.last.ag) }))] : [];
@@ -148,19 +200,43 @@ const PANELS = {
     ];
   },
 
+  // The script is at work as long as a wave runs, also when nobody has heard from it for a while.
+  script(board, p) {
+    const { run } = board, s = board.stations.get(p.id);
+    if (!run) return PANELS.station(board, p);
+    const now = run.phases.filter((phase) => board.activePhases.has(phase)).map((phase) => WB.t('phase.' + phase));
+    return [
+      ...head(WB.label(p), WB.sub(p)),
+      table([['top.wave', run.wave || run.id], ['panel.phase', now.join(', ') || '–']]),
+      s && s.say ? WB.el('div', {}, usedLine(s)) : null,
+    ];
+  },
+
   station(board, p) {
     const s = board.stations.get(p.id);
-    const line = s && s.say ? WB.t('panel.used', { n: Math.max(1, s.count), t: WB.clock(s.t), what: WB.say(s.say) })
+    const line = s && s.say ? usedLine(s)
       : WB.t(WB.UNSEEN.has(p.id) ? 'panel.unseen' : 'panel.unused');
     return [...head(WB.label(p), WB.sub(p)), WB.el('div', {}, line)];
   },
 };
 
+const usedLine = (s) => WB.t('panel.used', { n: Math.max(1, s.count), t: WB.clock(s.t), what: WB.say(s.say) });
+
 // A panel is swapped in only when it changed: rebuilt several times a second, a long list would jump while it is
-// scrolled.
+// scrolled. What cannot be made says so: thrown on, the error would end the drawing of the board for good.
 WB.showPanel = function (name, ...args) {
-  const next = WB.el('div', {}, ...PANELS[name](...args));
   const panel = document.getElementById('panel');
+  let kids, error = null;
+  try {
+    kids = PANELS[name](...args);
+  } catch (e) {
+    error = String(e);
+    // It comes again with every look.
+    if (panel.wbError !== error) console.error(e);
+    kids = [WB.el('div', { class: 'card warn' }, WB.t('large.broken'))];
+  }
+  panel.wbError = error;
+  const next = WB.el('div', {}, ...kids);
   const same = panel.wbShown && panel.wbName === name && panel.wbShown.isEqualNode(next);
   if (same) return;
   panel.wbName = name;

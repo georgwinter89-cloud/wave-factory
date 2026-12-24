@@ -101,6 +101,13 @@ export const project = (devices = 1, full = true) => ({
   devices: Array.from({ length: devices }, (_, i) => ({ name: 'device' + i, note: 'on the shelf' })),
 })
 
+// The demo's project. The fixture holds the wave alone, so what its config names is written here, and never read from the
+// events: a call that is aimed at no card has to fail the demo's tests.
+export const demoProject = () => ({ ...project(0), devices: [{ name: 'pi', note: '' }], programs: [] })
+
+// `n` programs of a config.
+export const programs = (n) => Array.from({ length: n }, (_, i) => ({ name: 'Program ' + i, note: 'draws pictures' }))
+
 // The computer as the server tells of it: this project builds, another one builds and waits.
 const GB = 2 ** 30
 export const computer = (over = {}) => ({

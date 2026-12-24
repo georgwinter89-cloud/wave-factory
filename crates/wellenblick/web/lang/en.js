@@ -42,6 +42,7 @@ WB.words.en = {
   'region.loop': 'The second loop: better rules',
 
   'bank.agents': 'Hard rules', 'bank.agents.about': 'What every agent reads first: the rules, the commands and how to report.',
+  'bank.spec': 'Specification', 'bank.spec.about': 'How the finished program shall be, point by point: fixed or open, built or not.',
   'bank.decisions': 'Decisions', 'bank.decisions.about': 'What the owner decided, with the date.',
   'bank.contracts': 'Contracts', 'bank.contracts.about': 'What the areas of the project promise each other.',
   'bank.waves': 'Wave plans', 'bank.waves.about': 'The planned waves: goal, lanes and tasks.',
@@ -56,12 +57,17 @@ WB.words.en = {
   'machine.precheck': 'Quick checks', 'machine.precheck.sub': 'wave-factory precheck',
   'machine.web': 'Web', 'machine.web.sub': 'searches and pages',
   'machine.files': 'Files', 'machine.files.sub': 'reading and writing code',
+  'machine.apps': 'More programs', 'machine.apps.sub': 'those that ran least; a click names them',
   'machine.git': 'Git', 'machine.git.sub': 'branches · commits · worktrees',
   'machine.idle': 'idle', 'machine.busy': '{n} at work: {who}',
   'machine.built': 'built {ok} · failed {bad}', 'machine.green': 'green {n}', 'machine.red': 'red {n}',
+  'program.new': 'new', 'program.counts': 'ran {n}× · failed {bad}',
+  'program.fresh': 'Noticed in this wave. The desk enters it in wave-factory.toml when it plans or merges the next time.',
   'machine.runs': 'runs {n}', 'machine.commits': 'commits {n}',
 
   'lock.gate': 'Gate', 'lock.free': 'free', 'lock.held': 'held', 'lock.unknown': 'unknown', 'lock.held_by': 'held: {who}', 'lock.more': 'and {n} more',
+  'lock.by': 'held by', 'lock.none': 'No locks are known yet.',
+  'lock.replay': 'Nobody wrote down which locks were held in that wave. The ones of now are shown with the live board.',
 
   'station.g.A': 'Gate part A', 'station.g.A.sub': 'fast tests',
   'station.g.B': 'Gate part B', 'station.g.B.sub': 'slow tests, the desk alone',
@@ -98,7 +104,7 @@ WB.words.en = {
 
   // What events are.
   'kind.build': 'Compiling', 'kind.test': 'Testing', 'kind.precheck': 'Quick checks', 'kind.device': 'Test device',
-  'kind.git': 'Git', 'kind.web': 'Web', 'kind.read': 'Reading', 'kind.write': 'Writing', 'kind.msg': 'Task or report',
+  'kind.app': 'Program', 'kind.git': 'Git', 'kind.web': 'Web', 'kind.read': 'Reading', 'kind.write': 'Writing', 'kind.msg': 'Task or report',
   'kind.wait': 'Waiting',
   'legend.title': 'Legend', 'legend.bad': 'Failed', 'legend.light': 'Light: {state}',
   'legend.about': 'Every ball is a real event: an agent sends a build to the compiler, reads a knowledge file, makes a commit. The bigger the ball, the more data. Traces light up when they are first used.',
@@ -111,6 +117,7 @@ WB.words.en = {
   'panel.began': 'Began', 'panel.state': 'State', 'panel.size': 'Size', 'panel.agents': 'Agents', 'panel.lanes': 'Lanes',
   'panel.agent_counts': '{active} working · {done} done · {lost} cut off',
   'panel.model': 'Model', 'panel.time': 'Time', 'panel.calls': 'Tool calls', 'panel.phase': 'Phase', 'panel.files': 'Files',
+  'panel.last_step': 'Last active', 'panel.users': 'Used by', 'panel.runs': 'Runs', 'panel.programs': 'Programs',
   'panel.steps': 'Steps', 'panel.nothing_yet': 'Nothing yet.',
   'panel.steps_earlier': 'In the replay of the earlier run.', 'panel.now': 'Now', 'panel.jobs': 'Jobs', 'panel.errors': 'Failed',
   'panel.tests': 'Tests', 'panel.last': 'Last jobs', 'panel.counts': '{pass} green, {fail} red', 'panel.reads': 'Read',
@@ -201,6 +208,9 @@ WB.words.en = {
   // What the wave changed.
   'changes.title': 'Changes of this wave', 'changes.count': '{n} files', 'changes.count.one': '1 file',
   'changes.open': 'not committed yet', 'changes.only': 'Only changes by {who}.', 'changes.everyone': 'Show all',
+  'changes.whose': 'Whose changes', 'changes.by_all': 'By everyone', 'changes.nobody': 'Not known who',
+  'changes.only_desk': 'Only commits of the desk, made outside the lanes.',
+  'changes.only_nobody': 'Only commits of which nobody can say who made them.',
   'changes.of_agent': 'All changes of this agent', 'changes.none': 'Nothing was changed.',
   'changes.not_this': '{file} was not changed in this selection, perhaps only read.',
   'changes.no_patch': 'The lines are not shown: a binary file, or one that may hold secrets.',
@@ -223,6 +233,10 @@ WB.words.en = {
   'outcome.ignored': 'skipped', 'tests.reds': 'red {n}×', 'tests.runs': 'ran {n}×',
   'tests.ended_early': 'ended early with exit code {code}: crashed or stopped', 'tests.ran_through': 'ran to its end: {counts}',
   'tests.only_counted': 'only counted: {counts}', 'tests.exit_only': 'only counted: the names are not known',
+  'tests.results_of': '{n} of {all} tests have a result', 'tests.ran_then': 'running then: {names}',
+  'tests.unprotected': 'Only protected projects write down their tests, and this project is not protected.',
+  'tests.protection': 'Protected means: its builds and tests share one memory limit and a number of places with those of the other projects, so that a build that grows too large is ended and not your desktop.',
+  'tests.protect': 'To the protected projects',
   'tests.why': 'Why it is red', 'tests.last': 'Latest runs', 'tests.changes': 'See this agent’s changes',
   'tests.none': 'No test of this wave was recorded.', 'tests.none_match': 'No test fits this selection.',
   'tests.head.reds': 'red', 'tests.sort': 'Sort the tests', 'tests.back': 'Back to the list',
@@ -232,7 +246,7 @@ WB.words.en = {
   'tests.file.changes': 'Changes of this file', 'tests.file.cut': 'The file is longer; the rest is left out.',
 
   // The project's documents.
-  'docs.title': 'Project knowledge', 'docs.spec': 'Specification', 'docs.last_changed': 'changed {t}',
+  'docs.title': 'Project knowledge', 'docs.last_changed': 'changed {t}',
   'docs.changed': 'changed', 'docs.new': 'new in this wave', 'docs.missing': '{file} does not exist in this project.',
   'docs.more_columns': '{n} more columns are left out.', 'docs.more_columns.one': 'One more column is left out.',
   'docs.cut': 'The document is longer; the rest is left out.',
@@ -282,7 +296,7 @@ WB.words.en = {
   'set.jobs.auto': 'automatic', 'set.min_free_gb': 'Free space on the disk',
   'set.min_free_gb.about': 'With less, the big test run does not start.', 'set.checks': 'What is checked',
   'set.checks.about': 'These commands run before every report and at the end of the wave.', 'set.precheck': 'Quick checks',
-  'set.gate_a': 'Big test run', 'set.gate_b': 'Slow tests', 'set.devices': 'Test devices', 'set.no_entry': 'none entered',
+  'set.gate_a': 'Big test run', 'set.gate_b': 'Slow tests', 'set.devices': 'Test devices', 'set.programs': 'Programs', 'set.no_entry': 'none entered',
   'set.entry.open': 'Not taken over yet: the entry that is open under “{list}”. It is not saved with the rest.',
   'set.hidden': 'not shown here', 'set.edit': 'Change', 'set.entry.name': 'Name', 'set.entry.run': 'Command',
   'set.entry.note': 'What an agent has to know about it', 'set.entry.take': 'Take over', 'set.entry.cancel': 'Cancel',

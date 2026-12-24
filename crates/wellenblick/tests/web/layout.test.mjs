@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { load, project, wave } from './common.mjs'
+import { load, programs, project, wave } from './common.mjs'
 
 const WB = load()
 const SIZES = [
@@ -15,9 +15,12 @@ function each(check) {
     for (const devices of [0, 1, 3, 6]) {
       for (const full of [true, false]) {
         for (const state of [{ live: false }, { live: true, started: false }]) {
-          const { run, agents } = wave({ ...s, ...state })
-          const L = WB.layout(agents, run, project(devices, full), true)
-          check(L, agents, run, `${JSON.stringify({ ...s, ...state })}, ${devices} devices, gate_b and release ${full}`)
+          for (const n of [0, 1, 8, 20]) {
+            const { run, agents } = wave({ ...s, ...state })
+            const info = WB.withPrograms({ ...project(devices, full), programs: programs(n) }, [], [])
+            const L = WB.layout(agents, run, info, true)
+            check(L, agents, run, `${JSON.stringify({ ...s, ...state })}, ${devices} devices, ${n} programs, gate_b and release ${full}`)
+          }
         }
       }
     }
@@ -42,6 +45,68 @@ test('every part lies on the board, and no two parts overlap', () => {
       }
       slots.forEach((a, i) => slots.slice(i + 1).forEach((b) => assert.ok(apart(a, b), `${what}: ${a.id} and ${b.id} overlap`)))
     }
+  })
+})
+
+test('however many programs there are, the hall ends above the board’s end, and each has a card or a place in the shared one', () => {
+  each((L, agents, run, what) => {
+    const hall = [...L.parts.values()].filter((p) => p.type === 'machine')
+    const bottom = L.y.gate + (L.integrator ? 242 : 330)
+    for (const p of hall) assert.ok(p.k >= 0.5 && p.y + p.h <= bottom + 0.01, `${what}: ${p.id} at ${p.k}`)
+    const all = L.info.programs.map((p) => p.key)
+    const shown = hall.flatMap((p) => (p.holds || (p.program ? [p] : [])).map((m) => m.key))
+    assert.deepEqual([...shown].sort(), [...all].sort(), what)
+    assert.ok(!hall.some((p) => p.holds && p.holds.length < 2), `${what}: a shared card holds one program`)
+  })
+})
+
+test('no trace to a machine runs through another part of the hall, nor along the lanes’ branches', () => {
+  each((L, agents, run, what) => {
+    const machines = [...L.parts.values()].filter((p) => p.type === 'machine')
+    for (const from of ['desk', ...new Set(L.slotOf.values())].slice(0, 6)) {
+      for (const m of machines) {
+        const pts = WB.route(L, from, m.id)
+        pts.slice(0, -1).forEach(([x, y], i) => {
+          const [x2, y2] = pts[i + 1]
+          for (const o of machines) {
+            const crosses = Math.max(x, x2) > o.x + 0.01 && Math.min(x, x2) < o.x + o.w - 0.01 && Math.max(y, y2) > o.y + 0.01 && Math.min(y, y2) < o.y + o.h - 0.01
+            assert.ok(!crosses, `${what}: ${from} to ${m.id} runs through ${o.id}`)
+          }
+        })
+        // The way to the hall's channel, the last but one that lies level.
+        const bus = pts[pts.length - 3][1]
+        if (from !== 'desk') assert.ok(bus < L.y.rail, `${what}: ${m.id} at ${bus}, the branches at ${L.y.rail}`)
+        else assert.ok(bus < L.parts.get('script').y, `${what}: ${m.id} at ${bus} runs through the wave script`)
+      }
+      if (from === 'desk') {
+        const starts = machines.map((m) => WB.route(L, 'desk', m.id)[0][1]), desk = L.parts.get('desk')
+        assert.ok(Math.max(...starts) < desk.y + desk.h && new Set(starts).size === machines.length, `${what}: each trace leaves the desk at its own place`)
+      }
+    }
+  })
+})
+
+test('the programs that ran least share the card, and the order of the others stays', () => {
+  const { run, agents } = wave({ size: 'small', lanes: 1 })
+  const list = programs(20), often = [3, 17, 8]
+  const events = often.flatMap((i) => Array.from({ length: 5 }, () => ({ kind: 'app', dir: 'out', target: 'm:app-program ' + i })))
+  const L = WB.layout(agents, run, WB.withPrograms({ ...project(1), programs: list }, [], events), true)
+  const own = [...L.parts.values()].filter((p) => p.program && !p.holds).map((p) => p.name)
+  assert.ok(often.every((i) => own.includes('Program ' + i)), own.join())
+  assert.deepEqual(own, list.map((p) => p.name).filter((n) => own.includes(n)))
+  const shared = L.parts.get('m:apps')
+  assert.equal(shared.holds.length + own.length, 20)
+  assert.ok(!shared.holds.some((p) => own.includes(p.name)))
+  const few = WB.layout(agents, run, WB.withPrograms({ ...project(1), programs: programs(8) }, [], []), true)
+  assert.ok(!few.parts.has('m:apps'), 'eight fit')
+})
+
+test('the nine banks lie apart in their column, on every board', () => {
+  each((L, agents, run, what) => {
+    const banks = [...L.parts.values()].filter((p) => p.type === 'bank')
+    assert.equal(banks.length, WB.BANKS.length)
+    assert.deepEqual([banks[0].id, banks[1].id], ['b:agents', 'b:spec'])
+    for (const b of banks) assert.ok(b.h >= 80 && b.y + b.h < L.H - 14, `${what}: ${b.id} is ${b.h} high and ends at ${b.y + b.h} of ${L.H}`)
   })
 })
 

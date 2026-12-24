@@ -33,3 +33,6 @@
 .own-change b { display: block; font-weight: 600; }
 .own-change .at { color: var(--dim); font-size: 11.3px; font-family: "DejaVu Sans Mono", monospace; overflow-wrap: anywhere; }
 .md .rule-group { margin: 12px 0 0; }
+.task { margin-top: 6px; padding-left: 12px; border-left: 2px solid #21463a; color: #b7d3c6; }
+.main > hr { border: 0; border-top: 1px solid #2f6450; margin: 22px 0; }
+.md h3 .tag { margin-left: 8px; }

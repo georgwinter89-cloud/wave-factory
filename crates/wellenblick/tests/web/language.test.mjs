@@ -15,6 +15,7 @@ const FAMILIES = {
   'lens.': ['correctness', 'safety', 'tests', 'upkeep', 'all', 'wiring', 'integration', 'post'],
   'state.': Object.keys(WB.STATES),
   'lock.': ['held', 'free', 'unknown'],
+  'machine.': ['apps', 'apps.sub'],
   'kind.': Object.keys(WB.KINDS).filter((k) => k !== 'other'),
   'severity.': ['high', 'medium', 'low'],
   'verdict.': ['fixed', 'rejected', 'later', 'none'],
@@ -28,7 +29,7 @@ const FAMILIES = {
   'notes.group.': ['next', 'later'],
   'notes.state.': ['new', 'works', 'fails'],
   'set.why.': ['agent', 'file', 'broken', 'other'],
-  'set.': ['machine', 'project', 'memory_gb', 'slots', 'reserve_gb', 'size', 'scout_model', 'jobs', 'min_free_gb', 'precheck', 'gate_a', 'gate_b', 'devices'],
+  'set.': ['machine', 'project', 'memory_gb', 'slots', 'reserve_gb', 'size', 'scout_model', 'jobs', 'min_free_gb', 'precheck', 'gate_a', 'gate_b', 'devices', 'programs'],
   'region.': ['knowledge', 'desk', 'lanes', 'machines', 'join', 'gate', 'main', 'back', 'loop'],
 }
 

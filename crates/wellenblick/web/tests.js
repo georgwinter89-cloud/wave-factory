@@ -26,22 +26,48 @@ const testsFall = () => WB.falls(TEST_SORTS, T.sort);
 
 const testKey = (t) => [t.crate, t.target, t.name].join('|');
 
-// Whether a crash or a kill ended the program. The test that ran then has no result, so no test of the run need be red: only
-// the exit code tells. A test program that comes to its end has 0, or 101 when tests failed.
-const endedEarly = (r) => r.names && r.exit !== 0 && !(r.exit === 101 && r.failed);
+// Whether something ended the program before its tests were through: a crash, a kill, or a test that left it, which can also
+// end with the exit code 0. The test that ran then has no result, so no test of the run need be red. A program that comes to
+// its end has 0, or 101 when tests failed. A run without names can be of a program with exit codes of its own, unless the
+// server knows that tests are missing.
+const endedEarly = (r) => !(r.exit === 101 && r.failed) && (r.complete === false || (r.names && r.exit !== 0));
+
+// Whether a run is red in a way that none of its tests says by name.
+const redItself = (r) => endedEarly(r) || (!r.names && r.exit !== 0);
 
 // How many tests a run told of.
 const ranOf = (r) => (r.passed || 0) + (r.failed || 0) + (r.ignored || 0);
 
-// The runs of one program that say more than their tests by name do: those whose output held no names, so that the tests are
-// only counted, and all of a program that ended early once, but for the good ones that got no further than it did then. They
-// make up for nothing: a run of a single test starts every program of the crate, and most of them have no test to run. A whole
-// run with as many tests does: a program can also crash behind its last test.
+// The runs of one program that say more than their tests by name do, in their order, each with its outcome: those whose
+// output held no names, so that the tests are only counted; those that ended early; and the one that makes up for these. It
+// may have red tests, which stand under their own names. From then on runs with names tell nothing more, until another one
+// ends early. Before, one that got no further makes up for nothing: a run of a single test starts every program of the
+// crate, and most of them have no test to run.
 function tellingRuns(all) {
-  const early = all.filter(endedEarly);
-  if (!early.length) return all.filter((r) => !r.names);
+  const out = [];
+  // The red ones that nothing has made up for yet.
+  let open = [];
+  for (const r of all.slice().sort((a, b) => a.start - b.start)) {
+    if (redItself(r)) {
+      open = !endedEarly(r) && gotThrough(r, open) ? [r] : [...open, r];
+      out.push([r, 'failed']);
+    } else if (open.length ? gotThrough(r, open) || (!r.names && !open.some(endedEarly)) : !r.names) {
+      open = [];
+      out.push([r, 'ok']);
+    }
+  }
+  return out;
+}
+
+// Whether a run that came to its end makes up for those before it that did not. `complete` says whether every test that the
+// program announced has a result. A run of chosen tests announces those alone: it counts only when they are as many as the
+// others had announced. Where nobody knows it, a run has to get further than they did, or as far when it is a whole one, for
+// a program can also crash behind its last test.
+function gotThrough(r, early) {
+  if (r.complete === false) return false;
+  if (r.complete === true) return r.whole || ranOf(r) >= Math.max(...early.map((e) => (e.total == null ? ranOf(e) + 1 : e.total)));
   const got = Math.max(...early.map(ranOf));
-  return all.filter((r) => r.exit !== 0 || ranOf(r) > got || (r.whole && ranOf(r) >= Math.max(1, got)));
+  return ranOf(r) > got || (r.whole && ranOf(r) >= Math.max(1, got));
 }
 
 // One row for each test program that has such runs.
@@ -52,13 +78,14 @@ function programRows(runs) {
     if (!programs.has(key)) programs.set(key, []);
     programs.get(key).push(r);
   }
-  const telling = [...programs].map(([key, all]) => [key, tellingRuns(all)]);
+  const telling = [...programs].map(([key, all]) => [key, tellingRuns(all).reverse()]);
   return telling.filter(([, all]) => all.length).map(([key, all]) => {
-    all.sort((a, b) => b.start - a.start);
-    const last = all.map((r) => [r.start, r.exit === 0 ? 'ok' : 'failed', r.who, r.agent]);
-    const [{ crate, target, agent, who, start, passed, failed, names, exit }] = all;
+    const last = all.map(([r, outcome]) => [r.start, outcome, r.who, r.agent]);
+    const [[latest]] = all, { crate, target, agent, who, start, passed, failed, names, exit, running, complete, total } = latest;
     return {
-      key, crate, target, name: '', outcome: last[0][1], message: '', agent, who, time: start, passed, failed, names, exit, early: endedEarly(all[0]),
+      key, crate, target, name: '', outcome: last[0][1], message: '', agent, who, time: start, passed, failed, names, exit, running: items(running), early: endedEarly(latest),
+      // How many of the announced tests have a result, where the server can say it.
+      missing: complete === false && passed != null && total != null ? { n: ranOf(latest), all: total } : null,
       runs: all.length, reds: last.filter((l) => l[1] === 'failed').length, last: last.slice(0, 10),
     };
   });
@@ -88,9 +115,17 @@ const light = (outcome) => WB.el('i', { style: 'background:' + (OUTCOME[outcome]
 const outcomeWord = (outcome) => WB.word('outcome', outcome);
 const nameOf = (t) => t.name || t.target;
 
+// How many of the tests that ran when a program ended are named.
+const NAMED_RUNNING = 3;
+
 // How a program's latest run went.
 function wentOf(t) {
-  if (t.early) return WB.t('tests.ended_early', { code: t.exit == null ? '–' : String(t.exit) });
+  if (t.early) {
+    const names = t.running.slice(0, NAMED_RUNNING).map(asText).join(', '), n = t.running.length - NAMED_RUNNING;
+    return WB.t('tests.ended_early', { code: t.exit == null ? '–' : String(t.exit) })
+      + (t.missing ? ' · ' + WB.t('tests.results_of', t.missing) : '')
+      + (names ? ' · ' + WB.t('tests.ran_then', { names: n > 0 ? names + ' ' + WB.t('lock.more', { n }) : names }) : '');
+  }
   if (t.passed == null) return WB.t('tests.exit_only');
   return WB.t(t.names ? 'tests.ran_through' : 'tests.only_counted', { counts: WB.t('panel.counts', { pass: t.passed, fail: t.failed || 0 }) });
 }
@@ -182,6 +217,12 @@ function filterBar(data) {
 // How many of the latest runs stand above a test's file.
 const RUNS_ABOVE = 3;
 
+// Why there is no test at all. Only a project that says it has no protection has that reason.
+const noTests = (data) => WB.el('div', { class: 'card' }, ...(data.protected === false ? [
+  WB.el('p', {}, WB.t('tests.unprotected')), WB.el('p', {}, WB.t('tests.protection')),
+  WB.button('tests.protect', () => { S.tab = 'machine'; openLarge({ view: 'settings' }); }, { 'data-k': 'protect' }),
+] : [WB.t('tests.none')]));
+
 // What is known of a test; above its file in short.
 function testDetail(t) {
   const agent = WB.who(A.board, t.agent, t.who), last = T.file ? t.last.slice(0, RUNS_ABOVE) : t.last;
@@ -228,7 +269,7 @@ VIEWS.tests = {
     const first = Math.max(0, Math.floor(list.scrollTop / ROW) - SPARE_ROWS);
     const count = Math.ceil(list.clientHeight / ROW) + 2 * SPARE_ROWS;
     WB.fill(rows, [T.list.key, first, count, T.chosen], () => (shown.length ? shown.slice(first, first + count).map((t, i) => testRow(t, first + i))
-      : [WB.el('div', { class: 'card' }, WB.t(T.list.all.length ? 'tests.none_match' : 'tests.none'))]));
+      : [T.list.all.length ? WB.el('div', { class: 'card' }, WB.t('tests.none_match')) : noTests(a.data)]));
     // The chosen one, also when a filter hides it; at first the first one.
     const t = T.list.all.find((x) => x.key === T.chosen) || shown[0];
     const [detail, ...file] = side.children;

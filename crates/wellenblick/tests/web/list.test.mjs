@@ -203,3 +203,90 @@ test('of runs without names the newest one counts, in whatever order they come',
   const p = await opened({ runs: [run({ start: 1800, passed: 9 }), run({ start: 1900, exit: 101, passed: 7, failed: 2 }), run({ start: 1700, passed: 8 })], tests: [] })
   assert.match(p.rows.textContent, /^redpages only counted: 7 green, 2 red.*3 · red 1×$/)
 })
+
+test('a run that says whether it is complete makes up for a crash only when it is, and only a later one', async () => {
+  const crashed = runOf({ exit: 134, passed: 5, ignored: 0, complete: false, total: 48, running: [] })
+  const after = (over) => runOf({ start: 1900, ignored: 0, whole: true, passed: 3, running: [], ...over })
+  const tests = [testOf(1, { name: 'a_good', runs: 1 })]
+  const first = async (...runs) => { const p = await opened({ runs, tests }); return p.names()[0] }
+  // Tests may have been taken out since: a whole and complete run needs no comparison.
+  assert.match(await first(crashed, after({ complete: true })), /^nested ran to its end: 3 green/)
+  assert.match(await first(crashed, after({ complete: false, passed: 9 })), /ended early/, 'more tests, but not all of them')
+  assert.match(await first(crashed, after({ complete: true, whole: false, passed: 1 })), /ended early/, 'one chosen test is no proof for the others')
+  assert.match(await first(crashed, after({ complete: true, whole: false, passed: 6 })), /ended early/, 'further than the crash, but 42 were never seen')
+  assert.match(await first(crashed, after({ complete: true, whole: false, passed: 48 })), /ran to its end/)
+  assert.match(await first({ ...crashed, total: 1, passed: 0 }, after({ complete: true, whole: false, passed: 1 })), /ran to its end/, 'the one that crashed, once more')
+  assert.match(await first(crashed, after({ complete: true, start: 1400 })), /ended early/, 'it came before the crash')
+  // A quiet run names no tests, neither the one that crashed nor the one that got through.
+  const quiet = { names: false, passed: null, failed: null, ignored: null }
+  assert.match(await first({ ...crashed, ...quiet }, after({ complete: true, whole: false, passed: 1 })), /^nested ended early/)
+  assert.match(await first({ ...crashed, ...quiet }, after({ complete: true, names: false })), /^nested only counted: 3 green/)
+  // Nobody knows it: the comparison.
+  assert.match(await first(crashed, after({ complete: null })), /ended early/)
+  assert.match(await first(crashed, after({ complete: null, passed: 5 })), /ran to its end: 5 green/)
+})
+
+test('once a crash is made up for, a red test is red by its own name and no longer by its program', async () => {
+  const run = (start, over) => runOf({ start, ignored: 0, complete: true, total: 1, running: [], ...over })
+  const crashed = run(1000, { exit: 134, passed: 5, complete: false, total: 10 })
+  const red = testOf(1, { name: 'late', outcome: 'failed' }), green = testOf(1, { name: 'late', reds: 1 })
+  const names = async (runs, t) => { const p = await opened({ runs, tests: [t] }); return p.rows.children.map((r) => r.children[0].textContent + ' ' + r.children[1].textContent) }
+  const whole = run(2000, { passed: 10, total: 10, whole: true }), one = run(3000, { exit: 101, passed: 0, failed: 1 }), again = run(4000, { passed: 1 })
+  assert.deepEqual(await names([crashed, whole, one], red), ['red late', 'green nested ran to its end: 10 green, 0 red'])
+  assert.deepEqual(await names([again, one, whole, crashed], green), ['green nested ran to its end: 10 green, 0 red', 'green late'])
+  // The run that got through may have a red test itself: it reached its end.
+  const mixed = run(2000, { exit: 101, passed: 9, failed: 1, total: 10, whole: true })
+  assert.deepEqual(await names([crashed, mixed], red), ['red late', 'green nested ran to its end: 9 green, 1 red'])
+  assert.deepEqual(await names([crashed, mixed, again], green), ['green nested ran to its end: 9 green, 1 red', 'green late'])
+  // Only another crash makes the program red again, and it has to be made up for by itself.
+  const second = run(5000, { exit: 134, passed: 0, complete: false })
+  assert.match((await names([crashed, whole, one, second], green))[0], /^red nested ended early/)
+  assert.deepEqual(await names([crashed, whole, second, run(6000, { passed: 1 })], green), ['green nested ran to its end: 1 green, 0 red', 'green late'])
+  // A red run that only counts its tests stays red, and is made up for like a crash.
+  const counted = run(2000, { exit: 101, passed: 9, failed: 1, total: 10, whole: true, names: false })
+  assert.match((await names([crashed, counted], green))[0], /^red nested only counted: 9 green, 1 red/)
+  assert.match((await names([crashed, counted, run(3000, { passed: 10, total: 10, whole: true })], green))[0], /^green nested ran to its end: 10 green/)
+})
+
+test('a program that a test ended with exit code 0 is red, and says how many tests have a result', async () => {
+  const left = (over) => runOf({ exit: 0, passed: 5, ignored: 0, complete: false, total: 48, running: ['nested::quits'], ...over })
+  const tests = [testOf(1, { name: 'a_good', runs: 1 })]
+  for (const names of [true, false]) {
+    const p = await opened({ runs: [left({ names })], tests })
+    assert.deepEqual(p.names(), ['nested ended early with exit code 0: crashed or stopped · 5 of 48 tests have a result · running then: nested::quits', 'a_good'])
+    assert.match(p.text('large-info'), /^1 red1 green/)
+  }
+  // It makes up for nothing, not even for a crash that got less far.
+  const p = await opened({ runs: [runOf({ start: 1000, exit: 134, passed: 1 }), left({ whole: true })], tests })
+  assert.match(p.names()[0], /ended early with exit code 0/)
+  const good = await opened({ runs: [left(), runOf({ start: 1900, passed: 48, ignored: 0, complete: true, total: 48 })], tests })
+  assert.match(good.names()[0], /ran to its end: 48 green/)
+  const some = await opened({ runs: [left(), runOf({ start: 1900, exit: 101, passed: 40, failed: 1, ignored: 0, whole: true, complete: false, total: 48 })], tests })
+  assert.match(some.names()[0], /ended early with exit code 0/, 'further, but not to its end')
+  // Red tests stand for themselves, and a server from before says nothing.
+  assert.deepEqual((await opened({ runs: [left({ exit: 101, failed: 1 })], tests })).names(), ['a_good'])
+  assert.deepEqual((await opened({ runs: [left({ complete: undefined })], tests })).names(), ['a_good'])
+})
+
+test('the test that ran when its program ended is named', async () => {
+  const crash = (running) => ({ runs: [runOf({ exit: 134, passed: 1, ignored: 0, running })], tests: [] })
+  const p = await opened(crash(['nested::deep']))
+  assert.equal(p.names()[0], 'nested ended early with exit code 134: crashed or stopped · running then: nested::deep')
+  await p.click(p.rows.children[0])
+  assert.match(p.side.textContent, /running then: nested::deep/)
+  assert.match((await opened(crash(['a', 'b', 'c', 'd', 'e']))).names()[0], /running then: a, b, c and 2 more$/)
+  for (const nobody of [[], undefined]) assert.match((await opened(crash(nobody))).names()[0], /crashed or stopped$/)
+})
+
+test('without a test the page says why: a project without protection writes none down, and a button leads to it', async () => {
+  const none = (over) => ({ runs: [], tests: [], ...over })
+  const p = await opened(none({ protected: false }))
+  assert.match(p.rows.textContent, /^Only protected projects write down their tests.*share one memory limit.*To the protected projects$/)
+  p.get("S.tab = 'project'")
+  await p.click(p.find(p.rows, { at: 'protect' }))
+  await settle()
+  assert.deepEqual([p.get('A.open.view'), p.get('S.tab')], ['settings', 'machine'])
+  assert.match(p.text(), /Protected projects/)
+  for (const over of [{ protected: true }, { protected: null }, {}]) assert.equal((await opened(none(over))).rows.textContent, 'No test of this wave was recorded.')
+  assert.equal((await opened({ ...many(), protected: false })).shown(), '5,004 of 5,004', 'a list with rows stays')
+})

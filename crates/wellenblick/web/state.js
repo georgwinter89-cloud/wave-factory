@@ -13,7 +13,7 @@ WB.Board = class {
     this.L = WB.layout(agents, run, info, computer);
     this.machines = {};
     for (const k of this.L.machines) {
-      this.machines[k] = { busy: new Map(), ok: 0, bad: 0, pass: 0, fail: 0, commits: 0, flash: NEVER, badFlash: NEVER, uses: 0, last: [], angle: 0 };
+      this.machines[k] = { busy: new Map(), ok: 0, bad: 0, pass: 0, fail: 0, commits: 0, flash: NEVER, badFlash: NEVER, uses: 0, users: new Set(), last: [], angle: 0 };
     }
     this.banks = {};
     for (const [k] of WB.BANKS) this.banks[k] = { read: 0, write: 0, rP: NEVER, wP: NEVER, last: null, readers: new Set() };
@@ -25,8 +25,8 @@ WB.Board = class {
     this.t = 0;
     this.phases = WB.phaseTimes(agents);
     this.activePhases = new Set();
-    this.deskNow = null;
-    this.deskT = 0;
+    // What the desk did: its steps, the last event of any kind, and the last thing it began.
+    this.desk = { steps: 0, log: [], last: null, now: null };
     this.deskP = NEVER;
   }
 
@@ -44,16 +44,16 @@ WB.Board = class {
     const actor = e.who === 'desk' ? 'desk' : this.L.slotOf.get(e.who);
     if (ag) this.noteAgent(ag, e);
     if (e.who === 'desk') {
-      if (e.dir === 'out' && e.kind !== 'read') { this.deskNow = e.say; this.deskT = e.t; }
+      this.noteDesk(e);
       if (animate) this.deskP = P;
     }
     const targets = e.target === 'next' ? this.nextOf(ag) : e.target ? [e.target] : [];
     const balls = [];
     for (const target of targets) {
-      this.applyTarget(e, ag, target, P);
-      const pts = actor && WB.route(this.L, actor, target);
+      this.applyTarget(e, ag, WB.targetKey(target), P);
+      const part = WB.partFor(this.L, target), pts = actor && WB.route(this.L, actor, part);
       if (!pts) continue;
-      this.used.set(actor + '|' + target, { pts, kind: e.kind, p: P });
+      this.used.set(actor + '|' + part, { pts, kind: e.kind, p: P });
       if (animate && WB.wantsBall(e)) {
         const back = e.dir === 'back';
         balls.push({ pts: back ? pts.slice().reverse() : pts, kind: e.kind, size: e.size, bad: back && e.ok === false });
@@ -65,6 +65,20 @@ WB.Board = class {
     }
     this.note(e, ag);
     return balls;
+  }
+
+  noteDesk(e) {
+    const { desk } = this;
+    const again = WB.sameCall(desk.last, e);
+    desk.last = e;
+    if (again) return;
+    if (e.dir === 'out') { desk.steps++; if (e.kind !== 'other') desk.now = e; }
+    if (e.kind !== 'other') WB.keep(desk.log, e, 160);
+  }
+
+  // Whether the desk works or waits: the board and its panel say the same.
+  deskWorks() {
+    return !!this.desk.now && this.t - this.desk.now.t < 5 * MINUTE;
   }
 
   noteAgent(ag, e) {
@@ -136,6 +150,7 @@ WB.Board = class {
     if (e.dir === 'out') {
       m.busy.set(key, { who: e.who, t: e.t, bg: e.bg });
       m.uses++;
+      m.users.add(e.who);
       m.flash = P;
       WB.keep(m.last, e, 30);
       return;
@@ -143,7 +158,12 @@ WB.Board = class {
     const b = m.busy.get(key);
     if (b && b.bg && !e.over) b.until = e.t + 8 * MINUTE;
     else m.busy.delete(key);
-    if (e.ok === false) { m.bad++; m.badFlash = P; } else if (e.ok) m.ok++;
+    if (e.ok === false) {
+      m.bad++;
+      m.badFlash = P;
+      // What a program complained about stands nowhere else.
+      if (e.kind === 'app') WB.keep(m.last, e, 30);
+    } else if (e.ok) m.ok++;
     m.pass += e.pass || 0;
     m.fail += e.fail || 0;
   }
@@ -216,6 +236,18 @@ WB.Board = class {
     return [...busy.values()];
   }
 
+  // Who uses what a card stands for, and its counts: one machine, or all the programs that share a card.
+  busyAt(p) {
+    return (p.holds || [p]).flatMap((m) => this.busy(m.key)).sort((a, b) => a.t - b.t);
+  }
+
+  counts(p) {
+    if (!p.holds) return this.machines[p.key];
+    const all = p.holds.map((m) => this.machines[m.key]);
+    const sum = (f) => all.reduce((n, m) => n + m[f], 0), latest = (f) => Math.max(...all.map((m) => m[f]));
+    return { uses: sum('uses'), bad: sum('bad'), flash: latest('flash'), badFlash: latest('badFlash') };
+  }
+
   // Live, the kernel says which locks are held, or that it cannot; in a replay the runs that take them do.
   locks() {
     if (this.heldLocks) return this.heldLocks.slice();
@@ -269,7 +301,7 @@ WB.keep = function (list, x, max) {
 // A call that uses several parts comes as one event for each of them; whoever lists calls lists the first.
 WB.sameCall = (a, b) => !!a && a.t === b.t && a.who === b.who && a.dir === b.dir && a.call === b.call;
 
-WB.isWork = (k) => ['build', 'test', 'precheck', 'device', 'git', 'web'].includes(k);
+WB.isWork = (k) => ['build', 'test', 'precheck', 'device', 'app', 'git', 'web'].includes(k);
 WB.failed = (e) => e.dir === 'back' && e.ok === false && WB.isWork(e.kind);
 
 WB.wantsBall = function (e) {
