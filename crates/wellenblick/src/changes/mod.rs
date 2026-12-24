@@ -167,7 +167,7 @@ impl Wave {
     fn changes(&self, red: &Redactor) -> Vec<Change<'_>> {
         let mut out = Vec::new();
         // Before the agents named themselves in their commits, one that nobody's time covers can be anybody's.
-        let mut own = self.commits.list.iter().filter(|c| !c.on_main);
+        let mut own = self.commits.list.iter().filter(|c| !c.on_main());
         let is_named = own.any(|c| !c.agent.is_empty());
         for c in &self.commits.list {
             let (agent, who) = who::of_commit(red, &self.writers, c, is_named);

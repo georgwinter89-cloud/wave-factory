@@ -148,11 +148,12 @@ fn with_commands(old: Option<Setting>, mut new: Setting) -> Setting {
         Some(Setting::List(_, old)) => old,
         _ => Vec::new(),
     };
-    let same = pairs(&old, all);
-    for (n, e) in all.iter_mut().enumerate() {
-        let before = same.iter().position(|to| *to == Some(n));
-        let command = e.command.take();
-        let command = command.or_else(|| old[before?].command.clone());
+    for e in all.iter_mut() {
+        // Only the name says that it is the same program: another one in its place must not get this command.
+        let command = e.command.take().or_else(|| {
+            let before = old.iter().find(|o| o.name == e.name)?;
+            before.command.clone()
+        });
         e.command = command.filter(|c| !c.is_empty());
     }
     new

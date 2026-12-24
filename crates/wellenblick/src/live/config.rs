@@ -21,12 +21,7 @@ impl Watch {
             if is_more {
                 self.sort_anew(shared, tx);
             } else {
-                let next = Watch::new(self.standing.clone(), self.follow.take());
-                *self = Watch {
-                    broke: self.broke,
-                    told: self.told,
-                    ..next
-                };
+                self.anew(self.broke);
                 *shared.lock().unwrap_or_else(PoisonError::into_inner) = Shared {
                     hides: self.ctx.hides,
                     ..Shared::default()

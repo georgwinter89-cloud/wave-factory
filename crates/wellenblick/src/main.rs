@@ -29,6 +29,7 @@ mod plan;
 mod programs;
 mod project;
 mod python;
+mod quotes;
 mod redact;
 mod report;
 mod rules;
@@ -52,6 +53,7 @@ mod wrappers;
 #[cfg(test)]
 mod tests;
 
+use ctx::Ctx;
 use notes::Places;
 use project::Project;
 use standing::{Standing, setup};
@@ -102,7 +104,7 @@ fn main() {
         Stop::Wrong(e) => fail(&format!("{e}\nwellenblick --help lists the options")),
     });
     if args.programs {
-        match context(&args).and_then(|(ctx, _)| programs::report(&ctx, args.run.as_deref())) {
+        match context(&args).and_then(|(ctx, ..)| programs::report(&ctx, args.run.as_deref())) {
             Ok(list) => println!("{list}"),
             Err(e) => fail(&e),
         }
@@ -218,27 +220,29 @@ async fn serve(args: &Args) -> Result<(), String> {
 fn demo_stage(args: &Args) -> (Stage, Arc<Standing>) {
     let ctx = demo::ctx();
     let wave = Box::new(demo::wave(ctx.computer.clone()));
-    let standing = Standing::new(ctx, Vec::new(), &args.lang, true);
+    let text = Some(demo::CONFIG.into());
+    let standing = Standing::new(ctx, text, Vec::new(), &args.lang, true);
     (Stage::Demo(wave), Arc::new(standing))
 }
 
-/// The project that the arguments name, and what the page says about its setup. It writes nothing.
-fn context(args: &Args) -> Result<(runs::Ctx, Vec<say::Say>), String> {
+/// The project that the arguments name with the text of its config, and what the page says about its setup. It writes nothing.
+fn context(args: &Args) -> Result<(Ctx, Option<String>, Vec<say::Say>), String> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .ok_or("HOME is not set")?;
     let state_home = wave_factory::project::state_home().map_err(|e| e.to_string())?;
     let claude = discover::claude_dir(args.claude.as_deref())?;
-    let project = Project::find(&args.project, &state_home)?;
+    let (project, text) = Project::find(&args.project, &state_home)?;
     let (rules, notes) = setup(&project, &home);
     let here = Arc::new(computer::Here {
         places: Places::of(&project),
     });
-    Ok((runs::Ctx::new(project, rules, claude, home, here), notes))
+    let ctx = Ctx::new(project, rules, claude, home, here);
+    Ok((ctx, text, notes))
 }
 
 fn project_stage(args: &Args) -> Result<(Stage, Arc<Standing>), String> {
-    let (ctx, notes) = context(args)?;
+    let (ctx, text, notes) = context(args)?;
     let project = &ctx.project;
     // The settings page offers every project that was shown once. An agent leaves no trace of it.
     if !ctx.computer.is_an_agents()
@@ -250,7 +254,7 @@ fn project_stage(args: &Args) -> Result<(Stage, Arc<Standing>), String> {
     if let Some(id) = &args.run {
         ctx.wave(id)?;
     }
-    let standing = Arc::new(Standing::new(ctx, notes, &args.lang, false));
+    let standing = Arc::new(Standing::new(ctx, text, notes, &args.lang, false));
     let live = live::start(standing.clone(), args.run.clone());
     Ok((Stage::Project(live), standing))
 }

@@ -76,7 +76,7 @@ pub fn of_commit(
     c: &Commit,
     is_named: bool,
 ) -> (Option<String>, String) {
-    if c.on_main {
+    if c.on_main() {
         return (None, DESK.into());
     }
     let told = |w: &Writer| (Some(w.id.clone()), w.label.clone());

@@ -9,7 +9,7 @@ fn keys(notes: &[Say]) -> Vec<Key> {
 }
 
 fn find(d: &Disk, from: &Path) -> Project {
-    Project::find(from, &d.base().join("state")).unwrap()
+    Project::find(from, &d.base().join("state")).unwrap().0
 }
 
 #[test]
@@ -19,10 +19,7 @@ fn the_config_is_read_from_any_folder_below_it() {
     fs::create_dir_all(&deep).unwrap();
     let p = find(&d, &deep);
     assert_eq!((&p.root, &*p.name), (&d.root(), "notes"));
-    assert_eq!(
-        p.worktrees.as_deref(),
-        Some(&*d.base().join("alice/notes-wt"))
-    );
+    assert_eq!(p.worktrees, d.base().join("alice/notes-wt"));
     assert_eq!(
         (p.prechecks.len(), p.gate_a.len(), p.gate_b.len(), p.release),
         (1, 1, 1, true)

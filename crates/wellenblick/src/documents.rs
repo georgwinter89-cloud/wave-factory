@@ -4,11 +4,12 @@ use crate::long;
 use crate::notes::{Note, WAVES};
 use crate::redact::Redactor;
 use crate::secrets;
+use crate::settings::file::is_gone;
 use crate::source::Source;
 use serde::Serialize;
 use serde_json::Value;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 /// The board's banks: the part's name on the board, and its file or folder. `web/layout.js` has the same list.
@@ -98,7 +99,7 @@ pub fn read(red: &Redactor, src: &dyn Source, file: String) -> Document {
 pub fn real(root: &Path, file: &str) -> Result<Option<PathBuf>, String> {
     let failed = |e: io::Error| format!("cannot read it: {e}");
     let real = match root.join(file).canonicalize() {
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+        Err(e) if is_gone(&e) => {
             return Ok(None);
         }
         real => real.map_err(failed)?,

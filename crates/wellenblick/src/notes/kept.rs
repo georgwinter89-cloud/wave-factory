@@ -3,36 +3,26 @@
 
 use super::{Places, WAVES};
 use crate::gitfiles::GitFiles;
-use crate::settings::{file, mark};
+use crate::settings::file::{self, Fingerprint, fingerprint, is_gone};
+use crate::settings::mark;
 use std::fs;
-use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use wave_factory::config::FILE;
 
-/// What the answer comes from, beside the waves: the notes themselves, and what `wave-factory plan` looks at.
-const FILES: [&str; 8] = [
-    FILE,
-    "factory/BUILD-RULES.md",
-    "factory/CONTRACTS.md",
-    "factory/DECISIONS.md",
-    "factory/KNOWN-REDS.md",
-    "factory/OPEN.md",
-    "factory/SPEC.md",
-    "factory/UPKEEP.md",
-];
-
 /// The file behind a name, who may write it and its folder, and what it holds.
-type Held = (PathBuf, [(u32, u32); 2], Result<Vec<u8>, [i64; 4]>);
+type Held = (PathBuf, [(u32, u32); 2], Result<Vec<u8>, Fingerprint>);
 
 impl Places {
     /// Some letters that stay the same as long as the answer does. None when that cannot be told.
     pub fn stamp(&self) -> Option<String> {
+        // Beside the notes themselves the answer tells what `wave-factory plan` finds in the other files of `factory/`. Which
+        // ones it looks at is its own matter: all of them count.
+        let mut files = vec![self.root.join(FILE)];
+        files.extend(inside(&self.root.join("factory"))?);
+        files.extend(inside(&self.root.join(WAVES))?);
         let mut held = Vec::new();
-        for name in FILES {
-            held.push(holds(&self.root.join(name)).ok()?);
-        }
-        for path in inside(&self.root.join(WAVES))? {
+        for path in files {
             held.push(holds(&path).ok()?);
         }
         // A wave has begun when a gate ran for it.
@@ -52,9 +42,7 @@ impl Places {
 /// What is directly in a folder, in order; nothing where there is no folder, None when it cannot be read.
 fn inside(folder: &Path) -> Option<Vec<PathBuf>> {
     let entries = match fs::read_dir(folder) {
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            return Some(Vec::new());
-        }
+        Err(e) if is_gone(&e) => return Some(Vec::new()),
         entries => entries.ok()?,
     };
     let mut all = Vec::new();
@@ -66,10 +54,8 @@ fn inside(folder: &Path) -> Option<Vec<PathBuf>> {
 }
 
 fn holds(path: &Path) -> Result<Option<Held>, std::io::Error> {
-    let gone =
-        |e: &std::io::Error| matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory);
     let real = match path.canonicalize() {
-        Err(e) if gone(&e) => return Ok(None),
+        Err(e) if is_gone(&e) => return Ok(None),
         real => real?,
     };
     let m = fs::metadata(&real)?;
@@ -78,7 +64,7 @@ fn holds(path: &Path) -> Result<Option<Held>, std::io::Error> {
         Ok(fs::read(&real)?)
     } else {
         // Too long to be shown, or no file at all.
-        Err([m.len() as i64, m.mtime(), m.mtime_nsec(), m.ino() as i64])
+        Err(fingerprint(&m))
     };
     let writers = [&m, &folder].map(|m| (m.mode(), m.uid()));
     Ok(Some((real, writers, content)))

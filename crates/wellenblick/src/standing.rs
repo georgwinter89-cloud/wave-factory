@@ -54,9 +54,16 @@ struct Now {
 }
 
 impl Standing {
-    pub fn new(ctx: Ctx, notes: Vec<Say>, lang: &str, demo: bool) -> Standing {
+    /// `text` is the one of wave-factory.toml that the project comes from; none when it has none.
+    pub fn new(
+        ctx: Ctx,
+        text: Option<String>,
+        notes: Vec<Say>,
+        lang: &str,
+        demo: bool,
+    ) -> Standing {
         let now = Now {
-            text: ctx.project.config.clone(),
+            text,
             ctx: Arc::new(ctx),
             notes,
             broken: None,
@@ -190,11 +197,7 @@ impl Now {
     }
 
     fn set(&mut self, project: Project) {
-        let is_other = Project {
-            config: self.ctx.project.config.clone(),
-            ..project.clone()
-        } != self.ctx.project;
-        if is_other {
+        if project != self.ctx.project {
             let (ctx, notes) = self.ctx.again(project);
             self.ctx = Arc::new(ctx);
             self.notes = notes;

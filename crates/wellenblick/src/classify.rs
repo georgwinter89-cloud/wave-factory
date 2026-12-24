@@ -176,14 +176,52 @@ pub fn judge(kind: Kind, text: &str, is_error: bool) -> Outcome {
 
 /// Passed and failed of all test programs together. A line can stand behind a name or a number that `grep` put there.
 fn test_counts(text: &str) -> Option<(u32, u32)> {
-    let number = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let of_libtest = |l: &str| {
+        let t = libtest::totals(&l[l.find("test result: ")?..])?;
+        Some((number(t.passed), number(t.failed)))
+    };
     text.lines()
-        .filter_map(|l| libtest::totals(&l[l.find("test result: ")?..]))
-        .fold(None, |sum, t| {
+        .filter_map(|l| of_libtest(l).or_else(|| of_nextest(l)))
+        .fold(None, |sum, (passed, failed)| {
             let (a, b) = sum.unwrap_or((0, 0));
-            Some((
-                number(t.passed).saturating_add(a),
-                number(t.failed).saturating_add(b),
-            ))
+            Some((passed.saturating_add(a), failed.saturating_add(b)))
         })
+}
+
+fn number(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// The last line of cargo-nextest, which has a form of its own:
+/// `Summary [   0.005s] 4/9 tests run: 2 passed (1 slow), 1 failed, 1 timed out, 0 skipped`. What it does not name is none.
+/// One that ran out of time or could not be started has failed as well.
+fn of_nextest(line: &str) -> Option<(u32, u32)> {
+    let (_, rest) = line.split_once("Summary [")?;
+    let (_, rest) = rest.split_once("] ")?;
+    let (ran, rest) = rest.split_once(" run: ")?;
+    if !ran.ends_with(" test") && !ran.ends_with(" tests") {
+        return None;
+    }
+    // Between brackets it says more about the ones before: `2 passed (1 slow, 1 flaky)`.
+    let mut depth = 0;
+    let plain: String = rest
+        .chars()
+        .filter(|c| {
+            depth += i32::from(*c == '(');
+            let is_plain = depth == 0;
+            depth -= i32::from(*c == ')');
+            is_plain
+        })
+        .collect();
+    let (mut passed, mut failed) = (0, 0);
+    for part in plain.split(',') {
+        let (n, what) = part.trim().split_once(' ')?;
+        let n = number(n.parse().ok()?);
+        match what.trim() {
+            "passed" => passed = n,
+            "failed" | "timed out" | "exec failed" => failed = n.saturating_add(failed),
+            _ => {}
+        }
+    }
+    Some((passed, failed))
 }

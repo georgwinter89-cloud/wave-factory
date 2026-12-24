@@ -1,7 +1,7 @@
 //! Reading a file that the page can change, and whether it can be written.
 
-use std::fs::{self, OpenOptions};
-use std::io;
+use std::fs::{self, Metadata, OpenOptions};
+use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use wave_factory::files::{self, Beside};
@@ -13,7 +13,7 @@ pub const MOST: usize = 1 << 20;
 /// owner.
 pub fn text(path: &Path) -> Result<Option<String>, String> {
     let m = match fs::metadata(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         m => m.map_err(|e| format!("cannot read {}: {e}", path.display()))?,
     };
     if !m.is_file() || m.len() > MOST as u64 {
@@ -22,6 +22,19 @@ pub fn text(path: &Path) -> Result<Option<String>, String> {
     let text = fs::read_to_string(path);
     text.map(Some)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+/// Whether the error says that there is nothing at that path. A file in the place of one of its folders says it too.
+pub fn is_gone(e: &io::Error) -> bool {
+    matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+}
+
+/// Length, time to the nanosecond, and which file it is.
+pub type Fingerprint = (u64, i64, i64, u64, u64);
+
+/// Another one as soon as a file was written or replaced.
+pub fn fingerprint(m: &Metadata) -> Fingerprint {
+    (m.len(), m.mtime(), m.mtime_nsec(), m.ino(), m.dev())
 }
 
 /// Replaces a file, with its mode, but only when it still says `old`; false when it says something else or is gone.
@@ -52,7 +65,7 @@ pub fn can_write(path: &Path) -> bool {
     }
     // The folders that are missing are made; the first one that is there decides.
     let folder = path.ancestors().skip(1).find(|p| p.is_dir());
-    let writes = |m: fs::Metadata| {
+    let writes = |m: Metadata| {
         let own = m.uid() == wave_factory::user();
         m.mode() & if own { 0o200 } else { 0o022 } != 0
     };

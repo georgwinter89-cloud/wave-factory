@@ -42,8 +42,6 @@ fn format() -> String {
 pub struct Commit {
     /// The lane whose branch it is on, or the integrator; empty on the main branch.
     pub lane: String,
-    /// The desk made it itself, beside the wave.
-    pub on_main: bool,
     pub hash: String,
     pub short: String,
     /// In seconds.
@@ -53,6 +51,27 @@ pub struct Commit {
     pub agent: String,
     pub subject: String,
     pub files: Vec<Touched>,
+}
+
+impl Commit {
+    /// The desk made it itself, beside the wave.
+    pub fn on_main(&self) -> bool {
+        self.lane.is_empty()
+    }
+
+    /// The same without its files.
+    pub fn bare(&self) -> Commit {
+        Commit {
+            lane: self.lane.clone(),
+            hash: self.hash.clone(),
+            short: self.short.clone(),
+            time: self.time,
+            merge: self.merge,
+            agent: self.agent.clone(),
+            subject: self.subject.clone(),
+            files: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -152,7 +171,6 @@ fn parse(text: &[u8]) -> Vec<Commit> {
             let Ok(time) = time.parse() else { continue };
             out.push(Commit {
                 lane: String::new(),
-                on_main: false,
                 hash: String::from_utf8_lossy(hash).into_owned(),
                 short,
                 time,

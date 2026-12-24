@@ -4,13 +4,14 @@ use super::computer::Test;
 use super::live::Page;
 use super::server::{Server, of_ctx};
 use super::{CONFIG, Disk, RUN, agent, append, args, call, lines};
+use crate::ctx::Ctx;
 use crate::live::Shared;
-use crate::runs::Ctx;
 use crate::secrets::HIDDEN;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// A project whose wave runs, on a computer that reads the file from the disk.
 struct Open {
@@ -128,11 +129,37 @@ fn another_step_sorts_the_whole_wave_anew() {
     assert_eq!(p.state().locks.len(), 2, "what a new page gets is whole");
 }
 
+/// The calls that are there may belong to another machine then, and those of before are read again.
+#[test]
+fn another_command_of_a_program_sorts_the_wave_anew() {
+    let o = Open::new();
+    let program = "\n[[program]]\nname = \"Blender\"\ncommand = \"b5\"\n";
+    o.says(&format!("{CONFIG}{program}"));
+    o.calls(1, "b5 -b a.blend");
+    o.calls(2, "b6 -b a.blend");
+    let mut p = o.page();
+    p.look(4);
+    let targets = |p: &Page| {
+        let events = p.state().events.into_iter();
+        let all = events.map(|e| e.target).filter(|t| t.starts_with("m:app-"));
+        all.collect::<Vec<_>>()
+    };
+    assert_eq!(targets(&p), ["m:app-Blender", "m:app-b6"]);
+    o.says(&format!("{CONFIG}{}", program.replace("b5", "b6")));
+    let sent = p.look(4);
+    assert!(sent.contains(&"reload".to_string()), "{sent:?}");
+    assert_eq!(targets(&p), ["m:app-b5", "m:app-Blender"]);
+}
+
 fn answers(s: &Server) -> [String; 4] {
     let replay = format!("/api/replay?run={RUN}");
     let [runs, replay] = ["/api/runs", &replay].map(|path| s.get(path).2);
-    let live = s.live().wait_for(&["event: snapshot", "data:"]);
-    [runs, replay, live, s.get("/api/notes").2]
+    [runs, replay, snapshot(s), s.get("/api/notes").2]
+}
+
+/// What a page that opens now gets first. The head of the answer has a `data:` as well.
+fn snapshot(s: &Server) -> String {
+    s.live().wait_for(&["event: snapshot", "data: {"])
 }
 
 #[test]
@@ -143,8 +170,16 @@ fn a_new_pattern_hides_in_the_very_next_answer() {
     // The first two are kept from now on, because the wave is over.
     let before = answers(&s);
     assert!(before[0].contains("Contoso") && before[1].contains("Contoso"));
+    // The watch has to have the wave, or there is nothing to hide.
+    let end = Instant::now() + Duration::from_secs(20);
+    while !snapshot(&s).contains("Contoso") {
+        assert!(Instant::now() < end, "the wave never came");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     for _ in 0..5 {
         o.says(&CONFIG.replace("[\"internal", "[\"Contoso\", \"internal"));
+        // The live one first: the watch must not have had the time to begin anew.
+        assert!(!snapshot(&s).contains("Contoso"));
         for answer in answers(&s) {
             assert!(!answer.contains("Contoso"), "{answer}");
         }
@@ -153,6 +188,25 @@ fn a_new_pattern_hides_in_the_very_next_answer() {
         // It is gone from the file, and hides on until that is sure.
         assert!(!s.get("/api/runs").2.contains("Contoso"));
     }
+}
+
+/// A page asks which rules hold, and the watch can take over newer ones before it gets its first message. What those have
+/// hidden is hidden enough, and nothing would tell the page to load again.
+#[test]
+fn a_board_hidden_by_newer_rules_is_shown_and_one_by_older_ones_is_not() {
+    let o = Open::new();
+    let mut p = o.page();
+    p.look(3);
+    let s = Shared {
+        hides: 5,
+        ..p.state()
+    };
+    let events = |asked: u64| {
+        let first: Value = serde_json::from_str(&s.first(asked).unwrap()).unwrap();
+        first["events"].as_array().unwrap().len()
+    };
+    assert!(events(4) > 0 && events(5) > 0);
+    assert_eq!(events(6), 0);
 }
 
 #[test]

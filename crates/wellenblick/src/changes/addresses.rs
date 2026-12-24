@@ -38,7 +38,7 @@ pub struct Addresses {
 
 impl Addresses {
     pub fn remember(&mut self, run: &str, new: Vec<(String, Address)>) {
-        // Those of another wave go with it; those that go too early are looked up again.
+        // Those of another wave go; so do all of before when the new ones no longer fit, and are looked up again.
         if self.run != run || self.all.len() + new.len() > MOST {
             self.run = run.into();
             self.all.clear();
@@ -55,10 +55,7 @@ impl Addresses {
 impl Address {
     pub(super) fn of(change: &Change, side: Side) -> Address {
         let place = match change.at {
-            At::Commit(c) => Place::Commit(Commit {
-                files: Vec::new(),
-                ..c.clone()
-            }),
+            At::Commit(c) => Place::Commit(c.bare()),
             At::Folder(f) => Place::Folder(f.bare()),
         };
         Address {

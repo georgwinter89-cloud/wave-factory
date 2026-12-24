@@ -680,7 +680,8 @@ or a relative `XDG_STATE_HOME`.
   wave script, one rack per lane with the agents that size has (a small wave has no empty slots for missing ones), the
   integrator, the gate (from `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`,
   each program, web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run`
-  lines.
+  lines. How many tests passed and failed is read from the result lines of cargo's test programs and from the summary of
+  cargo-nextest, so that a red run behind a pipe is red.
 - A program is each `[[program]]`, and any other that a wave called at least three times and that is neither an everyday
   command of Linux or the shell, nor a script, nor something of the project itself. It is found behind `nice`, `timeout`,
   `xvfb-run`, `flatpak run` and their like. What a build script or another script starts is not seen. `--programs` lists the
@@ -709,7 +710,8 @@ or a relative `XDG_STATE_HOME`.
   say what it is, not its name. An SVG is searched for what is to stay hidden, so it has at most 1 MB, and all of one answer
   2 MB; one that holds something to hide is not sent, and every other with a policy under which it can run and load nothing.
   Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched. The server remembers which picture belongs
-  to an address of the list, for the newest 4,000 of them, and answers one of these without reading the wave again.
+  to an address of the list, for up to 4,000 of them, and answers one of these without reading the wave again. When more come,
+  the earlier ones are forgotten and looked up again.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
   has a row of its own when its tests are only counted, or when it ended early once, by a crash or a kill: it is red then until
   a run that ends with exit code 0 tells of more tests than it did, or of as many without having been given arguments. Each run
@@ -732,7 +734,7 @@ or a relative `XDG_STATE_HOME`.
 - The settings page changes the values of machine.toml, which projects are protected (3.5, with all that `machine protect`
   writes), and in `wave-factory.toml` the size, the scouts' model, jobs, the gate's free space, the steps of precheck and
   gate, the devices and the programs. It says how many jobs `jobs = 0` means here. A program's `command` is not on the page:
-  one that is sent without it keeps it, and an empty one removes it. Nothing there names the owner's yes to a merge or a release. Everything sent is checked before
+  one of the same name that is sent without it keeps it, and an empty one removes it. Nothing there names the owner's yes to a merge or a release. Everything sent is checked before
   anything is written; a step that fails takes back the ones before it. In `wave-factory.toml` every other byte stays, and
   `wave-factory`'s own reader must accept the result; the change is not committed, and the answer says so. What the library
   says about a change is passed on. A value that redaction would touch is locked: neither shown nor written.

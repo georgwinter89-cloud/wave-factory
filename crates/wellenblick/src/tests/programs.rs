@@ -1,15 +1,10 @@
-//! Programs of their own: which word of a command is one, and which of them a wave called often enough for a card.
+//! Programs of their own: which word of a command is one, and which command of a line decides.
 
-use super::live::Page;
-use super::{Agent, CONFIG, Disk, RUN, agent, append, args, call, lines, result, rules};
+use super::{Disk, rules};
 use crate::classify::{Call, classify};
 use crate::model::Kind;
-use crate::programs;
-use crate::runs::snapshot;
-use crate::secrets::HIDDEN;
 use crate::shell::{READERS, WRITERS};
-use crate::source::Files;
-use serde_json::{Value, json};
+use serde_json::json;
 
 fn bash(cmd: &str) -> Call {
     classify(&rules(), "Bash", &json!({ "command": cmd }), false)
@@ -76,6 +71,27 @@ fn a_program_of_its_own_is_found_behind_what_starts_it() {
             "bash -c 'mkdir -p out && blender -b a.blend' && cat out/log",
             "blender",
         ),
+        (
+            "render(){ blender -b \"$1\"; }; render a.blend; render b.blend",
+            "blender",
+        ),
+        (
+            "function render { blender -b \"$1\"; }; render a.blend",
+            "blender",
+        ),
+        (
+            "function render(){ blender -b \"$1\"; }; render a.blend",
+            "blender",
+        ),
+        ("render()(blender -b a.blend); render", "blender"),
+        ("$HOME/apps/godot --headless", "godot"),
+        ("\"${HOME}/apps/godot\" --headless", "godot"),
+        ("g++ -o x x.cpp", "g++"),
+        ("/usr/bin/clang++ -o x x.cpp", "clang++"),
+        ("OUT=\"$(blender -b \"a b.blend\" | tail -1)\"", "blender"),
+        ("echo \"$(date \"+%F\")\" && blender -b a.blend", "blender"),
+        // The bracket is never closed: then it is a text like any other.
+        ("echo \"$(\"; blender -b a.blend", "blender"),
         ("cat a.txt | ffmpeg -i - b.gif | tee log", "ffmpeg"),
         ("blender -b a.blend & sleep 5; wait", "blender"),
         (
@@ -113,6 +129,17 @@ fn a_word_that_is_no_program_of_its_own_gets_no_card() {
         "for blender in a b; do echo $blender; done",
         "render() { cat \"$1\"; }; render a; render b",
         "function render { cat \"$1\"; }; render a",
+        "r(){ cat \"$1\"; }; r a; r b",
+        "function r(){ cat a; }; r a",
+        "function r () { cat a; }; r a",
+        "r()(cat a); r",
+        "echo \"$(grep -E \"passed|green|GREEN\" f | tail -1)\"",
+        "N=\"$(grep -E \"passed|green\" f | tail -1)\"; echo $N",
+        "echo \"$(sed 's/)//' f | grep -v \"$(cat a | grep \"x|green\")\") passed|green\"",
+        "echo \"$(cat f # it's a|green)\n)\"",
+        "$HOME/notes/tools/render a",
+        "${HOME}/notes-wt/002-search-PA/tools/render a",
+        "++ a",
         "[[ -f blender ]] && echo yes",
         "python3.12 render.py",
         "/usr/bin/node render.js",
@@ -127,6 +154,32 @@ fn a_word_that_is_no_program_of_its_own_gets_no_card() {
     for name in READERS.iter().chain(&WRITERS) {
         assert_eq!(shown(&format!("{name} a")), None, "{name}");
     }
+}
+
+/// Where the config names no folder for the worktrees they lie where `wave-factory` puts them.
+#[test]
+fn a_tool_in_a_worktree_is_the_project_s_own_without_a_word_in_the_config() {
+    let d = Disk::new();
+    let config = "[project]\nname = \"papers\"\n";
+    d.write(&d.root().join("wave-factory.toml"), config);
+    let tool = d.base().join("alice/papers-wt/002-search-PA/tools/render");
+    let shown = d.ctx().rules.red.line(tool.to_str().unwrap(), 200);
+    assert_eq!(shown, "wt/002-search-PA/tools/render");
+
+    let p = crate::project::Project::from_config(
+        &config.parse().unwrap(),
+        "/home/alice/notes".into(),
+        "/home/alice/notes".into(),
+        std::path::Path::new("/home/alice/.local/state"),
+        Vec::new(),
+    );
+    let rules = crate::rules::Rules::new(&p, Default::default());
+    let shown = |cmd: &str| classify(&rules, "Bash", &json!({ "command": cmd }), false).target;
+    assert_eq!(
+        shown("/home/alice/papers-wt/002-search-PA/tools/render a"),
+        ""
+    );
+    assert_eq!(shown("/home/alice/other/tools/render a"), "m:app-render");
 }
 
 /// A build, a test, a held device and what goes to git or the web tell more than a program; files tell less.
@@ -149,194 +202,4 @@ fn a_more_telling_command_beside_a_program_decides() {
     }
     let c = bash("blender -b a.blend && cat factory/OPEN.md");
     assert_eq!(c.also, [(Kind::Read, "b:open".to_string())]);
-}
-
-const PROGRAMS: &str = r#"
-[[program]]
-name = "Blender"
-note = "draws, see internal-7"
-[[program]]
-name = "render"
-command = "tools/render-all"
-[[program]]
-name = "../x"
-"#;
-
-fn with_programs() -> Disk {
-    let d = Disk::configured();
-    let config = format!("{CONFIG}{PROGRAMS}");
-    d.write(&d.root().join("wave-factory.toml"), &config);
-    d
-}
-
-#[test]
-fn a_program_of_the_config_has_its_name_however_it_is_called() {
-    let d = with_programs();
-    let rules = d.ctx().rules;
-    let target = |cmd: &str| {
-        let c = classify(&rules, "Bash", &json!({ "command": cmd }), false);
-        c.target
-    };
-    for (cmd, name) in [
-        ("blender -b a.blend", "m:app-Blender"),
-        ("/opt/blender-5.0/blender -b a.blend", "m:app-Blender"),
-        ("flatpak run org.blender.Blender a.blend", "m:app-Blender"),
-        // Its own script, which no other project would be asked about.
-        ("./tools/render-all a", "m:app-render"),
-        // Between two of them the one that the config names tells more.
-        (
-            "ffmpeg -i a.mp4 b.gif && blender -b a.blend",
-            "m:app-Blender",
-        ),
-        ("cargo build && blender -b a.blend", "m:compiler"),
-    ] {
-        assert_eq!(target(cmd), name, "{cmd}");
-    }
-}
-
-/// An agent that calls each of these programs: the command, what it said, and whether that was an error.
-fn caller(n: usize, label: &str, calls: &[(&str, bool)]) -> Agent {
-    let mut a = agent(n, label, "Build", n as i64 * 100, n as i64 * 100 + 90);
-    for (i, (cmd, failed)) in calls.iter().enumerate() {
-        let (id, t) = (format!("toolu_{n}_{i}"), n as i64 * 100 + 2 + i as i64);
-        a.lines
-            .push(call(t, &id, "Bash", json!({ "command": cmd })));
-        a.lines.push(result(t, &id, "said", *failed));
-    }
-    a
-}
-
-fn wave(d: &Disk) -> std::path::PathBuf {
-    d.launched(
-        &d.root(),
-        RUN,
-        args("lean", &d.root(), &[("PA", ""), ("HT", "")]),
-    );
-    let agents = [
-        caller(
-            1,
-            "build PA",
-            &[
-                ("ffmpeg --key x < .env", false),
-                ("Inkscape a.svg", true),
-                ("ffmpeg -i a.mp4 b.gif", true),
-                ("gimp a.xcf", false),
-                ("blender -b a.blend", false),
-                ("blender -b b.blend", false),
-                ("blender -b c.blend", false),
-            ],
-        ),
-        caller(
-            2,
-            "build HT",
-            &[
-                ("ffmpeg -i /home/x.mp4 internal-42.gif", false),
-                ("inkscape b.svg", false),
-                ("flatpak run org.inkscape.Inkscape c.svg", false),
-                ("gimp a.xcf", false),
-            ],
-        ),
-    ];
-    d.run(&d.root(), RUN, &agents)
-}
-
-#[test]
-fn three_calls_of_whomever_make_a_program_noticed() {
-    let d = with_programs();
-    wave(&d);
-    let ctx = d.ctx();
-    let rd = ctx.wave(RUN).unwrap();
-    let shot = snapshot(
-        &ctx.rules,
-        &Files { ctx: &ctx, rd: &rd },
-        0,
-        super::T0 + 3_600_000,
-    );
-    let noticed = serde_json::to_value(&shot.noticed).unwrap();
-    let want = json!([{ "name": "ffmpeg", "calls": 3 }, { "name": "Inkscape", "calls": 3 }]);
-    assert_eq!(
-        noticed, want,
-        "gimp has two calls, and the config names Blender"
-    );
-    // Each spelling has the name of the first call, so that one card has all of them.
-    let mut targets: Vec<&str> = shot.events.iter().map(|e| &*e.target).collect();
-    targets.retain(|t| t.starts_with("m:app-"));
-    targets.sort();
-    targets.dedup();
-    assert_eq!(
-        targets,
-        [
-            "m:app-Blender",
-            "m:app-Inkscape",
-            "m:app-ffmpeg",
-            "m:app-gimp"
-        ]
-    );
-
-    let told: Value = serde_json::from_str(&programs::report(&ctx, None).unwrap()).unwrap();
-    assert_eq!(
-        told,
-        json!([
-            { "name": "ffmpeg", "calls": 3, "failed": 1, "agents": ["build PA", "build HT"],
-              // The first call reads a file of secrets and is no example.
-              "example": "ffmpeg -i a.mp4 b.gif" },
-            { "name": "Inkscape", "calls": 3, "failed": 1, "agents": ["build PA", "build HT"], "example": "Inkscape a.svg" },
-        ])
-    );
-}
-
-#[test]
-fn an_example_is_short_and_hides_what_is_to_stay_hidden() {
-    let d = Disk::configured();
-    let long = format!("ffmpeg -i internal-42.mp4 {}", "a b ".repeat(80));
-    d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
-    let calls = [(&*long, false); 3];
-    d.run(&d.root(), RUN, &[caller(1, "build PA", &calls)]);
-    let told: Value =
-        serde_json::from_str(&programs::report(&d.ctx(), Some(RUN)).unwrap()).unwrap();
-    let example = told[0]["example"].as_str().unwrap();
-    assert!(
-        example.starts_with(&format!("ffmpeg -i {HIDDEN}.mp4 a")),
-        "{example}"
-    );
-    assert_eq!(example.chars().count(), 160);
-}
-
-#[test]
-fn without_a_wave_there_is_no_program() {
-    let d = Disk::configured();
-    assert_eq!(programs::report(&d.ctx(), None).as_deref(), Ok("[]"));
-    let e = programs::report(&d.ctx(), Some("wf_99")).unwrap_err();
-    assert!(e.starts_with("wf_99 is no wave of the project in "), "{e}");
-}
-
-#[test]
-fn the_live_board_tells_of_a_program_once_it_was_called_three_times() {
-    let d = Disk::configured();
-    d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
-    let two = [("ffmpeg -i a b", false), ("ffmpeg -i a c", false)];
-    let dir = d.run(&d.root(), RUN, &[caller(1, "build PA", &two)]);
-    let mut p = Page::new(&d, None);
-    let sent = p.look(8);
-    assert!(!sent.contains(&"noticed".to_string()), "{sent:?}");
-    assert_eq!(p.state().noticed, []);
-    let more = |n: usize| {
-        let call = call(
-            200 + n as i64,
-            &format!("toolu_{n}"),
-            "Bash",
-            json!({ "command": "ffmpeg -i a d" }),
-        );
-        append(&dir.join("agent-a0000001.jsonl"), &lines(&[call]));
-    };
-    for calls in [3, 4] {
-        more(calls);
-        assert!(p.look(1).contains(&"noticed".to_string()));
-        let noticed = serde_json::to_value(p.state().noticed).unwrap();
-        assert_eq!(noticed, json!([{ "name": "ffmpeg", "calls": calls }]));
-    }
-    assert!(
-        !p.look(4).contains(&"noticed".to_string()),
-        "only when it changed"
-    );
 }

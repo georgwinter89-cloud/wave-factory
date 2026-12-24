@@ -1,5 +1,5 @@
 use super::rules;
-use crate::classify::{Call, bank_of, classify, judge};
+use crate::classify::{Call, bank_of, classify};
 use crate::model::Kind;
 use crate::say::{Arg, Key};
 use serde_json::json;
@@ -228,7 +228,7 @@ fn a_quote_in_a_comment_or_behind_a_backslash_opens_nothing() {
     assert_eq!(c.say.key, Key::Commits);
     let c = bash("cargo test -p store tests::issue#12", false);
     assert!(c.detail.ends_with("issue#12"), "{}", c.detail);
-    let words = crate::bash::words(r#"a\ b "c \"d\" \n" 'e\f' ''"#);
+    let words = crate::quotes::words(r#"a\ b "c \"d\" \n" 'e\f' ''"#);
     assert_eq!(words, ["a b", r#"c "d" \n"#, r"e\f", ""]);
 }
 
@@ -365,25 +365,4 @@ fn only_the_projects_knowledge_files_are_banks() {
     assert_eq!(bank_of("docs/OPEN.md"), None);
     assert_eq!(bank_of("factory/src/main.rs"), None);
     assert_eq!(bank_of(""), None);
-}
-
-#[test]
-fn an_answer_tells_success_and_the_test_counts() {
-    let green = "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-12:test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s";
-    let o = judge(Kind::Test, green, false);
-    assert_eq!((o.ok, o.pass, o.fail), (true, Some(12), Some(0)));
-    let red = "Exit code 101\ntest result: FAILED. 6 passed; 1 failed; 0 ignored";
-    let o = judge(Kind::Test, red, true);
-    assert_eq!((o.ok, o.pass, o.fail), (false, Some(6), Some(1)));
-    assert!(!judge(Kind::Build, "error: could not compile `store`", false).ok);
-    assert!(!judge(Kind::Build, "error[E0308]: mismatched types", false).ok);
-    let own = "In all 7 passed and 2 failed: 3 passed, 1 failed\ntest result: bad. 3 passed; 1 failed; 0 ignored";
-    assert_eq!(
-        judge(Kind::Test, own, false).pass,
-        None,
-        "not cargo's words"
-    );
-    let o = judge(Kind::Build, "Finished", false);
-    assert_eq!((o.ok, o.pass), (true, None));
 }

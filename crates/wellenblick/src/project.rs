@@ -39,12 +39,11 @@ pub struct Project {
     pub name: String,
     /// The branch that finished waves go into.
     pub main: String,
-    pub worktrees: Option<PathBuf>,
+    /// Where the lanes' worktrees lie.
+    pub worktrees: PathBuf,
     pub state: PathBuf,
     /// The folder that holds the state folders of all projects.
     pub state_home: PathBuf,
-    /// The text of the main checkout's wave-factory.toml that all this comes from; none when it has none.
-    pub config: Option<String>,
     pub prechecks: Vec<Step>,
     pub gate_a: Vec<Step>,
     pub gate_b: Vec<Step>,
@@ -58,8 +57,9 @@ pub struct Project {
 }
 
 impl Project {
-    /// The project around `start`; without a config the git root (or `start`) with defaults and a note.
-    pub fn find(start: &Path, state_home: &Path) -> Result<Project, String> {
+    /// The project around `start`; without a config the git root (or `start`) with defaults and a note. Beside it the text of the
+    /// main checkout's config that all this comes from; none when it has none.
+    pub fn find(start: &Path, state_home: &Path) -> Result<(Project, Option<String>), String> {
         let start = start
             .canonicalize()
             .map_err(|e| format!("{}: {e}", start.display()))?;
@@ -98,10 +98,8 @@ impl Project {
             read = Some(text).filter(|text| is_main && !text.is_empty());
             config
         };
-        Ok(Project {
-            config: read,
-            ..Project::from_config(&config, root, checkout, state_home, notes)
-        })
+        let project = Project::from_config(&config, root, checkout, state_home, notes);
+        Ok((project, read))
     }
 
     /// The same project as another text of its config makes it; the error says why the text is none. Git is not asked again.
@@ -116,16 +114,9 @@ impl Project {
         }
         let notes = self.notes.iter().filter(|n| n.key == Key::NoGit);
         let (root, checkout) = (self.root.clone(), self.checkout.clone());
-        Ok(Project {
-            config: Some(text.into()),
-            ..Project::from_config(
-                &config,
-                root,
-                checkout,
-                &self.state_home,
-                notes.cloned().collect(),
-            )
-        })
+        let notes = notes.cloned().collect();
+        let home = &self.state_home;
+        Ok(Project::from_config(&config, root, checkout, home, notes))
     }
 
     pub fn from_config(
@@ -144,6 +135,10 @@ impl Project {
             .or(folder)
             .unwrap_or_else(|| "project".into());
         let main = project.map(|p| text(p, "main"));
+        let worktrees = wave.map(|w| text(w, "worktrees"));
+        let worktrees = worktrees.filter(|w| !w.is_empty());
+        // The same folder as `wave-factory` takes then.
+        let worktrees = worktrees.unwrap_or_else(|| format!("../{name}-wt"));
         let gate = config.get("gate").and_then(toml::Value::as_table);
         let part = |k: &str| gate.map_or(Vec::new(), |g| steps(g, k));
         let release = config.get("release").and_then(toml::Value::as_table);
@@ -153,13 +148,9 @@ impl Project {
             notes.push(Key::NoForbid.into());
         }
         Project {
-            worktrees: wave
-                .map(|w| text(w, "worktrees"))
-                .filter(|w| !w.is_empty())
-                .map(|w| plain(&root.join(w))),
+            worktrees: plain(&root.join(worktrees)),
             state,
             state_home: state_home.into(),
-            config: None,
             name,
             main: main
                 .filter(|m| !m.is_empty())
@@ -204,7 +195,6 @@ impl Project {
         let same = Project {
             devices: old.devices.clone(),
             programs: old.programs.clone(),
-            config: old.config.clone(),
             ..self.clone()
         };
         let has_device = |d: &Device| self.devices.iter().any(|new| new.name == d.name);

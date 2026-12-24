@@ -28,11 +28,11 @@ pub trait Computer: Send + Sync {
     }
     fn state(&self) -> State;
     fn defaults(&self) -> Defaults;
-    /// What machine.toml says.
     /// The cargo jobs of an agent where the project names no number.
     fn automatic_jobs(&self) -> usize {
         wave_factory::config::automatic_jobs()
     }
+    /// What machine.toml says.
     fn settings(&self) -> Result<Settings, String>;
     fn projects(&self) -> Result<Vec<Listed>, String>;
     /// The text of machine.toml, None without one.

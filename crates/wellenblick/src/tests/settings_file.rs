@@ -111,7 +111,7 @@ fn changing_one_step_keeps_the_others() {
     assert!(turned.contains("# no tests") && turned.contains("# Slower."));
 }
 
-/// The page does not show how a program is called: what it sends without that keeps it.
+/// The page does not show how a program is called: one of the same name that it sends without that keeps it.
 #[test]
 fn a_program_keeps_how_it_is_called() {
     const PROGRAMS: &str = "\n# Draws.\n[[program]]\nname = \"Blender\"\ncommand = \"blender-5\"   # the newest\nnote = \"the models\"\n\n[[program]]\nname = \"ffmpeg\"\n";
@@ -127,7 +127,8 @@ fn a_program_keeps_how_it_is_called() {
 
     let without = json!({ "name": "Blender", "note": "all models" });
     same(json!([without, ffmpeg]), "the models", "all models");
-    let renamed = json!({ "name": "Blender-5", "note": "the models" });
+    // The page sends what it does not show along with a new name. Without it nothing says that it is the same program.
+    let renamed = json!({ "name": "Blender-5", "note": "the models", "command": "blender-5" });
     same(json!([renamed, ffmpeg]), "\"Blender\"", "\"Blender-5\"");
     let other = json!({ "name": "Blender", "note": "the models", "command": "/opt/blender" });
     same(json!([other, ffmpeg]), "blender-5", "/opt/blender");
@@ -136,6 +137,16 @@ fn a_program_keeps_how_it_is_called() {
     let line = "command = \"blender-5\"   # the newest\n";
     same(json!([none, ffmpeg]), line, "");
     same(json!([blender]), "\n[[program]]\nname = \"ffmpeg\"\n", "");
+
+    // Another program in its place does not get its command, whatever else they have in common.
+    let quiet = &text.replace("the models", "");
+    let godot = |note: &str| json!({ "name": "Godot", "note": note });
+    for (text, note) in [(text, "the models"), (text, "plays"), (quiet, "")] {
+        let swapped = change(text, "programs", json!([ffmpeg, godot(note)])).unwrap();
+        assert_eq!(values(&swapped), json!([ffmpeg, godot(note)]), "{swapped}");
+        let swapped = change(text, "programs", json!([godot(note), ffmpeg])).unwrap();
+        assert_eq!(values(&swapped), json!([godot(note), ffmpeg]), "{swapped}");
+    }
 
     // In another order each keeps its own.
     let bare = json!({ "name": "Blender", "note": "the models" });

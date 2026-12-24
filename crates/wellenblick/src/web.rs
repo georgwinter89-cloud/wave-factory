@@ -6,13 +6,14 @@ mod settings;
 mod stream;
 mod wave;
 
+use crate::ctx::Ctx;
 use crate::demo::Demo;
 use crate::discover::{self, valid_agent, valid_run};
 use crate::guard;
 use crate::live::{Live, now_ms};
 use crate::model::RunInfo;
 use crate::page;
-use crate::runs::{self, Ctx};
+use crate::runs;
 use crate::source::{Files, Source};
 use crate::standing::Standing;
 use axum::Router;
@@ -183,8 +184,8 @@ fn replay_of(ctx: &Ctx, q: &ReplayQ) -> Response {
 }
 
 fn find(ctx: &Ctx, id: &str) -> Option<discover::RunDir> {
-    let rd = valid_run(id).then(|| ctx.runs().into_iter().find(|d| d.id == id))??;
-    ctx.is_ours(&rd).then_some(rd)
+    // The only error is that there is none.
+    valid_run(id).then(|| ctx.wave(id).ok())?
 }
 
 #[derive(Deserialize)]

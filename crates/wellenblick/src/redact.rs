@@ -34,8 +34,8 @@ impl Redactor {
         let mut paths = vec![
             (folder(&p.root), String::new()),
             (folder(&p.state), "state/".into()),
+            (folder(&p.worktrees), "wt/".into()),
         ];
-        paths.extend(p.worktrees.as_ref().map(|w| (folder(w), "wt/".to_string())));
         paths.push((folder(home), "~/".into()));
         paths.sort_by_key(|(long, _)| std::cmp::Reverse(long.len()));
         let (mut forbid, mut notes) = (Vec::new(), Vec::new());
@@ -98,10 +98,11 @@ impl Redactor {
         scratch(&s)
     }
 
-    /// The whole path of one that a command writes as `~/bin/x`.
+    /// The whole path of one that a command writes as `~/bin/x` or `$HOME/bin/x`.
     pub fn whole_path(&self, p: &str) -> String {
         let home = self.paths.iter().find(|(_, short)| short == "~/");
-        match (p.strip_prefix("~/"), home) {
+        let mut written = ["~/", "$HOME/", "${HOME}/"].iter();
+        match (written.find_map(|at| p.strip_prefix(at)), home) {
             (Some(rest), Some((home, _))) => format!("{home}{rest}"),
             _ => p.to_string(),
         }

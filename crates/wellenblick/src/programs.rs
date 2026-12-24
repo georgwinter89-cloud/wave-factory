@@ -82,7 +82,8 @@ pub fn of_its_own(rules: &Rules, word: &str) -> Option<String> {
     }
     let name = path.file_name()?.to_str()?;
     let is_script = |(_, end): (&str, &str)| SCRIPTS.contains(&end);
-    let is_one = plain_name(name)
+    // `g++`: here the name is only shown, and becomes no part of a path.
+    let is_one = plain_name(&name.replace('+', ""))
         && name.contains(|c: char| c.is_ascii_alphabetic())
         && !is_everyday(name)
         && !name.rsplit_once('.').is_some_and(is_script)

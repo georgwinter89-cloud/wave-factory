@@ -2,11 +2,11 @@
 //! branch has moved.
 //! Only the usual way of keeping branches is known here. For any other one there is no answer, and the caller asks git.
 
+use crate::settings::file::{fingerprint, is_gone};
 use crate::settings::mark;
 use std::fs;
-use std::io::ErrorKind;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use wave_factory::files::text;
 
 /// More branches and tags in files of their own than this are not compared.
 const MOST: usize = 5000;
@@ -16,15 +16,6 @@ pub struct GitFiles {
     own: PathBuf,
     /// The one that all worktrees share.
     common: PathBuf,
-}
-
-/// The text of a file, None where there is none.
-fn text(path: &Path) -> Result<Option<String>, ()> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
-        Err(_) => Err(()),
-    }
 }
 
 impl GitFiles {
@@ -79,8 +70,8 @@ impl GitFiles {
         refs.sort();
         // It can be long, and git only ever puts a new file in its place.
         let packed = match fs::metadata(self.common.join("packed-refs")) {
-            Ok(m) => Some((m.len(), m.mtime(), m.mtime_nsec(), m.ino(), m.dev())),
-            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            Ok(m) => Some(fingerprint(&m)),
+            Err(e) if is_gone(&e) => None,
             Err(_) => return None,
         };
         Some(mark((head, refs, packed)))

@@ -30,14 +30,8 @@ pub async fn live(State(app): S) -> Response {
     let hides = app.standing.ctx().hides;
     let (snap, rx) = {
         let s = live.shared.lock().unwrap_or_else(PoisonError::into_inner);
-        // What the rules of before have hidden is not enough any more. The watch begins anew with its next look, and tells
-        // the page to load again.
-        let snap = if s.hides == hides {
-            serde_json::to_string(&*s)
-        } else {
-            serde_json::to_string(&Shared::default())
-        };
-        (snap.unwrap_or_default(), live.tx.subscribe())
+        let first = s.first(hides).unwrap_or_default();
+        (first, live.tx.subscribe())
     };
     let first = frame("snapshot", &snap);
     events(futures_util::stream::unfold(

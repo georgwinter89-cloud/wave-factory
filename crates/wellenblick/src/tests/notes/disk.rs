@@ -190,9 +190,9 @@ fn a_project_inside_the_checkout_has_its_own_notes() {
     d.write(&inner.join("factory/SPEC.md"), SPEC);
     d.write(&spec(&d), "# Another\n");
     commit(&d);
-    let p = crate::project::Project::find(&inner, &d.base().join("state")).unwrap();
+    let p = crate::project::Project::find(&inner, &d.base().join("state"));
     let here = Here {
-        places: Places::of(&p),
+        places: Places::of(&p.unwrap().0),
     };
     assert_eq!(here.committed(&Note::Spec).as_deref(), Some(SPEC));
     here.write_note(&Note::Spec, SPEC, "new").unwrap();
@@ -250,6 +250,29 @@ fn a_wave_has_started_once_it_has_a_branch_or_a_gate_or_is_merged() {
     assert_eq!((&v["wave"], &v["building"]), (&json!(null), &json!(null)));
     let wrong = v["wrong"][0].as_str().unwrap();
     assert!(wrong.starts_with("factory/waves/: "), "{wrong}");
+}
+
+/// Another name of the project has another folder of records: the computer has to look for the gates there from then on.
+#[test]
+fn a_project_with_a_new_name_has_the_gates_of_that_name() {
+    let d = disk();
+    named(&d, "9-gate");
+    let ctx = d.ctx_on(std::sync::Arc::new(here(&d)));
+    let config = CONFIG.replace("\"notes\"", "\"papers\"");
+    let (now, _) = ctx.again(ctx.project.again(&config).unwrap());
+    let results = now.project.results();
+    assert_ne!(results, ctx.project.results());
+    fs::create_dir_all(results.join("9-gate/gate-a")).unwrap();
+    let stage = |c: &dyn Computer| {
+        let waves = c.waves().unwrap();
+        waves
+            .into_iter()
+            .find(|(name, _)| name == "9-gate")
+            .unwrap()
+            .1
+    };
+    assert_eq!(stage(&*ctx.computer), Stage::New);
+    assert_eq!(stage(&*now.computer), Stage::Begun);
 }
 
 #[test]

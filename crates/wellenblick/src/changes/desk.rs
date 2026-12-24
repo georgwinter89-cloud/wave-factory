@@ -76,9 +76,5 @@ pub fn commits(
     let hashes: Vec<&str> = during.iter().map(|(hash, _)| *hash).collect();
     let (all, short) = log_of(repo, &["--diff-merges=off"], &hashes)?;
     let commits = hashes.iter().filter_map(|hash| found(&all, hash));
-    let commits = commits.map(|c| Commit {
-        on_main: true,
-        ..c.clone()
-    });
-    Ok((commits.collect(), cut || short))
+    Ok((commits.cloned().collect(), cut || short))
 }

@@ -7,7 +7,7 @@ use super::pictures::{SVG, behind, kinds, of, put};
 use super::server::of_ctx;
 use super::{CONFIG, RUN, git};
 use crate::changes::{Addresses, remembered};
-use crate::runs::Ctx;
+use crate::ctx::Ctx;
 use crate::source::Files;
 use serde_json::Value;
 use std::fs;
@@ -85,6 +85,10 @@ fn an_address_in_a_folder_is_old_after_a_commit() {
     assert_eq!(found.unwrap().unwrap().1, png);
     // Another lane's commit changes nothing here.
     commit(&root, 200, "More", "");
+    assert!(remembered(&ctx, &src, key).is_some());
+    // Git cleans up now and then, and the branch has no file of its own any more.
+    git(&root, &["pack-refs", "--all"]);
+    assert!(!root.join(".git/refs/heads/lane/PA-002-search").exists());
     assert!(remembered(&ctx, &src, key).is_some());
     commit(&pa, 300, "Draw", "build PA");
     put(&pa, "a.png", &jpg);

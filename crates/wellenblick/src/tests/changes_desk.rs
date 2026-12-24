@@ -84,6 +84,18 @@ fn while_a_wave_runs_every_commit_of_the_desk_counts() {
     assert_eq!(all, [is("Built", "build PA")], "nobody knows from where on");
 }
 
+/// Taken over without a merge commit the main branch has the wave's own commits, and they are no other ones.
+#[test]
+fn a_branch_taken_over_as_it_is_brings_no_commit_of_the_desk() {
+    let m = Made::new();
+    let root = m.d.root();
+    let pa = m.worktree("lane/PA-002-search", "main");
+    note(&m, &pa, 20, "Built", "build PA");
+    git(&root, &["merge", "-q", "--ff-only", "lane/PA-002-search"]);
+    let all = told(&m, true, &[at_work(1, "build PA")]);
+    assert_eq!(all, [is("Built", "build PA")]);
+}
+
 /// Agents name themselves in their commits. In a wave from before that, a commit without a name is no sign of the desk.
 #[test]
 fn a_wave_without_any_name_does_not_blame_the_desk() {

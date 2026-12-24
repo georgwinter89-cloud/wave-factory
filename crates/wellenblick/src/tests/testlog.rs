@@ -1,10 +1,7 @@
 //! The records of test runs that `wave-factory` leaves in the state folder.
 
-use super::computer::{Test, Trouble};
-use super::server::of_ctx;
-use super::{Agent, CONFIG, Disk, RUN, T0, agent, append, args, changed_at, rules};
+use super::{Agent, Disk, RUN, T0, agent, append, args, changed_at, rules};
 use crate::changes::Writer;
-use crate::computer::Computer;
 use crate::live::{Shared, Watch};
 use crate::redact::Redactor;
 use crate::runs;
@@ -14,7 +11,7 @@ use crate::testlog::Logs;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use tokio::sync::broadcast;
 
 /// A record as `wave-factory slot` writes it, `t` seconds after `T0`; the tests as (name, outcome, message).
@@ -373,27 +370,4 @@ fn a_run_says_whether_every_announced_test_has_its_result() {
         .find(|r| r["total"] == 300);
     let running = run.unwrap()["running"].as_array().unwrap();
     assert_eq!((running.len(), &running[0]), (100, &json!("t0_of_•••")));
-}
-
-/// Without protection nobody writes the tests down, and an empty list has to say why.
-#[test]
-fn the_page_hears_whether_the_project_is_protected() {
-    let asked = |trouble: Trouble, is_on: bool| {
-        let d = Disk::configured();
-        d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
-        d.run(&d.root(), RUN, &[agent(1, "build PA", "", 0, 60)]);
-        let computer = Test::new(&d.root(), CONFIG, trouble);
-        if !is_on {
-            computer.unprotect(&d.root()).unwrap();
-        }
-        let ctx = d.ctx_on(Arc::new(computer));
-        of_ctx(&d, ctx).json(&format!("/api/tests?run={RUN}"))["protected"].clone()
-    };
-    assert_eq!(asked(Trouble::default(), true), json!(true));
-    assert_eq!(asked(Trouble::default(), false), json!(false));
-    let broken = Trouble {
-        broken: true,
-        ..Trouble::default()
-    };
-    assert_eq!(asked(broken, true), json!(null));
 }

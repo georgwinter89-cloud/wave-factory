@@ -45,8 +45,9 @@ impl Rules {
             note: p.note.clone(),
             command: p.command.clone(),
         });
-        let mut own = vec![p.root.clone(), p.checkout.clone(), p.state.clone()];
-        own.extend(p.worktrees.clone());
+        let mut own = [&p.root, &p.checkout, &p.state, &p.worktrees]
+            .map(Clone::clone)
+            .to_vec();
         own.extend(["/tmp", "/var/tmp", "/dev/shm"].map(PathBuf::from));
         own.push(std::env::temp_dir());
         Rules {

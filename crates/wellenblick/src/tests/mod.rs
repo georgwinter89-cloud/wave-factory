@@ -24,6 +24,7 @@ mod locks;
 mod long;
 mod machine;
 mod notes;
+mod outcome;
 mod page;
 mod peer;
 mod picture_addresses;
@@ -32,7 +33,9 @@ mod pictures_limits;
 mod post;
 mod privacy;
 mod programs;
+mod programs_called;
 mod project;
+mod protected;
 mod redact;
 mod report;
 mod routes;
@@ -49,10 +52,10 @@ mod waits;
 mod web;
 
 use crate::computer::Computer;
+use crate::ctx::Ctx;
 use crate::project::Project;
 use crate::redact::Redactor;
 use crate::rules::Rules;
-use crate::runs::Ctx;
 use crate::standing::Standing;
 use serde_json::{Value, json};
 use std::fs;
@@ -197,6 +200,11 @@ impl Disk {
     }
 
     pub fn project(&self) -> Project {
+        self.found().0
+    }
+
+    /// The project with the text of its config.
+    fn found(&self) -> (Project, Option<String>) {
         Project::find(&self.root(), &self.base().join("state")).unwrap()
     }
 
@@ -213,7 +221,7 @@ impl Disk {
 
     pub fn standing(&self, ctx: Ctx) -> Arc<Standing> {
         let (_, notes) = crate::setup(&ctx.project, &self.base());
-        Arc::new(Standing::new(ctx, notes, "", false))
+        Arc::new(Standing::new(ctx, self.found().1, notes, "", false))
     }
 
     /// The desk's session.

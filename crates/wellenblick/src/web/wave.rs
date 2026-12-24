@@ -97,7 +97,8 @@ pub async fn tests(State(app): S, Query(q): Query<RunQ>) -> Response {
         let log = src.tests(&found.plan.wave);
         // Settings that cannot be read say nothing about this project.
         let settings = ctx.computer.settings().ok();
-        let protected = settings.map(|s| s.protects(&ctx.project.root));
+        // The list of protected projects names their main checkouts.
+        let protected = settings.map(|s| s.protects(&ctx.project.checkout));
         json(&log.answer(protected, &writers(src, &found.agents, found.run.live)))
     })
     .await

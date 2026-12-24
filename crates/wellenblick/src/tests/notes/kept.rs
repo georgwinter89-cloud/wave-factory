@@ -30,7 +30,7 @@ fn everything_the_answer_comes_from_makes_it_old() {
         git(&root, args);
     };
     let results = d.project().results();
-    let steps: [(&str, &dyn Fn()); 16] = [
+    let steps: [(&str, &dyn Fn()); 17] = [
         ("a note", &|| {
             d.write(&root.join("factory/SPEC.md"), "# Other\n")
         }),
@@ -41,6 +41,9 @@ fn everything_the_answer_comes_from_makes_it_old() {
         }),
         ("a note that `plan` looks at", &|| {
             d.write(&root.join("factory/CONTRACTS.md"), "# Contracts\n")
+        }),
+        ("a file of the same folder that nobody names here", &|| {
+            d.write(&root.join("factory/MORE.md"), "# More\n")
         }),
         ("one that is gone", &|| {
             fs::remove_file(root.join("factory/CONTRACTS.md")).unwrap()

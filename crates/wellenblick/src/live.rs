@@ -3,6 +3,7 @@
 
 mod config;
 
+use crate::ctx::Ctx;
 use crate::discover::{self, RunDir};
 use crate::gates;
 use crate::gitlog;
@@ -11,7 +12,7 @@ use crate::machine::Machine;
 use crate::model::{Agent, Event, RunInfo};
 use crate::plan::Plan;
 use crate::programs::{Calls, Seen};
-use crate::runs::{self, Ctx};
+use crate::runs;
 use crate::say::{Key, Say};
 use crate::source::{Files, Source};
 use crate::standing::Standing;
@@ -59,6 +60,19 @@ pub struct Shared {
     pub hides: u64,
 }
 
+impl Shared {
+    /// What a page gets first, when the rules with this number hold. What older ones have hidden is not enough any more: then it
+    /// gets an empty board, the watch begins anew with its next look and tells the page to load again. The watch may as well
+    /// have been faster than whoever asked for the number.
+    pub fn first(&self, hides: u64) -> serde_json::Result<String> {
+        if self.hides >= hides {
+            serde_json::to_string(self)
+        } else {
+            serde_json::to_string(&Shared::default())
+        }
+    }
+}
+
 pub struct Live {
     pub shared: Arc<Mutex<Shared>>,
     pub tx: broadcast::Sender<Msg>,
@@ -96,12 +110,7 @@ pub fn attend(
     if catch_unwind(AssertUnwindSafe(|| look(w, shared, tx))).is_ok() {
         return LOOK_EVERY;
     }
-    let next = Watch::new(w.standing.clone(), w.follow.take());
-    *w = Watch {
-        broke: true,
-        told: w.told,
-        ..next
-    };
+    w.anew(true);
     w.tell(shared, tx);
     AFTER_A_BREAK
 }
@@ -155,6 +164,15 @@ impl Watch {
             bad_tests: 0,
             no_git: None,
         }
+    }
+
+    /// Begins again. What the pages have been told of the setup they still have.
+    fn anew(&mut self, broke: bool) {
+        *self = Watch {
+            broke,
+            told: self.told,
+            ..Watch::new(self.standing.clone(), self.follow.take())
+        };
     }
 
     /// Sends the notes when they are not the ones the pages have. Another run takes away what they had.

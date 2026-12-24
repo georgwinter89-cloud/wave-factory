@@ -2,6 +2,7 @@
 //! the same for both.
 
 use crate::changes::{self, Blob, Commit, Commits, Folder, Main, Patch, Side};
+use crate::ctx::Ctx;
 use crate::discover::{self, RunDir};
 use crate::documents::{self, Text};
 use crate::gates;
@@ -9,7 +10,6 @@ use crate::gitlog::{self, BranchLog};
 use crate::launch::Launch;
 use crate::lines::line_time;
 use crate::plan::Plan;
-use crate::runs::Ctx;
 use crate::tail::Tail;
 use crate::testfile::{self, State};
 use crate::testlog::Log;

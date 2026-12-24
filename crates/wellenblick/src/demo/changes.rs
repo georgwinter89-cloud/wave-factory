@@ -30,7 +30,6 @@ pub fn made(
     Made {
         commit: Commit {
             lane: lane.into(),
-            on_main: lane.is_empty(),
             hash: hash.into(),
             short: hash.into(),
             time: at(minutes) / 1000,
@@ -60,7 +59,7 @@ pub fn patch(all: &[Made], hash: &str, path: &str) -> Option<String> {
 /// The same commits as the logs of the branches.
 pub fn logs(all: &[Made], wave: &str) -> Vec<BranchLog> {
     let mut out: Vec<BranchLog> = Vec::new();
-    for c in all.iter().map(|m| &m.commit).filter(|c| !c.on_main) {
+    for c in all.iter().map(|m| &m.commit).filter(|c| !c.on_main()) {
         let parents = if c.merge {
             "0f0f0f0 1f1f1f1"
         } else {
