@@ -216,6 +216,9 @@ WB.words.de = {
   // What the wave changed.
   'changes.title': 'Änderungen dieser Welle', 'changes.count': '{n} Dateien', 'changes.count.one': '1 Datei',
   'changes.open': 'noch nicht committet', 'changes.only': 'Nur Änderungen von {who}.', 'changes.everyone': 'Alle zeigen',
+  'changes.whose': 'Wessen Änderungen', 'changes.by_all': 'Von allen', 'changes.nobody': 'Nicht bekannt, wer',
+  'changes.only_desk': 'Nur Commits des Leitstands, die außerhalb der Bahnen entstanden sind.',
+  'changes.only_nobody': 'Nur Commits, bei denen niemand sagen kann, von wem sie sind.',
   'changes.of_agent': 'Alle Änderungen dieses Agenten', 'changes.none': 'Es wurde nichts geändert.',
   'changes.not_this': '{file} wurde in dieser Auswahl nicht geändert, vielleicht nur gelesen.',
   'changes.no_patch': 'Die Zeilen werden nicht gezeigt: eine Binärdatei oder eine, in der Geheimnisse stehen können.',

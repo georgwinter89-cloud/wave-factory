@@ -42,6 +42,7 @@ class Element {
     const { parent } = this
     parent.childNodes[parent.childNodes.indexOf(this)] = Object.assign(other, { parent })
   }
+  remove() { this.parent.childNodes = this.parent.childNodes.filter((k) => k !== this) }
   replaceChildren(...kids) {
     for (const k of kids) k.parent = this
     this.childNodes = kids

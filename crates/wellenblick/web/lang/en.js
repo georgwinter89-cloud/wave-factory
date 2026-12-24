@@ -208,6 +208,9 @@ WB.words.en = {
   // What the wave changed.
   'changes.title': 'Changes of this wave', 'changes.count': '{n} files', 'changes.count.one': '1 file',
   'changes.open': 'not committed yet', 'changes.only': 'Only changes by {who}.', 'changes.everyone': 'Show all',
+  'changes.whose': 'Whose changes', 'changes.by_all': 'By everyone', 'changes.nobody': 'Not known who',
+  'changes.only_desk': 'Only commits of the desk, made outside the lanes.',
+  'changes.only_nobody': 'Only commits of which nobody can say who made them.',
   'changes.of_agent': 'All changes of this agent', 'changes.none': 'Nothing was changed.',
   'changes.not_this': '{file} was not changed in this selection, perhaps only read.',
   'changes.no_patch': 'The lines are not shown: a binary file, or one that may hold secrets.',

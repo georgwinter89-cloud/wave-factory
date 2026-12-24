@@ -15,11 +15,20 @@ function meantFile(files, wanted) {
   return files.filter((f) => path.endsWith('/' + f.path)).sort((a, b) => b.path.length - a.path.length)[0] || null;
 }
 
+// Commits that nobody can be named for have an empty name in the server's answers. An empty choice means everybody, so the
+// address and the list say this instead.
+const NOBODY = 'nobody';
+const chosenBy = (id) => id || NOBODY;
+const askedBy = (by) => (by === NOBODY ? '' : by);
+
+// Who changed something. A test without a name was run by hand; a commit without one is only not known.
+const author = (id, label) => (id || label ? WB.who(A.board, id, label) : { ...WB.who(A.board, null, ''), name: WB.t('changes.nobody') });
+
 const changeTime = (c) => (c.commit ? WB.clock(c.time) + ' · ' + c.commit : WB.t('changes.open'));
 
 // One change: who, when, the subject, and the diff. `room`: how many rows may still be drawn at once.
 function changeCard(c, key, room, showPath) {
-  const who = WB.who(A.board, c.agent, c.who);
+  const who = author(c.agent, c.who);
   const rows = c.patch ? WB.readDiff(c.patch) : [];
   const n = Math.min(ROWS_EACH, room.rows);
   room.rows -= Math.min(n, rows.length);
@@ -52,20 +61,34 @@ const FILE_SORTS = {
   name: { value: (f) => fileName(f.path) },
   lines: { value: (f) => (f.added || 0) + (f.removed || 0), down: true },
   time: { value: (f) => f.time || null, down: true },
-  who: { value: (f) => f.by.map((id) => WB.who(A.board, id).name).join(', ') || null },
+  who: { value: (f) => f.by.map((id) => author(id).name).join(', ') || null },
 };
 const C = { sort: WB.sortOf('changes', Object.keys(FILE_SORTS)), key: '', files: [] };
 
 // The files of the wave, or of one agent, as the list shows them. Sorted once per answer and choice.
-function sortedFiles(all, id) {
-  const key = JSON.stringify([all.rev, id, C.sort, WB.lang]);
+function sortedFiles(all, by) {
+  const key = JSON.stringify([all.rev, by, C.sort, WB.lang]);
   if (C.key === key) return C.files;
-  const files = all.data.files.filter((f) => !id || f.by.includes(id));
+  const files = all.data.files.filter((f) => !by || f.by.includes(askedBy(by)));
   const { value } = FILE_SORTS[C.sort.by], falls = WB.falls(FILE_SORTS, C.sort);
   C.files = value ? WB.sorted(files, value, falls) : falls ? files.reverse() : files;
   C.key = key;
   return C.files;
 }
+
+// Whose changes the list shows. Somebody who changed nothing can be chosen too, from the agent's panel.
+function whoBar(o, files) {
+  const ids = new Set([...files.flatMap((f) => f.by), ...(o.by ? [askedBy(o.by)] : [])]);
+  if (ids.size < 2 && !o.by) return null;
+  const select = WB.el('select', { 'data-k': 'by', 'aria-label': WB.t('changes.whose'), onchange: (e) => openLarge({ ...o, file: '', by: e.target.value }) },
+    WB.el('option', { value: '' }, WB.t('changes.by_all')), ...[...ids].map((id) => WB.el('option', { value: chosenBy(id) }, author(id).name)));
+  select.value = o.by;
+  return WB.el('div', { class: 'sort' }, select);
+}
+
+// What the list says while it shows the changes of one alone.
+const ONLY = { desk: 'changes.only_desk', [NOBODY]: 'changes.only_nobody' };
+const onlyOf = (by) => (Object.hasOwn(ONLY, by) ? WB.t(ONLY[by]) : WB.t('changes.only', { who: author(by).name }));
 
 // The choice above the list. The file that is shown stays, also where only its place at the top had chosen it.
 function sortBar(o, shown) {
@@ -87,7 +110,7 @@ function fileRow(f, o, shown) {
   return WB.el('div', { class: 'f' + (f === shown ? ' on' : '') },
     WB.el('button', { class: 'n', title: f.path, 'data-k': f.path, onclick: () => openLarge({ ...o, file: f.path }) },
       name, byFolder ? null : WB.el('small', {}, folderOf(f.path) || './'), WB.el('span', {}, WB.el('span', { class: 'p' }, '+' + (f.added || 0)), ' ', WB.el('span', { class: 'm' }, '−' + (f.removed || 0)))),
-    WB.el('div', { class: 'by' }, ...f.by.map((id) => WB.person(WB.who(A.board, id))),
+    WB.el('div', { class: 'by' }, ...f.by.map((id) => WB.person(author(id))),
       f.open ? WB.el('span', { class: 'sub' }, WB.t('changes.open')) : null));
 }
 
@@ -124,14 +147,15 @@ VIEWS.changes = {
       WB.el('span', { class: 'p' }, '+' + sum('added')), WB.el('span', { class: 'm' }, '−' + sum('removed')),
     ]);
     WB.fill(list, [all.rev, o.by, shown && shown.path, C.sort], () => [
+      whoBar(o, all.data.files),
       files.length > 1 ? sortBar(o, shown) : null,
-      o.by ? WB.el('div', { class: 'only' }, WB.t('changes.only', { who: WB.who(A.board, o.by).name }) + ' ',
+      o.by ? WB.el('div', { class: 'only' }, onlyOf(o.by) + ' ',
         WB.link(WB.t('changes.everyone'), () => openLarge({ ...o, by: '' }), { 'data-k': 'all' })) : null,
       ...fileList(files, o, shown),
       all.data.cut ? WB.dim(WB.t('changes.list_cut')) : null,
     ]);
     if (!shown && !o.by) return WB.fill(main, ['nothing', all.rev, missed], () => [WB.el('div', { class: 'card' }, missed || WB.t('changes.none'))]);
-    const args = { ...(shown ? { file: shown.path } : {}), ...(o.by ? { id: o.by } : {}) };
+    const args = { ...(shown ? { file: shown.path } : {}), ...(o.by ? { id: askedBy(o.by) } : {}) };
     const some = want('view:patches', ofRun('/api/changes', A.board.run.id, args), stampOfAll());
     WB.fill(main, [some.rev, args, missed], () => [
       missed ? WB.el('div', { class: 'card' }, missed) : null,

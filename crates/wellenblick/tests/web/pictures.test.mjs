@@ -14,7 +14,7 @@ async function opened(picture, options = {}) {
 
 test('before and after stand side by side, each with its size', async () => {
   const p = await opened({ before: pic('b'), after: pic('a', 3 * 1024 * 1024) })
-  assert.deepEqual(p.figures().map((f) => f.textContent), ['Before · 2 KB', 'After · 3 MB'])
+  assert.deepEqual(p.figures().map((f) => f.textContent), ['Loading …Before · 2 KB', 'Loading …After · 3 MB'], 'a slow picture does not look like an empty one')
   assert.deepEqual(p.images().map((i) => [i.attrs.src, i.attrs.alt, i.attrs.loading]), [['/api/picture?b', 'my logo.png', 'lazy'], ['/api/picture?a', 'my logo.png', 'lazy']])
   // An address before the word would fetch the picture at once.
   const order = Object.keys(p.images()[0].attrs)
@@ -22,12 +22,13 @@ test('before and after stand side by side, each with its size', async () => {
   const [img] = p.images()
   img.heard.load({ target: Object.assign(img, { naturalWidth: 640, naturalHeight: 480 }) })
   assert.equal(p.figures()[0].textContent, 'Before · 640 × 480 pixels · 2 KB')
+  assert.match(p.figures()[1].textContent, /^Loading/, 'the other one is still on its way')
   assert.ok(!p.body.textContent.includes(p.get("WB.t('changes.no_patch')")))
 })
 
 test('a new and a deleted picture stand alone and are named so', async () => {
-  assert.deepEqual((await opened({ before: null, after: pic('a') })).figures().map((f) => f.textContent), ['New · 2 KB'])
-  assert.deepEqual((await opened({ before: pic('b'), after: null })).figures().map((f) => f.textContent), ['Deleted · 2 KB'])
+  assert.deepEqual((await opened({ before: null, after: pic('a') })).figures().map((f) => f.textContent), ['Loading …New · 2 KB'])
+  assert.deepEqual((await opened({ before: pic('b'), after: null })).figures().map((f) => f.textContent), ['Loading …Deleted · 2 KB'])
 })
 
 test('one that is too large, or that the browser cannot show, is named with its size', async () => {
@@ -42,7 +43,7 @@ test('one that is too large, or that the browser cannot show, is named with its 
 test('one that Git keeps elsewhere is not called too large', async () => {
   const [before, after] = (await opened({ before: { url: null, bytes: 25 * 1024 * 1024, why: 'lfs' }, after: pic('a') })).figures()
   assert.match(before.textContent, /^Git keeps this picture elsewhere.*Before · 25 MB$/)
-  assert.equal(after.textContent, 'After · 2 KB')
+  assert.equal(after.textContent, 'Loading …After · 2 KB')
 })
 
 test('a click shows the full size over the view; Escape and a click close only that', async () => {
@@ -72,5 +73,5 @@ test('a file that is no picture keeps its words', async () => {
 
 test('in German, too', async () => {
   const p = await opened({ before: pic('b'), after: pic('a', 1536 * 1024) }, { lang: 'de' })
-  assert.deepEqual(p.figures().map((f) => f.textContent), ['Vorher · 2 KB', 'Nachher · 1,5 MB'])
+  assert.deepEqual(p.figures().map((f) => f.textContent), ['Wird geladen …Vorher · 2 KB', 'Wird geladen …Nachher · 1,5 MB'])
 })
