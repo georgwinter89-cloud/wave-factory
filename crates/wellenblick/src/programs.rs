@@ -123,8 +123,9 @@ pub struct Calls(Vec<Seen>);
 
 impl Calls {
     /// Counts the calls among these events. Each program gets one name in all of them, that of the config or else that of its
-    /// first call: `Blender` of a flatpak is the same as `blender`.
-    pub fn add(&mut self, rules: &Rules, events: &mut [Event]) {
+    /// first call: `Blender` of a flatpak is the same as `blender`. Says whether an event got another name.
+    pub fn add(&mut self, rules: &Rules, events: &mut [Event]) -> bool {
+        let mut is_other = false;
         for e in events.iter_mut().filter(|e| e.kind == Kind::App) {
             let Some(called) = e.target.strip_prefix(PART) else {
                 continue;
@@ -143,8 +144,10 @@ impl Calls {
             if seen.name != called {
                 e.target = format!("{PART}{}", seen.name);
                 e.say.args.insert("name", Arg::Text(seen.name.clone()));
+                is_other = true;
             }
         }
+        is_other
     }
 
     /// Those that the config does not name and that were called often enough. This is the only place that knows how often.

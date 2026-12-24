@@ -162,8 +162,9 @@ WB.words.de = {
 
   'note.no_config': 'Hier gibt es keine wave-factory.toml, deshalb gelten die Vorgaben. „wave-factory init“ richtet ein Projekt ein.',
   'note.bad_config': 'Die wave-factory.toml lässt sich nicht lesen, deshalb gelten die Vorgaben: {error}',
+  'note.old_config': 'Die wave-factory.toml lässt sich gerade nicht lesen, deshalb gilt weiter, was vorher darin stand: {error}',
   'note.bad_pattern': 'Eintrag {n} von „forbid“ unter [release] in der wave-factory.toml ist kein gültiger regulärer Ausdruck und verbirgt nichts.',
-  'note.no_forbid': 'Die eigenen „forbid“-Muster aus der wave-factory.toml lassen sich nicht lesen und verbergen hier nichts. Bitte die Datei reparieren und Wellenblick neu starten.',
+  'note.no_forbid': 'Die eigenen „forbid“-Muster aus der wave-factory.toml lassen sich nicht lesen und verbergen hier nichts. Bitte die Datei reparieren.',
   'note.no_git': 'Git zeigt hier keine Commits: {error}',
   'note.live_broke': 'Die Live-Ansicht ist auf einen Fehler gestoßen und hat neu begonnen. Bleibt dieser Hinweis stehen oder kommt er wieder, bitte melden; Einzelheiten stehen im Terminal.',
   'note.no_such_run': 'Die Adresse nennt {id}, das ist keine Welle dieses Projekts.',

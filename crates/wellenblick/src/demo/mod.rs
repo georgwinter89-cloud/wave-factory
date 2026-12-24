@@ -72,7 +72,10 @@ pub fn project() -> (Project, Rules) {
     let config = CONFIG.parse().expect("the demo's config is fixed text");
     let root = PathBuf::from(ROOT);
     let state = Path::new(HOME).join(".local/state");
-    let p = Project::from_config(&config, root.clone(), root, &state, Vec::new());
+    let p = Project {
+        config: Some(CONFIG.into()),
+        ..Project::from_config(&config, root.clone(), root, &state, Vec::new())
+    };
     let red = Redactor::new(&p, Path::new(HOME)).0;
     let rules = Rules::new(&p, red);
     (p, rules)

@@ -111,6 +111,7 @@ keys! {
     // Notes about the setup.
     NoConfig = "note.no_config",
     BadConfig = "note.bad_config",
+    OldConfig = "note.old_config",
     BadPattern = "note.bad_pattern",
     NoForbid = "note.no_forbid",
     NoGit = "note.no_git",

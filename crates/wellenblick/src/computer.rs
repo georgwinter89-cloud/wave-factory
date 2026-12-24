@@ -2,8 +2,10 @@
 //! them. The demo has an invented one, and the tests use that: none of them may touch the real one.
 
 use crate::notes::{Looked, Note, Places, Stage, Unwritten};
+use crate::project::Project;
 use crate::settings::file;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use wave_factory::config::FILE;
 use wave_factory::machine::{self, Change, Listed, Settings, State};
 use wave_factory::wavefile::WaveFile;
@@ -20,6 +22,10 @@ pub struct Defaults {
 
 /// Every error is a sentence for the owner.
 pub trait Computer: Send + Sync {
+    /// The same computer for a project whose folders changed; none when it knows nothing of them.
+    fn of(&self, _: &Project) -> Option<Arc<dyn Computer>> {
+        None
+    }
     fn state(&self) -> State;
     fn defaults(&self) -> Defaults;
     /// What machine.toml says.
@@ -72,6 +78,11 @@ fn said<T>(r: wave_factory::fail::Res<T>) -> Result<T, String> {
 }
 
 impl Computer for Here {
+    fn of(&self, project: &Project) -> Option<Arc<dyn Computer>> {
+        let places = Places::of(project);
+        Some(Arc::new(Here { places }))
+    }
+
     fn state(&self) -> State {
         machine::state()
     }

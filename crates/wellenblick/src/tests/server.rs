@@ -2,7 +2,8 @@
 
 use super::Disk;
 use crate::runs::Ctx;
-use crate::{demo, info, live, web};
+use crate::standing::Standing;
+use crate::{live, web};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -15,12 +16,12 @@ pub struct Server {
     _rt: tokio::runtime::Runtime,
 }
 
-pub fn serve(stage: web::Stage, info: web::Info) -> Server {
-    serve_to(stage, info, true)
+fn serve(stage: web::Stage, standing: Arc<Standing>) -> Server {
+    serve_to(stage, standing, true)
 }
 
 /// Without `tells` the server cannot say who is at the other end of a connection.
-fn serve_to(stage: web::Stage, info: web::Info, tells: bool) -> Server {
+fn serve_to(stage: web::Stage, standing: Arc<Standing>, tells: bool) -> Server {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -30,7 +31,7 @@ fn serve_to(stage: web::Stage, info: web::Info, tells: bool) -> Server {
         .block_on(tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))
         .unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = web::router(stage, info, addr.port());
+    let app = web::router(stage, standing, addr.port());
     if tells {
         let app = app.into_make_service_with_connect_info::<SocketAddr>();
         rt.spawn(async move { axum::serve(listener, app).await });
@@ -45,38 +46,26 @@ pub fn of_project(d: &Disk) -> Server {
 }
 
 pub fn of_ctx(d: &Disk, ctx: Ctx) -> Server {
-    let (stage, info) = stage(d, ctx);
-    serve(stage, info)
+    let (stage, standing) = stage(d, ctx);
+    serve(stage, standing)
 }
 
 /// A server that nobody can tell its peers' users.
 pub fn of_strangers(d: &Disk, ctx: Ctx) -> Server {
-    let (stage, info) = stage(d, ctx);
-    serve_to(stage, info, false)
+    let (stage, standing) = stage(d, ctx);
+    serve_to(stage, standing, false)
 }
 
-fn stage(d: &Disk, ctx: Ctx) -> (web::Stage, web::Info) {
-    let ctx = Arc::new(ctx);
-    let (_, notes) = crate::setup(&ctx.project, &d.base());
-    let args = crate::parse(std::iter::empty()).ok().unwrap();
-    let info = info(&args, &ctx.project, &ctx.rules, notes);
-    let live = live::start(ctx.clone(), None);
-    (web::Stage::Project { ctx, live }, info)
+fn stage(d: &Disk, ctx: Ctx) -> (web::Stage, Arc<Standing>) {
+    let standing = d.standing(ctx);
+    let live = live::start(standing.clone(), None);
+    (web::Stage::Project(live), standing)
 }
 
 pub fn of_demo() -> Server {
-    let ctx = demo::ctx();
-    let info = info(
-        &crate::parse(["--demo".to_string()].into_iter())
-            .ok()
-            .unwrap(),
-        &ctx.project,
-        &ctx.rules,
-        Vec::new(),
-    );
-    let wave = Box::new(demo::wave(ctx.computer.clone()));
-    let ctx = Arc::new(ctx);
-    serve(web::Stage::Demo { ctx, wave }, info)
+    let args = crate::parse(["--demo".to_string()].into_iter());
+    let (stage, standing) = crate::demo_stage(&args.ok().unwrap());
+    serve(stage, standing)
 }
 
 /// Status, head and body.

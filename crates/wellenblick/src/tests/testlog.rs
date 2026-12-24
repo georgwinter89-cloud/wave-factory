@@ -11,7 +11,7 @@ use crate::testlog::Logs;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use tokio::sync::broadcast;
 
 /// A record as `wave-factory slot` writes it, `t` seconds after `T0`; the tests as (name, outcome, message).
@@ -299,7 +299,7 @@ fn the_live_board_counts_a_broken_record_too() {
     d.write(&ctx.project.results().join("002-search/tests/1.json"), "{");
     let (tx, mut rx) = broadcast::channel(256);
     let shared = Mutex::new(Shared::default());
-    let mut watch = Watch::new(Arc::new(ctx), None);
+    let mut watch = Watch::new(d.standing(ctx), None);
     (0..12).for_each(|_| watch.step(&shared, &tx));
     assert_eq!(shared.lock().unwrap().skipped, 1);
     let told = std::iter::from_fn(|| rx.try_recv().ok()).filter(|m| m.0 == "skipped");

@@ -157,8 +157,9 @@ WB.words.en = {
 
   'note.no_config': 'There is no wave-factory.toml here, so the defaults hold. “wave-factory init” sets a project up.',
   'note.bad_config': 'wave-factory.toml cannot be read, so the defaults hold: {error}',
+  'note.old_config': 'wave-factory.toml cannot be read right now, so what it said before goes on holding: {error}',
   'note.bad_pattern': 'Entry {n} of “forbid” under [release] in wave-factory.toml is not a valid regex and hides nothing.',
-  'note.no_forbid': 'Your own “forbid” patterns from wave-factory.toml cannot be read and hide nothing here. Repair the file, then start Wellenblick again.',
+  'note.no_forbid': 'Your own “forbid” patterns from wave-factory.toml cannot be read and hide nothing here. Repair the file.',
   'note.no_git': 'Git shows no commits here: {error}',
   'note.live_broke': 'The live view hit an error and started again. If this note stays or comes back, please report it; the terminal shows the details.',
   'note.no_such_run': 'The address names {id}, which is no wave of this project.',

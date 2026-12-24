@@ -41,6 +41,10 @@ pub struct Project {
     pub main: String,
     pub worktrees: Option<PathBuf>,
     pub state: PathBuf,
+    /// The folder that holds the state folders of all projects.
+    pub state_home: PathBuf,
+    /// The text of the main checkout's wave-factory.toml that all this comes from; none when it has none.
+    pub config: Option<String>,
     pub prechecks: Vec<Step>,
     pub gate_a: Vec<Step>,
     pub gate_b: Vec<Step>,
@@ -75,28 +79,53 @@ impl Project {
             Some(_) => checkout.clone(),
             None => here.clone(),
         };
+        let mut read = None;
         let config = if configured.is_none() {
             notes.push(Key::NoConfig.into());
             Table::new()
         } else {
             // The main checkout's config counts: a lane may be changing its own.
             let main = root.join(CONFIG);
-            let file = if main.is_file() {
-                main
-            } else {
-                here.join(CONFIG)
-            };
+            let is_main = main.is_file();
+            let file = if is_main { main } else { here.join(CONFIG) };
             let text =
                 std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-            text.parse::<Table>().unwrap_or_else(|e| {
+            let config = text.parse::<Table>().unwrap_or_else(|e| {
                 notes.push(Say::new(Key::BadConfig).with("error", e.message()));
                 notes.push(Key::NoForbid.into());
                 Table::new()
-            })
+            });
+            read = Some(text).filter(|text| is_main && !text.is_empty());
+            config
         };
-        Ok(Project::from_config(
-            &config, root, checkout, state_home, notes,
-        ))
+        Ok(Project {
+            config: read,
+            ..Project::from_config(&config, root, checkout, state_home, notes)
+        })
+    }
+
+    /// The same project as another text of its config makes it; the error says why the text is none. Git is not asked again.
+    pub fn again(&self, text: &str) -> Result<Project, String> {
+        let config: Table = text
+            .parse()
+            .map_err(|e: toml::de::Error| e.message().to_string())?;
+        let project = config.get("project").and_then(toml::Value::as_table);
+        // The start is lenient. Here the board has something better to show than the defaults.
+        if !project.is_some_and(|p| plain_name(&self::text(p, "name"))) {
+            return Err("[project] has no name".into());
+        }
+        let notes = self.notes.iter().filter(|n| n.key == Key::NoGit);
+        let (root, checkout) = (self.root.clone(), self.checkout.clone());
+        Ok(Project {
+            config: Some(text.into()),
+            ..Project::from_config(
+                &config,
+                root,
+                checkout,
+                &self.state_home,
+                notes.cloned().collect(),
+            )
+        })
     }
 
     pub fn from_config(
@@ -129,6 +158,8 @@ impl Project {
                 .filter(|w| !w.is_empty())
                 .map(|w| plain(&root.join(w))),
             state,
+            state_home: state_home.into(),
+            config: None,
             name,
             main: main
                 .filter(|m| !m.is_empty())
@@ -166,6 +197,22 @@ impl Project {
             checkout,
             notes,
         }
+    }
+
+    /// Whether this is `old` with more devices or programs and nothing else. Their notes may have changed.
+    pub fn only_adds_to(&self, old: &Project) -> bool {
+        let same = Project {
+            devices: old.devices.clone(),
+            programs: old.programs.clone(),
+            config: old.config.clone(),
+            ..self.clone()
+        };
+        let has_device = |d: &Device| self.devices.iter().any(|new| new.name == d.name);
+        let has_program = |p: &Program| {
+            let mut new = self.programs.iter();
+            new.any(|new| (&new.name, &new.command) == (&p.name, &p.command))
+        };
+        same == *old && old.devices.iter().all(has_device) && old.programs.iter().all(has_program)
     }
 
     pub fn results(&self) -> PathBuf {

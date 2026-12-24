@@ -8,6 +8,7 @@ mod changes_git;
 mod changes_limits;
 mod commands;
 mod computer;
+mod config_change;
 mod context;
 mod demo;
 mod discover;
@@ -50,6 +51,7 @@ use crate::project::Project;
 use crate::redact::Redactor;
 use crate::rules::Rules;
 use crate::runs::Ctx;
+use crate::standing::Standing;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -205,6 +207,11 @@ impl Disk {
         let p = self.project();
         let (rules, _) = crate::setup(&p, &self.base());
         Ctx::new(p, rules, self.claude(), self.base(), computer)
+    }
+
+    pub fn standing(&self, ctx: Ctx) -> Arc<Standing> {
+        let (_, notes) = crate::setup(&ctx.project, &self.base());
+        Arc::new(Standing::new(ctx, notes, "", false))
     }
 
     /// The desk's session.

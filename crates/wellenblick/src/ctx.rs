@@ -2,11 +2,14 @@
 
 use crate::computer::Computer;
 use crate::discover::{self, Folder, RunDir};
+use crate::kept::Kept;
 use crate::launch::{self, Launch, Launches};
 use crate::plan::Plan;
 use crate::project::Project;
 use crate::rules::Rules;
+use crate::say::Say;
 use crate::source::{Files, Source};
+use crate::standing::setup;
 use crate::testlog::Logs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,8 +20,11 @@ pub struct Ctx {
     pub rules: Arc<Rules>,
     /// Claude Code's folder, usually ~/.claude.
     pub claude: PathBuf,
-    pub launches: Mutex<Launches>,
+    pub launches: Arc<Mutex<Launches>>,
     pub tests: Mutex<Logs>,
+    pub kept: Kept,
+    /// Another number whenever a text that was hidden by the rules of before must not be shown any more.
+    pub hides: u64,
     pub home: PathBuf,
     pub computer: Arc<dyn Computer>,
 }
@@ -35,11 +41,32 @@ impl Ctx {
             project,
             rules: Arc::new(rules),
             claude,
-            launches: Mutex::default(),
+            launches: Arc::default(),
             tests: Mutex::default(),
+            kept: Kept::default(),
+            hides: 0,
             home,
             computer,
         }
+    }
+
+    /// The same computer and transcripts with a project that has another config, and the notes about its setup. Nothing that
+    /// was worked out before goes on, but for where the runs were started.
+    pub fn again(&self, project: Project) -> (Ctx, Vec<Say>) {
+        let (rules, notes) = setup(&project, &self.home);
+        let old = &self.project;
+        let is_hidden_alike = project.forbid == old.forbid
+            && project.state == old.state
+            && project.worktrees == old.worktrees;
+        let computer = self.computer.of(&project);
+        let computer = computer.unwrap_or_else(|| self.computer.clone());
+        let (claude, home) = (self.claude.clone(), self.home.clone());
+        let ctx = Ctx {
+            launches: self.launches.clone(),
+            hides: self.hides + u64::from(!is_hidden_alike),
+            ..Ctx::new(project, rules, claude, home, computer)
+        };
+        (ctx, notes)
     }
 
     pub fn folders(&self) -> Vec<Folder> {

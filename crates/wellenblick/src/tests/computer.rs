@@ -32,6 +32,8 @@ pub struct Test {
     trouble: Trouble,
     /// What it says of itself instead of the demo's.
     state: Option<Arc<Mutex<State>>>,
+    /// The file on the disk that it takes for wave-factory.toml, instead of a text of its own.
+    config: Option<PathBuf>,
     pub written: Mutex<Vec<&'static str>>,
     /// What somebody else makes of a note right before each of the next writes, the first one last.
     pub meanwhile: Mutex<Vec<Meanwhile>>,
@@ -45,6 +47,7 @@ impl Test {
             rest: Invented::new(root, config),
             trouble,
             state: None,
+            config: None,
             written: Mutex::default(),
             meanwhile: Mutex::default(),
         }
@@ -55,6 +58,14 @@ impl Test {
         Test {
             state: Some(state),
             ..Test::new(root, config, Trouble::default())
+        }
+    }
+
+    /// A computer without trouble on which others can write the project's own wave-factory.toml.
+    pub fn on_disk(root: &Path) -> Test {
+        Test {
+            config: Some(root.join(wave_factory::config::FILE)),
+            ..Test::new(root, "", Trouble::default())
         }
     }
 
@@ -119,6 +130,9 @@ impl Computer for Test {
     fn config_text(&self) -> Result<Option<String>, String> {
         if self.trouble.no_text {
             return Err("cannot read wave-factory.toml".into());
+        }
+        if let Some(file) = &self.config {
+            return crate::settings::file::text(file);
         }
         self.rest.config_text()
     }

@@ -15,6 +15,7 @@ mod gates;
 mod git;
 mod gitlog;
 mod guard;
+mod kept;
 mod live;
 mod locks;
 mod long;
@@ -38,6 +39,7 @@ mod settings;
 mod shell;
 mod source;
 mod sse;
+mod standing;
 mod testfile;
 mod testlog;
 mod tokens;
@@ -51,14 +53,12 @@ mod tests;
 
 use notes::Places;
 use project::Project;
-use redact::Redactor;
-use rules::Rules;
-use say::Arg;
+use standing::{Standing, setup};
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use wave_factory::transcripts::{discover, json, labels, launch, lines, tail};
-use web::{Info, NamedInfo, Stage};
+use web::Stage;
 
 const USAGE: &str = "\
 Shows a wave of parallel agents live as a circuit board, and replays past ones.
@@ -193,7 +193,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, Stop> {
 }
 
 async fn serve(args: &Args) -> Result<(), String> {
-    let (stage, info) = if args.demo {
+    let (stage, standing) = if args.demo {
         demo_stage(args)
     } else {
         project_stage(args)?
@@ -207,36 +207,18 @@ async fn serve(args: &Args) -> Result<(), String> {
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     println!("wellenblick: http://{addr}/");
     // Who is on the other end of a connection decides whether it may change anything.
-    let service =
-        web::router(stage, info, addr.port()).into_make_service_with_connect_info::<SocketAddr>();
+    let service = web::router(stage, standing, addr.port())
+        .into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, service)
         .await
         .map_err(|e| e.to_string())
 }
 
-fn info(args: &Args, p: &Project, rules: &Rules, notes: Vec<say::Say>) -> Info {
-    let named = |name: &str, note: &str| NamedInfo {
-        name: name.into(),
-        note: rules.red.line(note, 80),
-    };
-    Info {
-        demo: args.demo,
-        lang: args.lang.clone(),
-        project: rules.red.line(&p.name, 60),
-        devices: p.devices.iter().map(|d| named(&d.name, &d.note)).collect(),
-        programs: p.programs.iter().map(|p| named(&p.name, &p.note)).collect(),
-        gate_b: !p.gate_b.is_empty(),
-        release: p.release,
-        notes,
-    }
-}
-
-fn demo_stage(args: &Args) -> (Stage, Info) {
+fn demo_stage(args: &Args) -> (Stage, Arc<Standing>) {
     let ctx = demo::ctx();
-    let info = info(args, &ctx.project, &ctx.rules, Vec::new());
     let wave = Box::new(demo::wave(ctx.computer.clone()));
-    let ctx = Arc::new(ctx);
-    (Stage::Demo { ctx, wave }, info)
+    let standing = Standing::new(ctx, Vec::new(), &args.lang, true);
+    (Stage::Demo(wave), Arc::new(standing))
 }
 
 /// The project that the arguments name, and what the page says about its setup. It writes nothing.
@@ -254,10 +236,9 @@ fn context(args: &Args) -> Result<(runs::Ctx, Vec<say::Say>), String> {
     Ok((runs::Ctx::new(project, rules, claude, home, here), notes))
 }
 
-fn project_stage(args: &Args) -> Result<(Stage, Info), String> {
+fn project_stage(args: &Args) -> Result<(Stage, Arc<Standing>), String> {
     let (ctx, notes) = context(args)?;
     let project = &ctx.project;
-    let info = info(args, project, &ctx.rules, notes);
     // The settings page offers every project that was shown once. An agent leaves no trace of it.
     if !ctx.computer.is_an_agents()
         && project.checkout.join(".git").exists()
@@ -268,20 +249,7 @@ fn project_stage(args: &Args) -> Result<(Stage, Info), String> {
     if let Some(id) = &args.run {
         ctx.wave(id)?;
     }
-    let ctx = Arc::new(ctx);
-    let live = live::start(ctx.clone(), args.run.clone());
-    Ok((Stage::Project { ctx, live }, info))
-}
-
-/// The project's rules and every note about its setup.
-fn setup(p: &Project, home: &Path) -> (Rules, Vec<say::Say>) {
-    let (red, bad) = Redactor::new(p, home);
-    let mut notes = p.notes.clone();
-    for value in notes.iter_mut().flat_map(|n| n.args.values_mut()) {
-        if let Arg::Text(t) = value {
-            *t = red.line(t, 160);
-        }
-    }
-    notes.extend(bad);
-    (Rules::new(p, red), notes)
+    let standing = Arc::new(Standing::new(ctx, notes, &args.lang, false));
+    let live = live::start(standing.clone(), args.run.clone());
+    Ok((Stage::Project(live), standing))
 }
