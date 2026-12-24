@@ -143,6 +143,8 @@ fn a_group_gets_its_rules_back_whatever_went_and_came_first() {
     let loose = "**A**\n\n1. **a** x\n\n2. **b** x\n\n3. **c** x\n\n4. **d** x\n\n5. **e** x\n";
     let more = "1. **z** x\n\n2. **y** x\n\n3. **w** x\n\n4. **v** x\n\n**A**\n\n5. **a** x\n\n6. **b** x\n\n7. **c** x\n\n8. **d** x\n";
     let not_set_off = more.replace("**A**\n\n", "**A**\n");
+    let two_and_two = "1. **a** x\n\n2. **b** x\n\n**A**\n\n3. **c** x\n\n4. **d** x\n";
+    let three = "**A**\n\n1. **a** x\n2. **b** x\n3. **c** x\n";
     // Two groups that lose all their rules.
     let small = "**A**\n1. **a** x\n2. **b** x\n**B**\n3. **c** x\n4. **d** x\n**C**\n5. **e** x\n";
     for (file, starts) in [
@@ -163,6 +165,25 @@ fn a_group_gets_its_rules_back_whatever_went_and_came_first() {
         (more, vec![5, 6, 7]),
         (more, vec![6, 7, 8]),
         (&not_set_off, vec![5, 6, 7]),
+        // The last rules of a file, with and without a line end behind them.
+        (two_and_two, vec![3, 4]),
+        (two_and_two.trim_end(), vec![3, 4]),
+        (
+            "1. **a** x\n2. **b** x\n\n**A**\n\n3. **c** x\n4. **d** x",
+            vec![3, 4],
+        ),
+        (
+            "**A**\n1. **a** x\n\n2. **b** x\n\n**B**\n3. **c** x\n\n4. **d** x",
+            vec![3, 4],
+        ),
+        // Empty lines that no rule has left.
+        (
+            "1. **a** x\n2. **b** x\n3. **c** x\n4. **d** x\n\n\n**B**\n5. **e** x\n6. **f** x\n",
+            vec![3, 4],
+        ),
+        // An empty line below the group's line alone.
+        (three, vec![1, 3]),
+        (three, vec![1, 2]),
     ] {
         let orders = orders(&starts);
         for down in &orders {

@@ -7,10 +7,7 @@ use crate::secrets;
 use regex_lite::Regex;
 use std::path::Path;
 use std::sync::OnceLock;
-use wave_factory::secrets::{HeadlessKey, Hit, Patterns, Writing};
-
-/// The first and the last line of a private key have this, and hardly any other one.
-const DASHES: &str = "-----";
+use wave_factory::secrets::{Patterns, Writing};
 
 /// Hides and shortens for one project.
 pub struct Redactor {
@@ -72,11 +69,10 @@ impl Redactor {
             return secrets::hide_tokens(&s);
         }
         // Before the lines of a private key are hidden one by one: without them its last ones are not known any more.
-        for hit in self.keys(&s).into_iter().rev() {
-            // One with its first line is hidden below, and more behind it when its end is missing.
-            if !s[hit.at.clone()].starts_with(DASHES) {
-                s.replace_range(hit.at, secrets::HIDDEN);
-            }
+        // One with its first line is hidden below, and more behind it when its end is missing.
+        let keys = self.scan.keys(&s).into_iter().rev();
+        for key in keys.filter(|key| key.is_headless) {
+            s.replace_range(key.at, secrets::HIDDEN);
         }
         let mut s = match writing {
             Writing::Code => secrets::hide_in_code(&s),
@@ -96,18 +92,9 @@ impl Redactor {
             self.forbid.iter().any(|f| f.is_match(line))
                 || !self.scan.secrets(line, Writing::Text).is_empty()
         };
-        s.lines().any(is_one) || !self.keys(s).is_empty()
-    }
-
-    /// The private keys in a text of several lines. One without its first line shows only there; the other patterns would join the
-    /// lines of a harmless text.
-    fn keys(&self, s: &str) -> Vec<Hit> {
-        if !s.contains(DASHES) {
-            return Vec::new();
-        }
-        let mut hits = self.scan.secrets(s, Writing::Text);
-        hits.retain(|hit| hit.name == HeadlessKey::NAME);
-        hits
+        // A key without its first line shows only in the text as a whole. The other patterns would join the lines of a harmless
+        // one.
+        s.lines().any(is_one) || !self.scan.keys(s).is_empty()
     }
 
     /// Paths as the page shows them: relative to the project, its worktrees or the home folder.

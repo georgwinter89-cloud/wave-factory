@@ -179,15 +179,12 @@ pub fn with_rule(
             let last = its_lines.iter().rposition(|line| !is_blank(line));
             let after = own.0 + last.expect("the group's own line");
             let has_gap = gap_below_groups(&lines, &all, Some(*own)).unwrap_or(true);
+            let has_gap = usize::from(has_gap);
+            let others = if gap == Some(true) { before } else { 0 };
             // With a line end behind it, the end of the file still shows whether an empty line stood there.
             let is_seen = !lines[after].ending.is_empty();
-            let edit = match is_seen {
-                true => {
-                    let new = if gap == Some(true) { before } else { 0 };
-                    below_others(&lines, after, piece, usize::from(has_gap) + before, new)
-                }
-                false => rule_below(&lines, after, piece, Some(has_gap), before),
-            };
+            let new = if is_seen { others } else { has_gap + others };
+            let edit = below_others(&lines, after, piece, has_gap + before, new);
             (edit, Some(own.1))
         }
         (None, Some(lower), _) => (

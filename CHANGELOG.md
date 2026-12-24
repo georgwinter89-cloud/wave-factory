@@ -70,8 +70,8 @@
   being named; `wellenblick --programs` lists the latter. The settings change the list and say how many jobs `0` means. The desk
   and the locks open a panel of their own, with how long a lock is held, and `factory/SPEC.md` is on the board.
 - Wellenblick takes a changed `wave-factory.toml` over without a new start. Notes and pictures open faster.
-- Wellenblick shows the wave that is being built beside the next one, each with its goal and the full task of its lanes. A proposal
-  says which rule it replaces, and the rules say when they reach the agents.
+- Wellenblick shows the wave that is being built beside the next one, each with its goal and the full task of its lanes. A proposed
+  rule that was in force before says which number it had and gets back, and the rules say when they reach the agents.
 - Wellenblick says why a project without protection has no tests. A test program that crashed, or that a test ended before the
   others had run, stays red until a complete run got through; it says how far it got and names the test that ran, where that is
   known.

@@ -19,9 +19,9 @@ fn patterns() -> &'static Patterns {
 
 /// Whether a private key without a first line ends in this line, the next one of a text that `trail` goes along with. Gives
 /// the `at` of the line that it began in.
-pub fn end_of_key(trail: &mut Trail, line: &str, at: usize) -> Option<usize> {
-    let key = patterns().end_of_key(trail, line, || at.to_string())?;
-    Some(key.place.parse().expect("the number put there"))
+pub fn end_of_key(trail: &mut Trail<usize>, line: &str, at: usize) -> Option<usize> {
+    let key = patterns().end_of_key(trail, line, || at);
+    key.map(|key| key.place)
 }
 
 /// One line without what looks like a secret. It has to be the whole line: a token that was cut is not found any more.

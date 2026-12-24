@@ -59,6 +59,9 @@ pub struct Key {
     pub at: Range<usize>,
     /// Whether its end is missing.
     pub is_open: bool,
+    /// Whether its first line is missing, or has its dashes in common with the key above: who hides that one takes them away,
+    /// and then nothing shows any more that this is a key.
+    pub is_headless: bool,
 }
 
 impl Keys {
@@ -88,12 +91,14 @@ impl Keys {
                 keys.extend(start.map(|start| Key {
                     at: start..mark.at.end,
                     is_open: false,
+                    is_headless: true,
                 }));
                 from = mark.at.end;
             } else if let Some(end) = next.filter(fits) {
                 keys.push(Key {
                     at: start..end.at.end,
                     is_open: false,
+                    is_headless: start > mark.at.start,
                 });
                 from = end.at.end;
                 at += 1;
@@ -103,6 +108,7 @@ impl Keys {
                 keys.push(Key {
                     at: start..from,
                     is_open: true,
+                    is_headless: start > mark.at.start,
                 });
             }
             at += 1;
@@ -235,26 +241,26 @@ impl Rest {
 }
 
 /// The same line by line, for a text that is too long to be held: finds a key without a first line. One with it is found by
-/// that line alone.
+/// that line alone. `P` is what the reader calls the place of a line.
 #[derive(Debug, Default)]
-pub struct Trail {
+pub struct Trail<P = String> {
     /// There below a first line, as long as the lines look like its key.
     below: Option<Below>,
     rest: Rest,
     /// The first of the full lines in `rest`, and where it stands.
-    first: Option<Full>,
+    first: Option<Full<P>>,
 }
 
 /// A line of a longer text.
 #[derive(Debug)]
-pub struct Full {
-    pub place: String,
+pub struct Full<P> {
+    pub place: P,
     pub line: String,
 }
 
-impl Trail {
+impl<P: Default> Trail<P> {
     /// Takes the next line. When a key ends there that had no first line, and began in an earlier one: its first full line.
-    pub fn line(&mut self, keys: &Keys, line: &str, place: impl Fn() -> String) -> Option<Full> {
+    pub fn line(&mut self, keys: &Keys, line: &str, place: impl Fn() -> P) -> Option<Full<P>> {
         // Nearly every line ends here.
         let is_short = line.len() < FULL[0] && !line.contains(DASHES);
         if is_short && self.first.is_none() && self.below.is_none() {

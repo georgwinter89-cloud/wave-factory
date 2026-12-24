@@ -3,7 +3,7 @@
 
 mod keys;
 
-pub use keys::Trail;
+pub use keys::{Key, Trail};
 
 use keys::Keys;
 use regex_lite::Regex;
@@ -26,7 +26,7 @@ const SHAPES: [(&str, &str, bool); 6] = [
 ];
 
 /// The name of the pattern for a private key, which is more than one line and has no shape here.
-const KEY: &str = "private key";
+pub const PRIVATE_KEY: &str = "private key";
 
 /// Stands for a value that was hidden.
 pub const HIDDEN: &str = "•••";
@@ -116,18 +116,13 @@ pub struct Hit {
 
 /// A private key without its first line, which stands in lines that were read one by one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HeadlessKey {
+pub struct HeadlessKey<P = String> {
     /// Where its first full line stands.
-    pub place: String,
+    pub place: P,
     /// Whether the project says that it is a false alarm, by that line or its last one.
     pub is_allowed: bool,
     /// The same for the same key at another place.
     pub id: u64,
-}
-
-impl HeadlessKey {
-    /// The pattern's name.
-    pub const NAME: &'static str = KEY;
 }
 
 impl Hit {
@@ -185,12 +180,12 @@ impl Patterns {
 
     /// The next line of a longer text whose lines go through [`Patterns::secrets`] one by one. `trail` stays the same from the
     /// first line to the last. Gives a private key that ends here and whose first line is missing, by its first full line.
-    pub fn end_of_key(
+    pub fn end_of_key<P: Default>(
         &self,
-        trail: &mut Trail,
+        trail: &mut Trail<P>,
         line: &str,
-        place: impl Fn() -> String,
-    ) -> Option<HeadlessKey> {
+        place: impl Fn() -> P,
+    ) -> Option<HeadlessKey<P>> {
         let first = trail.line(&self.keys, line, place)?;
         let mut id = DefaultHasher::new();
         first.line.hash(&mut id);
@@ -201,14 +196,19 @@ impl Patterns {
         })
     }
 
+    /// The private keys in a text of several lines, from left to right, and nothing else.
+    pub fn keys(&self, text: &str) -> Vec<Key> {
+        self.keys.find(text)
+    }
+
     /// Everything in the line that looks like a secret, from left to right. `kind` is [`writing`] of the file's name. A text of
     /// several lines may be given as well: then a private key is found as a whole.
     pub fn secrets(&self, line: &str, kind: Writing) -> Vec<Hit> {
         // Before all others: what looks like a token inside a key must not make the key shorter.
-        let keys = self.keys.find(line).into_iter();
+        let keys = self.keys(line).into_iter();
         let mut hits: Vec<Hit> = keys
             .map(|key| Hit {
-                name: KEY.into(),
+                name: PRIVATE_KEY.into(),
                 at: key.at,
                 is_open: key.is_open,
             })

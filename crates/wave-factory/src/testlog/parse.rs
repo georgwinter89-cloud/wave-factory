@@ -125,7 +125,7 @@ pub struct Parser {
     kept: usize,
     /// The failure whose output is read, and what of its lines may be a private key without a first line.
     current: Option<String>,
-    trail: Trail,
+    trail: Trail<usize>,
     list: Vec<String>,
     result: Option<Result>,
 }
@@ -304,6 +304,9 @@ impl Parser {
             message.push('\n');
             message.truncate(message.floor_char_boundary(MESSAGE));
             self.kept = self.kept - before + message.len();
+            // Behind that end another key may begin in this line. Its place is in the text as it is now, not as it was before.
+            self.trail = Trail::default();
+            end_of_key(&mut self.trail, line, message.len());
             if hide(line).is_key {
                 self.current = None;
             }

@@ -1,6 +1,7 @@
 //! Live mode: a thread looks at the wave's files every 500 ms, turns new lines into events and sends them to every
 //! open page.
 
+mod choose;
 mod config;
 
 use crate::ctx::Ctx;
@@ -21,7 +22,6 @@ use crate::transcript::Parser;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 use tokio::sync::broadcast;
@@ -32,10 +32,6 @@ pub type Msg = Arc<(String, String)>;
 /// How many messages wait for a page that is slow. An agent's curve makes some of them large; a page that misses one loads
 /// anew.
 const WAITING: usize = 512;
-/// How much of the desk's large transcript is read at the start.
-const DESK_TAIL: u64 = 4 << 20;
-/// A finished wave stays on the board this long: the gate, the merge and the release come after it.
-const LINGER: i64 = 12 * 3600 * 1000;
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 /// The pause after a look that broke: what broke it is probably still there.
 const AFTER_A_BREAK: Duration = Duration::from_secs(10);
@@ -239,71 +235,6 @@ impl Watch {
         }
         drop(s);
         self.tick += 1;
-    }
-
-    /// The named run, else the newest wave: a running one first, then one that finished a while ago.
-    fn choose(&self, now: i64) -> Option<RunDir> {
-        let dirs = self.ctx.runs().into_iter();
-        if let Some(id) = &self.follow {
-            return dirs
-                .into_iter()
-                .find(|d| &d.id == id && self.ctx.is_ours(d));
-        }
-        let mut recent: Vec<(bool, i64, RunDir)> = dirs
-            .map(|d| (d.record.is_none(), discover::last_change(&d.dir), d))
-            .filter(|(_, t, _)| now - t < LINGER)
-            .collect();
-        recent.sort_by_key(|(open, t, _)| {
-            std::cmp::Reverse((*open && now - t < runs::RUN_QUIET, *t))
-        });
-        recent
-            .into_iter()
-            .map(|(_, _, d)| d)
-            .find(|d| self.ctx.is_ours(d))
-    }
-
-    /// The desk's session while no wave runs: the newest one of the project's own folder.
-    fn idle_desk(&self) -> Option<PathBuf> {
-        let folders = self.ctx.folders();
-        discover::newest_session(&folders.iter().find(|f| f.own)?.path)
-    }
-
-    fn pick(&mut self, now: i64, shared: &Mutex<Shared>, tx: &broadcast::Sender<Msg>) {
-        let chosen = self.choose(now);
-        let session = chosen
-            .as_ref()
-            .map(|r| r.session_file.clone())
-            .or_else(|| self.idle_desk());
-        let same_desk = session.as_ref() == self.desk.as_ref().map(|(t, _)| &t.path);
-        let id = |r: &Option<RunDir>| r.as_ref().map(|d| d.id.clone());
-        if id(&chosen) == id(&self.run) && same_desk {
-            self.run = chosen; // its record may have appeared
-            return;
-        }
-        self.run = chosen;
-        self.info = None;
-        self.no_git = None;
-        self.bad_tests = 0;
-        self.tails.clear();
-        self.seen.clear();
-        self.calls = Calls::default();
-        let rules = self.ctx.rules.clone();
-        self.desk = session.map(|p| {
-            (
-                Tail::from_end(p, DESK_TAIL),
-                Parser::new("desk", true, rules),
-            )
-        });
-        let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        *s = Shared {
-            locks: std::mem::take(&mut s.locks),
-            machine: s.machine.take(),
-            hides: self.ctx.hides,
-            ..Shared::default()
-        };
-        drop(s);
-        self.refresh(now, shared, tx);
-        send(tx, "reload", &true);
     }
 
     fn refresh(&mut self, now: i64, shared: &Mutex<Shared>, tx: &broadcast::Sender<Msg>) {

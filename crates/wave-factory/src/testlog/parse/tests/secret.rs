@@ -34,11 +34,20 @@ fn a_message_has_an_end_and_no_secret() {
     assert!(said.len() <= MESSAGE && said.len() > MESSAGE - 8);
 }
 
+/// A full line of a private key's body.
+fn full_line() -> String {
+    format!("{}\n", "a1B2c3D4".repeat(8))
+}
+
+/// The key's first or last line, put together at run time, or the scan finds the key in this file.
+fn mark(word: &str) -> String {
+    format!("{0}{word} PRIVATE {1}{0}", "-----", "KEY")
+}
+
 /// Its lines have no shape of their own, and only the end says what they were.
 #[test]
 fn a_private_key_without_its_first_line_is_not_kept() {
-    let end = format!("{0}END PRIVATE {1}{0}", "-----", "KEY");
-    let full = format!("{}\n", "a1B2c3D4".repeat(8));
+    let (end, full) = (mark("END"), full_line());
     let key = |lines: usize| format!("{}MIIEshort==\n{end}", full.repeat(lines));
     assert_eq!(message(&format!("a\n{}\nb", key(4))), "a\n•••\nb");
     // Its end lies behind what is kept.
@@ -46,9 +55,44 @@ fn a_private_key_without_its_first_line_is_not_kept() {
     let left = MESSAGE - 5;
     let said = message(&format!("{}\n{}", "x".repeat(left), key(4)));
     assert_eq!(said.trim_end_matches(|c| c != 'x').len(), left);
+    assert!(said.len() <= MESSAGE, "{}", said.len());
     // Without that end they may be anything.
     let sums = key(4).replace(&end, "the end");
     assert_eq!(message(&sums), sums);
+}
+
+/// Hiding the first one makes the text shorter: the place of the next one is counted from then on.
+#[test]
+fn a_key_that_begins_in_the_line_where_another_one_ends_is_not_kept_either() {
+    let (end, full) = (mark("END"), full_line());
+    let first = full.repeat(3);
+    let next = full.repeat(2);
+    let said = message(&format!("a\n{first}{end} {full}{next}{end}\nb"));
+    assert_eq!(said, "a\n•••\n•••\nb");
+    // Set in with characters of three bytes, so that a wrong place lies in the middle of one.
+    for short in ["MIIE==\n", "MIIEs==\n", "MIIEsh==\n"] {
+        let next = format!("\u{2003}{full}").repeat(6);
+        let said = message(&format!("a\n{first}{short}{end} {full}{next}{end}\nb"));
+        assert_eq!(said, "a\n•••\n•••\nb");
+    }
+    // With its first line and no end nothing behind it is kept.
+    let begin = mark("BEGIN");
+    let said = message(&format!("a\n{first}{end} {begin}\nMIIabc\nMIIdef"));
+    assert_eq!(said, "a\n•••");
+}
+
+/// Full lines in what one test said and an end in what the next one said are no key.
+#[test]
+fn no_key_goes_on_from_one_test_to_the_next() {
+    let (last, full) = (mark("END"), full_line().repeat(4));
+    let text = format!(
+        "\nrunning 2 tests\ntest a ... FAILED\ntest b ... FAILED\n\nfailures:\n\n---- a stdout ----\n{full}\n\
+         ---- b stdout ----\n{last}\nwords\n\n\nfailures:\n    a\n    b\n{}",
+        end(0, 2, 0)
+    );
+    let found = read(&text, 101);
+    assert_eq!(found.tests[0].message, full.trim_end());
+    assert_eq!(found.tests[1].message, format!("{last}\nwords"));
 }
 
 #[test]

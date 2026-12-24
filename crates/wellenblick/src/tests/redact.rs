@@ -314,4 +314,12 @@ fn a_private_key_without_its_first_line_is_hidden_and_not_committed() {
     assert!(!red.holds_hidden(&text.replace(&end, "the end")));
     // Only a key goes over several lines: these say nothing.
     assert!(!red.holds_hidden("the password:\na1b2c3d4e5f6\n"));
+    assert!(!red.holds_hidden("the password:\na1b2c3d4e5f6\n-----\n"));
+    // One with its first line and no end goes on behind an odd line.
+    let begin = format!("{0}BEGIN PRIVATE {1}{0}", "-----", "KEY");
+    let cut = format!("a\n{begin}\n{}<- cut here\nMIIEmore\n", full.repeat(3));
+    assert!(!red.redact(&cut).contains("MIIEmore"));
+    // Nor does one stay that shares its dashes with the end of the one above.
+    let glued = format!("{0}{end}{1}\n{0}MIIE==\n", full.repeat(3), &begin[5..]);
+    assert_eq!(red.redact(&glued), "••••••\n");
 }

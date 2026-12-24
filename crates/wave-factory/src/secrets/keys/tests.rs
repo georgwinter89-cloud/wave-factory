@@ -1,5 +1,5 @@
 use super::*;
-use crate::secrets::{HIDDEN, HeadlessKey, Patterns, Writing};
+use crate::secrets::{HIDDEN, PRIVATE_KEY, Patterns, Writing};
 
 // Every key is put together at run time: written out here, it would be a hit of the scan itself.
 fn mark(word: &str, label: &str) -> String {
@@ -69,7 +69,7 @@ fn hidden(text: &str) -> String {
     let patterns = Patterns::new(&[], &[]).unwrap();
     let mut shown = text.to_string();
     for hit in patterns.secrets(text, Writing::Text).iter().rev() {
-        assert_eq!(hit.name, HeadlessKey::NAME);
+        assert_eq!(hit.name, PRIVATE_KEY);
         shown.replace_range(hit.at.clone(), HIDDEN);
     }
     shown
@@ -200,8 +200,8 @@ fn by_line(patterns: &Patterns, text: &str) -> Vec<usize> {
     let mut found = Vec::new();
     for (number, line) in text.split('\n').enumerate() {
         found.extend(patterns.secrets(line, Writing::Code).iter().map(|_| number));
-        let key = patterns.end_of_key(&mut trail, line, || number.to_string());
-        found.extend(key.map(|key| key.place.parse::<usize>().unwrap()));
+        let key = patterns.end_of_key(&mut trail, line, || number);
+        found.extend(key.map(|key| key.place));
     }
     found
 }
@@ -316,9 +316,9 @@ fn trailed(text: &str) -> Option<usize> {
     let mut trail = Trail::default();
     let mut found = None;
     for (number, line) in text.lines().enumerate() {
-        if let Some(key) = patterns.end_of_key(&mut trail, line, || number.to_string()) {
+        if let Some(key) = patterns.end_of_key(&mut trail, line, || number) {
             assert_eq!(found, None, "each only once");
-            found = Some(key.place.parse().unwrap());
+            found = Some(key.place);
         }
     }
     found
@@ -363,10 +363,7 @@ fn a_long_line_is_kept_once() {
         let kept = std::cell::Cell::new(0);
         let mut trail = Trail::default();
         for text in [&text, &line(1, 64)] {
-            let place = || {
-                kept.set(kept.get() + 1);
-                String::new()
-            };
+            let place = || kept.set(kept.get() + 1);
             assert_eq!(patterns.end_of_key(&mut trail, text, place), None);
         }
         // The full line below it is one more place.

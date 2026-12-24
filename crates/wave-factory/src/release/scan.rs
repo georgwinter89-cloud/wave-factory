@@ -7,7 +7,7 @@ use crate::fail::{OrBroken, Res, refused};
 use crate::git;
 use crate::out;
 use crate::project::Project;
-use crate::secrets::{HeadlessKey, Patterns, Trail, Writing, writing};
+use crate::secrets::{HeadlessKey, PRIVATE_KEY, Patterns, Trail, Writing, writing};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader};
@@ -82,8 +82,7 @@ impl<'a> Report<'a> {
     }
 
     fn add_key(&mut self, key: HeadlessKey) {
-        self.places
-            .push(format!("{}: {}", key.place, HeadlessKey::NAME));
+        self.places.push(format!("{}: {PRIVATE_KEY}", key.place));
     }
 }
 

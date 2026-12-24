@@ -177,7 +177,8 @@ pub fn judge(kind: Kind, text: &str, is_error: bool) -> Outcome {
 }
 
 /// Passed and failed of all test programs together. A line can stand behind a name or a number that `grep` put there.
-/// cargo-nextest prints what a failed test said, and the test programs' own sums in it, before a summary that has them all.
+/// cargo-nextest prints what a failed test said, and the test programs' own sums in it, before a summary that has them all: of
+/// the sums above a summary only those count that stood there before that run began.
 fn test_counts(text: &str) -> Option<(u32, u32)> {
     let add = |sum: Option<(u32, u32)>, (passed, failed): (u32, u32)| {
         let (a, b) = sum.unwrap_or((0, 0));
@@ -187,19 +188,26 @@ fn test_counts(text: &str) -> Option<(u32, u32)> {
         let t = libtest::totals(&l[l.find("test result: ")?..])?;
         Some((number(t.passed), number(t.failed)))
     };
-    let (mut summaries, mut behind) = (None, None);
+    let join = |sum, more: Option<(u32, u32)>| more.map_or(sum, |more| add(sum, more));
+    // What counts whatever follows, and the sums that a summary may still take in.
+    let (mut settled, mut open) = (None, None);
     for line in text.lines() {
         if let Some(counts) = of_libtest(line) {
-            behind = add(behind, counts);
+            open = add(open, counts);
+        } else if begins_nextest(line) {
+            settled = join(settled, open.take());
         } else if let Some(counts) = of_nextest(line) {
-            summaries = add(summaries, counts);
-            behind = None;
+            settled = add(settled, counts);
+            open = None;
         }
     }
-    match behind {
-        Some(counts) => add(summaries, counts),
-        None => summaries,
-    }
+    join(settled, open)
+}
+
+/// The line that cargo-nextest writes before its first test: `Starting 3 tests across 1 binary (2 tests skipped)`.
+fn begins_nextest(line: &str) -> bool {
+    let words: Vec<&str> = line.split_whitespace().take(4).collect();
+    matches!(words[..], ["Starting", n, "test" | "tests", "across"] if n.parse::<usize>().is_ok())
 }
 
 fn number(n: usize) -> u32 {

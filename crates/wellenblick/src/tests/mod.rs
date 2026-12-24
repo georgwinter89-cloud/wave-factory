@@ -41,6 +41,7 @@ mod report;
 mod routes;
 mod server;
 mod settings;
+mod settings_disk;
 mod settings_file;
 mod settings_projects;
 mod snapshot;

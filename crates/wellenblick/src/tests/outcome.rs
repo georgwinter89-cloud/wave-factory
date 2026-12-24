@@ -68,6 +68,14 @@ fn the_summary_of_nextest_tells_a_red_run_behind_a_pipe() {
     assert_eq!((o.ok, o.pass, o.fail), (false, Some(2), Some(1)));
     let o = judge(Kind::Test, &format!("{said}{}", sum(4, 0)), false);
     assert_eq!((o.ok, o.pass, o.fail), (false, Some(6), Some(1)));
+    // So is what stands above its first line, also when a test of its own failed as well.
+    let starts = "    Starting 3 tests across 1 binary (2 tests skipped)\n";
+    let green = "     Summary [   0.005s] 3 tests run: 3 passed, 0 skipped\n";
+    let before = sum(4, 1);
+    for (after, pass, fail) in [(green, 7, 1), (&said, 6, 2), (&sum(0, 1), 4, 2)] {
+        let o = judge(Kind::Test, &format!("{before}{starts}{after}"), false);
+        assert_eq!((o.ok, o.pass, o.fail), (false, Some(pass), Some(fail)));
+    }
     for line in [
         "Summary [x] 3 files run: 2 passed, 1 failed",
         "Summary [x] 3 tests run: all failed",

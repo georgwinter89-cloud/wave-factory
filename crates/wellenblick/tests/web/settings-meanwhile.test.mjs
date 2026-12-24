@@ -120,6 +120,22 @@ test('a list that cannot be read for a while keeps what the owner changed in it'
   }
 })
 
+test('a list that the owner has emptied stays empty while it cannot be read', async () => {
+  // The server says an empty list then, which looks like the owner's own.
+  const jq = { name: 'jq', note: 'reads' }
+  const p = await opened({ get: () => settings({ project: { programs: [jq] } }), post: () => reply(409, { error: 'changed' }) })
+  await p.click(p.button('tab.project'))
+  await p.click(p.button('jobs4'))
+  await p.click(p.button('programs.0'))
+  await p.click(p.find(p.main, { text: 'Remove' }))
+  p.says.get = () => { const s = settings({ project: { programs: [] } }); s.project.locked = ['programs']; return s }
+  await p.click(p.button('save'))
+  p.says.get = () => settings({ project: { programs: [jq] } })
+  await p.click(p.button('save'))
+  await p.click(p.button('save'))
+  assert.deepEqual(p.sent().at(-1).project, { jobs: 4, programs: [] })
+})
+
 test('what somebody else has set to the same meanwhile is no change any more', async () => {
   const p = await opened({ post: () => reply(409, { error: 'changed' }) })
   await p.drag(24)
