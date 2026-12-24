@@ -26,7 +26,7 @@ fn proposal(w: &World) -> Proposal {
         let list = json["permissions"][key].as_array().unwrap().iter();
         list.map(|r| r.as_str().unwrap().to_string()).collect()
     };
-    let more = out.split_once("where it stands: ").unwrap().1;
+    let more = out.split_once("add to `allow`: ").unwrap().1;
     let more = more.split_once(". All of them").unwrap().0;
     Proposal {
         allow: rules("allow"),
@@ -187,9 +187,6 @@ fn what_the_owner_decides_is_asked_and_nothing_allows_it() {
     for command in [
         "wave-factory merge 001-parser",
         "wave-factory release publish 1.0.0",
-        "wave-factory device hold pi --who x --minutes 1 -- git push",
-        "wave-factory reds rerun git push",
-        "setsid nohup timeout 20m sh -c 'git push'",
         "git push origin main",
         "gh release create v1.0.0",
         "cargo publish",
@@ -202,9 +199,21 @@ fn what_the_owner_decides_is_asked_and_nothing_allows_it() {
         "cargo release minor --execute",
         // Also on the day the owner allows the kill of a job.
         "kill -- -1",
-        "kill -- -4711 -4712",
     ] {
         assert!(any(&rules.ask, command), "{command}");
+    }
+    // They run any command, so no rule allows them; but agents need them all day, and a rule in `ask` would stop the wave
+    // in every mode.
+    for command in [
+        "wave-factory device hold pi --who x --minutes 1 -- git push",
+        "wave-factory reds rerun git push",
+        "setsid nohup timeout 20m sh -c 'git push'",
+        "kill -- -4711",
+    ] {
+        assert!(
+            !any(&rules.allow, command) && !any(&rules.ask, command),
+            "{command}"
+        );
     }
     for command in [
         "wave-factory release dry 1.0.0",
@@ -236,7 +245,7 @@ fn is_asked_about(root: &str) {
     };
     let (own, other) = (place("001-parser-PA"), place("001-parser-FE"));
     let git = format!("git -C {own}");
-    // What sends, throws away work or leads elsewhere, before every word that an allowed command can have there.
+    // What sends, before every word that an allowed command can have there.
     let words = [
         "status",
         "add",
@@ -255,24 +264,6 @@ fn is_asked_about(root: &str) {
         "push --force origin",
         "push backup",
         "push https://example.org/x.git",
-        "reset --hard",
-        "reset -q --hard",
-        "clean -fdx",
-        "checkout",
-        "checkout --",
-        "checkout --force",
-        "switch --discard-changes",
-        "restore",
-        "stash drop",
-        "rebase",
-        "branch -D",
-        "tag -d",
-        "update-ref -d",
-        "filter-branch --index-filter",
-        "worktree remove --force",
-        "--git-dir=/home/alice/notes/.git",
-        "--work-tree /home/alice/notes",
-        &format!("-C {main}"),
     ] {
         for word in &words {
             for end in ["", " main", "-tables", "-queue:main", "resses.rs"] {
@@ -283,51 +274,17 @@ fn is_asked_about(root: &str) {
     }
     let helper = place("tmp.Ab12Cd");
     let inside = |rest: &str| place(&format!("tmp.Ab12Cd/{rest}"));
-    let all = w.root.parent().unwrap().join("parser-wt");
-    let all = quoted(&format!("{}/", all.display()));
-    let begun = all.strip_suffix('\'').unwrap_or(&all);
     for command in [
-        format!("git -C {} merge int/001-parser", place("../parser")),
-        format!(
-            "git -C {} commit -m Notes",
-            place("001-parser-PA/../../parser")
-        ),
         format!("git -C {main} merge int/001-parser"),
         format!("git -C {main} commit -m Notes"),
         format!("{git} difftool --extcmd ./x"),
-        format!("{git} diff --output=/home/alice/notes.txt"),
-        format!("{git} log -p --output /home/alice/notes.txt"),
-        format!("{git} grep -n -O./x parse"),
-        "git diff --output=/home/alice/notes.txt".into(),
-        format!("git -C {main} show --output=/home/alice/notes.txt"),
-        // It rewrites every branch, main too.
-        format!(
-            "{git} filter-branch --index-filter 'git rm --cached --ignore-unmatch .env' -- --all"
-        ),
-        // The worktrees share their settings with the owner's checkout.
-        format!("{git} remote rm origin"),
-        format!("{git} remote add origin https://example.org/x.git"),
-        format!("{git} config alias.st status"),
-        format!("{git} config --global alias.st status"),
-        format!("{git} rm -rf src"),
-        format!("{git} rm -f src/a.rs"),
-        format!("{git} rm -r -f src"),
-        format!("{git} rm -r --force src"),
-        format!("{git} rm --cached -rf src"),
-        format!("{git} -C ../001-parser-FE commit -a -F notes"),
-        format!("{git} -C ~/notes commit -a -F notes"),
-        format!("{git} -C \"/home/alice/notes\" commit -a -F notes"),
+        format!("git -C {main} push origin main"),
+        format!("{git} reset --hard"),
+        format!("{git} clean -fdx"),
+        format!("{git} checkout -- src"),
+        format!("{git} config --global alias.st"),
         format!("{git} worktree remove --force {other}"),
         format!("git -C {main} worktree remove --force {other}"),
-        format!(
-            "git -C {main} worktree remove --force {}",
-            inside("../001-parser-FE")
-        ),
-        format!("rm -rf {begun}tmp.*"),
-        format!("rm -rf {begun}tmp.??????????"),
-        format!("rm -rf {begun}tmp.[A-Z]?????????"),
-        format!("rm -rf {begun}tmp.[A-Z]b12Cd"),
-        format!("rm -rf {begun}tmp.{{Ab12Cd,Ef34Gh}}"),
         format!("rm -rf {helper} {other}"),
         format!("rm -rf {helper} {main}"),
         format!("rm -rf {helper} /home/alice/notes"),

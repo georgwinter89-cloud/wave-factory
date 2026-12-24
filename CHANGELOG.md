@@ -13,6 +13,9 @@
   how an entry looks, and `doctor` names entries that look different.
 - Wellenblick shows more of a wave: each agent's report, how full its context is, who changed which file with the diff, every
   test by name, the project's documents, and who builds or waits on this computer.
+- The permissions that `init` proposes keep a question only what the owner decides: a merge into the main branch, a push, a
+  publication, `gh`. The longer list before stopped waves many times a day, above all at every long job. In a project that has
+  it, take the other rules out of `ask` in `.claude/settings.local.json`.
 - Wellenblick has a settings page for the shared memory, the protected projects and the project's `wave-factory.toml`. It is
   the first thing that Wellenblick writes.
 

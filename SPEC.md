@@ -206,15 +206,14 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 
 - It allows git in the worktrees and reading with git in the main checkout, where it also lets checkers make and remove a
   throwaway copy in a folder of their own; `rm -rf` of one such folder; and cargo.
-- It keeps `merge`, `release publish`, `git push`, `cargo publish` and `gh` a question, and `device hold`, `reds rerun` and
-  `setsid` too, because these run any command; these three and the `kill` of a job are listed apart, for a wave that runs
-  while nobody is there.
-- A `*` in a rule fits any text. What else would fit an allowed rule is therefore asked about by rules of its own, which
-  count first: every form of a push; what throws work away (`reset`, `clean`, `checkout`, `restore`, `stash`, `rebase`,
-  `filter-branch`, `git rm` with force, a deleted branch or tag); a change of the remotes or of git's settings, which all
-  worktrees share with the main checkout; git led out of the worktree by `..`, a second `-C` with a path, `--git-dir` or
-  `--work-tree`; `rm -rf` of a second path, a pattern or anything with `..`. The price is a question now and then about
-  something harmless, such as a commit message with the word `push` on the command line; agents give the message in a file.
+- It keeps a question what the owner decides, and only that: `merge`, `release publish`, every form of `git push`, what of
+  cargo reaches the public, and `gh`. Claude Code asks about these in every permission mode, also in one that allows
+  everything, and a question stops a wave until somebody comes. So nothing that agents do all day may stand there.
+- What no rule names is up to the permission mode the owner chose: throwing work away with git, for instance. `device hold`,
+  `reds rerun`, `setsid` and the `kill` of a job are listed apart, because all but the last run any command: for an owner
+  whose mode asks about each of them, and whose wave runs while nobody is there.
+- A `*` in a rule fits any text. Two things that would fit an allowed rule are therefore asked about by rules of their own: a
+  push with one of the allowed words behind it, and `rm -rf` of a second path or one with `..`.
 - It guards against mistakes and is no sandbox: cargo runs code that the agents write.
 
 **plan**

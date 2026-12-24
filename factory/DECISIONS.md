@@ -28,3 +28,8 @@ when a decision changes, replace its entry. Git keeps the old one.
   documents. The pages look as the drafts in `factory/waves/002-drafts/`.
 - A settings page: limits, protected projects, the project's own values. It is the only place where Wellenblick writes. The
   owner's yes for a merge and a release is no setting there either.
+
+## What Claude Code asks the owner in a project (2026-12-24)
+- Only what matters: the merge into the main branch, a push, GitHub commands, a publication. A wave shall run for days without
+  the owner at the keyboard.
+- Known and accepted: in a permission mode that allows everything, agents can throw work away without a question.

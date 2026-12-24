@@ -68,11 +68,12 @@ Run `wave-factory doctor` again.
 
 `init` prints a proposal for Claude Code's settings: agents of a wave work without anyone at the keyboard, and one that
 waits for a permission nobody gives is lost. Show the proposal, say in a few sentences what `allow` lets pass (git in the
-worktrees, cargo, the factory's own commands) and what `ask` keeps a question (pushing, publishing, merging into the main
-branch, throwing work away), and let the owner add it to `.claude/settings.local.json`. That file holds for this computer alone, and git leaves it out: the proposal names
+worktrees, cargo, the factory's own commands) and what `ask` keeps a question in every permission mode (pushing, publishing, merging
+into the main branch), and let the owner add it to `.claude/settings.local.json`. That file holds for this computer alone, and git leaves it out: the proposal names
 folders that exist only here. A running session does not take the new permissions into a wave for sure, so a new one is started
-after it. `device hold`, `reds rerun` and jobs started with `setsid` stay a question in it, because they run any command: say
-that whoever moves them to `allow` allows everything. Never change Claude Code's settings yourself, with the one exception below.
+after it. Everything that no rule names is up to the session's permission mode. In one that asks about it, `device hold`, `reds
+rerun` and long jobs, started with `setsid`, stop a wave until somebody answers; they run any command, so say that whoever adds
+them to `allow` allows everything. Never change Claude Code's settings yourself, with the one exception below.
 
 `init` also offers to protect this computer's memory. Show the owner the line and say what it does: the commands of all
 protected projects share one memory limit, so that a build is ended when memory runs out and not Claude Code with its sessions;
