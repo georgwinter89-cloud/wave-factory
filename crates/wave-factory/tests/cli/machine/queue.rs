@@ -1,5 +1,7 @@
 //! Who gets a slot and when, and that nobody waits for ever.
 
+mod paused;
+
 use super::{
     PROGRAM, cargo, holds, list, most, notes, package, protected, ran, runtime, shows, waits,
 };

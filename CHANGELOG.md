@@ -46,6 +46,7 @@
 - `wave-factory machine protect` that fails leaves the project as it was: no empty settings file, no folder `.claude`, no line for
   git.
 - In a protected project a runner, a wrapper or compiler flags given with `cargo --config` count as they do for cargo alone.
+- A build that is paused (Ctrl-Z) while it is the first in the queue no longer holds up everybody behind it.
 
 ## 0.1.0
 

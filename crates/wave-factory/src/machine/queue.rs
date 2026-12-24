@@ -1,6 +1,9 @@
 //! The queue for compilers and test programs. Slots are files that the kernel locks, the same for all projects: a killed
 //! program frees its slot, whatever happened to it. Who waits blocks on one more lock, in the order they came, and only the
-//! one that has it looks for a slot.
+//! one that has it looks for a slot. One that is paused holds up nobody ([`turn`]).
+
+mod turn;
+mod watch;
 
 use super::runtime;
 use super::standstill;
@@ -11,13 +14,16 @@ use crate::locks::{self, Holder, Lock, Task};
 use crate::processes;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use turn::Turn;
+pub use watch::Watch;
 
 /// How often the first in the queue looks again.
 const PAUSE: Duration = Duration::from_millis(20);
 const SLOT: &str = "slot-";
 const WAITER: &str = "wait-";
 
-/// How long one steps back that came later and still got the queue's lock.
+/// How long one steps back that came later and still got the queue's lock: at first. Each time it is twice as long, up to
+/// [`PAUSE`], because the one before it may be on its way for a while.
 const STEP_BACK: Duration = Duration::from_millis(1);
 
 pub struct Queue {
@@ -47,66 +53,99 @@ impl Queue {
         task: &Task,
         mut may_start: impl FnMut(usize) -> bool,
     ) -> Res<Lock> {
-        let line = self.folder.join("queue.lock");
-        let waiter = Waiter::new(&self.folder, who, task)?;
-        let mut first = Lock::wait(&line)?;
-        // The kernel serves in the order they came, but one that comes just when the lock changes hands can slip in.
-        while self.somebody_is_before(waiter.number)? {
-            drop(first);
-            std::thread::sleep(STEP_BACK);
-            first = Lock::wait(&line)?;
-        }
+        let turn = Turn::new(&self.folder)?;
+        let me = || Holder::now(who, Some(task.clone()));
+        let waiter = Waiter::new(&self.folder, &me())?;
+        let mut back = STEP_BACK;
         loop {
-            if let Some(slot) = self.look(who, task, &mut may_start)? {
+            let first = turn.wait(&me())?;
+            // The kernel serves in the order they came, but one that comes just when the lock changes hands can slip in, and
+            // after a change of the file they line up as they wake.
+            if self.somebody_is_before(&turn, waiter.number)? {
+                drop(first);
+                std::thread::sleep(back);
+                back = (back * 2).min(PAUSE);
+                continue;
+            }
+            back = STEP_BACK;
+            if let Some(slot) = self.serve(&turn, &first, waiter.number, me, &mut may_start)? {
                 drop(waiter);
                 drop(first);
                 return Ok(slot);
             }
-            std::thread::sleep(PAUSE);
         }
     }
 
-    /// Takes the first free slot when it may. Only for who has the queue's lock: nobody else tries these files.
-    fn look(
+    /// Looks until there is a slot. None when the turn is over: this one was paused, and the others went on without it, or
+    /// one that came earlier goes on after a pause.
+    fn serve(
         &self,
-        who: &str,
-        task: &Task,
+        turn: &Turn,
+        first: &Lock,
+        number: u64,
+        me: impl Fn() -> Holder,
         may_start: &mut impl FnMut(usize) -> bool,
     ) -> Res<Option<Lock>> {
-        let mut free = None;
-        let mut held = Vec::new();
-        // Every file counts, whatever its number: their programs still run when the owner has just allowed fewer.
-        for (_, file) in self.numbered(SLOT)? {
-            match Lock::try_take(&file)? {
-                None => held.push(file),
-                lock => free = free.or(lock),
+        while turn.is_with(first) {
+            match self.look(&me, may_start) {
+                Ok(None) => std::thread::sleep(PAUSE),
+                Ok(Some(found)) => {
+                    // Asked only now that the slot is held: whoever has the turn after a pause of this one counts it, so
+                    // there is never one too many, wherever the pause was.
+                    if !turn.is_with(first) || self.somebody_is_before(turn, number)? {
+                        break;
+                    }
+                    if found.is_beside {
+                        (self.note)(
+                            runtime::STANDSTILL,
+                            "whoever had a slot did not get on, perhaps because it waited for a program without one: that \
+                             started beside them",
+                        );
+                    }
+                    return Ok(Some(found.slot));
+                }
+                // Another one works with the same files by now.
+                Err(_) if !turn.is_with(first) => break,
+                Err(e) => return Err(e),
             }
         }
-        if !held.is_empty() && !may_start(held.len()) {
-            if !standstill::is_there(&self.folder.join("standstill.json"), &held)? {
-                return Ok(None);
-            }
-            (self.note)(
-                runtime::STANDSTILL,
-                "whoever had a slot did not get on, perhaps because it waited for a program without one: that started beside \
-                 them",
-            );
-        }
-        let mut slot = match free {
-            Some(slot) => slot,
-            None => self.new_slot()?,
-        };
-        slot.sign(&Holder::now(who, Some(task.clone())))?;
-        Ok(Some(slot))
+        Ok(None)
     }
 
-    /// The lowest number that has no file yet: every file there is was looked at and is held.
-    fn new_slot(&self) -> Res<Lock> {
-        let known: Vec<u64> = self.numbered(SLOT)?.into_iter().map(|(n, _)| n).collect();
-        let n = (1..)
-            .find(|n| !known.contains(n))
-            .expect("numbers do not end");
-        Lock::wait(&self.folder.join(format!("{SLOT}{n}.lock")))
+    /// Takes the first free slot when it may. Only for who has the turn: but for a moment after a pause, nobody else tries
+    /// these files.
+    fn look(
+        &self,
+        me: &impl Fn() -> Holder,
+        may_start: &mut impl FnMut(usize) -> bool,
+    ) -> Res<Option<Found>> {
+        let mut free = None;
+        let mut held = Vec::new();
+        let slots = self.numbered(SLOT)?;
+        // Every file counts, whatever its number: their programs still run when the owner has just allowed fewer. A free
+        // one is let go at once: one that is paused with it would keep it from the others.
+        for (_, file) in &slots {
+            match Lock::try_take(file)? {
+                None => held.push(file.clone()),
+                Some(_) => free = free.or(Some(file.clone())),
+            }
+        }
+        let is_beside = !held.is_empty() && !may_start(held.len());
+        if is_beside && !standstill::is_there(&self.folder.join("standstill.json"), &held)? {
+            return Ok(None);
+        }
+        // Without a free one the lowest number that has no file yet.
+        let file = free.unwrap_or_else(|| {
+            let is_new = |n: &u64| slots.iter().all(|(known, _)| known != n);
+            let n = (1..).find(is_new).expect("numbers do not end");
+            self.folder.join(format!("{SLOT}{n}.lock"))
+        });
+        // Only this one was found free: when somebody else has it now, the count is wrong as well.
+        let Some(mut slot) = Lock::try_take(&file)? else {
+            return Ok(None);
+        };
+        slot.sign(&me())?;
+        Ok(Some(Found { slot, is_beside }))
     }
 
     /// The files `<begin><number>.lock`, by number.
@@ -124,12 +163,13 @@ impl Queue {
     }
 
     /// Whether one waits that came before `number`. One that is paused does not count: it would hold up everybody behind
-    /// it, and has its place again when it goes on. Removes the files of those that were killed while they waited.
-    fn somebody_is_before(&self, number: u64) -> Res<bool> {
+    /// it, and has its place again when it goes on. Nor does one that cannot come: a copy of the program from before hangs on
+    /// the file of a paused one. Removes the files of those that were killed while they waited.
+    fn somebody_is_before(&self, turn: &Turn, number: u64) -> Res<bool> {
         let mut is_there = false;
         for (n, file) in self.numbered(WAITER)? {
             match Lock::try_take(&file)? {
-                None => is_there |= n < number && !is_paused(&file),
+                None => is_there |= n < number && comes(turn, &file),
                 Some(lock) if lock.is_at(&file) => files::remove(&file)?,
                 Some(_) => {}
             }
@@ -138,9 +178,17 @@ impl Queue {
     }
 }
 
-/// Whether whoever waits with this file is paused.
-fn is_paused(file: &Path) -> bool {
-    locks::holder(file).is_some_and(|holder| processes::is_paused(holder.pid))
+/// A slot that is taken and signed.
+struct Found {
+    slot: Lock,
+    /// Whether it is one more than there may be, because those that have one stand still.
+    is_beside: bool,
+}
+
+/// Whether whoever waits with this file will take its turn. One that has not signed yet has just come.
+fn comes(turn: &Turn, file: &Path) -> bool {
+    locks::holder(file)
+        .is_none_or(|holder| !processes::is_paused(holder.pid) && !turn.is_left_behind(holder.pid))
 }
 
 /// A place in the queue that others can see: the queue's own file belongs to the one that has its lock.
@@ -153,14 +201,14 @@ struct Waiter {
 }
 
 impl Waiter {
-    fn new(folder: &Path, who: &str, task: &Task) -> Res<Waiter> {
+    fn new(folder: &Path, me: &Holder) -> Res<Waiter> {
         let number = clock::now_nanos();
         let file = folder.join(format!("{WAITER}{number}.lock"));
         loop {
             let mut lock = Lock::wait(&file)?;
             // Somebody may have swept it away between its making and the lock.
             if lock.is_at(&file) {
-                lock.sign(&Holder::now(who, Some(task.clone())))?;
+                lock.sign(me)?;
                 return Ok(Waiter {
                     number,
                     file,
@@ -218,7 +266,7 @@ mod tests {
             root: "/home/alice/parser".into(),
             what: "crate parser".into(),
         };
-        let earlier = Waiter::new(&dir, "earlier", &task).unwrap();
+        let earlier = Waiter::new(&dir, &Holder::now("earlier", Some(task.clone()))).unwrap();
         let queue = Queue::new(dir.clone(), runtime::note_once);
         let later = std::thread::scope(|scope| {
             let later = scope.spawn(|| queue.take("later", &task, |_| true).unwrap());

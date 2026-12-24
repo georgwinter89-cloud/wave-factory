@@ -376,7 +376,12 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
   and `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along; what a program leaves
   running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
   lock while an older `wait-` file is held gives it back. So who came first is served first, across projects. One whose cargo is
-  gone gives up, and one that is paused (Ctrl-Z) holds up nobody behind it, unless it has the queue's lock already.
+  gone gives up, and one that is paused (Ctrl-Z) holds up nobody behind it.
+- Whoever has `queue.lock` signs it like the other lock files. All who wait share the numbers in `queue.seen`, by which one of
+  them, however many they are, looks twice a second whether the signer is paused. Then it removes the file, and everybody lines up
+  at a new one within about a second. The paused one keeps its `wait-` file: when it goes on it is served by its number, and a slot
+  it was just taking it gives back when it has lost its turn. One that did not sign, as in earlier versions, counts as not
+  paused; a waiting one of an earlier version hangs on the removed file until the paused one goes on, and the others pass it.
 - A slot is given when one is free and the computer and the slice each have `reserve_gb` of memory free. Without room nothing
   new starts, except when no slot is held. Files that the kernel only keeps in memory count as free. Changed settings count
   within a second, also for those that wait.
