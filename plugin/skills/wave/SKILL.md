@@ -49,9 +49,8 @@ questions, plan the next wave, but do not edit files the lanes own, do not start
 alone. Do not wait in a loop; you are told when it ends.
 
 The wave builds the points of `factory/SPEC.md` as they were at its start. When the owner changes one of them meanwhile, say so:
-it holds from the next wave on. The build rules are not kept like that: every agent reads `factory/BUILD-RULES.md` when it starts.
-A rule that the owner switches now reaches the agents that start later and not the earlier ones, and one that goes gives those
-behind it new numbers. Say that, and suggest to switch rules when the wave has ended.
+it holds from the next wave on. The same goes for the build rules: all agents get those of the wave's base commit, also after a stop. A
+rule that the owner switches now is committed like any switch, and reaches the first wave whose `base` has it.
 
 ## 4. After a stop
 

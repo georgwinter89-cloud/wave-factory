@@ -2,7 +2,7 @@
 //! where it stood before.
 
 use super::lines::{Kind, Line, ending, scan};
-use super::rules::{Numbered, groups, numbered};
+use super::rules::{GroupLine, Numbered, groups, numbered};
 use super::was::{Was, spaced};
 use std::ops::Range;
 
@@ -68,18 +68,19 @@ fn rule_below(
     (at, new)
 }
 
-/// Puts a rule above the one that begins on the line `first`, with nothing but empty lines between them.
+/// Puts a rule above the one that begins on the line `first`, with nothing but empty lines between them. `is_set_off`: whether an
+/// empty line stood above it, as far as the rest of the file shows.
 fn rule_above(
     lines: &[Line],
     first: usize,
     piece: &str,
-    gap: Option<bool>,
+    is_set_off: bool,
 ) -> (Range<usize>, String) {
     let blank = blanks(lines[..first].iter().rev());
-    // One empty line is what stood above the rule, unless rules have one between them: then nothing stood above it.
+    // The rule left the one above it and the one below it. A single one is either.
     let skipped = match blank {
         0 => 0,
-        1 => usize::from(gap != Some(true)),
+        1 => usize::from(is_set_off && first > blank),
         _ => 1,
     };
     let at = first - blank + skipped;
@@ -92,19 +93,20 @@ fn rule_above(
 /// is what is asked.
 fn gap_between_rules(lines: &[Line], all: &[Numbered], seam: usize) -> Option<bool> {
     let pairs = all.windows(2).enumerate().filter(|(i, _)| i + 1 != seam);
-    let gaps = pairs.filter_map(|(_, pair)| {
+    let mut gaps = pairs.filter_map(|(_, pair)| {
         let between = &lines[pair[0].span.last + 1..pair[1].span.first];
         between.iter().all(is_blank).then_some(!between.is_empty())
     });
-    gaps.last()
+    gaps.next_back()
 }
 
-/// Whether an empty line stands above the first rule of a group.
-fn gap_below_groups(lines: &[Line], all: &[Numbered]) -> bool {
+/// Whether an empty line stands above the first rule of a group. The group `own` does not count, for the same reason.
+fn gap_below_groups(lines: &[Line], all: &[Numbered], own: Option<GroupLine>) -> Option<bool> {
     let is_first = |i: usize| i == 0 || all[i - 1].group != all[i].group;
-    let firsts = (0..all.len()).filter(|&i| all[i].group.is_some() && is_first(i));
-    let gaps = firsts.map(|i| is_blank(&lines[all[i].span.first - 1]));
-    gaps.last().unwrap_or(true)
+    let has_line = |i: usize| all[i].group.is_some() && all[i].group != own;
+    let firsts = (0..all.len()).filter(|&i| has_line(i) && is_first(i));
+    let mut gaps = firsts.map(|i| is_blank(&lines[all[i].span.first - 1]));
+    gaps.next_back()
 }
 
 /// Puts a rule into the text of BUILD-RULES.md: behind all others, or where it stood before. Also tells the group it stands in
@@ -123,6 +125,10 @@ pub fn with_rule(
     let gap = gap_between_rules(&lines, &all, at);
     let from = lower.map_or(0, |rule| rule.span.last + 1);
     let to = higher.map_or(lines.len(), |rule| rule.span.first);
+    // Between a group's line and a single empty line: either the line above the rule or, where rules have one between them, the
+    // one below it.
+    let is_set_off =
+        |own: Option<GroupLine>| gap_below_groups(&lines, &all, own).unwrap_or(gap != Some(true));
     let groups = groups(&lines);
     let its_own = was
         .and_then(|was| was.first_of.as_deref())
@@ -132,7 +138,8 @@ pub fn with_rule(
         });
     let ((range, new), group) = match (its_own, lower, higher) {
         (Some(own), _, Some(higher)) if higher.group == Some(*own) => {
-            let edit = rule_above(&lines, higher.span.first, piece, gap);
+            let is_set_off = is_set_off(Some(*own));
+            let edit = rule_above(&lines, higher.span.first, piece, is_set_off);
             (edit, Some(own.1))
         }
         (Some(own), ..) => {
@@ -140,7 +147,7 @@ pub fn with_rule(
             let its_lines = &lines[own.0..next.map_or(to, |next| next.min(to))];
             let last = its_lines.iter().rposition(|line| !is_blank(line));
             let after = own.0 + last.expect("the group's own line");
-            let has_gap = gap_below_groups(&lines, &all);
+            let has_gap = gap_below_groups(&lines, &all, Some(*own)).unwrap_or(true);
             // With a line end behind it, the end of the file still shows whether an empty line stood there.
             let is_seen = !lines[after].ending.is_empty();
             let edit = match is_seen {
@@ -154,7 +161,7 @@ pub fn with_rule(
             lower.group.map(|(_, name)| name),
         ),
         (None, None, Some(higher)) => (
-            rule_above(&lines, higher.span.first, piece, gap),
+            rule_above(&lines, higher.span.first, piece, gap != Some(true)),
             higher.group.map(|(_, name)| name),
         ),
         (None, None, None) => (

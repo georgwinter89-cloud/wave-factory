@@ -47,6 +47,15 @@
 - The record of a test program says how many tests the program had announced (`total`) and, with one thread, which test ran when a
   signal or an abort ended it (`running`).
 - `wave-factory reds rerun` no longer takes a script's own line like `running all tests` for a test program that ran nothing.
+- A build rule keeps its number for ever. One that goes back to the proposals leaves a gap and remembers its number there in a line
+  `Was: rule 7`; taken up again it gets the number and its place back. Before, the ones behind it were numbered anew.
+- All agents of a wave work by the build rules of the wave's base commit, also when the owner switches a rule meanwhile.
+  `wave-factory plan` says when the rules in the checkout are others.
+- Agents that build or check are told of the project's programs (`[[program]]`). The desk enters those that a wave used, and
+  proposes a lens, a step or an area when something seen in the project asks for it.
+- The skill `release` commits what the owner switched in Wellenblick before it needs a clean checkout.
+- A comment or a block of code that is never closed is named with its line in `factory/OPEN.md`, `BUILD-RULES.md` and `UPKEEP.md`
+  as well. `wave-factory plan` starts no wave beside one, so a project from before may have to close it first.
 - Two projects of the same name have a number each for the memory they use: `wave-factory machine` puts the folder behind the name,
   and Wellenblick's settings page shows each number at its project.
 

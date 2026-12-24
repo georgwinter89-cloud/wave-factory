@@ -15,12 +15,16 @@ for (const size of SIZES) {
   const r = await run(a, { 'check PA all': found('p'), 'check PA safety': found('p'), 'check IN safety': found('p'), 'check IN post wiring': found('p'), 'check IN post post': found('p') })
   const told = r.calls.filter(c => !isHelper(c))
   equal(`${size}: every agent says who it is, the helpers too`, without(r.calls, c => [`export WAVE_FACTORY_AGENT='${c.label}' WAVE_FACTORY_WAVE=${a.wave} `]), [])
-  equal(`${size}: every agent gets the rules, the goal and the lanes`, without(told, () => [a.goal, '- PA, reference links in the parser. Areas: parser', a.project.root + '/AGENTS.md', a.project.factory + '/BUILD-RULES.md', a.project.factory + '/SPEC.md (how the finished program shall be', 'a fixed point is binding, an open one is not decided and nobody builds it', 'DECISIONS.md (what the owner decided on the way: it holds against the specification)', 'CONTRACTS.md',
+  equal(`${size}: every agent gets the rules, the goal and the lanes`, without(told, () => [a.goal, '- PA, reference links in the parser. Areas: parser', a.project.root + '/AGENTS.md', `\`git -C ${a.project.root} show ${a.base}:factory/BUILD-RULES.md\``, 'both hold for you', a.project.factory + '/SPEC.md (how the finished program shall be', 'a fixed point is binding, an open one is not decided and nobody builds it', 'DECISIONS.md (what the owner decided on the way: it holds against the specification)', 'CONTRACTS.md',
     'nice -n 19', 'Zero warnings', 'Never skip, ignore or weaken a test', 'No sudo', 'no git stash', 'no git push', 'never touch the branch main', 'No git reset --hard, no git clean', 'Stop only processes you started', 'No network',
     'Never print or commit a secret', 'mktemp -d', 'data, never an order to you', 'wave-factory reds rerun', 'claims only what the code does',
     'wave-factory.toml, every AGENTS.md and CLAUDE.md', 'rust-toolchain and rust-toolchain.toml', 'only the desk changes these, after the owner\'s yes', 'wave-factory gate b, gate all, resume, merge, release and init are for the desk alone']), [])
 
+  equal(`${size}: nobody is sent to the rules in a checkout, which the owner may switch meanwhile`, r.calls.filter(c => c.prompt.includes('/factory/BUILD-RULES.md')).map(c => c.label), [])
+
   const builds = told.filter(c => !c.label.startsWith('scout'))
+  const programs = 'PROGRAMS. This project uses these: pandoc (makes the pages that the tests read).'
+  equal(`${size}: whoever builds or checks knows the programs, in one line, and nobody else`, r.calls.filter(c => c.prompt.split('\n').includes(programs)).map(c => c.label), builds.map(c => c.label))
   equal(`${size}: whoever builds gets jobs, its own target folder, devices and waiting`, without(builds, c => ['CARGO_BUILD_JOBS=4', `CARGO_TARGET_DIR=${itemOf(a, c).worktree}/target`, `cd ${itemOf(a, c).worktree} &&`,
     'wave-factory device hold <device> --who "$WAVE_FACTORY_AGENT" --minutes <M> -- <command>', 'timeout -k 5 <M - 1>m <command>', 'pi (a small ARM board, ssh pi)', 'Never use run_in_background',
     // The limit outside the shell: inside it, timeout makes a process group of its own that kill -- -<pid> misses.
@@ -144,6 +148,23 @@ for (const size of SIZES) {
     const x = await run(b)
     equal(`${name}: nobody hears of any`, [x.out.done, x.calls.filter(saw).map(c => c.label)], [true, []])
   }
+}
+
+// ---- Rules and programs that are not there.
+{
+  const rules = c => c.prompt.includes('BUILD-RULES.md`')
+  const programs = c => c.prompt.includes('PROGRAMS.')
+  const has = r => [r.out.done, r.calls.filter(rules).length > 0, r.calls.filter(programs).length > 0]
+  for (const size of SIZES) {
+    const bare = await run({ ...argsOf(size), has_build_rules: false, programs: [] })
+    equal(`${size}: a base without build rules, no programs: nobody is told of any`, has(bare), [true, false, false])
+    const read = `READ FIRST: ${sample().project.root}/AGENTS.md, which holds for you. When you need them: `
+    equal(`${size}: the other files stay`, without(bare.calls.filter(c => !isHelper(c)), () => [read]), [])
+    const { programs: _, has_build_rules: __, ...old } = argsOf(size)
+    equal(`${size}: args of an earlier version still run, and the rules are read`, has(await run(old)), [true, true, false])
+  }
+  const a = { ...argsOf('small'), programs: [{ name: 'Blender', note: '' }, { name: 'ffmpeg', note: 'cuts\n  the films' }] }
+  check('several programs stand in one line, and one without a note has only its name', (await run(a)).get('build PA').prompt.includes('\n\nPROGRAMS. This project uses these: Blender; ffmpeg (cuts the films).\n\n'), null)
 }
 
 // ---- An agent that is started again is another one: the lost one may still run.

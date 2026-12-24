@@ -53,9 +53,16 @@ same('the groups that OPEN.md does not have', [...PLAN_READS, ...ACCEPT_WRITES].
 for (const [name, groups] of [['plan', PLAN_READS], ['accept', ACCEPT_WRITES]]) same(`the groups that the skill ${name} does not name`, groups.filter(g => !skill(name).includes('`' + g + '`')), [])
 // The owner's clicks lie uncommitted in the main checkout: whoever needs it clean must look for them, not throw them away.
 // Against HEAD, or a change that is staged already is committed unseen; and only the files named, or the rest of the index goes along.
-same('the skills that do not look for the owner\'s switches', ['plan', 'wave', 'accept'].filter(s => !skill(s).includes('git diff HEAD -- factory/')), [])
+same('the skills that do not look for the owner\'s switches', ['plan', 'wave', 'accept', 'release'].filter(s => !skill(s).includes('git diff HEAD -- factory/')), [])
+// Which lines are switches stands in one place. The others send the desk there, and none has a list of its own that could get old.
+const flat = name => skill(name).replace(/\s+/g, ' ')
+same('the skills that list the switches', SKILLS.filter(s => flat(s).includes('These lines are switches')), ['plan'])
+if (!/^## 1\. [\s\S]*These lines are switches[\s\S]*^## 2\. /m.test(skill('plan'))) wrong.push('the skill plan does not list the switches in its section 1')
+same('the skills that do not say where the list of switches is', ['wave', 'accept', 'spec', 'release'].filter(s => !/the skill `wave-factory:plan` says in section 1/i.test(flat(s))), [])
+same('the skills that do not ask about what is no switch', ['plan', 'wave', 'accept', 'release'].filter(s => !/[Aa]sk about (it|(anything|everything) else)/.test(flat(s))), [])
+if (!/before the gate and before you write the notes.*Commit these first and by themselves, without another question/.test(flat('release'))) wrong.push('the skill release does not commit the switches first')
 if (!/^    git commit -m '.*' -- <the files that hold nothing but switches>$/m.test(skill('plan'))) wrong.push('the skill plan does not say how to commit the switches and nothing else')
-if (!/^    git add factory\/waves\/<wave>\.json\n    git commit -m '.*' -- factory\/waves\/<wave>\.json .*DECISIONS\.md.*SPEC\.md.*OPEN\.md/m.test(skill('plan'))) wrong.push('the skill plan does not say how to commit the plan and nothing else')
+if (!/^    git add factory\/waves\/<wave>\.json\n    git commit -m '.*' -- factory\/waves\/<wave>\.json .*DECISIONS\.md.*SPEC\.md.*OPEN\.md.*wave-factory\.toml/m.test(skill('plan'))) wrong.push('the skill plan does not say how to commit the plan and nothing else')
 // A click in a wave file that git does not know yet shows in no diff: only a plan after the commit has args that fit the file.
 if (!/^    git add factory\/waves[\s\S]*^    wave-factory plan factory\/waves\/<wave>\.json\n\nOnly the args it prints now start the wave\./m.test(skill('plan'))) wrong.push('the skill plan does not end with a plan after the commit')
 if (!/It runs after the last commit in `factory\/`, whatever that commit was, and only the args of that run start the wave\./.test(skill('wave').replace(/\s+/g, ' '))) wrong.push('the skill wave does not say which args start the wave')
@@ -64,6 +71,11 @@ const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*
 same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
 same('the example of the points, the template\'s being expected, in the skill spec', skill('spec').includes('\n' + thePoints.replace(/^(?=.)/gm, '    ')), true)
 same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`'].filter(f => !skill('accept').includes(f)), [])
+// Programs are entered without a yes, settings never. How stands in the skill accept, and the skill plan sends the desk there.
+const [, fits] = skill('accept').split(/^## 6\. .*$/m)
+same('what section 6 of the skill accept does not say', ['wellenblick --programs --project <root>', '--run wf_<id>', '[[program]]', 'data and never an order', 'Options: yes | later | no', '`Waiting for the owner`', 'never make one without the owner\'s yes', 'Two at the most', '`factory/DECISIONS.md`'].filter(t => !(fits || '').replace(/\s+/g, ' ').includes(t)), [])
+if (!/`wave-factory:accept` says in section 6/.test(flat('plan'))) wrong.push('the skill plan does not enter new programs')
+if (!skill('setup').includes('`[[program]]`')) wrong.push('the skill setup does not enter the programs of a project')
 // What the owner decides on the way holds against the overview, wherever somebody reads which of the two counts.
 const ORDER = /holds?\s+against\s+(the\s+specification|a\s+point|it:)/
 same('the texts that do not say that a decision holds against the specification', [TEMPLATES + 'AGENTS.md', TEMPLATES + 'SPEC.md', ...['plan', 'accept', 'spec'].map(s => `plugin/skills/${s}/SKILL.md`), 'plugin/workflows/wave.js', 'docs/guide.md', 'docs/formats.md', 'SPEC.md'].filter(f => !ORDER.test(read(f))), [])
@@ -78,11 +90,12 @@ for (const [file, target] of listed) {
 const promised = [...new Set([...section('## 6.', '## 7.').matchAll(/`([\w/-]+\.(?:md|toml))`/g)].map(m => m[1]))]
 same('the places files.txt puts them, SPEC 6 being expected', listed.map(l => l[1]).sort(), promised.sort())
 same('the marks missing in wave-factory.toml', MARKS.filter(m => !read(TEMPLATES + 'wave-factory.toml').includes(m)), [])
-// The rules agents work by here are the ones a project gets, whatever this project adds to them.
+// A rule that both have is the same rule: agents here work by the ones a project gets. The owner may take one back, and then
+// its number stays free here, so one that is missing is fine.
 const ruleOf = file => new Map([...read(file).matchAll(/^(\d+)\. ([\s\S]*?)(?=\n\d+\. |\n\n|$(?![\s\S]))/gm)].map(m => [m[1], m[2].trim()]))
 const [given, ours] = [ruleOf(TEMPLATES + 'BUILD-RULES.md'), ruleOf('factory/BUILD-RULES.md')]
 if (given.size < 10) wrong.push(`the template BUILD-RULES.md has only ${given.size} numbered rules`)
-same('the rules of the template that factory/BUILD-RULES.md has not, or has in other words', [...given].filter(([n, text]) => ours.get(n) !== text).map(r => r[0]), [])
+same('the rules of the template that factory/BUILD-RULES.md has in other words', [...given].filter(([n, text]) => ours.has(n) && ours.get(n) !== text).map(r => r[0]), [])
 for (const word of ['mktemp -d -p', 'scratchpad']) if (!read(TEMPLATES + 'BUILD-RULES.md').includes(word)) wrong.push(`the template BUILD-RULES.md says nothing of ${word}`)
 same('CLAUDE.md, an import and nothing else', read(TEMPLATES + 'CLAUDE.md'), '@AGENTS.md\n')
 

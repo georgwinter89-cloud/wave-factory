@@ -261,10 +261,13 @@ plain text beside the others.
 | `UPKEEP.md` | the same |
 
 - A bullet begins with `- ` at the start of the line; its further lines are set in.
-- The numbers of rules go up one by one, through all groups. A group is a line in bold, such as `**Tests**`.
+- The numbers of rules go up, through all groups, and none is there twice. A gap is right: a rule keeps its number for ever, and one
+  that is taken back leaves its number free. The number in the file counts: some Markdown viewers count a list with a gap on by
+  themselves. A group is a line in bold, such as `**Tests**`.
 - In a table a `|` inside a cell is written `\|`. What each cell of a known red holds stands below its table.
 - Comments (`<!-- -->`) and blocks of code are not looked at. One that is set in belongs to the entry above it and moves with it.
-  One that is never closed hides everything below it, and nothing can be switched in such a file.
+  In the files with points and rules one that is never closed is an entry of another form, named with the line it begins in: it hides
+  everything below it, and nothing can be switched in such a file.
 
 ```markdown
 ## Storage (2027-03-04)
@@ -296,8 +299,8 @@ nothing here looks at it.
 - A point whose text ends with `?` is a question, and an open point that is none is a proposal. A question is fixed when it has a
   line `Answer (<yyyy-mm-dd>): <text>`, and only then: an open question with an answer, a fixed one without, and an answer below
   a proposal are entries of another form. The lines behind the answer belong to it.
-- A point begins at the start of its line. One that is set in, below another point or a heading, is an entry of another form, and
-  so is a comment or a block of code that is never closed: the points in it would not be read, and nobody would notice.
+- A point begins at the start of its line. One that is set in, below another point or a heading, is an entry of another form: it
+  would not be read, and nobody would notice.
 - An area may stand there without a point.
 
 ### What is open, `OPEN.md`
@@ -310,7 +313,7 @@ point that is moved goes into the first.
 | `For the next wave`, `Later` | any bullet |
 | `Waiting for the owner` | any bullet; it may have the two lines below |
 | `To try by hand` | `- [new] <what to try and what to see>`, `- [works <yyyy-mm-dd>] ...` or `- [fails <yyyy-mm-dd>] ...` |
-| `Proposed build rules` | `- **<core>.** <more>. *Why: ...*` |
+| `Proposed build rules` | `- **<core>.** <more>. *Why: ...*`; it may have a line `Was: rule <n>` |
 
 ```markdown
 ## Waiting for the owner
@@ -325,12 +328,18 @@ point that is moved goes into the first.
 
 ## Proposed build rules
 - **Every error names the file and the line.** Also those of a library. *Why: else the user has to search.*
+  Was: rule 7
 ```
 
 - `Options:` needs at least two options with `|` between them. In `Waiting for the owner` a line that only looks like one of the
   two, `Answer (soon): ...` for example, is a part of the point's text and no error: the group is older than these lines.
 - An entry has each of these lines at most once, set in, in any order. What is set in below such a line belongs to it.
-- Nobody follows a proposed rule before the owner's yes. Then it moves to the end of `BUILD-RULES.md` with the next number.
+- Nobody follows a proposed rule before the owner's yes. Then it moves to the end of `BUILD-RULES.md`, with
+  the highest number of all rules and all lines `Was:` plus one.
+- `Was: rule 7` stands below a proposal that was a rule before. With the owner's yes it gets that number and its place again: behind
+  the rule with the next lower number, in that rule's group. When it was the first rule of its group, the line names the group,
+  `Was: rule 10, first of Tests`, and it comes back as the first one below that group's line. When another rule has the number by
+  now, it gets a new one like any other proposal. Any other text behind `Was:` is an entry of another form.
 
 ### What a click changes
 
@@ -344,13 +353,18 @@ every other byte stays, line ends included.
 - A point goes behind the last one of its new group. A group that is missing is made, `For the next wave` before `Later` and the
   others at the end, and stays when its last point goes.
 - A point that has options or an answer, one to try by hand and a proposed rule are not moved to another wave's group.
-- A rule that is taken back becomes the last proposal, and the rules behind it get new numbers. It is refused when one of its
-  further lines is set in by too little to be moved.
+- A rule that is taken back becomes the last proposal, with a line `Was:`. The other rules keep their numbers. It is refused when one
+  of its further lines is set in by too little to be moved, or when the numbers in the file do not go up.
 - A comment below an answer or the owner's words stays. When one stands between their lines, they are not replaced, and the message
   names the line.
-- The way back gives the same file, with four exceptions: the place in the group; the place of a line `Answer` or `Says` that
-  was taken out, which comes back as the last one of its entry; an answer that was not written by the program, which comes back
-  wrapped in the program's way; and the empty lines around a point that was alone in its group, where the file has no other
-  group to go by.
+- The way back gives the same file, with these exceptions:
+  - the place of a point in its group;
+  - the place of a line `Answer` or `Says` that was taken out, which comes back as the last one of its entry;
+  - an answer that was not written by the program, which comes back wrapped in the program's way;
+  - the empty lines around a point or a rule, where the rest of the file does not show how it separates them;
+  - the line end behind an entry in a file with two kinds of them: it is that of the line above;
+  - a proposed rule that never held before: taken up and taken back it has a line `Was:`, or its number would be given away;
+  - a comment or other words between two rules: a rule that comes back stands right behind the one before it, above them;
+  - a rule that stood alone above all groups: it comes back in the group of the rule behind it.
 - The words `fixed`, `open`, `new`, `works`, `Answer` and the others stay English in the files, whatever language the owner
   speaks.

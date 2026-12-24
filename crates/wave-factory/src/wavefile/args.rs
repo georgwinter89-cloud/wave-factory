@@ -24,7 +24,25 @@ pub struct Args {
     pub jobs: usize,
     pub lenses: Vec<Lens>,
     pub devices: Vec<Device>,
+    /// Missing in what was stored before there were programs.
+    #[serde(default)]
+    pub programs: Vec<ProgramArgs>,
     pub has_gate_b: bool,
+    /// Whether the base has build rules, which hold for the whole wave. Missing in what was stored by a version that did not
+    /// look.
+    #[serde(default = "yes")]
+    pub has_build_rules: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A program of the project, as agents are told of it. How it is called is for Wellenblick.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProgramArgs {
+    pub name: String,
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -116,6 +134,7 @@ impl Args {
         wave: WaveFile,
         size: Size,
         base: String,
+        has_build_rules: bool,
         ports: Vec<Ports>,
         points: Vec<Vec<PointArgs>>,
         p: &Project,
@@ -161,7 +180,16 @@ impl Args {
             jobs: config.wave.jobs,
             lenses: config.lens.clone(),
             devices: config.device.clone(),
+            programs: config
+                .program
+                .iter()
+                .map(|program| ProgramArgs {
+                    name: program.name.clone(),
+                    note: program.note.clone(),
+                })
+                .collect(),
             has_gate_b: !config.steps(Part::B).is_empty(),
+            has_build_rules,
             wave: name,
         }
     }

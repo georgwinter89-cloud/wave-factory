@@ -3,7 +3,9 @@
 Builders, fixers and the integrator follow them; checkers hold the work to them. The desk may propose a rule, but adds one
 only after the owner's yes. A rule for one area alone belongs into that area's documentation.
 
-An entry has the next number, begins with its core in bold, and ends with the reason: `17. **<core>.** <more>. *Why: ...*`
+An entry begins with its core in bold and ends with the reason: `17. **<core>.** <more>. *Why: ...*` A rule keeps its number for
+ever. One that is taken back leaves a gap, and a new one gets the highest number that there ever was plus one. The number in this
+file counts: some Markdown viewers count a list with a gap on by themselves.
 
 **Code**
 

@@ -219,7 +219,14 @@ knows which of them a step builds.
 - The library reads the entries of `factory/SPEC.md`, `OPEN.md` and `BUILD-RULES.md` with the same reader, and makes the changes
   that a click in Wellenblick stands for. Every byte outside the entry stays; the result is read again, and when it says
   anything else than what was wanted, or lacks a comment, nothing changes. An entry of another form cannot be changed, and nothing
-  can in a file with a comment or a block of code that is never closed: the entry above it would reach to the file's end.
+  can in a file with a comment or a block of code that is never closed: the entry above it would reach to the file's end. In
+  `SPEC.md`, `OPEN.md`, `BUILD-RULES.md` and `UPKEEP.md` such a one is itself an entry of another form, named with the line it
+  begins in by `notes`, `doctor`, `plan` and the gate.
+- A build rule keeps its number for ever. One that goes back to the proposals leaves a gap, and its proposal remembers the number in
+  a line `Was: rule <n>`, with `, first of <group>` behind it when it was the first one of its group. Taken up again it gets the
+  number and its old place; when somebody has given the number away meanwhile, it gets a new one. A new rule stands last and gets
+  the highest number of all rules and all `Was:` lines plus one. Numbers that go down or are there twice are entries of another
+  form.
 
 **The permission proposal** that `init` prints is for `.claude/settings.local.json`, because it names folders of this
 computer. `init` makes the folder of the worktrees, because Claude Code passes over a folder in its settings that is not
@@ -452,12 +459,14 @@ no other workflow. Workflow scripts have no file access, no clock and no randomn
             points: [{ id, text }] (from spec*: the points of factory/SPEC.md it builds, ["S2"] in the wave file) }],
   project: { name, main, root, factory: "<root>/factory", language },
   integrator: { id: "IN", branch, worktree } | null (size small: exactly one lane, no integrator),
-  scout_model ("" = the session's model), jobs (at least 1), lenses: [{ key, text }], devices: [{ name, note }], has_gate_b }
+  scout_model ("" = the session's model), jobs (at least 1), lenses: [{ key, text }], devices: [{ name, note }],
+  programs: [{ name, note }] (from [[program]]), has_gate_b, has_build_rules (whether base has factory/BUILD-RULES.md) }
 ```
 
 `size`, `after`, `shared` and `spec` may be missing in the wave file; `size` is then the config's. A lane there may also
 have `"off": true`: the owner took it out, and it is not in the args. In the args every field is there, empty when there
-is nothing to say; only args stored by an earlier version have no `points`. A point's text has the owner's answer in its
+is nothing to say; only args stored by an earlier version have no `points`, `programs` or `has_build_rules`: no points, no programs,
+and the rules are read. A point's text has the owner's answer in its
 last lines. An owned path that lies in another lane's is an error unless both lanes list it in `shared`; paths are
 compared by their parts, so `crates/co` does not hold `crates/core`. `ports` has one range for each area of the lane that
 has ports; lanes in the same area share its range out among them.
@@ -539,8 +548,8 @@ Phases: Scout, Build, Check, Fix (with the second looks) for the lanes; Integrat
 ### 4.5 What every agent is told
 
 The two helpers (`scope`, `branch`) are told only their commands and their label. Every other agent: its role, the project's
-name, the goal, the lanes with their areas, its item, the files to read first (`AGENTS.md`, `factory/BUILD-RULES.md`; the
-upkeep lens also `factory/UPKEEP.md`; `factory/SPEC.md`, if there is one, `factory/DECISIONS.md` and `factory/CONTRACTS.md` by
+name, the goal, the lanes with their areas, its item, what to read first (`AGENTS.md`, and the build rules of the wave's base with
+`git -C <root> show <base>:factory/BUILD-RULES.md`; the upkeep lens also `factory/UPKEEP.md`; `factory/SPEC.md`, if there is one, `factory/DECISIONS.md` and `factory/CONTRACTS.md` by
 need), the points of `factory/SPEC.md` that its item builds (4.3), which no agent ever changes, and these rules: a builder
 makes its own worktree with `wave-factory worktree add`, and keeps what an interrupted run left there, uncommitted work too;
 a scout, a checker and a second look change nothing (what a checker builds goes below `target/`); export
@@ -555,8 +564,8 @@ change **the desk's files**: `wave-factory.toml`, every `AGENTS.md` and `CLAUDE.
 question for the owner); no git stash, no push, no merge into main, nothing that drops or rewrites work of others; stop only
 processes you started; no network or download unless the item says so (cargo may fetch what `Cargo.lock` names, and the
 crates the item names; what it writes into `Cargo.lock` may be committed by every lane and is no row of the file-scope table
-by itself); a device only under `wave-factory device hold`, a remote command with a shorter limit of its own; never end the
-turn while a job of yours runs; a detached job has a time limit and a process group of its own to stop it by; every script,
+by itself); in one line the project's programs and what for, if it has any; a device only under `wave-factory device hold`, a
+remote command with a shorter limit of its own; never end the turn while a job of yours runs; a detached job has a time limit and a process group of its own to stop it by; every script,
 log, exit file and scratch copy in a folder of the agent's own, made with `mktemp -d -p <the folder of the worktrees>` and
 removed again, never in one that agents share, and never run a file there that you did not write (two agents pick the same
 obvious file name, and one then runs the other's script); git with `-C <worktree>` in a command without `cd`, because Claude
@@ -564,8 +573,14 @@ Code asks a person about the two together; a throwaway copy is made with `git -C
 of one's own, with a target folder beside it; commit on your branch, with the message in a file (3.3) and `Wave-Agent: <label>` as its last line, a
 git trailer, in merges too (builders, fixers and the integrator; Wellenblick's log of the changes reads it); the integrator merges
 each lane by its own command, whose message `Merge lane/<id>-<wave>` Wellenblick reads; report reds as rows; the report
-claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, devices and
-waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).
+claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, programs, devices
+and waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).
+
+**The build rules of a wave are frozen.** All its agents get those of its base commit, also after a stop, because the owner can
+switch a rule in the checkout at any time and the later agents would work by other rules than the earlier ones. `plan` compares them
+with the file in the main checkout, committed or not, and prints a note when they differ: which rules are new, gone or changed, and
+that what lies there holds for this wave only when `base` is a commit that has it. Where the base has no such file (a link counts as
+none) `plan` says so, and no agent is told of build rules.
 
 ### 4.6 Going on after a stop
 
@@ -617,21 +632,21 @@ as in section 7), or from the one `--run` names:
 
 | Skill | What the desk does with it |
 |---|---|
-| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
+| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, the devices and programs the project needs, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
-| `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in Wellenblick, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; reads the file and runs `plan` again after it, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
+| `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in Wellenblick, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
 | `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers Wellenblick, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
-| `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS |
-| `release` | dry, shows it, asks, publish |
+| `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS; enters in `wave-factory.toml` the programs of the project that `wellenblick --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
+| `release` | commits the owner's switches first; dry, shows it, asks, publish |
 | `look` | starts `wellenblick` for this project in the background and gives the address |
 
 Each skill's description says when to use it. The desk speaks the owner's language in plain words, asks before every wave
 which size, never derives a standing rule without the owner's yes, never treats a question as an order.
 
 What the owner switches in Wellenblick (section 7) lies uncommitted in `factory/` of the main checkout. A click is their yes to
-exactly this change: `plan`, `wave` and `accept` look for these lines before they need a clean checkout and commit them by themselves
+exactly this change: `plan`, `wave`, `accept` and `release` look for these lines before they need a clean checkout and commit them by themselves
 without another question, on the main branch only, and name each to the owner. Anything else that is uncommitted there is asked
-about. Which lines a click can change, the skill `plan` lists in its section 1; docs/formats.md, "What a click changes", is the
+about. Which lines a click can change, the skill `plan` lists in its section 1, and the other skills send the desk there; docs/formats.md, "What a click changes", is the
 source of that list, and whoever changes the one changes the other.
 
 ## 6. What `init` puts into a project

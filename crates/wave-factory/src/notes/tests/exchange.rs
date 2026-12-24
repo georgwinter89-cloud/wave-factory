@@ -3,7 +3,7 @@
 use super::*;
 
 /// What the proposals remember of the time when they held.
-fn numbers_kept(open_text: &str) -> Vec<Option<usize>> {
+pub fn numbers_kept(open_text: &str) -> Vec<Option<usize>> {
     let read = open(open_text);
     let proposed = read.groups.iter().filter(|g| g.kind == GroupKind::Rules);
     proposed
@@ -21,7 +21,7 @@ fn with_line(text: &str, line: &str) -> String {
     }
 }
 
-const RULES: &str = "\
+pub const RULES: &str = "\
 # Build rules
 
 **Code**
@@ -49,7 +49,7 @@ const RULES: &str = "\
     <!-- a note -->
 ";
 
-const PROPOSED: &str = "\
+pub const PROPOSED: &str = "\
 # Open
 
 ## Later
@@ -147,194 +147,6 @@ fn the_last_proposal_comes_back_byte_for_byte() {
     }
 }
 
-/// Takes the rule on this line back and up again. Both files must be the same as before, byte for byte.
-#[track_caller]
-fn back_and_up_again(rules_text: &str, line: usize, open_text: &str) -> Exchanged {
-    let back = put_back(rules_text, line, open_text).unwrap();
-    let proposed = open(&back.open);
-    let group = proposed.groups.iter().find(|g| g.kind == GroupKind::Rules);
-    let point = group.unwrap().points.last().unwrap();
-    let again = take_up(&back.open, point.place.line, &back.rules).unwrap();
-    assert_eq!(
-        (again.rules.as_str(), again.open.as_str()),
-        (rules_text, open_text),
-        "over\n{}\n{}",
-        back.rules,
-        back.open
-    );
-    back
-}
-
-/// Rules with an empty line between them, groups without one below their line, words below a group's line, and gaps.
-const LOOSE: &str = "\
-# Rules
-
-**One**
-
-These hold everywhere.
-
-2. **a.** x
-
-3. **b.** x
-
-   more
-
-7. **c.** x
-
-**Side  by side**
-
-9. **d.** x
-
-**Last**
-Only here.
-
-12. **e.** x
-";
-
-#[test]
-fn every_rule_that_goes_leaves_a_gap_and_comes_back_byte_for_byte() {
-    let template = include_str!("../../../templates/BUILD-RULES.md");
-    let tight = "1. **a** x\n2. **b** x\n4. **c** x\n";
-    let bare = "**A**\n1. **a** x\n2. **b** x\n**B**\n3. **c** x\n";
-    let spaced = "**A**\n\n1. **a** x\n\n2. **b** x\n\n**B**\n\n3. **c** x\n\n4. **d** x\n";
-    for file in [RULES, LOOSE, template, tight, bare, spaced] {
-        for text in shapes(file) {
-            // Where the kind of line end changes, a line gets that of its neighbour: see above.
-            if is_mixed(&text) {
-                continue;
-            }
-            for open_text in shapes(PROPOSED) {
-                if is_mixed(&open_text) {
-                    continue;
-                }
-                let held = rules(&text);
-                assert_eq!(held.wrong, []);
-                for (i, rule) in held.rules.iter().enumerate() {
-                    let back = back_and_up_again(&text, rule.place.line, &open_text);
-                    let left = rules(&back.rules);
-                    assert_eq!(left.wrong, []);
-                    let others = held.rules.iter().enumerate().filter(|(j, _)| *j != i);
-                    let others = others.map(|(_, r)| (r.number, &r.text, &r.group));
-                    let left = left.rules.iter().map(|r| (r.number, &r.text, &r.group));
-                    assert!(left.eq(others), "{}", back.rules);
-                    assert_eq!(numbers_kept(&back.open).last(), Some(&Some(rule.number)));
-                }
-            }
-        }
-    }
-}
-
-/// Whatever goes first and whatever comes back first, the numbers stay and go up.
-#[test]
-fn several_rules_go_and_come_back_in_any_order() {
-    let mut now = Exchanged {
-        open: "## Proposed build rules\n".into(),
-        rules: RULES.into(),
-    };
-    for start in ["10. ", "3. ", "11. "] {
-        now = put_back(&now.rules, line_of(&now.rules, start, 0), &now.open).unwrap();
-    }
-    let want = "- **Zwei.** Same.\n  Weiter.\n  Was: rule 10, first of Tests\n- **Drei,\n  vier.** Mit Code:\n\n  ```\n  \
-                1. **no rule**\n  ```\n  Was: rule 3\n- **Elf.** x\n  <!-- a note -->\n  Was: rule 11, first of Tests\n";
-    assert_eq!(now.open, format!("## Proposed build rules\n{want}"));
-    for order in [
-        [0, 0, 0],
-        [0, 1, 0],
-        [1, 0, 0],
-        [1, 1, 0],
-        [2, 0, 0],
-        [2, 1, 0],
-    ] {
-        let mut now = now.clone();
-        for nth in order {
-            now = take_up(&now.open, line_of(&now.open, "- **", nth), &now.rules).unwrap();
-        }
-        assert_eq!(now.rules, RULES, "{order:?}");
-        assert_eq!(now.open, "## Proposed build rules\n");
-    }
-}
-
-/// Without the group in its line a rule stands behind the one with the next lower number, or before all others.
-#[test]
-fn a_number_written_by_hand_has_its_place_as_well() {
-    let place = |was: &str, text: &str| {
-        let open_text = format!("## Proposed build rules\n- **n** x\n  Was: {was}\n");
-        let new = take_up(&open_text, 2, text).unwrap();
-        let read = rules(&new.rules);
-        assert_eq!(read.wrong, []);
-        let own = read.rules.into_iter().find(|r| r.core == "n").unwrap();
-        (own.number, own.group, new.rules)
-    };
-    let text = "**A**\n\n2. **a** x\n5. **b** x\n\n**B**\n\n7. **c** x\n";
-    let (number, group, new) = place("rule 6", text);
-    assert_eq!((number, group.as_deref()), (6, Some("A")));
-    assert!(new.contains("5. **b** x\n6. **n** x\n\n**B**"), "{new}");
-    let (_, group, new) = place("rule 6, first of B", text);
-    assert_eq!(group.as_deref(), Some("B"));
-    assert!(new.contains("**B**\n\n6. **n** x\n7. **c** x"), "{new}");
-    // The group is gone, or no longer where the number belongs.
-    for was in ["rule 6, first of C", "rule 6, first of A"] {
-        assert_eq!(place(was, text).1.as_deref(), Some("A"), "{was}");
-    }
-    let (_, group, new) = place("rule 1", text);
-    assert_eq!(group.as_deref(), Some("A"));
-    assert!(new.starts_with("**A**\n\n1. **n** x\n2. **a** x"), "{new}");
-}
-
-/// A file with an empty line between its rules gets one above a new rule too, and gives it back.
-#[test]
-fn a_new_rule_at_the_end_keeps_the_way_the_file_is_spaced() {
-    let proposed = "## Proposed build rules\n- **n** x\n";
-    for (text, want) in [
-        (
-            "1. **a** x\n\n2. **b** x\n",
-            "1. **a** x\n\n2. **b** x\n\n3. **n** x\n",
-        ),
-        (
-            "1. **a** x\n\n2. **b** x",
-            "1. **a** x\n\n2. **b** x\n\n3. **n** x",
-        ),
-        (
-            "1. **a** x\n2. **b** x",
-            "1. **a** x\n2. **b** x\n3. **n** x",
-        ),
-        ("1. **a** x\n", "1. **a** x\n2. **n** x\n"),
-    ] {
-        let new = take_up(proposed, 2, text).unwrap();
-        assert_eq!(new.rules, want);
-        let back = put_back(
-            &new.rules,
-            line_of(want, &format!("{}. **n", want.matches("**").count() / 2), 0),
-            &new.open,
-        );
-        assert_eq!(back.unwrap().rules, text);
-    }
-}
-
-/// The number that somebody has given away by hand stays with whoever has it.
-#[test]
-fn a_number_that_was_given_away_is_not_there_twice() {
-    let open_text =
-        "## Proposed build rules\n- **n** x\n  Was: rule 2\n- **o** x\n  Was: rule 9\n- **p** x\n";
-    // Also when the rule that has it now has another form.
-    for held in ["1. **a** x\n2. **b** x\n", "1. **a** x\n2. no bold\n"] {
-        let new = take_up(open_text, 2, held).unwrap();
-        assert_eq!(new.rules, format!("{held}10. **n** x\n"));
-        assert_eq!(numbers_kept(&new.open), [Some(9), None]);
-        // A new one gets a number that no rule ever had, also when only a proposal remembers the highest.
-        let new = take_up(open_text, 6, held).unwrap();
-        assert_eq!(new.rules, format!("{held}10. **p** x\n"));
-    }
-    let twice = "## Proposed build rules\n- **n** x\n  Was: rule 2\n- **o** x\n  Was: rule 2\n";
-    let first = take_up(twice, 4, "1. **a** x\n").unwrap();
-    let second = take_up(&first.open, 2, &first.rules).unwrap();
-    assert_eq!(second.rules, "1. **a** x\n2. **o** x\n3. **n** x\n");
-    // One whose entry nobody can read still has its number.
-    let odd = "## Proposed build rules\n- no bold\n  Was: rule 20\n- **o** x\n";
-    let new = take_up(odd, 4, "1. **a** x\n").unwrap();
-    assert_eq!(new.rules, "1. **a** x\n21. **o** x\n");
-}
-
 #[test]
 fn the_rules_behind_one_that_goes_keep_their_numbers() {
     for text in shapes(RULES) {
@@ -419,42 +231,6 @@ fn a_rule_that_cannot_be_moved_whole_is_refused() {
     }
     let text = "## Later\n- **a** x\n";
     assert!(matches!(take_up(text, 2, ""), Err(Refusal::Unfit(_))));
-}
-
-/// Nobody can tell the place of a rule among numbers that go down or are there twice. The message names the line.
-#[test]
-fn numbers_that_do_not_go_up_are_put_right_first() {
-    let proposed = "## Proposed build rules\n- **n** x\n  Was: rule 2\n";
-    for (text, line, what) in [
-        (
-            "1. **a** x\n5. **b** x\n4. **c** x\n",
-            3,
-            "the number 4 stands below 5",
-        ),
-        (
-            "1. **a** x\n5. **b** x\n5. **c** x\n",
-            3,
-            "the number 5 is there twice, first in line 2",
-        ),
-        (
-            "0. **a** x\n5. **b** x\n",
-            1,
-            "the numbers of rules begin with 1",
-        ),
-    ] {
-        let all = [put_back(text, 2, ""), take_up(proposed, 2, text)];
-        for refused in all {
-            let Err(Refusal::Unfit(why)) = refused else {
-                panic!("{text}: {refused:?}");
-            };
-            let start = format!("line {line} of BUILD-RULES.md: {what}");
-            assert!(why.starts_with(&start), "{why}");
-        }
-        assert!(matches!(put_back(text, line, ""), Err(Refusal::Entry(_))));
-        // A new rule stands behind them all, and that place is sure.
-        let fresh = take_up("## Proposed build rules\n- **n** x\n", 2, text).unwrap();
-        assert_eq!(fresh.rules, format!("{text}6. **n** x\n"));
-    }
 }
 
 /// Beside an entry of another form the right ones can still be switched, and it stays as it is.
