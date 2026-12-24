@@ -16,8 +16,9 @@ const asText = (v) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringi
 const placeLink = (file, by) => WB.link(asText(file), () => openLarge({ view: 'changes', file: asText(file), by: by || '' }));
 
 // Fills a part of the large view, only when `key` or the language says that it changed: a list that is rebuilt while
-// somebody scrolls or types in it would jump. The element that had the keyboard gets it back by its `data-k`. What cannot
-// be made says so, and is tried again only with another key: the same one would fail again, twice a second.
+// somebody scrolls or types in it would jump. The element that had the keyboard gets it back by its `data-k`, a field with
+// its cursor; when it is gone, the one that its `data-then` names. What cannot be made says so, and is tried again only
+// with another key: the same one would fail again, twice a second.
 WB.fill = function (at, key, make) {
   const text = JSON.stringify([WB.lang, A.unfolded, key]);
   if (at.wbKey === text) return;
@@ -29,18 +30,39 @@ WB.fill = function (at, key, make) {
     kids = [WB.el('div', { class: 'card warn' }, WB.t('large.broken'))];
   }
   const active = document.activeElement;
-  const had = active && at.contains(active) && active.dataset.k;
+  const had = active && at.contains(active) ? active : null;
+  // Only a field for text has a cursor.
+  const cursor = had && typeof had.selectionStart === 'number' ? [had.selectionStart, had.selectionEnd, had.scrollTop] : null;
   at.wbKey = text;
   at.replaceChildren();
   for (const k of kids) at.append(k);
-  const again = had && [...at.querySelectorAll('[data-k]')].find((e) => e.dataset.k === had);
-  if (again) again.focus({ preventScroll: true });
+  const named = (k) => (k ? [...at.querySelectorAll('[data-k]')].find((e) => e.dataset.k === k) : null);
+  const again = had && (named(had.dataset.k) || named(had.dataset.then));
+  if (!again) return;
+  again.focus({ preventScroll: true });
+  if (cursor && again.dataset.k === had.dataset.k) [again.selectionStart, again.selectionEnd, again.scrollTop] = cursor;
 };
 
-// A part that shows something else than before begins at its top.
+// One of a few values, as buttons side by side: `options` are { value, text, look, off }, `look` the class of the button
+// while its value holds. `more`: { key: what each button's `data-k` begins with, off: nothing can be pressed, busy: a
+// change is under way, wanted: the value it asks for }. While busy the buttons only do nothing: a browser takes the
+// keyboard from a button that is switched off.
+WB.pick = function (name, now, options, act, { key, off, busy, wanted }) {
+  const button = ({ value, text, look = '', off: never }) => {
+    const on = value === now, asked_ = busy && value === wanted;
+    return WB.el('button', {
+      'data-k': key + value, class: (on ? 'on ' + look : asked_ ? 'wanted' : '').trim(), 'aria-pressed': String(on),
+      disabled: off || never, 'aria-disabled': busy ? 'true' : null, onclick: () => { if (!busy) act(value); },
+    }, text);
+  };
+  return WB.el('div', { class: 'pick', role: 'group', 'aria-label': name, 'aria-busy': busy ? 'true' : null }, options.map(button));
+};
+
+// A part that shows something else than before begins at its top. In a narrow window the parts stand below each other and
+// scroll together.
 function toTop(at, shows) {
   const text = JSON.stringify(shows);
-  if (at.wbShows !== undefined && at.wbShows !== text) at.scrollTop = 0;
+  if (at.wbShows !== undefined && at.wbShows !== text) at.scrollTop = $('large-body').scrollTop = 0;
   at.wbShows = text;
 }
 

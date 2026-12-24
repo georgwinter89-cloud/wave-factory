@@ -84,3 +84,51 @@ export const settings = ({ machine = {}, project = {}, ...over } = {}) => ({
   },
   seen: { machine: 'm1', project: 'p1' }, writable: true, why_not: null, ...over,
 })
+
+// What the notes say. Every entry has a mark, as the server makes one of the entry's text; here it only tells them apart.
+export const noNotes = (over) => ({ spec: null, open: null, rules: null, wave: null, building: null, changes: [], wrong: [], writable: true, why_not: null, ...over })
+const point = (id, area, text, over) => ({ id, area, text, fixed: false, built: false, question: text.endsWith('?'), answer: null, mark: 'm' + id, ...over })
+const entry = (text, over) => ({ text, mark: 'm:' + text, options: [], answer: null, state: null, date: null, how: null, says: null, core: null, ...over })
+export const notes = (over = {}) => noNotes({
+  spec: {
+    file: 'factory/SPEC.md',
+    points: [
+      point('S1', 'Goal', 'The program writes one page for each file.', { fixed: true, built: true }),
+      point('S2', 'Goal', 'A thousand pages take `two seconds`.', { fixed: true }),
+      point('S3', 'Pages', 'Pictures stand beside the text.'),
+      point('S4', 'Pages', 'What happens when the folder has files?'),
+      point('S5', 'Pages', 'May a page hold a script?', { fixed: true, answer: { date: '2027-03-04', text: 'never' } }),
+    ],
+  },
+  open: {
+    file: 'factory/OPEN.md',
+    groups: [
+      { name: 'For the next wave', kind: 'next', points: [entry('Titles get lost.'), entry('Two files of one name.')] },
+      { name: 'Later', kind: 'later', points: [entry('A search over all pages.')] },
+      { name: 'Waiting for the owner', kind: 'waiting', points: [entry('Watch pictures, too?', { options: ['Yes', 'No'] }), entry('Which font?'), entry('Which color?', { answer: { date: '2027-03-01', text: 'green' } })] },
+      { name: 'To try by hand', kind: 'try', points: [
+        entry('Make a site of your notes.', { state: 'new', how: '`inkwell ~/notes`' }), entry('Change a file.', { state: 'works', date: '2027-03-02' }),
+        entry('Read it on a phone.', { state: 'fails', date: '2027-03-03', says: 'the table is cut off' }),
+      ] },
+      { name: 'Proposed build rules', kind: 'rules', points: [entry('**Every error names its line.** Also a warning. *Why: nobody wants to search.*', { core: 'Every error names its line' })] },
+      { name: 'Ideas', kind: 'other', points: [entry('A dark page.')] },
+    ],
+  },
+  rules: {
+    file: 'factory/BUILD-RULES.md',
+    rules: [
+      { n: 1, group: 'Code', core: 'Search before you write', text: '**Search before you write.** Look around. *Why: two versions drift apart.*', mark: 'mR1' },
+      { n: 2, group: 'Tests', core: 'Never weaken a test', text: '**Never weaken a test.** *Why: the red one told you something.*', mark: 'mR2' },
+    ],
+  },
+  wave: {
+    name: '004-pages', file: 'factory/waves/004-pages.json', mark: 'mW', size: 'lean',
+    lanes: [
+      { id: 'OU', title: 'The folder', after: null, in: true, spec: ['S4'] }, { id: 'DA', title: 'Dark page', after: null, in: false, spec: ['S2'] },
+      { id: 'CO', title: 'Colors for code', after: 'DA', in: false, spec: [] },
+    ],
+    agents: { small: null, lean: [6, 12], full: [16, 53] }, blocked_by: ['S4'], problems: [],
+  },
+  building: { wave: '003-lists', points: ['S2'] },
+  ...over,
+})

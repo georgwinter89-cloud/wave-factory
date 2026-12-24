@@ -13,18 +13,20 @@ const viewOf = (p) => (p.type === 'bank' ? { view: 'doc', key: WB.docOf(p.key) }
 function openLarge(o) {
   if (!A.open) large.before = document.activeElement;
   if (!A.open || A.open.view !== o.view) forget('view:');
-  const first = !A.open;
+  const first = !A.open, inside = () => $('large-body').contains(document.activeElement), was = inside();
   A.open = o;
   A.wanted = null;
   $('tip').style.display = 'none';
   if (VIEWS[o.view].opened) VIEWS[o.view].opened();
   writeAddress();
   drawLarge();
-  if (first) $('large-sheet').focus({ preventScroll: true });
+  // What was pressed may be gone with the page it stood on: the keyboard stays in the view.
+  if (first || (was && !inside())) $('large-sheet').focus({ preventScroll: true });
 }
 
 function closeLarge() {
   if (!A.open) return;
+  closePicture();
   A.open = null;
   forget('view:');
   writeAddress();

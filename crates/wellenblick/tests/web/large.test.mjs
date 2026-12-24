@@ -1,7 +1,7 @@
 // The large view itself: opening, closing, the address, the keys; and that every view stands in both languages.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { change, files } from './answers.mjs'
+import { change, files, notes } from './answers.mjs'
 import { settle } from './browser.mjs'
 import { serve } from './served.mjs'
 
@@ -119,11 +119,11 @@ test('without a wave the views say so, and the settings work', async () => {
 
 test('every view is in words, in both languages', async () => {
   for (const lang of ['en', 'de']) {
-    const p = await serve({ lang })
+    const p = await serve({ lang, say: { '/api/notes': () => notes({ wrong: ['factory/OPEN.md:3: no group'], changes: [{ file: 'f', kind: 'lane', text: 'OU', from: { in: true }, to: { in: false }, undo: null }] }) } })
     const keys = Object.keys(p.get('WB.words.en'))
     const views = [
       ...p.agents.map((a) => ({ view: 'report', agent: a.id })), { view: 'changes', file: '', by: '' }, { view: 'changes', file: '', by: 'a0' }, { view: 'tests' },
-      ...['agents', 'spec', 'wave', 'open'].map((key) => ({ view: 'doc', key })), { view: 'settings' },
+      ...['agents', 'spec', 'wave', 'open', 'try', 'rules'].map((key) => ({ view: 'doc', key })), { view: 'settings' },
     ]
     for (const o of views) {
       await p.show(o)

@@ -87,6 +87,7 @@ function frame(now) {
     header();
     if (A.mode === 'replay') showPlayHead();
     if (A.board) { WB.renderTicker(A.board); showPanel(); }
+    pollNotes(now);
     drawLarge();
   }
   requestAnimationFrame(frame);
@@ -158,6 +159,7 @@ function listen() {
   $('mode-settings').onclick = () => (A.open && A.open.view === 'settings' ? closeLarge() : openLarge({ view: 'settings' }));
   $('large-close').onclick = closeLarge;
   $('large-veil').onclick = closeLarge;
+  $('picture').onclick = closePicture;
   $('run-pick').onchange = () => setMode('replay');
   $('rp-play').onclick = () => {
     if (A.replay.data && A.replay.t >= A.replay.data.to) seek(A.replay.data.from);

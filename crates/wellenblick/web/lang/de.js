@@ -216,6 +216,13 @@ WB.words.de = {
   'changes.cut': 'Diese Änderung ist länger, der Rest fehlt hier.',
   'changes.all_cut': 'Es gibt mehr Änderungen, als sich auf einmal zeigen lassen.',
   'changes.list_cut': 'Es gibt mehr Dateien, als diese Liste zeigt.',
+  'changes.sort': 'Dateien sortieren', 'changes.sort.folder': 'Nach Ordner', 'changes.sort.name': 'Nach Name',
+  'changes.sort.lines': 'Nach geänderten Zeilen', 'changes.sort.time': 'Nach letzter Änderung', 'changes.sort.who': 'Nach Bearbeiter',
+  'sort.rises': 'Das Kleinste oder Erste steht oben', 'sort.falls': 'Das Größte oder Letzte steht oben',
+  'changes.picture.before': 'Vorher', 'changes.picture.after': 'Nachher', 'changes.picture.new': 'Neu',
+  'changes.picture.deleted': 'Gelöscht', 'changes.picture.pixels': '{w} × {h} Pixel', 'changes.picture.whole': 'In voller Größe zeigen',
+  'changes.picture.too_large': 'Dieses Bild ist zu groß, um es hier zu zeigen.',
+  'changes.picture.broken': 'Der Browser kann dieses Bild nicht zeigen.', 'number.kb': '{x} KB', 'number.mb': '{x} MB',
 
   // The tests.
   'tests.title': 'Tests dieser Welle', 'tests.open': 'Testliste öffnen', 'tests.all': 'Alle', 'tests.red': 'Nur rote',
@@ -229,6 +236,11 @@ WB.words.de = {
   'tests.exit_only': 'nur gezählt: die Namen sind nicht bekannt', 'tests.why': 'Warum rot', 'tests.last': 'Letzte Läufe',
   'tests.changes': 'Änderungen des Agenten ansehen', 'tests.none': 'Von dieser Welle ist kein Test aufgezeichnet.',
   'tests.none_match': 'Zu dieser Auswahl passt kein Test.',
+  'tests.head.reds': 'rot', 'tests.sort': 'Tests sortieren', 'tests.back': 'Zurück zur Liste',
+  'tests.file.none': 'Die Datei zu diesem Test wurde nicht gefunden.', 'tests.file.state': 'Stand: Commit {commit}',
+  'tests.file.not_exact': 'Als der Test lief, sah die Datei vielleicht anders aus.', 'tests.file.several': 'Es kann eine dieser Dateien sein:',
+  'tests.file.how_much': 'Wie viel von der Datei', 'tests.file.test': 'Nur der Test', 'tests.file.whole': 'Ganze Datei',
+  'tests.file.changes': 'Änderungen an dieser Datei', 'tests.file.cut': 'Die Datei ist länger, der Rest fehlt hier.',
 
   // The project's documents.
   'docs.title': 'Projektwissen', 'docs.spec': 'Spezifikation', 'docs.last_changed': 'geändert {t}', 'docs.changed': 'geändert',

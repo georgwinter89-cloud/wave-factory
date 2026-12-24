@@ -207,6 +207,12 @@ WB.words.en = {
   'changes.cut': 'This change is longer; the rest is left out.',
   'changes.all_cut': 'There are more changes than can be shown at once.',
   'changes.list_cut': 'There are more files than this list shows.',
+  'changes.sort': 'Sort the files', 'changes.sort.folder': 'By folder', 'changes.sort.name': 'By name', 'changes.sort.lines': 'By changed lines',
+  'changes.sort.time': 'By latest change', 'changes.sort.who': 'By who changed it', 'sort.rises': 'Smallest or first on top',
+  'sort.falls': 'Largest or last on top', 'changes.picture.before': 'Before', 'changes.picture.after': 'After',
+  'changes.picture.new': 'New', 'changes.picture.deleted': 'Deleted', 'changes.picture.pixels': '{w} × {h} pixels',
+  'changes.picture.whole': 'Show in full size', 'changes.picture.too_large': 'This picture is too large to be shown here.',
+  'changes.picture.broken': 'The browser cannot show this picture.', 'number.kb': '{x} KB', 'number.mb': '{x} MB',
 
   // The tests.
   'tests.title': 'Tests of this wave', 'tests.open': 'Open the list of tests', 'tests.all': 'All', 'tests.red': 'Only red',
@@ -218,6 +224,11 @@ WB.words.en = {
   'tests.only_counted': 'only counted: {counts}', 'tests.exit_only': 'only counted: the names are not known',
   'tests.why': 'Why it is red', 'tests.last': 'Latest runs', 'tests.changes': 'See this agent’s changes',
   'tests.none': 'No test of this wave was recorded.', 'tests.none_match': 'No test fits this selection.',
+  'tests.head.reds': 'red', 'tests.sort': 'Sort the tests', 'tests.back': 'Back to the list',
+  'tests.file.none': 'The file of this test was not found.', 'tests.file.state': 'as of commit {commit}',
+  'tests.file.not_exact': 'The file may have looked different when the test ran.', 'tests.file.several': 'It can be one of these files:',
+  'tests.file.how_much': 'How much of the file', 'tests.file.test': 'Only the test', 'tests.file.whole': 'The whole file',
+  'tests.file.changes': 'Changes of this file', 'tests.file.cut': 'The file is longer; the rest is left out.',
 
   // The project's documents.
   'docs.title': 'Project knowledge', 'docs.spec': 'Specification', 'docs.last_changed': 'changed {t}',

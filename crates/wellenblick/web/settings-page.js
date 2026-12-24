@@ -17,10 +17,8 @@ function stepper(part, key, step, min, most) {
 function pick(key, options) {
   const v = chosen('project', key), today = holds(S.data, 'project', key);
   const all = today == null || options.includes(today) ? options : [...options, today];
-  return WB.el('div', { class: 'pick', role: 'group', 'aria-label': WB.t('set.' + key) }, ...all.map((x) => WB.el('button', {
-    'data-k': key + x, class: x === v ? 'on' : '', 'aria-pressed': String(x === v), disabled: locked('project', key),
-    onclick: () => change('project', key, x),
-  }, inWords(key, x))));
+  return WB.pick(WB.t('set.' + key), v, all.map((x) => ({ value: x, text: inWords(key, x) })), (x) => change('project', key, x),
+    { key, off: locked('project', key) });
 }
 
 const settingRow = (key, about, control, values) => WB.el('div', { class: 'setting' },
