@@ -38,6 +38,7 @@ pub struct Field {
     pub date: Option<String>,
     pub text: String,
     pub first: usize,
+    /// Comments behind the value are not its own.
     pub last: usize,
 }
 
@@ -157,6 +158,11 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
                     text += &joined(lines[first].text().trim_start(), further, '\n');
                     continue;
                 }
+                let own = |line: &Line| !matches!(line.kind, Kind::Comment | Kind::Blank);
+                let last = further
+                    .iter()
+                    .rposition(own)
+                    .map_or(first, |i| first + 1 + i);
                 fields.push(Field {
                     word,
                     date,
@@ -172,10 +178,13 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
 }
 
 /// The words behind `rest` as one text, without comments and without what the lines are set in by. `glue` stands between
-/// two lines of prose: a line's end is only a wrap in a value, and is kept in a text that may hold a list.
+/// two lines of prose: a line's end is only a wrap in a value, and is kept in a text that may hold a list. A block of code is set
+/// in like the line that opens it.
 fn joined(rest: &str, further: &[Line], glue: char) -> String {
-    let shown = further.iter().filter(|line| line.is_shown());
-    let width = shown.map(Line::indent).min().unwrap_or(0);
+    let is_code = |i: usize| further[i].kind == Kind::Code;
+    let own = (0..further.len())
+        .filter(|&i| further[i].is_shown() || is_code(i) && (i == 0 || !is_code(i - 1)));
+    let width = own.map(|i| further[i].indent()).min().unwrap_or(0);
     let mut all = rest.trim().to_string();
     let mut was_prose = true;
     for line in further.iter().filter(|line| line.kind != Kind::Comment) {

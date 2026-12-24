@@ -22,6 +22,7 @@ mod device;
 mod doctor;
 mod gate;
 mod init;
+mod json_text;
 mod merge;
 mod names;
 mod out;

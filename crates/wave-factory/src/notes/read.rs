@@ -1,7 +1,7 @@
 //! The points of SPEC.md and OPEN.md, read out of their lines.
 
 use super::body::{Word, body, options, value_in};
-use super::lines::{Line, Outline, Span, Wrong, outline, scan, wrong};
+use super::lines::{Line, Outline, Span, Wrong, outline, scan, unclosed, wrong};
 use super::rules::core;
 use super::{Group, GroupKind, Open, OpenPoint, Place, Point, Spec, Tried};
 
@@ -50,6 +50,14 @@ pub fn spec(text: &str) -> Spec {
             }
         }
     }
+    for (id, line) in lines.iter().filter_map(set_in_point) {
+        let what =
+            "a point begins at the start of its line: one that is set in is not read as a point";
+        found.push(wrong(line, what));
+        seen.push((id, line));
+        unread.push(id);
+    }
+    found.extend(unclosed(text));
     seen.sort_by_key(|(_, line)| *line);
     for (i, (number, line)) in seen.iter().enumerate() {
         if seen[..i].iter().any(|(other, _)| other == number) {
@@ -69,6 +77,16 @@ pub fn spec(text: &str) -> Spec {
         unread,
         wrong: found,
     }
+}
+
+/// The number of a point that is set in, and its line. Markdown shows it like any other, so nobody sees that it is not read.
+fn set_in_point(line: &Line) -> Option<(u32, usize)> {
+    if !line.is_shown() || !line.is_set_in {
+        return None;
+    }
+    let words = line.text().trim_start().strip_prefix(['-', '*', '+'])?;
+    let (id, _) = words.strip_prefix([' ', '\t'])?.split_once('[')?;
+    Some((number(id.trim())?, line.n))
 }
 
 /// The words in the brackets of a point's first line, and what stands behind them.

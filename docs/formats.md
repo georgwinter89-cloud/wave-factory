@@ -247,12 +247,15 @@ plain text beside the others.
 - The numbers of rules go up one by one, through all groups. A group is a line in bold, such as `**Tests**`.
 - In a table a `|` inside a cell is written `\|`. What each cell of a known red holds stands below its table.
 - Comments (`<!-- -->`) and blocks of code are not looked at. One that is set in belongs to the entry above it and moves with it.
+  One that is never closed hides everything below it, and nothing can be switched in such a file.
 
 ```markdown
 ## Storage (2027-03-04)
 - One file per user, no database: "I want to be able to open it with an editor."
 - Left out on purpose: search. It comes when somebody misses it.
 ```
+
+A wave is JSON: `factory/waves/<wave>.json`. Its fields stand in `factory/waves/README.md`, and `wave-factory plan` checks it.
 
 ### The specification, `SPEC.md`
 
@@ -275,6 +278,8 @@ nothing here looks at it.
 - A point whose text ends with `?` is a question, and an open point that is none is a proposal. A question is fixed when it has a
   line `Answer (<yyyy-mm-dd>): <text>`, and only then: an open question with an answer, a fixed one without, and an answer below
   a proposal are entries of another form. The lines behind the answer belong to it.
+- A point begins at the start of its line. One that is set in, below another point or a heading, is an entry of another form, and
+  so is a comment or a block of code that is never closed: the points in it would not be read, and nobody would notice.
 - An area may stand there without a point.
 
 ### What is open, `OPEN.md`
@@ -323,10 +328,11 @@ every other byte stays, line ends included.
 - A point that has options or an answer, one to try by hand and a proposed rule are not moved to another wave's group.
 - A rule that is taken back becomes the last proposal, and the rules behind it get new numbers. It is refused when one of its
   further lines is set in by too little to be moved.
-- The way back gives the same file, with three exceptions: the place in the group; an answer that was not written by the program,
-  which comes back wrapped in the program's way; and the empty lines around a point that was alone in its group, where the file
-  has no other group to go by.
+- A comment below an answer or the owner's words stays. When one stands between their lines, they are not replaced, and the message
+  names the line.
+- The way back gives the same file, with four exceptions: the place in the group; the place of a line `Answer` or `Says` that
+  was taken out, which comes back as the last one of its entry; an answer that was not written by the program, which comes back
+  wrapped in the program's way; and the empty lines around a point that was alone in its group, where the file has no other
+  group to go by.
 - The words `fixed`, `open`, `new`, `works`, `Answer` and the others stay English in the files, whatever language the owner
   speaks.
-
-A wave is JSON: `factory/waves/<wave>.json`. Its fields stand in `factory/waves/README.md`, and `wave-factory plan` checks it.

@@ -1,7 +1,7 @@
 //! Entries that change their place: a point goes into another group, a build rule from the proposals to those that hold and
 //! back.
 
-use super::change::{edited, nothing_on, point_on, proven, unfit};
+use super::change::{closed, edited, nothing_on, point_on, proven, unfit};
 use super::lines::{Kind, Line, Section, Span, ending, outline, scan};
 use super::rules::{numbered, ruled};
 use super::{Group, GroupKind, Open, OpenPoint, Place, Refusal, Rule, open, rules};
@@ -111,7 +111,7 @@ fn put_into(text: &str, kind: GroupKind, piece: &str) -> String {
     };
     if !is_there(text) {
         let grown = with_group(text, kind);
-        // A heading inside a block that is never closed is none: the proof fails then.
+        // Never without an end: if the new heading were not read as one, the proof fails.
         if !is_there(&grown) {
             return grown;
         }
@@ -172,6 +172,7 @@ pub fn move_point(text: &str, line: usize, to: Target) -> Result<String, Refusal
         Target::Next => GroupKind::Next,
         Target::Later => GroupKind::Later,
     };
+    closed(text)?;
     let mut wanted = open(text);
     let (from, point) = point_on(&mut wanted, line)?;
     let point = point.clone();
@@ -245,6 +246,8 @@ fn put_last(text: &str, piece: &str) -> String {
 
 /// Takes the proposed rule on this line of OPEN.md up: it becomes the last one of BUILD-RULES.md, with the next number.
 pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchanged, Refusal> {
+    closed(open_text)?;
+    closed(rules_text)?;
     let mut wanted = open(open_text);
     let (kind, point) = point_on(&mut wanted, line)?;
     let (GroupKind::Rules, Some(core)) = (kind, point.core.clone()) else {
@@ -259,8 +262,7 @@ pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchang
     let last = numbered(&old)
         .last()
         .and_then(|(s, _)| ruled(&old[s.first]));
-    let number = last.map_or(Some(1), |(n, _)| n.checked_add(1));
-    let number = number.ok_or_else(|| unfit("BUILD-RULES.md has no next number"))?;
+    let number = last.map_or(1, |(n, _)| n + 1);
     let piece = marked_anew(&lines, span, "- ", &format!("{number}. "))?;
     let new = put_last(rules_text, &piece);
     let mut wanted_rules = rules(rules_text);
@@ -282,6 +284,8 @@ pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchang
 /// Makes the rule on this line of BUILD-RULES.md a proposal again, the last one in OPEN.md. The rules behind it get new
 /// numbers.
 pub fn put_back(rules_text: &str, line: usize, open_text: &str) -> Result<Exchanged, Refusal> {
+    closed(rules_text)?;
+    closed(open_text)?;
     let mut wanted = rules(rules_text);
     let at = wanted.rules.iter().position(|r| r.place.line == line);
     let at = at.ok_or_else(|| nothing_on(line, &wanted.wrong))?;
@@ -301,7 +305,7 @@ pub fn put_back(rules_text: &str, line: usize, open_text: &str) -> Result<Exchan
     let piece = marked_anew(&lines, span, &format!("{}. ", rule.number), "- ")?;
     let mut edits = vec![(taken_out(&lines, span), String::new())];
     for (i, behind) in all.iter().enumerate().skip(rule.number) {
-        edits.extend(renumbered(&lines, *behind, i + 1, i));
+        edits.push(renumbered(&lines, *behind, i + 1, i));
     }
     let new_open = put_into(open_text, GroupKind::Rules, &piece);
     let mut wanted_open = open(open_text);
@@ -323,20 +327,14 @@ pub fn put_back(rules_text: &str, line: usize, open_text: &str) -> Result<Exchan
     })
 }
 
-/// Another number for a rule that stays where it is. When it gets shorter, the further lines stay in line with the first one,
-/// if each of them has the space to give.
-fn renumbered(lines: &[Line], span: Span, old: usize, new: usize) -> Vec<(Range<usize>, String)> {
-    let (old, new) = (old.to_string(), new.to_string());
-    let start = lines[span.first].start;
-    let mut edits = vec![(start..start + old.len(), new.clone())];
-    let further = lines[span.first + 1..=span.last].iter();
-    let further: Vec<&Line> = further.filter(|l| !l.raw.trim().is_empty()).collect();
-    if new.len() < old.len() && further.iter().all(|line| line.raw.starts_with("  ")) {
-        edits.extend(
-            further
-                .iter()
-                .map(|l| (l.start..l.start + 1, String::new())),
-        );
+/// Another number for a rule that stays where it is. Its further lines stay in line with the first one; when one of them has
+/// not the space to give, only the number changes, because nothing has to be refused here.
+fn renumbered(lines: &[Line], span: Span, old: usize, new: usize) -> (Range<usize>, String) {
+    match marked_anew(lines, span, &format!("{old}. "), &format!("{new}. ")) {
+        Ok(piece) => (span.bytes(lines), piece),
+        Err(_) => {
+            let start = lines[span.first].start;
+            (start..start + old.to_string().len(), new.to_string())
+        }
     }
-    edits
 }

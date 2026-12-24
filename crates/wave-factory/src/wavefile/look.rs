@@ -1,7 +1,7 @@
 //! What `plan` finds in a wave file, without writing anything.
 
 use super::args::{self, PointArgs, Ports};
-use super::points::{self, OpenPoint};
+use super::points::{self, Undecided};
 use super::{WaveFile, check};
 use crate::config::Size;
 use crate::fail::{Res, broken};
@@ -17,7 +17,7 @@ pub struct Look {
     /// The file's, or the project's own when it names none.
     pub size: Size,
     /// Open points that lanes which are in would build. The owner decides them.
-    pub open: Vec<OpenPoint>,
+    pub open: Vec<Undecided>,
     /// Everything else that `plan` refuses, in its words.
     pub problems: Vec<String>,
     /// The commit to start from.
@@ -33,7 +33,7 @@ pub struct Look {
 impl Look {
     /// Every reason why the wave cannot start.
     pub fn refusals(&self) -> Vec<String> {
-        let open = self.open.iter().map(OpenPoint::to_string);
+        let open = self.open.iter().map(Undecided::to_string);
         self.problems.iter().cloned().chain(open).collect()
     }
 }

@@ -20,7 +20,7 @@ pub use args::{Args, Integrator, LaneArgs, PointArgs, Ports, ProjectArgs};
 pub use count::{Agents, agents};
 pub use look::{Look, look, used};
 pub use parse::{LaneEntry, WaveFile};
-pub use points::OpenPoint;
+pub use points::Undecided;
 pub use switch::{SwitchedLanes, switch_lane, switch_size};
 
 /// The command `plan`.

@@ -186,14 +186,14 @@ fn a_try_gets_its_state_and_the_owner_s_words() {
             (None, Some(&works))
         );
         assert_eq!(point.how.as_deref(), Some("am Rand ziehen"));
-        // With the date it had, the way back gives the same file.
-        let back = set_try(
-            &new,
-            line,
-            &Tried::Fails("2027-03-01".into()),
-            Some("es flackert"),
-        );
-        assert_eq!(open(&back.unwrap()).groups[2].points.len(), 4);
+        // With the date it had, the way back gives the same lines. One that was taken out comes back as the entry's last.
+        let before = Tried::Fails("2027-03-01".into());
+        let back = set_try(&new, line, &before, Some("es flackert")).unwrap();
+        let (says, how) = ("  Says: es flackert", "  How: am Rand ziehen");
+        let place = text.find(says).unwrap();
+        let end = &text[place + says.len()..text.find(how).unwrap()];
+        let moved = text.replace(&format!("{says}{end}{how}"), &format!("{how}{end}{says}"));
+        assert_eq!(back, moved);
         let undated = set_try(&text, line, &Tried::Works("today".into()), None);
         assert!(matches!(undated, Err(Refusal::Unfit(_))));
         let other = set_try(&text, line_of(&text, "- Keep", 0), &works, None);
@@ -201,13 +201,102 @@ fn a_try_gets_its_state_and_the_owner_s_words() {
     }
 }
 
-/// What comes behind a block that is never closed cannot be read, so nothing may be written there.
+/// The entry above such a block reaches to the end of the file, and every reader sees the same before and after: a change
+/// would take everything away that stands there.
 #[test]
-fn a_change_that_cannot_be_read_again_is_none() {
-    let text = "## Waiting for the owner\n- One\n  ```\n  never closed\n";
-    let new = set_answer(text, 2, Some(&on("2027-03-04", "yes")));
-    let Err(Refusal::Unfit(why)) = new else {
-        panic!("{new:?}");
-    };
-    assert!(why.contains("by hand"), "{why}");
+fn nothing_is_changed_beside_a_block_that_is_never_closed() {
+    let answer = on("2027-03-04", "yes");
+    #[track_caller]
+    fn refused<T: std::fmt::Debug>(new: Result<T, Refusal>, line: usize) {
+        let Err(Refusal::Unfit(why)) = new else {
+            panic!("{new:?}");
+        };
+        let is_named = why.starts_with(&format!("line {line}: this "));
+        assert!(is_named && why.contains("by hand"), "{why}");
+    }
+    for block in ["<!-- never closed", "```", "~~~ text"] {
+        let rest = "- S2 [open] Next\n\n## B\n- S3 [fixed] More\n";
+        let text =
+            format!("## A\n- S1 [fixed] What?\n  Answer (2027-03-01): so\n  {block}\n{rest}");
+        refused(set_point(&text, 2, false, None), 4);
+        refused(set_point(&text, 2, true, Some(&answer)), 4);
+        let text = format!("## Waiting for the owner\n- One\n  {block}\n  x\n");
+        refused(set_answer(&text, 2, Some(&answer)), 3);
+        refused(move_point(&text, 2, Target::Later), 3);
+        let text = format!(
+            "## Waiting for the owner\n- One\n  Answer (2027-03-01): a\n  {block}\n- Two\n"
+        );
+        refused(set_answer(&text, 2, Some(&answer)), 4);
+        refused(set_answer(&text, 2, None), 4);
+        let text = format!("## To try by hand\n- [new] One\n  Says: a\n  {block}\n- [new] Two\n");
+        refused(set_try(&text, 2, &Tried::New, None), 4);
+        refused(set_try(&text, 2, &Tried::New, Some("b")), 4);
+        let proposed = format!("## Proposed build rules\n- **a** x\n  {block}\n");
+        let held = format!("1. **a** x\n   {block}\n");
+        refused(take_up(&proposed, 2, ""), 3);
+        refused(take_up("## Proposed build rules\n- **a** x\n", 2, &held), 2);
+        refused(put_back(&held, 1, ""), 2);
+        refused(put_back("1. **a** x\n", 1, &proposed), 3);
+    }
+}
+
+#[test]
+fn a_comment_below_the_words_stays_when_they_go() {
+    let note = "  <!-- S9 depends\n  on this -->\n\n  <!-- and this -->\n";
+    for text in shapes(&format!(
+        "## A\n- S1 [fixed] What?\n  Answer (2027-03-01): so,\n  and so\n{note}- S2 [open] Next.\n"
+    )) {
+        let answer = "  Answer (2027-03-01): so,\n  and so\n";
+        let answer = match text.contains(answer) {
+            true => answer.to_string(),
+            false => answer.replace('\n', "\r\n"),
+        };
+        let new = set_point(&text, 2, false, None).unwrap();
+        let want = text.replace(&answer, "").replace("S1 [fixed]", "S1 [open]");
+        assert_eq!(new, want);
+        let new = set_point(&text, 2, true, Some(&on("2027-03-04", "no"))).unwrap();
+        let end = &answer[answer.trim_end().len()..];
+        assert_eq!(
+            new,
+            text.replace(&answer, &format!("  Answer (2027-03-04): no{end}"))
+        );
+    }
+    let text = "## To try by hand\n- [new] It.\n  Says: a\n  <!-- b -->\n  How: c\n";
+    let new = set_try(text, 2, &Tried::New, None).unwrap();
+    assert_eq!(new, text.replace("  Says: a\n", ""));
+}
+
+/// What stands between the words and is none of them would go with them, and no reader would miss it.
+#[test]
+fn words_with_something_else_between_them_are_not_replaced() {
+    let answer = on("2027-03-04", "yes");
+    for (between, line) in [
+        ("  <!-- b -->\n", 4),
+        ("  <!-- b\n  c -->\n", 4),
+        ("<!--\n## Old\n- kept\n-->\n\n", 4),
+        // A block that was opened by mistake, and closed by the mark that should open the next.
+        ("  ```\n- S2 [open] Two.\n  ```\n", 5),
+    ] {
+        let text = format!("- What?\n  Answer (2027-03-01): a\n{between}  more\n- Next\n");
+        let waiting = format!("## Waiting for the owner\n{text}");
+        let spec = format!("## A\n{}", text.replace("- What", "- S1 [fixed] What"));
+        let spec = spec.replace("- Next", "- S3 [open] Next");
+        for new in [
+            set_answer(&waiting, 2, None),
+            set_answer(&waiting, 2, Some(&answer)),
+            set_point(&spec, 2, false, None),
+            set_point(&spec, 2, true, Some(&answer)),
+        ] {
+            let Err(Refusal::Unfit(why)) = new else {
+                panic!("{new:?}");
+            };
+            assert!(
+                why.contains(&format!("line {line} stands between")),
+                "{why}"
+            );
+        }
+    }
+    let hidden = "## A\n- S1 [fixed] What?\n  Answer (2027-03-01): a\n  - S2 [open] Two.\n";
+    let new = set_point(hidden, 2, false, None);
+    assert!(matches!(new, Err(Refusal::Unfit(_))), "{new:?}");
 }

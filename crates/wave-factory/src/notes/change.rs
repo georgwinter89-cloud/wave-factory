@@ -1,7 +1,7 @@
 //! The changes inside an entry, and the proof that a change did what it should and nothing else.
 
 use super::body::{Body, Word, body};
-use super::lines::{Line, Span, ending, scan};
+use super::lines::{Kind, Line, Span, ending, scan, unclosed};
 use super::read::{marks, words};
 use super::words::{paragraph, wrapped};
 use super::{
@@ -68,6 +68,41 @@ pub fn proven<T: Bare + PartialEq>(
     ))
 }
 
+/// Nothing is changed in a text with a comment or a block of code that is never closed: the entry above it reaches to the end
+/// of the file, and no reader sees what stands there.
+pub fn closed(text: &str) -> Result<(), Refusal> {
+    match unclosed(text) {
+        None => Ok(()),
+        Some(Wrong { line, what }) => Err(unfit(format!("line {line}: {what}: close it by hand"))),
+    }
+}
+
+/// The new text after a change inside an entry. No reader tells of comments, so they are compared here.
+fn inside<T: Bare + PartialEq>(
+    text: &str,
+    edits: Vec<(Range<usize>, String)>,
+    read: fn(&str) -> T,
+    wanted: T,
+) -> Result<String, Refusal> {
+    let new = edited(text, edits);
+    let (old_lines, new_lines) = (scan(text), scan(&new));
+    let is_comment = |line: &&Line| line.kind == Kind::Comment;
+    let mut left = new_lines.iter().filter(is_comment).map(|line| line.raw);
+    for line in old_lines.iter().filter(is_comment) {
+        if left.next() != Some(line.raw) {
+            return Err(in_the_way(line));
+        }
+    }
+    proven(new, read, wanted)
+}
+
+fn in_the_way(line: &Line) -> Refusal {
+    unfit(format!(
+        "line {} stands between the words that this would replace: change it by hand",
+        line.n
+    ))
+}
+
 /// Why no entry can be changed on this line.
 pub fn nothing_on(line: usize, wrong: &[Wrong]) -> Refusal {
     let hint = wrong.iter().find(|w| w.line == line);
@@ -128,10 +163,15 @@ fn valued(
     body: &Body,
     word: Word,
     value: Option<(&str, &str)>,
-) -> Option<(Range<usize>, String)> {
+) -> Result<Option<(Range<usize>, String)>, Refusal> {
     let old = body.field(word);
+    // Inside a block that is set in a line may begin at the margin. It can be anything, a point that was swallowed too.
+    let own = old.map_or(&[][..], |old| &lines[old.first..=old.last]);
+    if let Some(line) = own.iter().find(|l| l.indent() == 0 && !l.text().is_empty()) {
+        return Err(in_the_way(line));
+    }
     let ending = ending(&lines[..=span.last]);
-    match (old, value) {
+    Ok(match (old, value) {
         (None, None) => None,
         (None, Some((start, text))) => {
             let end = lines[span.last].content_end();
@@ -149,7 +189,7 @@ fn valued(
             let new = wrapped(start, text, indent, ending);
             Some((first.start..lines[old.last].content_end(), new))
         }
-    }
+    })
 }
 
 fn answered(
@@ -158,9 +198,9 @@ fn answered(
     body: &Body,
     old: Option<&Answer>,
     new: Option<&Answer>,
-) -> Option<(Range<usize>, String)> {
+) -> Result<Option<(Range<usize>, String)>, Refusal> {
     if old == new {
-        return None;
+        return Ok(None);
     }
     let start = new.map(|a| format!("{} ({}):", Word::Answer.text(), a.date));
     let value = start.as_deref().zip(new.map(|a| a.text.as_str()));
@@ -175,6 +215,7 @@ pub fn set_point(
     fixed: bool,
     answer: Option<&Answer>,
 ) -> Result<String, Refusal> {
+    closed(text)?;
     let mut wanted = spec(text);
     let Some(point) = wanted.points.iter_mut().find(|p| p.place.line == line) else {
         return Err(nothing_on(line, &wanted.wrong));
@@ -212,8 +253,8 @@ pub fn set_point(
         &body,
         old.as_ref(),
         point.answer.as_ref(),
-    ));
-    proven(edited(text, edits), spec, wanted)
+    )?);
+    inside(text, edits, spec, wanted)
 }
 
 /// The point of OPEN.md that begins on this line, and the kind of its group.
@@ -230,6 +271,7 @@ pub fn point_on(all: &mut Open, line: usize) -> Result<(GroupKind, &mut OpenPoin
 
 /// Writes the answer of a point that waits for the owner, or takes it out.
 pub fn set_answer(text: &str, line: usize, answer: Option<&Answer>) -> Result<String, Refusal> {
+    closed(text)?;
     let mut wanted = open(text);
     let (kind, point) = point_on(&mut wanted, line)?;
     if kind != GroupKind::Waiting {
@@ -240,8 +282,8 @@ pub fn set_answer(text: &str, line: usize, answer: Option<&Answer>) -> Result<St
     let lines = scan(text);
     let span = span_on(&lines, line);
     let body = body(&lines, span, "", words(kind));
-    let edit = answered(&lines, span, &body, old.as_ref(), new.as_ref());
-    proven(edited(text, edit.into_iter().collect()), open, wanted)
+    let edit = answered(&lines, span, &body, old.as_ref(), new.as_ref())?;
+    inside(text, edit.into_iter().collect(), open, wanted)
 }
 
 /// Writes what the owner saw when trying a point by hand, and their words. No words take out those that were there.
@@ -251,6 +293,7 @@ pub fn set_try(
     tried: &Tried,
     says: Option<&str>,
 ) -> Result<String, Refusal> {
+    closed(text)?;
     let mut wanted = open(text);
     let (kind, point) = point_on(&mut wanted, line)?;
     if kind != GroupKind::Try {
@@ -269,7 +312,7 @@ pub fn set_try(
         let start = format!("{}:", Word::Says.text());
         let value = says.as_deref().map(|says| (start.as_str(), says));
         let body = body(&lines, span, "", words(kind));
-        edits.extend(valued(&lines, span, &body, Word::Says, value));
+        edits.extend(valued(&lines, span, &body, Word::Says, value)?);
     }
-    proven(edited(text, edits), open, wanted)
+    inside(text, edits, open, wanted)
 }

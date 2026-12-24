@@ -208,7 +208,8 @@ knows which of them a step builds.
   others stood so before, and a wave's agents may not touch most of them; the gate says how many there are.
 - The library reads the entries of `factory/SPEC.md`, `OPEN.md` and `BUILD-RULES.md` with the same reader, and makes the changes
   that a click in Wellenblick stands for. Every byte outside the entry stays; the result is read again, and when it says
-  anything else than what was wanted, nothing changes. An entry of another form cannot be changed.
+  anything else than what was wanted, or lacks a comment, nothing changes. An entry of another form cannot be changed, and nothing
+  can in a file with a comment or a block of code that is never closed: the entry above it would reach to the file's end.
 
 **The permission proposal** that `init` prints is for `.claude/settings.local.json`, because it names folders of this
 computer. `init` makes the folder of the worktrees, because Claude Code passes over a folder in its settings that is not

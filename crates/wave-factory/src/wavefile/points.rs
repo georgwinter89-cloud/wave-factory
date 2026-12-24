@@ -8,14 +8,14 @@ use std::fmt::{self, Display};
 
 /// A point that a lane would build although the owner has not decided it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenPoint {
+pub struct Undecided {
     pub id: String,
     pub text: String,
     /// The lanes that would build it.
     pub lanes: Vec<String>,
 }
 
-impl Display for OpenPoint {
+impl Display for Undecided {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (word, verb) = match self.lanes.len() {
             1 => ("lane", "builds"),
@@ -35,7 +35,7 @@ impl Display for OpenPoint {
 
 #[derive(Debug, Default)]
 pub struct Found {
-    pub open: Vec<OpenPoint>,
+    pub open: Vec<Undecided>,
     pub problems: Vec<String>,
     /// One entry for each lane of the file.
     pub of_lanes: Vec<Vec<PointArgs>>,
@@ -78,7 +78,7 @@ pub fn find(wave: &WaveFile, spec: Option<&Spec>) -> Found {
             if !point.fixed && !lane.off {
                 match found.open.iter_mut().find(|open| open.id == *name) {
                     Some(open) => open.lanes.push(id.clone()),
-                    None => found.open.push(OpenPoint {
+                    None => found.open.push(Undecided {
                         id: name.clone(),
                         text: point.text.clone(),
                         lanes: vec![id.clone()],

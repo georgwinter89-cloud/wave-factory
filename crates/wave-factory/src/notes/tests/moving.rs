@@ -178,6 +178,42 @@ fn a_rule_is_taken_up_and_comes_back() {
     }
 }
 
+/// A rule of one line with an example below it: the code gives no line of words to measure by.
+#[test]
+fn a_rule_with_nothing_but_code_below_it_is_moved() {
+    for block in [
+        "  ~~~\n  y\n  ~~~",
+        "\n  ```rust\n  let a = 1;\n\n    b();\n  ```",
+        "  ```\n  y\n  ```\n  <!-- z -->",
+    ] {
+        for text in shapes(&format!(
+            "# Open\n\n## Proposed build rules\n- **A.** x\n{block}\n"
+        )) {
+            // With both kinds of line ends it takes the neighbour's: see above.
+            if text.contains("\r\n") && text.replace("\r\n", "").contains('\n') {
+                continue;
+            }
+            for held in ["1. **b** x\n", RULES] {
+                let new = take_up(&text, 4, held).unwrap();
+                let read = rules(&new.rules);
+                let last = read.rules.last().unwrap();
+                let back = put_back(&new.rules, last.place.line, &new.open).unwrap();
+                assert_eq!(
+                    (back.open.as_str(), back.rules.as_str()),
+                    (text.as_str(), held)
+                );
+            }
+        }
+    }
+    let text =
+        "1. **a** x\n2. **Say it like this.** For example:\n\n   ```rust\n   let a = 1;\n   ```\n";
+    let new = put_back(text, 2, "").unwrap();
+    assert!(
+        new.open
+            .ends_with("For example:\n\n  ```rust\n  let a = 1;\n  ```\n")
+    );
+}
+
 /// The last proposal keeps even its place.
 #[test]
 fn the_last_proposal_comes_back_byte_for_byte() {
@@ -257,6 +293,9 @@ fn a_rule_that_cannot_be_moved_whole_is_refused() {
     let text = "1. **a** x\n3. **b** x\n";
     assert!(matches!(put_back(text, 1, ""), Err(Refusal::Unfit(_))));
     assert!(matches!(put_back(text, 2, ""), Err(Refusal::Entry(_))));
+    // The last one has its place in a row that has begun anew, but not in the file.
+    let text = "1. **a** x\n5. **b** x\n6. **c** x\n";
+    assert!(matches!(put_back(text, 3, ""), Err(Refusal::Unfit(_))));
     let text = "## Later\n- **a** x\n";
     assert!(matches!(take_up(text, 2, ""), Err(Refusal::Unfit(_))));
 }

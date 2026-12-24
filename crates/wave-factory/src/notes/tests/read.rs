@@ -58,6 +58,9 @@ fn a_point_of_another_form_is_named_and_the_others_are_read() {
         "- S7 [fixed] What?\n  Answer (2027-03-04):",
         "- S7 [open] Goes on\nwithout being set in.",
         "- S1 [open] The number of another.",
+        " - S7 [open] Set in.",
+        "  words\n\n  * S7 [fixed] Set in further down.",
+        "\n## B\n - S7 [open] Right below a heading.\n",
     ] {
         let text =
             format!("## A\n- S1 [open] One.\n- S2 [open] Two.\n{bad}\n- S3 [fixed] Three.\n");
@@ -71,8 +74,29 @@ fn a_point_of_another_form_is_named_and_the_others_are_read() {
             &[1, 2, 3]
         };
         assert_eq!(ids, want, "{bad}");
-        let is_named = bad.starts_with("- S7") || bad.starts_with("- S1 ");
+        let is_named = bad.contains(" S7") || bad.contains(" S1 ");
         assert_eq!(!read.unread.is_empty(), is_named, "{bad}");
+    }
+}
+
+/// A number that is set in counts like any other, or the point it hides behind would pass for the only one.
+#[test]
+fn a_point_that_is_set_in_is_seen_twice_as_well() {
+    let read = spec("## A\n- S1 [fixed] a\n- S2 [fixed] b\n  - S1 [open] c\n");
+    assert_eq!(lines(&read.wrong), [4, 4]);
+    let ids: Vec<u32> = read.points.iter().map(|p| p.number).collect();
+    assert_eq!(ids, [2]);
+}
+
+/// Markdown ends a block that is set in with its entry, so nobody sees that the points below it are not read.
+#[test]
+fn a_block_that_is_never_closed_is_named_in_the_specification() {
+    for open_block in ["<!-- a\n  -- b", "```\n  ~~~", "~~~ rust\n  ```"] {
+        let text = format!("## A\n- S1 [open] a\n  <!-- x -->\n  {open_block}\n- S2 [open] b\n");
+        assert_eq!(lines(&spec(&text).wrong), [4], "{open_block}");
+        // The other files had no such rule, and what was right in them stays right.
+        let text = text.replace("S1 [open]", "**x**");
+        assert_eq!(open(&text).wrong, []);
     }
 }
 
@@ -141,18 +165,26 @@ fn a_point_of_another_form_is_named_in_the_groups_that_have_one() {
     assert_eq!(count, [1, 1, 1]);
 }
 
-/// The files of this repository and of the templates from before there were groups with a meaning.
+/// Files from before there were groups with a meaning. Those of this repository change with every click of its owner, so
+/// only their form is looked at.
 #[test]
 fn what_was_right_before_stays_right() {
     let own = open(include_str!("../../../../../factory/OPEN.md"));
     assert_eq!(own.wrong, []);
-    assert!(own.groups.iter().all(|g| !g.points.is_empty()));
     let own = rules(include_str!("../../../../../factory/BUILD-RULES.md"));
     assert_eq!(own.wrong, []);
-    assert!(own.rules.len() >= 16);
-    assert_eq!(own.rules[9].group.as_deref(), Some("Tests"));
-    let before = "# Open\n\nWords.\n\n## For the next wave\n\n## Later\n- a\n\n  b\n```\n## no\n```\n\n## Waiting for the owner\n";
-    assert_eq!(open(before).wrong, []);
+    let before = "# Open\n\nWords.\n\n## For the next wave\n\n- Whether it holds, since\n  2026-12-24: `cat x` must say so.\n\
+                  - Two of one name.\n\n## Later\n- a\n\n  b\n```\n## no\n```\n\n## Waiting for the owner\n\n- The first release.\n";
+    let read = open(before);
+    assert_eq!(read.wrong, []);
+    let count: Vec<usize> = read.groups.iter().map(|g| g.points.len()).collect();
+    assert_eq!(count, [2, 1, 1]);
+    let before = "# Build rules\n\nWords.\n\n**Code**\n\n1. **Search before you write.** Look\n   through it. *Why: x.*\n\
+                  2. **Every `unsafe` block\n   is small** and says why.\n\n**Tests**\n\n3. **Every part has a test,** and its name says so.\n";
+    let read = rules(before);
+    assert_eq!(read.wrong, []);
+    let groups: Vec<Option<&str>> = read.rules.iter().map(|r| r.group.as_deref()).collect();
+    assert_eq!(groups, [Some("Code"), Some("Code"), Some("Tests")]);
 }
 
 #[test]
@@ -169,4 +201,21 @@ fn a_rule_has_a_group_a_core_and_a_text() {
     assert_eq!(two.text, "**Lazy.** It goes\non here.");
     assert_eq!(three.group.as_deref(), Some("Tests"));
     assert_eq!(three.text, "**All**\n**Not** a group.");
+}
+
+/// Written by hand, the number can be anything.
+#[test]
+fn a_rule_with_the_greatest_number_is_none() {
+    for number in [usize::MAX.to_string(), format!("{}0", usize::MAX)] {
+        let read = rules(&format!("1. **a**\n{number}. **b**\n2. **c**\n"));
+        assert_eq!((read.rules.len(), read.wrong.len()), (2, 0));
+    }
+    let text = format!("{}. **a**\n1. **b**\n", usize::MAX - 1);
+    assert_eq!(lines(&rules(&text).wrong), [1, 2]);
+    let proposed = "## Proposed build rules\n- **c**\n";
+    let last = format!("{}. **a**\n", usize::MAX - 1);
+    assert!(matches!(
+        take_up(proposed, 2, &last),
+        Err(Refusal::Unfit(_))
+    ));
 }

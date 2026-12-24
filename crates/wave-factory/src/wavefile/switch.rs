@@ -2,8 +2,8 @@
 
 use super::WaveFile;
 use crate::config::Size;
+use crate::json_text::{self, Object, elements, find, object, root};
 use serde_json::Value;
-use std::ops::Range;
 
 /// The new text of a wave file, and the lanes that changed: with a lane go those that come after it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,12 +55,10 @@ pub fn switch_lane(text: &str, id: &str, goes: bool) -> Result<SwitchedLanes, St
     let mut new = text.to_string();
     // From the last one on, so that the places of the others still hold.
     for i in lanes.iter().rev() {
-        let all = members(&new, start_of(&new)?)?;
-        let list = named(&all, "lanes").ok_or(ODD)?;
-        let entries = elements(&new, list.value.start)?;
-        let lane = members(&new, entries.get(*i).ok_or(ODD)?.start)?;
-        let value = (!goes).then_some("true");
-        new = with_member(&new, &lane, "off", value)?;
+        let list = find(&new, &root(&new)?, "lanes")?.ok_or(ODD)?;
+        let entries = elements(&new, list.start)?;
+        let lane = object(&new, *entries.get(*i).ok_or(ODD)?)?;
+        new = with_member(&new, &lane, "off", (!goes).then_some("true"))?;
         let lane = wanted["lanes"][*i].as_object_mut().ok_or(ODD)?;
         match goes {
             true => lane.remove("off"),
@@ -77,9 +75,8 @@ pub fn switch_lane(text: &str, id: &str, goes: bool) -> Result<SwitchedLanes, St
 pub fn switch_size(text: &str, size: Option<Size>) -> Result<String, String> {
     WaveFile::parse(text)?;
     let mut wanted: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let all = members(text, start_of(text)?)?;
     let word = size.map(|size| format!("\"{}\"", size.word()));
-    let new = with_member(text, &all, "size", word.as_deref())?;
+    let new = with_member(text, &root(text)?, "size", word.as_deref())?;
     let map = wanted.as_object_mut().ok_or(ODD)?;
     match size {
         Some(size) => map.insert("size".into(), size.word().into()),
@@ -101,121 +98,16 @@ fn proven(new: String, wanted: &Value) -> Result<String, String> {
     Ok(new)
 }
 
-/// Sets a member of an object, behind its others when it is new, or takes it out.
+/// Sets a member, or takes it out. A wave and a lane always have others, so that no usual look is needed.
 fn with_member(
     text: &str,
-    all: &[Member],
+    object: &Object,
     key: &str,
     value: Option<&str>,
 ) -> Result<String, String> {
-    let at = all.iter().position(|member| member.key == key);
-    let (range, new) = match (at, value) {
-        (None, None) => return Ok(text.into()),
-        (Some(at), Some(value)) => (all[at].value.clone(), value.to_string()),
-        (Some(0), None) => {
-            let next = all.get(1).ok_or(ODD)?;
-            (all[0].start..next.start, String::new())
-        }
-        (Some(at), None) => (all[at - 1].value.end..all[at].value.end, String::new()),
-        (None, Some(value)) => {
-            let [.., before, last] = all else {
-                return Err(ODD.into());
-            };
-            // The comma and the line break that stand between two others.
-            let between = &text[before.value.end..last.start];
-            let end = last.value.end;
-            (end..end, format!("{between}\"{key}\": {value}"))
-        }
-    };
-    Ok([&text[..range.start], &new, &text[range.end..]].concat())
-}
-
-/// One `"key": value` of an object.
-struct Member {
-    /// Where its key begins.
-    start: usize,
-    key: String,
-    value: Range<usize>,
-}
-
-fn named<'a>(all: &'a [Member], key: &str) -> Option<&'a Member> {
-    all.iter().find(|member| member.key == key)
-}
-
-// serde_json tells no places. The text below has passed it, so only its marks and strings have to be told apart here; what
-// is odd nevertheless ends as an error, never as a panic.
-
-fn start_of(text: &str) -> Result<usize, String> {
-    text.find('{').ok_or(ODD.into())
-}
-
-/// The members of the object that begins at this byte.
-fn members(text: &str, start: usize) -> Result<Vec<Member>, String> {
-    let parts = elements(text, start)?;
-    let mut all = Vec::new();
-    for part in parts {
-        let key_end = value_end(text, part.start).ok_or(ODD)?;
-        let key = serde_json::from_str(&text[part.start..key_end]).map_err(|_| ODD)?;
-        let rest = &text[key_end..part.end];
-        let behind = rest.trim_start().strip_prefix(':').ok_or(ODD)?.trim_start();
-        all.push(Member {
-            start: part.start,
-            key,
-            value: part.end - behind.len()..part.end,
-        });
-    }
-    Ok(all)
-}
-
-/// What stands between the commas of the list or object that begins at this byte, without the spaces around it.
-fn elements(text: &str, start: usize) -> Result<Vec<Range<usize>>, String> {
-    let bytes = text.as_bytes();
-    if !matches!(bytes.get(start), Some(b'{' | b'[')) {
-        return Err(ODD.into());
-    }
-    let mut all = Vec::new();
-    let mut from = start + 1;
-    let mut at = from;
-    loop {
-        match bytes.get(at).ok_or(ODD)? {
-            b',' | b'}' | b']' => {
-                let part = &text[from..at];
-                let lead = part.len() - part.trim_start().len();
-                if !part.trim().is_empty() {
-                    all.push(from + lead..from + part.trim_end().len());
-                }
-                if bytes[at] != b',' {
-                    return Ok(all);
-                }
-                at += 1;
-                from = at;
-            }
-            b'"' | b'{' | b'[' => at = value_end(text, at).ok_or(ODD)?,
-            _ => at += 1,
-        }
-    }
-}
-
-/// The end of the string, object or list that begins at this byte.
-fn value_end(text: &str, start: usize) -> Option<usize> {
-    let bytes = text.as_bytes();
-    let (mut at, mut depth) = (start, 0);
-    loop {
-        match bytes.get(at)? {
-            b'"' => {
-                at += 1;
-                while *bytes.get(at)? != b'"' {
-                    at += if bytes[at] == b'\\' { 2 } else { 1 };
-                }
-            }
-            b'{' | b'[' => depth += 1,
-            b'}' | b']' => depth -= 1,
-            _ => {}
-        }
-        at += 1;
-        if depth <= 0 {
-            return Some(at);
-        }
+    match value {
+        Some(value) => json_text::set(text, object, key, value, ("", "")),
+        None => json_text::remove(text, object, key),
     }
 }
 

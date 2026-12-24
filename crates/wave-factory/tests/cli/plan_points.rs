@@ -57,6 +57,25 @@ fn a_lane_gets_the_texts_of_its_points() {
     assert_eq!(serde_json::from_str::<Value>(&stored).unwrap(), args);
 }
 
+/// A lane's worktree holds the file as it was when the lane began, or not at all.
+#[test]
+fn the_points_come_from_the_main_checkout() {
+    let w = world();
+    w.run(&["worktree", "add", "PA", "000-before", "main"])
+        .expect(0, &[]);
+    let folder = w.worktree("000-before", "PA");
+    assert!(!folder.join("factory/SPEC.md").exists());
+    let wave = wave_file(WAVE, "small", vec![building("PA", "src/", &["S1"])]);
+    let file = w.root.join("wave.json");
+    crate::harness::write(&file, &wave.to_string());
+    let plan = || w.run_in(&folder, &["plan", file.to_str().unwrap()]);
+    plan().expect(0, &["builds S1"]);
+    // An old copy in which the point is still fixed does not count.
+    crate::harness::write(&folder.join("factory/SPEC.md"), SPEC);
+    w.write("factory/SPEC.md", &SPEC.replace("S1 [fixed", "S1 [open"));
+    plan().expect(1, &["S1, which is open"]);
+}
+
 #[test]
 fn a_wave_that_would_build_an_open_or_unknown_point_does_not_start() {
     let w = world();

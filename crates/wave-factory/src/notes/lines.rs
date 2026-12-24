@@ -52,8 +52,19 @@ impl<'a> Line<'a> {
 }
 
 pub fn scan(text: &str) -> Vec<Line<'_>> {
+    scanned(text).0
+}
+
+/// The comment or block of code that is never closed. Nobody can tell what stands behind it.
+pub fn unclosed(text: &str) -> Option<Wrong> {
+    scanned(text).1
+}
+
+fn scanned(text: &str) -> (Vec<Line<'_>>, Option<Wrong>) {
     // The mark that closes the block of code, and whether the block that is open was set in.
     let (mut fence, mut in_comment, mut is_block_set_in) = (None, false, false);
+    // The line that began the last comment or block.
+    let mut opened = 0;
     // The mark that some editors put before the first line is no part of it.
     let marked = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut start = text.len() - marked.len();
@@ -90,6 +101,7 @@ pub fn scan(text: &str) -> Vec<Line<'_>> {
         };
         if !is_inside {
             is_block_set_in = is_set_in;
+            opened = i + 1;
         }
         lines.push(Line {
             n: i + 1,
@@ -101,7 +113,16 @@ pub fn scan(text: &str) -> Vec<Line<'_>> {
         });
         start += whole.len();
     }
-    lines
+    let what = match (in_comment, fence) {
+        (true, _) => Some("comment"),
+        (_, Some(_)) => Some("block of code"),
+        _ => None,
+    };
+    let never = what.map(|what| {
+        let what = format!("this {what} is never closed, so nothing behind it can be read");
+        wrong(opened, what)
+    });
+    (lines, never)
 }
 
 /// The line end that a new line below these gets: that of the nearest one.

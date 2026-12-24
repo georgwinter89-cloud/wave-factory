@@ -15,11 +15,12 @@ pub fn core(lines: &[Line], span: Span, rest: &str) -> Option<String> {
     Some(core.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
-/// The number that a rule's first line begins with, and what stands behind it.
+/// The number that a rule's first line begins with, and what stands behind it. There is always a next number.
 pub fn ruled<'a>(line: &Line<'a>) -> Option<(usize, &'a str)> {
     let (number, rest) = line.text().split_once(". ")?;
     let is_number = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
-    Some((is_number.then(|| number.parse().ok())??, rest))
+    let number = is_number.then(|| number.parse().ok())??;
+    (number < usize::MAX).then_some((number, rest))
 }
 
 /// A line in bold and nothing else: the rules below it are a group.
