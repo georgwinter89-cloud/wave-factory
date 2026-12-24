@@ -205,7 +205,7 @@ test('of runs without names the newest one counts, in whatever order they come',
 })
 
 test('a run that says whether it is complete makes up for a crash only when it is, and only a later one', async () => {
-  const crashed = runOf({ exit: 134, passed: 5, ignored: 0, complete: false, running: [] })
+  const crashed = runOf({ exit: 134, passed: 5, ignored: 0, complete: false, total: 48, running: [] })
   const after = (over) => runOf({ start: 1900, ignored: 0, whole: true, passed: 3, running: [], ...over })
   const tests = [testOf(1, { name: 'a_good', runs: 1 })]
   const first = async (...runs) => { const p = await opened({ runs, tests }); return p.names()[0] }
@@ -213,8 +213,14 @@ test('a run that says whether it is complete makes up for a crash only when it i
   assert.match(await first(crashed, after({ complete: true })), /^nested ran to its end: 3 green/)
   assert.match(await first(crashed, after({ complete: false, passed: 9 })), /ended early/, 'more tests, but not all of them')
   assert.match(await first(crashed, after({ complete: true, whole: false, passed: 1 })), /ended early/, 'one chosen test is no proof for the others')
-  assert.match(await first(crashed, after({ complete: true, whole: false, passed: 6 })), /ran to its end/)
+  assert.match(await first(crashed, after({ complete: true, whole: false, passed: 6 })), /ended early/, 'further than the crash, but 42 were never seen')
+  assert.match(await first(crashed, after({ complete: true, whole: false, passed: 48 })), /ran to its end/)
+  assert.match(await first({ ...crashed, total: 1, passed: 0 }, after({ complete: true, whole: false, passed: 1 })), /ran to its end/, 'the one that crashed, once more')
   assert.match(await first(crashed, after({ complete: true, start: 1400 })), /ended early/, 'it came before the crash')
+  // A quiet run names no tests, neither the one that crashed nor the one that got through.
+  const quiet = { names: false, passed: null, failed: null, ignored: null }
+  assert.match(await first({ ...crashed, ...quiet }, after({ complete: true, whole: false, passed: 1 })), /^nested ended early/)
+  assert.match(await first({ ...crashed, ...quiet }, after({ complete: true, names: false })), /^nested only counted: 3 green/)
   // Nobody knows it: the comparison.
   assert.match(await first(crashed, after({ complete: null })), /ended early/)
   assert.match(await first(crashed, after({ complete: null, passed: 5 })), /ran to its end: 5 green/)

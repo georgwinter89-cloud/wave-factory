@@ -27,8 +27,9 @@ const testsFall = () => WB.falls(TEST_SORTS, T.sort);
 const testKey = (t) => [t.crate, t.target, t.name].join('|');
 
 // Whether a crash or a kill ended the program. The test that ran then has no result, so no test of the run need be red: only
-// the exit code tells. A test program that comes to its end has 0, or 101 when tests failed.
-const endedEarly = (r) => r.names && r.exit !== 0 && !(r.exit === 101 && r.failed);
+// the exit code tells. A test program that comes to its end has 0, or 101 when tests failed. A run without names can be of a
+// program with exit codes of its own, unless the server knows that tests are missing.
+const endedEarly = (r) => (r.names || r.complete === false) && r.exit !== 0 && !(r.exit === 101 && r.failed);
 
 // How many tests a run told of.
 const ranOf = (r) => (r.passed || 0) + (r.failed || 0) + (r.ignored || 0);
@@ -39,16 +40,18 @@ const ranOf = (r) => (r.passed || 0) + (r.failed || 0) + (r.ignored || 0);
 function tellingRuns(all) {
   const early = all.filter(endedEarly);
   if (!early.length) return all.filter((r) => !r.names);
-  const got = Math.max(...early.map(ranOf));
-  return all.filter((r) => r.exit !== 0 || gotThrough(r, got));
+  return all.filter((r) => r.exit !== 0 || gotThrough(r, early));
 }
 
-// Whether a good run got further than those that ended early, which had `got` tests. `complete` says whether every test that
-// the program announced has a result. A run of chosen tests announces those alone: it proves something only with more tests than
-// the others had. Where nobody knows it, a whole run with as many tests counts, for a program can also crash behind its last one.
-function gotThrough(r, got) {
+// Whether a good run makes up for those that ended early. `complete` says whether every test that the program announced has a
+// result. A run of chosen tests announces those alone: it counts only when they are as many as the others had announced. Where
+// nobody knows it, a run has to get further than they did, or as far when it is a whole one, for a program can also crash
+// behind its last test.
+function gotThrough(r, early) {
   if (r.complete === false) return false;
-  return ranOf(r) > got || (r.whole && (r.complete === true || ranOf(r) >= Math.max(1, got)));
+  if (r.complete === true) return r.whole || ranOf(r) >= Math.max(...early.map((e) => (e.total == null ? ranOf(e) + 1 : e.total)));
+  const got = Math.max(...early.map(ranOf));
+  return ranOf(r) > got || (r.whole && ranOf(r) >= Math.max(1, got));
 }
 
 // One row for each test program that has such runs.
