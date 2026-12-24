@@ -22,12 +22,13 @@ const ranOf = (r) => (r.passed || 0) + (r.failed || 0) + (r.ignored || 0);
 
 // The runs of one program that say more than their tests by name do: those whose output held no names, so that the tests are
 // only counted, and all of a program that ended early once, but for the good ones that got no further than it did then. They
-// make up for nothing: a run of a single test starts every program of the crate, and most of them have no test to run.
+// make up for nothing: a run of a single test starts every program of the crate, and most of them have no test to run. A whole
+// run with as many tests does: a program can also crash behind its last test.
 function tellingRuns(all) {
   const early = all.filter(endedEarly);
   if (!early.length) return all.filter((r) => !r.names);
   const got = Math.max(...early.map(ranOf));
-  return all.filter((r) => r.exit !== 0 || ranOf(r) > got);
+  return all.filter((r) => r.exit !== 0 || ranOf(r) > got || (r.whole && ranOf(r) >= Math.max(1, got)));
 }
 
 // One row for each test program that has such runs.

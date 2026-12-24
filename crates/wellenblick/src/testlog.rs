@@ -35,6 +35,8 @@ struct Record {
     krate: String,
     #[serde(default)]
     target: String,
+    #[serde(default)]
+    args: Vec<String>,
     start: i64,
     end: Option<i64>,
     exit: Option<i64>,
@@ -79,6 +81,8 @@ struct Run {
     failed: Option<u64>,
     ignored: Option<u64>,
     names: bool,
+    /// Without arguments, so that every test of the program ran.
+    whole: bool,
 }
 
 /// One test over all its runs, with its latest outcome.
@@ -207,6 +211,7 @@ impl Log {
             failed: r.failed,
             ignored: r.ignored,
             names: r.names,
+            whole: r.args.is_empty(),
         });
         true
     }

@@ -93,7 +93,7 @@ fn each_test_is_there_once_with_its_latest_outcome() {
         v["runs"][0],
         json!({ "agent": null, "who": "build PA", "start": T0 + 10_000, "end": T0 + 10_500, "commit": "abc1234",
                 "dirty": true, "crate": "store", "target": "lib", "exit": 101, "passed": 0, "failed": 1, "ignored": 0,
-                "names": true })
+                "names": true, "whole": false })
     );
     let tests = v["tests"].as_array().unwrap();
     assert_eq!(tests.len(), 3);
@@ -189,7 +189,17 @@ fn a_run_belongs_to_the_agent_that_worked_then() {
             &record(n, who, &[("finds", "ok", "")]).to_string(),
         );
     }
-    let (v, _) = f.look(&r.red, &all);
+    let mut alone = record(40, "build PA", &[("only_here", "ok", "")]);
+    alone["args"] = json!([]);
+    f.write("40.json", &alone.to_string());
+    let (mut v, _) = f.look(&r.red, &all);
+    // A test names the agent of its own latest run.
+    let test = v["tests"].as_array_mut().unwrap().pop().unwrap();
+    let run = v["runs"].as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(
+        (&test["name"], &test["agent"], &run["whole"]),
+        (&json!("only_here"), &json!("a2"), &json!(true))
+    );
     let ids: Vec<&Value> = v["runs"]
         .as_array()
         .unwrap()

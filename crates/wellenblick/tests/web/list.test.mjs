@@ -186,6 +186,13 @@ test('a program that crashed is red although none of its tests is, until a run g
   assert.equal(still.names().length, 1)
   const whole = await opened({ runs: [five, none, six, runOf({ start: 2000, passed: 0, ignored: 0 })], tests })
   assert.deepEqual(whole.names(), ['nested ran to its end: 6 green, 0 red', 'a_good'])
+  // A crash behind the last test: the whole program has no more tests than it told of then. A selection proves nothing.
+  for (const [over, green] of [[{ passed: 5, whole: true }, true], [{ passed: 5 }, false], [{ passed: 0, whole: true }, false]]) {
+    const again = await opened({ runs: [five, runOf({ start: 1900, ignored: 0, ...over })], tests })
+    assert.match(again.names()[0], green ? /ran to its end: 5 green/ : /ended early with exit code 134/)
+  }
+  const nothing = await opened({ runs: [runOf({ exit: 134, passed: 0, ignored: 0 }), runOf({ start: 1900, passed: 0, ignored: 0, whole: true })], tests })
+  assert.match(nothing.names()[0], /ended early with exit code 134/)
   // Tests that failed one by one say all there is to say.
   const failed = await opened({ runs: [runOf({ exit: 101, passed: 1, failed: 1 })], tests: [testOf(1, { outcome: 'failed' })] })
   assert.equal(failed.names().length, 1)
