@@ -4,7 +4,7 @@ use super::changes::{Difference, differences};
 use super::wave::{Building, Wave, building, wave};
 use super::{Desk, LINE, Note, Now, State, Texts, mark};
 use serde::Serialize;
-use wave_factory::notes::{self, GroupKind, OpenPoint, Point, Rule, Tried, Wrong};
+use wave_factory::notes::{self, GroupKind, OpenPoint, Place, Point, Rule, Tried, Wrong};
 
 #[derive(Serialize)]
 pub struct Answer {
@@ -85,16 +85,9 @@ struct RuleInfo {
     mark: String,
 }
 
-pub fn point_mark(text: &str, point: &Point) -> String {
-    mark(&text[point.place.bytes.clone()])
-}
-
-pub fn entry_mark(text: &str, point: &OpenPoint) -> String {
-    mark(&text[point.place.bytes.clone()])
-}
-
-pub fn rule_mark(text: &str, rule: &Rule) -> String {
-    mark(&text[rule.place.bytes.clone()])
+/// The mark of the entry that stands at this place of a note's text.
+pub fn place_mark(text: &str, place: &Place) -> String {
+    mark(&text[place.bytes.clone()])
 }
 
 /// The page's word for a group.
@@ -157,11 +150,11 @@ impl Desk<'_> {
                 rules: rules.rules.iter().map(|r| self.rule(text, r)).collect(),
             }
         });
-        let wave = wave(self, texts, &mut wrong);
+        let (wave, own) = wave(self, texts, &mut wrong).unzip();
         let building = building(self, &now, &mut wrong);
         let why_not = self.why_not(&now);
         Answer {
-            changes: differences(self, &now.texts, &committed),
+            changes: differences(self, &now.texts, &committed, own),
             spec,
             open,
             rules,
@@ -189,7 +182,7 @@ impl Desk<'_> {
             built: p.built,
             question: p.is_question(),
             answer: p.answer.as_ref().map(|a| self.given(a)),
-            mark: point_mark(text, p),
+            mark: place_mark(text, &p.place),
         }
     }
 
@@ -198,7 +191,7 @@ impl Desk<'_> {
         let tried = p.tried.as_ref().map(state);
         Entry {
             text: shown(&p.text),
-            mark: entry_mark(text, p),
+            mark: place_mark(text, &p.place),
             options: p.options.iter().map(shown).collect(),
             answer: p.answer.as_ref().map(|a| self.given(a)),
             state: tried.map(|(state, _)| state),
@@ -215,7 +208,7 @@ impl Desk<'_> {
             group: r.group.as_ref().map(|g| self.red.redact(g)),
             core: self.red.text(&r.core),
             text: self.red.text(&r.text),
-            mark: rule_mark(text, r),
+            mark: place_mark(text, &r.place),
         }
     }
 }

@@ -2,12 +2,13 @@
 //! An entry is known by what no switch changes: its number, or its text. Where two look alike, nobody can say which one
 //! was which, and neither is told of.
 
-use super::answer::{Given, entry_mark, kind, point_mark, rule_mark, state};
+use super::answer::{Given, kind, place_mark, state};
 use super::wave::wave_mark;
 use super::{Change, Desk, Later, Note, State, Texts};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
+use wave_factory::config::Size;
 use wave_factory::notes::{self, Answer, GroupKind, OpenPoint};
 use wave_factory::wavefile::{LaneEntry, WaveFile};
 
@@ -68,13 +69,14 @@ impl Values {
 
     fn told(
         self,
+        desk: &Desk,
         note: Note,
         kind: &'static str,
         text: String,
         undo: Change,
     ) -> Option<Difference> {
         (!self.from.is_empty()).then(|| Difference {
-            file: note.path(),
+            file: desk.red.redact(&note.path()),
             kind,
             text,
             from: self.from,
@@ -84,11 +86,14 @@ impl Values {
     }
 }
 
-pub fn differences(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
+/// `own` is the size of a wave whose file names none; None without a wave.
+pub fn differences(desk: &Desk, now: &Texts, then: &Texts, own: Option<Size>) -> Vec<Difference> {
     let mut all = spec(desk, now, then);
     all.extend(points(desk, now, then));
     all.extend(rules(desk, now, then));
-    all.extend(wave(desk, now, then));
+    if let Some(own) = own {
+        all.extend(wave(desk, now, then, own));
+    }
     all
 }
 
@@ -108,11 +113,11 @@ fn spec(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
         values.put("fixed", old.fixed != p.fixed, old.fixed, p.fixed);
         answers(desk, &mut values, old.answer.as_ref(), p.answer.as_ref());
         let undo = Change::Spec {
-            mark: point_mark(text, p),
+            mark: place_mark(text, &p.place),
             fixed: old.fixed,
             answer: old.answer.as_ref().map(|a| desk.red.text(&a.text)),
         };
-        values.told(Note::Spec, "spec", desk.red.text(&p.text), undo)
+        values.told(desk, Note::Spec, "spec", desk.red.text(&p.text), undo)
     });
     each.collect()
 }
@@ -141,7 +146,7 @@ fn points(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
         let key = p.text.as_str();
         let (group, _) = entry(&all, &key).filter(|(_, own)| own.place == p.place)?;
         let (was, old) = entry(&old, &key)?;
-        let mark = entry_mark(text, p);
+        let mark = place_mark(text, &p.place);
         let mut values = Values::default();
         let (name, undo) = match (was, group) {
             (GroupKind::Next | GroupKind::Later, GroupKind::Next | GroupKind::Later) => {
@@ -168,7 +173,7 @@ fn points(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
             }
             _ => return None,
         };
-        values.told(Note::Open, name, desk.red.text(&p.text), undo)
+        values.told(desk, Note::Open, name, desk.red.text(&p.text), undo)
     });
     each.collect()
 }
@@ -185,11 +190,11 @@ fn all_rules(texts: &Texts) -> Option<Known<String, RulePlace>> {
     let (open, rules) = (notes::open(open_text), notes::rules(rules_text));
     let proposed = open.groups.into_iter().flat_map(|g| g.points);
     let proposed = proposed.filter(|p| p.core.is_some()).map(|p| {
-        let mark = entry_mark(open_text, &p);
+        let mark = place_mark(open_text, &p.place);
         (p.text, RulePlace { holds: false, mark })
     });
     let held = rules.rules.into_iter().map(|r| {
-        let mark = rule_mark(rules_text, &r);
+        let mark = place_mark(rules_text, &r.place);
         (r.text, RulePlace { holds: true, mark })
     });
     Some(known(proposed.chain(held)))
@@ -208,12 +213,12 @@ fn rules(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
             mark: rule.mark.clone(),
             holds: old.holds,
         };
-        values.told(note, "rule", desk.red.text(text), undo)
+        values.told(desk, note, "rule", desk.red.text(text), undo)
     });
     each.collect()
 }
 
-fn wave(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
+fn wave(desk: &Desk, now: &Texts, then: &Texts, own: Size) -> Vec<Difference> {
     let (Some((name, text)), Some((_, old))) = (&now.wave, &then.wave) else {
         return Vec::new();
     };
@@ -222,6 +227,8 @@ fn wave(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
     };
     let note = || Note::Wave(name.clone());
     let mark = wave_mark(&wave);
+    // A click names the wave and the lane as the page knows them.
+    let shown = desk.red.redact(&wave.wave);
     let of = |wave: &WaveFile| -> Known<String, LaneEntry> {
         known(wave.lanes.iter().map(|l| (l.id.clone(), l.clone())))
     };
@@ -234,33 +241,25 @@ fn wave(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
         let mut values = Values::default();
         values.put("in", old.off != lane.off, !old.off, !lane.off);
         let undo = Change::Lane {
-            wave: wave.wave.clone(),
+            wave: shown.clone(),
             mark: mark.clone(),
-            id: lane.id.clone(),
+            id: desk.red.redact(&lane.id),
             is_in: !old.off,
         };
         let text = desk.red.redact(&format!("{} {}", lane.id, lane.title));
-        all.extend(values.told(note(), "lane", text, undo));
+        all.extend(values.told(desk, note(), "lane", text, undo));
     }
-    let own = || {
-        desk.computer
-            .look(&WaveFile {
-                size: None,
-                ..wave.clone()
-            })
-            .size
-    };
     if old.size != wave.size {
         // A file without a size has the project's own.
-        let [before, after] = [old.size, wave.size].map(|size| size.unwrap_or_else(own));
+        let [before, after] = [old.size, wave.size].map(|size| size.unwrap_or(own));
         let mut values = Values::default();
         values.put("size", before != after, before, after);
         let undo = Change::Size {
-            wave: wave.wave.clone(),
+            wave: shown,
             mark,
             size: old.size,
         };
-        all.extend(values.told(note(), "size", String::new(), undo));
+        all.extend(values.told(desk, note(), "size", String::new(), undo));
     }
     all
 }

@@ -51,7 +51,8 @@ pub fn wave_mark(wave: &WaveFile) -> String {
     mark((&wave.wave, wave.size.map(Size::word), lanes))
 }
 
-pub fn wave(desk: &Desk, texts: &Texts, wrong: &mut Vec<String>) -> Option<Wave> {
+/// The wave for the page, and the size that holds where its file names none.
+pub fn wave(desk: &Desk, texts: &Texts, wrong: &mut Vec<String>) -> Option<(Wave, Size)> {
     let (name, text) = texts.wave.as_ref()?;
     let file = Note::Wave(name.clone()).path();
     let wave = WaveFile::parse(text)
@@ -71,9 +72,9 @@ pub fn wave(desk: &Desk, texts: &Texts, wrong: &mut Vec<String>) -> Option<Wave>
         is_in: !l.off,
         spec: l.spec.iter().map(shown).collect(),
     };
-    Some(Wave {
+    let wave = Wave {
         name: shown(&wave.wave),
-        file,
+        file: shown(&file),
         mark: wave_mark(&wave),
         size: looked.size,
         lanes: wave.lanes.iter().map(lane).collect(),
@@ -84,7 +85,8 @@ pub fn wave(desk: &Desk, texts: &Texts, wrong: &mut Vec<String>) -> Option<Wave>
         },
         blocked_by: looked.blocked_by.iter().map(shown).collect(),
         problems: looked.problems.iter().map(|p| desk.red.text(p)).collect(),
-    })
+    };
+    Some((wave, looked.own))
 }
 
 pub fn building(desk: &Desk, now: &Now, wrong: &mut Vec<String>) -> Option<Building> {

@@ -9,6 +9,7 @@ const MANIFESTS: usize = 300;
 pub struct Crate {
     /// Its folder from the checkout on, empty for the checkout itself.
     pub folder: String,
+    name: String,
     manifest: Table,
 }
 
@@ -18,10 +19,11 @@ pub fn named(state: &State, name: &str) -> Vec<Crate> {
     let all = state.files().filter(is_manifest).take(MANIFESTS);
     all.filter_map(|path| {
         let manifest: Table = state.text(path)?.0.parse().ok()?;
-        let its = manifest.get("package")?.get("name")?.as_str()?;
+        let its = manifest.get("package")?.get("name")?.as_str()?.to_string();
         let folder = path.strip_suffix("Cargo.toml")?.trim_end_matches('/');
         (name.is_empty() || its == name).then(|| Crate {
             folder: folder.into(),
+            name: its,
             manifest,
         })
     })
@@ -60,12 +62,6 @@ const KINDS: [(&str, &str); 4] = [
 ];
 
 impl Crate {
-    fn name(&self) -> &str {
-        let package = self.manifest.get("package");
-        let name = package.and_then(|p| p.get("name")).and_then(Value::as_str);
-        name.unwrap_or("")
-    }
-
     /// The first file of every program with this name. The library and a program can have the same one, and nothing in a
     /// record tells them apart.
     pub fn roots(&self, state: &State, target: &str) -> Vec<String> {
@@ -81,7 +77,7 @@ impl Crate {
         };
         let lib = self.manifest.get("lib");
         let lib_name = lib.and_then(|l| word(l, "name"));
-        if is_it(lib_name.as_deref().unwrap_or(self.name())) {
+        if is_it(lib_name.as_deref().unwrap_or(&self.name)) {
             let path = lib.and_then(|l| word(l, "path"));
             add(&[path.unwrap_or_else(|| "src/lib.rs".into())]);
         }
@@ -91,7 +87,7 @@ impl Crate {
                     format!("{folder}/{name}.rs"),
                     format!("{folder}/{name}/main.rs"),
                 ];
-                let main = (kind == "bin" && name == self.name()).then(|| "src/main.rs".into());
+                let main = (kind == "bin" && name == self.name).then(|| "src/main.rs".into());
                 main.into_iter().chain(own).collect::<Vec<String>>()
             };
             let listed = self.manifest.get(kind).and_then(Value::as_array);
@@ -111,7 +107,7 @@ impl Crate {
                 let own: Vec<String> = own.into_iter().filter(|p| !names_path(p)).collect();
                 add(&own);
             }
-            if kind == "bin" && is_it(self.name()) && !names_path(&"src/main.rs".into()) {
+            if kind == "bin" && is_it(&self.name) && !names_path(&"src/main.rs".into()) {
                 add(&["src/main.rs".into()]);
             }
         }

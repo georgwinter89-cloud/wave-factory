@@ -3,9 +3,8 @@
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Item {
-    /// The modules of this file around it.
-    pub inside: Vec<String>,
-    pub name: String,
+    /// How many modules of this file are around it.
+    pub deep: usize,
     pub what: What,
 }
 
@@ -27,24 +26,29 @@ enum Token {
 
 /// What a bracket has opened.
 enum Open {
-    Module(String),
-    Function { at: usize },
+    /// One on the way to what is looked for.
+    Module,
+    Function {
+        at: usize,
+    },
     Other,
 }
 
-pub fn items(text: &str) -> Vec<Item> {
+/// The functions with this path and the modules on the way to it that lie in files of their own. `wanted` is
+/// `["parse", "tests", "finds"]`. Nothing else is kept, because a file can hold any number of them, as deep as it likes.
+pub fn items(text: &str, wanted: &[&str]) -> Vec<Item> {
     let tokens = tokens(text);
     let mut found: Vec<Item> = Vec::new();
     let mut open: Vec<Open> = Vec::new();
     // The line and the path of the attributes above the next item.
     let (mut first, mut path) = (None, None);
     // The function whose body comes next, and the brackets around it.
-    let mut body: Option<(usize, usize)> = None;
+    let mut body: Option<(Option<usize>, usize)> = None;
     let mut i = 0;
     while let Some((token, line)) = tokens.get(i) {
         let next = tokens.get(i + 1).map(|(t, _)| t);
         i += 1;
-        let is_item = open.iter().all(|o| matches!(o, Open::Module(_))) && body.is_none();
+        let is_item = open.iter().all(|o| matches!(o, Open::Module)) && body.is_none();
         match token {
             Token::Sign('#') if is_item && next == Some(&Token::Sign('[')) => {
                 let end = i + closing(&tokens[i..]);
@@ -56,28 +60,34 @@ pub fn items(text: &str) -> Vec<Item> {
                 let Some(Token::Word(name)) = next else {
                     continue;
                 };
-                let inside = open.iter().filter_map(|o| match o {
-                    Open::Module(name) => Some(name.clone()),
-                    _ => None,
-                });
-                let mut add = |what| {
-                    found.push(Item {
-                        inside: inside.clone().collect(),
-                        name: name.clone(),
-                        what,
-                    });
-                };
+                // Only modules on the way are open here, so what is around this one is right.
+                let deep = open.len();
+                let is_it = wanted.get(deep) == Some(&name.as_str());
+                let is_last = deep + 1 == wanted.len();
+                let on_the_way = is_it && !is_last;
                 i += 1;
                 if word == "fn" {
                     let first = first.take().unwrap_or(*line);
-                    add(What::Function { first, last: *line });
-                    body = Some((found.len() - 1, open.len()));
+                    let at = (is_it && is_last).then_some(found.len());
+                    if at.is_some() {
+                        let what = What::Function { first, last: *line };
+                        found.push(Item { deep, what });
+                    }
+                    body = Some((at, deep));
                 } else if tokens.get(i).is_some_and(|(t, _)| *t == Token::Sign('{')) {
-                    open.push(Open::Module(name.clone()));
+                    open.push(if on_the_way {
+                        Open::Module
+                    } else {
+                        Open::Other
+                    });
                     (first, path) = (None, None);
                     i += 1;
                 } else {
-                    add(What::Module { path: path.take() });
+                    let path = path.take();
+                    if on_the_way {
+                        let what = What::Module { path };
+                        found.push(Item { deep, what });
+                    }
                 }
             }
             Token::Sign(sign @ ('{' | '(' | '[')) => {
@@ -85,7 +95,8 @@ pub fn items(text: &str) -> Vec<Item> {
                 if *sign == '{' {
                     (first, path) = (None, None);
                 }
-                open.push(starts.map_or(Open::Other, |(at, _)| Open::Function { at }));
+                let at = starts.and_then(|(at, _)| at);
+                open.push(at.map_or(Open::Other, |at| Open::Function { at }));
             }
             Token::Sign(sign @ ('}' | ')' | ']')) => {
                 if let Some(Open::Function { at }) = open.pop()

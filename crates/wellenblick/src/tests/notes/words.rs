@@ -92,6 +92,31 @@ fn a_hidden_entry_can_be_switched_and_taken_back() {
             .text(&Note::Open)
             .contains("): that of internal-12\n")
     );
+    // The same text is known twice: from the last commit and from an option or the entry as it is now.
+    let open = OPEN
+        .replace(
+            "internal-12\n",
+            "internal-12\n  Answer (2026-01-02): that of internal-12\n",
+        )
+        .replace("Says: it stays", "Says: with the key: F5 it stays");
+    let page = Page::new(Trouble::default(), &[("factory/OPEN.md", &open)]);
+    let v =
+        page.click(&json!({ "do": "answer", "mark": page.mark("Which font?"), "text": "Sans" }));
+    let undo = &v["changes"][0]["undo"];
+    assert_eq!(undo["text"], "that of •••");
+    page.click(undo);
+    assert_eq!(page.c.text(&Note::Open), open);
+    let says = "with the key: ••• it stays";
+    let v = page.click(
+        &json!({ "do": "try", "mark": page.mark("Delete"), "state": "works", "says": says }),
+    );
+    assert!(
+        page.c
+            .text(&Note::Open)
+            .contains("Says: with the key: F5 it stays")
+    );
+    page.click(&v["changes"][0]["undo"]);
+    assert_eq!(page.c.text(&Note::Open), open);
     // Two that look the same: nobody can say which one is meant.
     let open = OPEN.replace("Sans | Serif", "that of internal-7 | Serif");
     let page = Page::new(Trouble::default(), &[("factory/OPEN.md", &open)]);

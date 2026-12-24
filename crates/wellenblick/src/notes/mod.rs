@@ -70,6 +70,8 @@ pub enum Unwritten {
 pub struct Looked {
     /// The file's, or the project's own.
     pub size: Size,
+    /// The project's own, which holds where the file names none.
+    pub own: Size,
     /// How many lenses of its own the project has.
     pub lenses: usize,
     /// The open points that lanes which are in would build.

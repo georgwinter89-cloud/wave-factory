@@ -5,12 +5,13 @@ use super::*;
 use crate::computer::Computer;
 use crate::computer::Here;
 use crate::notes::{Places, Stage, Unwritten};
+use crate::settings::file::Ready;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use wave_factory::wavefile::WaveFile;
 
-fn here(d: &Disk) -> Here {
+pub fn here(d: &Disk) -> Here {
     Here {
         places: Places::of(&d.project()),
     }
@@ -26,7 +27,7 @@ fn disk() -> Disk {
     d
 }
 
-fn commit(d: &Disk) {
+pub fn commit(d: &Disk) {
     git(&d.root(), &["add", "."]);
     git(&d.root(), &["commit", "-q", "-m", "Work"]);
 }
@@ -59,6 +60,52 @@ fn a_note_is_replaced_behind_its_link_with_its_mode() {
 
     fs::set_permissions(&real, Permissions::from_mode(0o444)).unwrap();
     assert!(!here.can_write_note(&Note::Spec));
+}
+
+/// Git has of a link only where it leads. What is switched behind one is told all the same, and has its way back.
+#[test]
+fn the_last_commit_is_read_behind_a_link() {
+    let d = disk();
+    let docs = d.root().join("docs");
+    fs::rename(d.root().join("factory"), &docs).unwrap();
+    let linked = |link: &str, target: &str| {
+        symlink(target, d.root().join(link)).unwrap();
+        commit(&d);
+        assert_eq!(here(&d).committed(&Note::Spec).as_deref(), Some(SPEC));
+        let new = SPEC.replace("S2 [open]", "S2 [fixed]");
+        here(&d).write_note(&Note::Spec, SPEC, &new).unwrap();
+        let changes = &state(&d)["changes"];
+        let undo = &changes[0]["undo"];
+        assert_eq!(
+            (&undo["do"], &undo["fixed"]),
+            (&json!("spec"), &json!(false))
+        );
+        assert_eq!(changes.as_array().unwrap().len(), 1);
+        here(&d).write_note(&Note::Spec, &new, SPEC).unwrap();
+        assert_eq!(state(&d)["changes"], json!([]));
+    };
+    linked("factory", "docs");
+    fs::remove_file(d.root().join("factory")).unwrap();
+    fs::create_dir(d.root().join("factory")).unwrap();
+    linked("factory/SPEC.md", "../docs/SPEC.md");
+}
+
+/// Writing the new text to the disk can take seconds. Who saves the file in that time loses nothing.
+#[test]
+fn a_file_that_changes_while_the_new_text_is_written_stays() {
+    let d = disk();
+    let folder = || fs::read_dir(d.root().join("factory")).unwrap().count();
+    let before = folder();
+    let ready = Ready::write(&spec(&d), "new", 0o644).unwrap();
+    assert_eq!(folder(), before + 1);
+    d.write(&spec(&d), "of the desk");
+    assert_eq!(ready.put_over(SPEC), Ok(false));
+    assert_eq!(fs::read_to_string(spec(&d)).unwrap(), "of the desk");
+    assert_eq!(folder(), before, "nothing is left beside it");
+    let ready = Ready::write(&spec(&d), "new", 0o644).unwrap();
+    assert_eq!(ready.put_over("of the desk"), Ok(true));
+    assert_eq!(fs::read_to_string(spec(&d)).unwrap(), "new");
+    assert_eq!(folder(), before);
 }
 
 #[test]
@@ -97,7 +144,7 @@ fn a_note_is_a_text_inside_the_project_and_nothing_else() {
     assert_eq!((&v["spec"], v["open"].is_null()), (&json!(null), false));
 }
 
-fn state(d: &Disk) -> Value {
+pub fn state(d: &Disk) -> Value {
     let (here, rules) = (here(d), rules());
     let desk = Desk {
         computer: &here,
@@ -163,7 +210,10 @@ fn a_wave_has_started_once_it_has_a_branch_or_a_gate_or_is_merged() {
     }
     d.write(&d.root().join("factory/waves/notes.md"), "no wave");
     d.write(&d.root().join("factory/waves/.new.json"), "{}");
-    let merge = "Merge\n\nWave: 003-merged";
+    // Its file has another name than the wave in it.
+    let other = WAVE.replace("002-looks", "005-other");
+    d.write(&d.root().join("factory/waves/005-file.json"), &other);
+    let merge = "Merge\n\nWave: 003-merged\nWave: 005-other";
     git(&d.root(), &["add", "."]);
     git(&d.root(), &["commit", "-q", "-m", merge]);
     git(&d.root(), &["branch", "lane/CO-010-runs"]);
@@ -174,6 +224,7 @@ fn a_wave_has_started_once_it_has_a_branch_or_a_gate_or_is_merged() {
         ("011-next", Stage::New),
         ("010-runs", Stage::Begun),
         ("9-gate", Stage::Begun),
+        ("005-file", Stage::Merged),
         ("004-old", Stage::New),
         ("003-merged", Stage::Merged),
         ("002-looks", Stage::New),

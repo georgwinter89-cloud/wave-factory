@@ -665,8 +665,8 @@ folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`
   what git could not tell counts as cut too. A binary file and one that is taken for a file of secrets have no patch. Each
   file has the time of its latest change.
 - A changed picture (PNG, JPEG, GIF, WebP, AVIF, BMP, SVG) is shown before and after, at most 20 MB of each. Its first bytes say what it is,
-  not its name. An SVG is sent with a policy under which it can run and load nothing, and not at all when it holds something to
-  hide. Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched.
+  not its name. An SVG is searched for what is to stay hidden, so it has at most 1 MB, and all of one answer 2 MB; one that holds
+  something to hide is not sent, and every other with a policy under which it can run and load nothing. Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
   has a row of its own when its tests are only counted, or when it ended early once, by a crash or a kill: it is red then until
   a run that ends with exit code 0 tells of more tests than it did, or of as many without having been given arguments. A

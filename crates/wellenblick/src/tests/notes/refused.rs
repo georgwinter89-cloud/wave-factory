@@ -128,6 +128,42 @@ fn a_rule_is_never_in_one_file_only_by_half() {
         assert_eq!(page.refused(&change), (500, format!("cannot write {file}")));
         assert_eq!(page.texts(), [SPEC, OPEN, RULES, WAVE], "{file} {holds}");
     }
+    // The second file fails, and somebody changes the first one before it is taken back: what they wrote stays, and the
+    // owner hears that the rule is in both.
+    let page = Page::new(
+        Trouble {
+            no_note: Some("factory/OPEN.md"),
+            ..Trouble::default()
+        },
+        &ALL,
+    );
+    let rule = json!({ "do": "rule", "mark": page.mark("**Every"), "holds": true });
+    let others = |t: &str| format!("{t}\nOf somebody else.\n");
+    let same = |note: Note| {
+        (
+            note,
+            Box::new(str::to_string) as Box<dyn Fn(&str) -> String + Send>,
+        )
+    };
+    // The first one last: nothing before the two writes, then the change.
+    *page.c.meanwhile.lock().unwrap() = vec![
+        (Note::Rules, Box::new(others)),
+        same(Note::Spec),
+        same(Note::Spec),
+    ];
+    let (status, why) = page.refused(&rule);
+    assert_eq!(status, 500);
+    for part in [
+        "cannot write factory/OPEN.md",
+        "what was written to factory/BUILD-RULES.md before it stays",
+        "factory/BUILD-RULES.md was changed a moment ago",
+    ] {
+        assert!(why.contains(part), "{why}");
+    }
+    let rules = page.c.text(&Note::Rules);
+    assert!(rules.contains("Of somebody else.") && rules.contains("3. **Every error"));
+    assert_eq!(page.c.text(&Note::Open), OPEN);
+
     let page = Page::new(Trouble::default(), &ALL[..2]);
     let (status, why) =
         page.refused(&json!({ "do": "rule", "mark": page.mark("**Every"), "holds": true }));

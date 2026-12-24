@@ -19,42 +19,35 @@ fn parent(path: &str) -> String {
 
 /// Every function in the program that begins in the file `root` and has this name: `parse::tests::finds`.
 pub fn find(state: &State, root: &str, name: &str) -> Vec<Place> {
-    let mut parts: Vec<&str> = name.split("::").collect();
-    let function = parts.pop().unwrap_or("");
+    let parts: Vec<&str> = name.split("::").collect();
     let mut found = Vec::new();
-    if !function.is_empty() && parts.len() <= DEEP {
+    if !name.ends_with("::") && !name.is_empty() && parts.len() <= DEEP + 1 {
         let first = Module {
             path: root.into(),
             folder: parent(root),
         };
-        below(state, &first, &parts, function, &mut found);
+        below(state, &first, &parts, &mut found);
     }
     found
 }
 
-fn below(state: &State, at: &Module, modules: &[&str], function: &str, found: &mut Vec<Place>) {
+/// `wanted` is what is left of the test's path in this module.
+fn below(state: &State, at: &Module, wanted: &[&str], found: &mut Vec<Place>) {
     let Some((text, _)) = state.text(&at.path) else {
         return;
     };
-    for Item { inside, name, what } in items(&text) {
+    for Item { deep, what } in items(&text, wanted) {
         match what {
-            What::Function { first, last } if name == function && inside == modules => {
-                found.push(Place {
-                    path: at.path.clone(),
-                    lines: Some((first, Some(last))),
-                });
-            }
+            What::Function { first, last } => found.push(Place {
+                path: at.path.clone(),
+                lines: Some((first, Some(last))),
+            }),
             What::Module { path } => {
-                let n = inside.len();
-                if modules.len() > n
-                    && inside == modules[..n]
-                    && name == modules[n]
-                    && let Some(child) = files(state, at, &inside, &name, path.as_deref())
-                {
-                    below(state, &child, &modules[n + 1..], function, found);
+                let (inside, name) = (&wanted[..deep], wanted[deep]);
+                if let Some(child) = files(state, at, inside, name, path.as_deref()) {
+                    below(state, &child, &wanted[deep + 1..], found);
                 }
             }
-            What::Function { .. } => {}
         }
     }
 }
@@ -63,7 +56,7 @@ fn below(state: &State, at: &Module, modules: &[&str], function: &str, found: &m
 fn files(
     state: &State,
     at: &Module,
-    inside: &[String],
+    inside: &[&str],
     name: &str,
     path: Option<&str>,
 ) -> Option<Module> {

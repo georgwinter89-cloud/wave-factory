@@ -9,18 +9,18 @@ use crate::redact::Redactor;
 use crate::secrets;
 use crate::source::Source;
 use serde::Serialize;
-use std::collections::hash_map::DefaultHasher;
 use std::ffi::{OsStr, OsString};
-use std::hash::{Hash, Hasher};
 use std::io::Read;
 use std::path::Path;
 
 /// The most bytes of a picture. The address of a larger one is not given out.
-pub const MOST: usize = 20 << 20;
+const MOST: usize = 20 << 20;
 /// The first bytes tell what it is. A drawing can have a long comment before it begins.
 const HEAD: usize = 16 << 10;
-/// Drawings are texts and are searched for what is to stay hidden: this many bytes of them for one answer.
-pub const DRAWINGS: u64 = 2 * MOST as u64;
+/// Drawings are texts and are searched for what is to stay hidden. That takes about a second for 5 MB, and every other
+/// answer waits for it: so this many bytes for one drawing, and for all of one answer.
+const DRAWING: usize = 1 << 20;
+const DRAWINGS: u64 = 2 * DRAWING as u64;
 
 const ENDINGS: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp"];
 const SVG: &str = "image/svg+xml";
@@ -130,6 +130,11 @@ fn is_svg(head: &[u8]) -> bool {
     }
 }
 
+/// The most bytes that are given out of a picture of this kind.
+fn most(kind: &str) -> usize {
+    if kind == SVG { DRAWING } else { MOST }
+}
+
 /// The size of the picture that a pointer of git LFS stands for.
 fn of_lfs(head: &[u8]) -> Option<u64> {
     let text = std::str::from_utf8(head).ok()?;
@@ -151,7 +156,7 @@ pub fn blob_in(f: &Folder, side: Side, path: &OsStr, most: usize) -> Option<Blob
     if side == Side::Before {
         return blob(&f.path, "HEAD", path, most);
     }
-    let (file, meta) = opened(&f.path.join(path))?;
+    let (file, meta) = opened(&f.path, path)?;
     let mut bytes = Vec::new();
     file.take(most as u64).read_to_end(&mut bytes).ok()?;
     let size = meta.len();
@@ -182,14 +187,11 @@ impl Change<'_> {
 
     /// What stands for one side of this change in an address.
     fn key(&self, side: Side) -> String {
-        let mut h = DefaultHasher::new();
         let place = match self.at {
             At::Commit(commit) => ("commit", &commit.hash),
             At::Folder(folder) => ("open", &folder.lane),
         };
-        place.hash(&mut h);
-        (&self.file.path, side).hash(&mut h);
-        format!("{:016x}", h.finish())
+        crate::settings::mark((place, &self.file.path, side))
     }
 
     /// Whether the name is a picture's, and nothing in it is to stay hidden: a picture itself cannot be redacted.
@@ -229,13 +231,13 @@ impl Change<'_> {
                 let Some(kind) = kind_of(&blob.bytes) else {
                     return Ok(None);
                 };
-                let is_large = bytes > MOST as u64;
+                let is_large = bytes > most(kind) as u64;
                 if kind == SVG && !is_large {
                     *drawn += bytes;
                     if *drawn > DRAWINGS {
                         return Err(TooMany);
                     }
-                    let whole = self.blob(src, side, MOST);
+                    let whole = self.blob(src, side, DRAWING);
                     if whole.is_none_or(|b| red.holds_hidden(&String::from_utf8_lossy(&b.bytes))) {
                         return Ok(None);
                     }
@@ -277,6 +279,6 @@ impl Wave {
         let blob = change.blob(src, side, MOST)?;
         let kind = kind_of(&blob.bytes[..blob.bytes.len().min(HEAD)])?;
         let is_hidden = || kind == SVG && red.holds_hidden(&String::from_utf8_lossy(&blob.bytes));
-        (blob.size <= MOST as u64 && !is_hidden()).then_some((kind, blob.bytes))
+        (blob.size <= most(kind) as u64 && !is_hidden()).then_some((kind, blob.bytes))
     }
 }

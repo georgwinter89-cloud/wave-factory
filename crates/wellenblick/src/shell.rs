@@ -59,9 +59,16 @@ pub fn classify(rules: &Rules, cmd: &str, desk: bool) -> Call {
         let python::Touched {
             reads: r,
             writes: w,
+            is_hidden,
         } = python::touched(cmd);
         r.iter().for_each(|b| add(&mut reads, Some(b)));
         w.iter().for_each(|b| add(&mut writes, Some(b)));
+        if is_hidden {
+            // `open(sys.argv[1], 'w')`
+            let own = commands.iter().filter(|sc| is_python(sc));
+            let own = own.flat_map(|sc| sc.words.iter().skip(1));
+            own.for_each(|w| add(&mut writes, bank_of(w)));
+        }
     }
     // What is read and written by one command is written.
     reads.retain(|b| !writes.contains(b));

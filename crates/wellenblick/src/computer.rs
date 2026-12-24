@@ -130,13 +130,10 @@ impl Computer for Here {
     }
 
     fn write_config(&self, old: &str, new: &str) -> Result<(), String> {
-        if self.config_text()?.as_deref() != Some(old) {
-            return Err(format!("{FILE} was changed a moment ago"));
-        }
         // A link stays one: the file behind it changes.
-        let file = files::real(&self.config());
-        let mode = files::mode(&file).ok_or_else(|| format!("{FILE} is gone"))?;
-        said(files::replace_as(&file, new, mode))
+        let is_done = file::replace(&files::real(&self.config()), old, new)?;
+        let changed = || format!("{FILE} was changed a moment ago");
+        is_done.then_some(()).ok_or_else(changed)
     }
 
     fn note(&self, note: &Note) -> Result<Option<String>, String> {

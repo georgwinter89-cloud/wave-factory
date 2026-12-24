@@ -10,10 +10,10 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
 
-const SVG: &str = "<?xml version=\"1.0\"?>\n<!-- a -- drawing > -->\n<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>\n";
+pub const SVG: &str = "<?xml version=\"1.0\"?>\n<!-- a -- drawing > -->\n<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>\n";
 
 /// The first bytes of each kind, with its type.
-fn kinds() -> Vec<(&'static str, Vec<u8>, &'static str)> {
+pub fn kinds() -> Vec<(&'static str, Vec<u8>, &'static str)> {
     let bmp = [&b"BM\x46\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0"[..], &[0; 40]].concat();
     vec![
         (
@@ -46,21 +46,21 @@ fn kinds() -> Vec<(&'static str, Vec<u8>, &'static str)> {
     ]
 }
 
-fn put(folder: &Path, name: &str, bytes: &[u8]) {
+pub fn put(folder: &Path, name: &str, bytes: &[u8]) {
     let path = folder.join(name);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, bytes).unwrap();
 }
 
 /// The one change of a file, with its pictures.
-fn of<'a>(answer: &'a Value, path: &str) -> &'a Value {
+pub fn of<'a>(answer: &'a Value, path: &str) -> &'a Value {
     let mut all = answer["changes"].as_array().unwrap().iter();
     let c = all.rfind(|c| c["path"] == path);
     &c.unwrap_or_else(|| panic!("no {path}"))["picture"]
 }
 
 /// The bytes and the type behind an address.
-fn behind(ctx: &Ctx, url: &Value) -> Option<(&'static str, Vec<u8>)> {
+pub fn behind(ctx: &Ctx, url: &Value) -> Option<(&'static str, Vec<u8>)> {
     let rd = ctx.runs().remove(0);
     let src = Files { ctx, rd: &rd };
     let red = &ctx.rules.red;

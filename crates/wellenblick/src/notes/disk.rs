@@ -2,41 +2,22 @@
 
 use super::{Looked, Note, Places, Stage, Unwritten, WAVES};
 use crate::changes;
+use crate::documents;
 use crate::project::plain_name;
-use crate::secrets;
 use crate::settings::file;
 use std::cmp::Reverse;
-use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use wave_factory::config::{Config, FILE};
+use wave_factory::git;
 use wave_factory::project::Project;
 use wave_factory::wavefile::{self, WaveFile};
-use wave_factory::{files, git};
-
-/// The most bytes of a note, as of every other file of texts.
-const MOST: usize = 1 << 20;
 
 impl Places {
-    /// The file behind a note, without links; None when there is none. A link may lead to another file of the project, but
-    /// not out of it, and not to one with secrets: as the documents are read.
+    /// The file behind a note, without links; None when there is none.
     fn file(&self, note: &Note) -> Result<Option<PathBuf>, String> {
-        let failed = |e: std::io::Error| format!("cannot read it: {e}");
-        let real = match self.root.join(note.path()).canonicalize() {
-            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-                return Ok(None);
-            }
-            real => real.map_err(failed)?,
-        };
-        let root = self.root.canonicalize().map_err(failed)?;
-        let inside = real
-            .strip_prefix(&root)
-            .map_err(|_| "it is a link that leads out of the project")?;
-        if secrets::is_secret_file(&inside.to_string_lossy()) {
-            return Err("it is a link to a file with secrets".into());
-        }
-        Ok(Some(real))
+        documents::real(&self.root, &note.path())
     }
 
     pub fn text(&self, note: &Note) -> Result<Option<String>, String> {
@@ -48,9 +29,16 @@ impl Places {
 
     /// The text that the last commit has. None when it has no such file, and when there is no commit to ask.
     pub fn committed(&self, note: &Note) -> Option<String> {
-        let path = format!("{}{}", self.inside, note.path());
-        let blob = changes::blob(&self.checkout, "HEAD", OsStr::new(&path), MOST + 1)?;
-        let is_whole = blob.bytes.len() <= MOST;
+        // Of a link git has only where it leads, so the file behind it is asked for.
+        let path = match self.file(note).ok()? {
+            Some(real) => {
+                let checkout = self.checkout.canonicalize().ok()?;
+                real.strip_prefix(checkout).ok()?.to_path_buf()
+            }
+            None => format!("{}{}", self.inside, note.path()).into(),
+        };
+        let blob = changes::blob(&self.checkout, "HEAD", path.as_os_str(), file::MOST + 1)?;
+        let is_whole = blob.bytes.len() <= file::MOST;
         String::from_utf8(blob.bytes).ok().filter(|_| is_whole)
     }
 
@@ -62,13 +50,8 @@ impl Places {
     pub fn write(&self, note: &Note, old: &str, new: &str) -> Result<(), Unwritten> {
         let real = self.file(note).map_err(Unwritten::Failed)?;
         let real = real.ok_or(Unwritten::Changed)?;
-        let mode = files::mode(&real).ok_or(Unwritten::Changed)?;
-        // Read last of all: between this and the rename lies nothing but the writing of the file beside it.
-        match file::text(&real).map_err(Unwritten::Failed)? {
-            Some(text) if text == old => {}
-            _ => return Err(Unwritten::Changed),
-        }
-        files::replace_as(&real, new, mode).map_err(|e| Unwritten::Failed(e.to_string()))
+        let is_done = file::replace(&real, old, new).map_err(Unwritten::Failed)?;
+        is_done.then_some(()).ok_or(Unwritten::Changed)
     }
 
     /// The project as `wave-factory` knows it. Looking it up there would write down that it was seen.
@@ -142,16 +125,19 @@ impl Places {
                 };
             }
         };
+        let own = p.config.wave.size;
         let lenses = p.config.lens.len();
         match wavefile::look(&p, wave) {
             Ok(look) => Looked {
                 size: look.size,
+                own,
                 lenses,
                 blocked_by: look.open.into_iter().map(|open| open.id).collect(),
                 problems: look.problems,
             },
             Err(e) => Looked {
-                size: wave.size.unwrap_or(p.config.wave.size),
+                size: wave.size.unwrap_or(own),
+                own,
                 lenses,
                 blocked_by: Vec::new(),
                 problems: vec![e.to_string()],

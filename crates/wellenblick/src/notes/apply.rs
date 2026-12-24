@@ -1,7 +1,7 @@
 //! One click, applied to the texts as they are at this moment. The entry is found by its mark: what changed elsewhere in the
 //! file stays, and an entry that is another one by now refuses the click.
 
-use super::answer::{entry_mark, point_mark, rule_mark};
+use super::answer::place_mark;
 use super::changes::is_same;
 use super::wave::wave_mark;
 use super::{Change, Desk, Later, Note, State, Texts};
@@ -115,12 +115,14 @@ fn words(desk: &Desk, key: &str, note: &Note, sent: &str, known: &[&str]) -> Don
         return Ok(same.to_string());
     }
     if sent.contains(HIDDEN) {
-        // The page got a text with something hidden and sends it back: the real one is meant, if there is only one.
+        // The page got a text with something hidden and sends it back: the real one is meant, if there is only one. The
+        // same text can be known from several places.
         let shown = |k: &&&str| is_same(Some(&desk.red.text(k)), Some(sent));
         let mut its = known.iter().filter(shown);
-        return match (its.next(), its.next()) {
-            (Some(one), None) => Ok(one.to_string()),
-            _ => Err(wrong(
+        let one = its.next();
+        return match one.filter(|one| its.all(|other| is_same(Some(other), Some(one)))) {
+            Some(one) => Ok(one.to_string()),
+            None => Err(wrong(
                 key,
                 format!("{HIDDEN} stands for something hidden: write the text without it"),
             )),
@@ -165,7 +167,7 @@ fn spec(
 ) -> Done<Edits> {
     let text = there(now.spec.as_ref(), &Note::Spec)?;
     let all = notes::spec(text);
-    let points = all.points.iter().map(|p| (point_mark(text, p), p));
+    let points = all.points.iter().map(|p| (place_mark(text, &p.place), p));
     let point = marked(points, mark)?;
     let old = then.spec.as_deref().map(notes::spec);
     let old = old.iter().flat_map(|s| &s.points);
@@ -194,10 +196,11 @@ fn open_point<'a>(
     all: &'a notes::Open,
     mark: &str,
 ) -> Done<(GroupKind, &'a OpenPoint)> {
-    let points = all
-        .groups
-        .iter()
-        .flat_map(|g| g.points.iter().map(|p| (entry_mark(text, p), (g.kind, p))));
+    let points = all.groups.iter().flat_map(|g| {
+        g.points
+            .iter()
+            .map(|p| (place_mark(text, &p.place), (g.kind, p)))
+    });
     marked(points, mark)
 }
 
@@ -290,7 +293,7 @@ fn rule(now: &Texts, mark: &str, holds: bool) -> Done<Edits> {
     }
     let rules = there(now.rules.as_ref(), &Note::Rules)?;
     let all = notes::rules(rules);
-    let marks = all.rules.iter().map(|r| (rule_mark(rules, r), r));
+    let marks = all.rules.iter().map(|r| (place_mark(rules, &r.place), r));
     let rule = marked(marks, mark)?;
     let open = receiving(now.open.as_ref(), &Note::Open)?;
     let both = notes::put_back(rules, rule.place.line, open).map_err(refused(""))?;
@@ -317,6 +320,11 @@ fn lane(desk: &Desk, now: &Texts, name: &str, mark: &str, id: &str, is_in: bool)
     let (note, text, wave) = the_wave(desk, now, name, mark)?;
     let mut its = wave.lanes.iter().filter(|l| desk.red.redact(&l.id) == id);
     let id = its.next().map_or(id, |lane| lane.id.as_str());
+    if its.any(|other| other.id != id) {
+        return Err(stale(
+            "two lanes look alike here, because something in their names is hidden: switch this one in the file",
+        ));
+    }
     let new = wavefile::switch_lane(text, id, is_in).map_err(|e| wrong("", e))?;
     let mut edits = Edits::one(note, text, new.text);
     let others = new.lanes.iter().filter(|other| *other != id);

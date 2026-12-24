@@ -89,6 +89,26 @@ fn python_reads_one_file_and_writes_another() {
             "python3 - <<'E'\n# don't touch open('factory/CONTRACTS.md')\nwith open('out.txt', mode='a') as f: f.write('x')\nE",
             vec![read("b:contracts")],
         ),
+        (
+            "python3 - <<'E'\nopen('factory/OPEN.md', encoding='utf-8', mode='w').write(open('factory/CONTRACTS.md', encoding='utf-8').read())\nE",
+            vec![written("b:open"), read("b:contracts")],
+        ),
+        (
+            "python3 - <<'E'\nt = open('factory/CONTRACTS.md').read()\nwith open(\n    'factory/OPEN.md',\n    'w',\n) as f:\n    f.write(t)\nE",
+            vec![written("b:open"), read("b:contracts")],
+        ),
+        (
+            "python3 - <<'E'\nimport os\nt = open('factory/CONTRACTS.md').read()\nopen('factory/OPEN.md.new', 'w').write(t)\nos.replace('factory/OPEN.md.new', 'factory/OPEN.md')\nE",
+            vec![written("b:open"), read("b:contracts")],
+        ),
+        (
+            "python3 - factory/OPEN.md <<'E'\nimport sys\nt = open('factory/CONTRACTS.md').read()\nopen(sys.argv[1], 'w').write(t)\nE",
+            vec![written("b:contracts"), written("b:open")],
+        ),
+        (
+            "python3 - factory/OPEN.md <<'E'\nimport sys\nprint(open(sys.argv[1]).read())\nE",
+            vec![read("b:open")],
+        ),
         // The text names the word python, but runs none.
         ("echo \"python 'factory/OPEN.md' 'w'\"", vec![]),
     ];
@@ -109,11 +129,30 @@ fn what_python_writes_is_found_through_names() {
         "root = Path('.')\n(root / 'factory' / 'OPEN.md').write_text('x')",
         "a, b = 'factory/OPEN.md', 1\nwith a.open('a') as f: pass",
         "open(os.path.join(root, 'factory/OPEN.md'), \"wb\")",
+        "shutil.copyfile(tmp, 'factory/OPEN.md')",
+        "p = Path('factory/OPEN.md')\nPath('x.md').replace(p)",
+        "tmp.rename('factory/OPEN.md')",
+        "os.rename('factory/OPEN.md', 'old.md')",
+        "os.replace(\n    tmp,\n    os.path.join(root, 'factory/OPEN.md'),\n)",
         // Which file the function writes, nobody can tell from its line.
         "def put(path, s):\n    open(path, 'w').write(s)\nput('factory/OPEN.md', 'x')",
     ] {
         assert_eq!(of(text), (vec![], vec!["b:open"]), "{text}");
     }
+    for text in [
+        "shutil.copy('factory/OPEN.md', 'x.md')",
+        "s = open('factory/OPEN.md').read().replace('a', 'w')",
+        "open(  # see (below\nx = 1\nprint('factory/OPEN.md')",
+        "open('factory/OPEN.md', 'r', encoding='utf-8')",
+    ] {
+        assert_eq!(of(text), (vec!["b:open"], vec![]), "{text}");
+    }
+    // A bracket that nothing closes takes only a few lines with it.
+    let far = format!(
+        "print('open(')\n{}p = 'factory/OPEN.md'\nopen(p, 'w')",
+        "\n".repeat(20)
+    );
+    assert_eq!(of(&far), (vec![], vec!["b:open"]));
     let odd = "= = 'factory/OPEN.md\nopen(,'w')\n.write_text(\nopen(((";
     assert_eq!(of(odd).0.len(), 0);
 }

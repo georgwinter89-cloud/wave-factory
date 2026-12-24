@@ -1,6 +1,7 @@
 //! The switches on an invented computer: what a click does to the notes' texts, and what it may not do.
 
 mod disk;
+mod hidden;
 mod refused;
 mod shown;
 mod switches;

@@ -68,7 +68,7 @@ not committed yet. Every test by name, with its latest result and how often it w
 stopped is red there too, with its exit code, although none of its tests may be. It stays red until a good run gets further
 than it did, or runs the whole program without arguments: a run of a few other tests does not show that anything was repaired.
 A click on a test shows its file as it was when the test ran, at the test's first line; for a test that a macro makes it is the
-whole test program. A changed picture is there before and after. The project's knowledge files and its specification, as they are in your checkout now. A wave from before these records existed opens as before, with less to show: the tests come from what
+whole test program. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB. The project's knowledge files and its specification, as they are in your checkout now. A wave from before these records existed opens as before, with less to show: the tests come from what
 `wave-factory slot` wrote down, and who made a commit is then told by the time it was made.
 
 **Replay.** Switch to "Replay" and choose a wave. The slider and the phase buttons jump, the space bar plays and stops,

@@ -25,6 +25,7 @@ mod notes;
 mod page;
 mod peer;
 mod pictures;
+mod pictures_limits;
 mod post;
 mod privacy;
 mod project;

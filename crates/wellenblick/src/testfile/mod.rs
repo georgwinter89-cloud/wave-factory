@@ -5,7 +5,7 @@
 mod crates;
 mod doc;
 mod modules;
-mod rust;
+pub mod rust;
 mod state;
 
 pub use state::{State, of_git};

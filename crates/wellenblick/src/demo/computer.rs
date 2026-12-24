@@ -223,8 +223,8 @@ impl Computer for Invented {
     /// Of what `plan` looks at there is only the text here: the points that the lanes build, and how many lanes there are.
     fn look(&self, wave: &WaveFile) -> Looked {
         let config = Config::parse(&held(&self.config)).ok();
-        let own = config.as_ref().map(|c| c.wave.size);
-        let size = wave.size.or(own).unwrap_or_default();
+        let own = config.as_ref().map(|c| c.wave.size).unwrap_or_default();
+        let size = wave.size.unwrap_or(own);
         let spec = self.note(&Note::Spec).ok().flatten().unwrap_or_default();
         let spec = notes::spec(&spec);
         let open = spec.points.iter().filter(|p| !p.fixed).map(|p| p.id());
@@ -238,6 +238,7 @@ impl Computer for Invented {
         };
         Looked {
             size,
+            own,
             lenses: config.map_or(0, |c| c.lens.len()),
             blocked_by: open.filter(builds).collect(),
             problems: problem.into_iter().collect(),
