@@ -33,21 +33,22 @@ impl Call {
 }
 
 /// How many threads libtest takes: what the arguments say, else the variable, else one for each core. None when it takes none
-/// of that and ends with an error.
+/// of that and ends with an error. Of several numbers in the arguments the last one holds; an older libtest refuses them and
+/// runs nothing.
 fn threads(args: &[OsString], set: Option<&str>, cores: impl Fn() -> usize) -> Option<usize> {
     let mut args = args.iter().map(|arg| arg.to_string_lossy());
+    let mut asked = None;
     while let Some(arg) = args.next() {
         if arg == "--" {
             break;
         }
         if arg == "--test-threads" {
-            return args.next()?.parse().ok();
-        }
-        if let Some(count) = arg.strip_prefix("--test-threads=") {
-            return count.parse().ok();
+            asked = Some(args.next()?.parse().ok());
+        } else if let Some(count) = arg.strip_prefix("--test-threads=") {
+            asked = Some(count.parse().ok());
         }
     }
-    set.map_or_else(|| Some(cores()), |set| set.parse().ok())
+    asked.unwrap_or_else(|| set.map_or_else(|| Some(cores()), |set| set.parse().ok()))
 }
 
 /// Whether libtest prints dots instead of names when it is called with these arguments. A format that is named decides, as
@@ -142,6 +143,9 @@ mod tests {
             ("lexer", Some("1"), Some(1)),
             ("lexer", None, Some(8)),
             ("-- --test-threads=1", None, Some(8)),
+            ("--test-threads=8 --test-threads=1", None, Some(1)),
+            ("--test-threads 1 --test-threads 8", Some("1"), Some(8)),
+            ("--test-threads=2 -- --test-threads=1", None, Some(2)),
             ("--test-threads", None, None),
             ("--test-threads=x", Some("1"), None),
             ("lexer", Some("x"), None),

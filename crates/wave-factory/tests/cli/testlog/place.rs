@@ -1,10 +1,11 @@
 //! Which wave, agent and commit a record names.
 
-use super::{WAVE, bare, folder, only, records, slot};
+use super::{WAVE, bare, folder, folder_in, only, records, slot};
 use crate::harness::{PLAIN, World, write};
 use crate::machine::{PROGRAM, ran};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 #[test]
 fn the_wave_comes_from_the_variable_the_worktree_or_the_branch() {
@@ -51,10 +52,25 @@ fn without_git_the_record_has_no_commit() {
     );
 }
 
-/// The names of the wave's records in a state folder.
+/// How many records of the wave a state folder holds.
 fn records_in(state: &Path) -> usize {
-    let folder = state.join("results").join(WAVE).join("tests");
-    std::fs::read_dir(folder).map_or(0, |files| files.count())
+    std::fs::read_dir(folder_in(state)).map_or(0, |files| files.count())
+}
+
+/// The state folder of the project around `folder`, for programs that run as those of `w`.
+fn state_in(w: &World, folder: &Path) -> PathBuf {
+    let ran = w.run_in(folder, &["config", "--json"]).expect(0, &[]);
+    let config: Value = serde_json::from_str(&ran.out).unwrap();
+    config["state"].as_str().unwrap().into()
+}
+
+/// A program of the wave that runs in `folder`, in a session that was started for the project `w`.
+fn started_for(w: &World, folder: &Path) -> Command {
+    let mut command = bare(w, folder, "echo x");
+    command
+        .env("WAVE_FACTORY_PROJECT", &w.root)
+        .env("WAVE_FACTORY_WAVE", WAVE);
+    command
 }
 
 /// A session that was started for one project runs a wave of another. Both are called parser, so only the hash of the folder
@@ -75,19 +91,11 @@ fn the_record_goes_to_the_project_the_program_runs_in() {
             lane.to_str().unwrap(),
         ],
     );
-    let state = |folder: &Path| -> PathBuf {
-        let ran = first.run_in(folder, &["config", "--json"]).expect(0, &[]);
-        let config: Value = serde_json::from_str(&ran.out).unwrap();
-        config["state"].as_str().unwrap().into()
-    };
-    let (of_first, of_second) = (state(&first.root), state(&lane));
+    let (of_first, of_second) = (state_in(&first, &first.root), state_in(&first, &lane));
     assert_ne!(of_first, of_second);
     let run = |folder: &Path| {
-        let mut command = bare(&first, folder, "echo x");
-        command
-            .env("WAVE_FACTORY_PROJECT", &first.root)
-            .env("WAVE_FACTORY_WAVE", WAVE);
-        assert_eq!(ran(&mut command).expect(0, &["x\n"]).err, "");
+        let ran = ran(&mut started_for(&first, folder)).expect(0, &["x\n"]);
+        assert_eq!(ran.err, "");
         (records_in(&of_first), records_in(&of_second))
     };
     assert_eq!(run(&lane.join("src")), (0, 1));
@@ -96,6 +104,41 @@ fn the_record_goes_to_the_project_the_program_runs_in() {
     std::fs::create_dir(&nested).unwrap();
     second.git(&nested, &["init", "--quiet"]);
     assert_eq!(run(&nested), (1, 1));
+    // A submodule is a part of the project around it.
+    let library = World::empty();
+    library.git(&library.root, &["init", "--quiet"]);
+    library.write("src/lib.rs", "");
+    library.commit("A library");
+    let allow = ["-c", "protocol.file.allow=always"];
+    let add = ["submodule", "--quiet", "add"];
+    let source = library.root.to_str().unwrap();
+    second.git(&lane, &[&allow[..], &add, &[source, "part"]].concat());
+    assert_eq!(run(&lane.join("part/src")), (1, 2));
+}
+
+/// The record must not go to the project of the session because git failed.
+#[test]
+fn where_git_cannot_tell_the_project_no_record_is_kept() {
+    let (first, second) = (World::new(PLAIN), World::new(PLAIN));
+    let (of_first, of_second) = (first.state(), state_in(&first, &second.root));
+    let refused = |command: &mut Command| {
+        let ran = ran(command).expect(0, &["no record of this test program is kept"]);
+        assert_eq!(ran.out, "x\n");
+        assert_eq!((records_in(&of_first), records_in(&of_second)), (0, 0));
+    };
+    // git's own switch for a checkout that belongs to another user.
+    let mut foreign = started_for(&first, &second.root);
+    refused(foreign.env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1"));
+    // It is said once, so the other case needs a session of its own to be heard.
+    let third = World::new(PLAIN);
+    let broken = second.root.with_file_name("broken");
+    write(&broken.join(".git"), "gitdir: /nowhere/at/all\n");
+    write(
+        &broken.join("wave-factory.toml"),
+        "[project]\nname = \"x\"\n",
+    );
+    refused(&mut started_for(&third, &broken));
+    assert_eq!(records_in(&third.state()), 0);
 }
 
 /// `init` was run in a lane, and nothing of it is on the main branch yet.
@@ -114,9 +157,7 @@ fn a_config_that_only_the_worktree_has_names_the_project() {
         ],
     );
     w.git(&w.root, &["rm", "--quiet", "wave-factory.toml"]);
-    let ran_config = w.run_in(&lane, &["config", "--json"]).expect(0, &[]);
-    let config: Value = serde_json::from_str(&ran_config.out).unwrap();
-    let state = PathBuf::from(config["state"].as_str().unwrap());
+    let state = state_in(&w, &lane);
     let mut command = bare(&w, &lane, "echo x");
     ran(command.env("WAVE_FACTORY_WAVE", WAVE)).expect(0, &[]);
     assert_eq!(records_in(&state), 1, "{}", state.display());
@@ -127,6 +168,18 @@ fn a_config_that_only_the_worktree_has_names_the_project() {
     );
     ran(&mut command).expect(0, &["no record of this test program is kept", "../x"]);
     assert_eq!(records_in(&state), 1);
+}
+
+/// A step may work in another project's folder: its records belong to the gate all the same.
+#[test]
+fn in_a_gate_the_record_goes_to_the_gate_s_project() {
+    let other = World::new(PLAIN);
+    let run = format!("cd '{}' && probe", other.root.display());
+    let w = World::new(&format!("[[gate.a]]\nname = \"tests\"\nrun = \"{run}\"\n"));
+    w.fake("probe", &format!("exec '{PROGRAM}' slot echo tested"));
+    w.run(&["gate", "a", "--wave", WAVE]).expect(0, &["GREEN"]);
+    assert_eq!(records_in(&w.state()), 1);
+    assert_eq!(records_in(&state_in(&w, &other.root)), 0);
 }
 
 #[test]

@@ -144,9 +144,10 @@ hash written with 16 digits.
 - `results/<wave>/tests/<start in unix ms>-<pid>.json`: the **test record** of one test program, written once when it has
   ended. `slot` (3.5) makes it, so there are records only of what a protected project's session runs. It goes to the project
   whose checkout or worktree the program runs in, though the session may have been started for another; where that folder belongs
-  to no project with a `wave-factory.toml`, to the one that `WAVE_FACTORY_PROJECT` names. It has the
-  number of tests that the program announced (`total`) and, when a signal or an abort ended the program, the test that ran
-  (`running`), as far as the output holds that: with one thread. The newest 500 of a wave stay.
+  to no project with a `wave-factory.toml`, to the one that `WAVE_FACTORY_PROJECT` names. A submodule belongs to the project
+  around it. When git cannot read the checkout there is no record, and that is said once. A record has the number of tests that
+  the program announced (`total`) and, when a signal or an abort ended the program, the test that ran (`running`), as far as the
+  output holds that: with one thread. The newest 500 of a wave stay.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
 - `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5).
 

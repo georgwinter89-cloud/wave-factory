@@ -199,12 +199,18 @@ mod tests {
         assert!(!ran(&none) && !ran(&format!("{none}{none}")));
         assert!(!ran(&result(0, 0, 3)), "ignored tests did not run");
         assert!(ran(&format!("{none}{}", result(1, 0, 0))) && ran(&result(0, 1, 2)));
+        let measured = "0 failed; 0 ignored; 3 measured; 0 filtered out; finished in 0.01s";
+        let benchmarks = format!("running 3 tests\ntest result: ok. 0 passed; {measured}\n");
+        assert!(ran(&benchmarks), "benchmarks ran");
+        let other =
+            "running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 filtered out\n";
+        assert!(ran(other), "a harness that knows no benchmarks");
         assert!(ran("no harness at all\n"));
         assert!(ran("running all tests\n"), "a script's own words");
         let max = usize::MAX;
         assert!(ran(&format!(
             "{0}{0}",
-            format!("test result: ok. {max} passed; 0 failed\n")
+            format!("test result: ok. {max} passed; 0 failed; 0 ignored; 0 measured\n")
         )));
     }
 

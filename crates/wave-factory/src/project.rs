@@ -259,20 +259,29 @@ pub fn folder_with_config(from: &Path) -> Option<PathBuf> {
 
 /// The main checkout of the repository that `dir` belongs to, canonical.
 pub fn main_checkout(dir: &Path) -> Res<PathBuf> {
+    look_for_main_checkout(dir)?.map_err(|first| {
+        broken(format!(
+            "{} is no checkout: a bare repository or a submodule cannot be the main checkout",
+            first.display()
+        ))
+    })
+}
+
+/// The same for whoever goes on without one: the inner error is no failure, but the folder that git names in its place.
+pub fn look_for_main_checkout(dir: &Path) -> Res<Result<PathBuf, PathBuf>> {
     let list = git::worktrees(dir)?;
     let first = list
-        .first()
-        .ok_or_else(|| broken("git names no worktree"))?;
-    if !first.path.join(".git").exists() {
-        return Err(broken(format!(
-            "{} is no checkout: a bare repository or a submodule cannot be the main checkout",
-            first.path.display()
-        )));
+        .into_iter()
+        .next()
+        .ok_or_else(|| broken("git names no worktree"))?
+        .path;
+    if !first.join(".git").exists() {
+        return Ok(Err(first));
     }
-    first
-        .path
-        .canonicalize()
-        .or_broken(|| format!("cannot open {}", first.path.display()))
+    let real = first.canonicalize();
+    Ok(Ok(real.or_broken(|| {
+        format!("cannot open {}", first.display())
+    })?))
 }
 
 /// `${XDG_STATE_HOME:-~/.local/state}`.

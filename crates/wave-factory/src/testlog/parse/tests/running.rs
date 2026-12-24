@@ -59,6 +59,15 @@ fn a_name_that_comes_too_early_is_not_believed() {
     runs("test a ... \ntest x ... something\nok\ntest b ... ", None);
 }
 
+/// A thread that test `a` has left behind writes in front of the next name, or behind the outcome.
+#[test]
+fn a_test_that_has_ended_is_not_named_when_the_next_name_is_hidden() {
+    runs("test a ... hi\nok\n.test b ... ", None);
+    runs("test a ... hi\nok\n.test b ... ok\n.", None);
+    runs("test a ... hi\nok.\n.test b ... ", None);
+    runs("test a ... hi\nok.\n.test b ... ok\n.", None);
+}
+
 #[test]
 fn behind_the_program_s_own_sums_no_test_runs() {
     let end = end(1, 0, 0);

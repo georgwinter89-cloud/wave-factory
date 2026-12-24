@@ -156,8 +156,10 @@ cargo-nextest, for a doc test that rustdoc makes a program of its own from, for 
 queue cannot be used.
 
 The project is the one whose checkout or worktree the program runs in, also when the session was started for another one and
-this one is not protected. A copy made with `git clone` is a project of its own. Only where the folder belongs to no project
-with a `wave-factory.toml`, the project of the session counts (`WAVE_FACTORY_PROJECT`). In a gate it is always the gate's.
+this one is not protected. A submodule belongs to the project around it; a copy made with `git clone` is a project of its own.
+Only where the folder belongs to no project with a `wave-factory.toml`, the project of the session counts
+(`WAVE_FACTORY_PROJECT`). Where git cannot read the checkout, no record is kept, and that is said once. In a gate it is always
+the gate's.
 
 | Field | What it holds |
 |---|---|

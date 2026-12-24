@@ -116,7 +116,7 @@ pub struct Parser {
     /// line ended with.
     running: Option<usize>,
     ending: Option<Outcome>,
-    /// Lines stood where no program of libtest puts its own, so nobody can say any more which test runs.
+    /// Lines stood where libtest does not put its own, so nobody can say any more which test runs.
     is_unclear: bool,
     /// With `-q` only failures have a name.
     quiet_failures: Vec<String>,
@@ -205,10 +205,12 @@ impl Parser {
                 self.quiet_failures.push(kept_name(name));
             }
         } else if let Some((name, said)) = line.rfind("test ").and_then(|at| test_line(&line[at..]))
-            && said.is_some()
-            && !name.contains(' ')
         {
-            self.see(name, said, At::Middle);
+            // Perhaps the next test, behind what a thread of the one before has printed.
+            self.is_unclear = true;
+            if said.is_some() && !name.contains(' ') {
+                self.see(name, said, At::Middle);
+            }
         }
         self.ending = if line.ends_with("ok") {
             Some(Outcome::Ok)

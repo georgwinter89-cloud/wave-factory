@@ -12,7 +12,6 @@ use wave_factory::GB;
 use wave_factory::config::Config;
 use wave_factory::machine::{Change, Listed, Owner, Protected, Settings, Share, State, Work};
 use wave_factory::notes;
-use wave_factory::project::short_hash;
 use wave_factory::wavefile::{self, WaveFile};
 
 const CORES: usize = 8;
@@ -83,22 +82,23 @@ impl Invented {
 impl Computer for Invented {
     fn state(&self) -> State {
         let s = held(&self.settings);
+        let owner = |name: &str| Owner {
+            name: name.into(),
+            root: self.sibling(name),
+        };
         let work = |name: &str, agent: Option<&str>, what: &str, ago: u64| Work {
-            project: Some(Owner {
-                name: name.into(),
-                root: self.sibling(name),
-            }),
+            project: Some(owner(name)),
             agent: agent.map(String::from),
             what: what.into(),
             pid: 1,
             since: self.began.saturating_sub(ago),
         };
         let share = |name: &str, tenths: u64| {
-            let root = self.sibling(name);
+            let owner = owner(name);
             Share {
-                id: format!("{name}-{}", short_hash(&root)),
-                name: name.into(),
-                root: Some(root),
+                id: owner.id(),
+                name: owner.name,
+                root: Some(owner.root),
                 bytes: tenths * GB / 10,
             }
         };

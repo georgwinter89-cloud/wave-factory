@@ -2,7 +2,7 @@
 //! where there is no systemd, in a container perhaps, they say so and pass.
 
 use super::{PROGRAM, list, protected, ran, settings_file, shell, shows, waits};
-use crate::harness::{World, finish, pid_in, spawn, wait_for};
+use crate::harness::{World, finish, pid_in, spawn, wait_for, write};
 use std::io::Write;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -217,6 +217,11 @@ fn two_projects_of_one_name_have_a_share_each() {
     std::fs::write(settings_file(&s.w), settings).unwrap();
     let words = "used by parser, in a folder that is not known (parser-";
     s.run(&["machine"]).expect(0, &[words]);
+    // Nor does a list that nobody can read take the numbers away.
+    let known = s.w.dir.path().join("state/wave-factory/projects.json");
+    write(&known, "no list");
+    let listed = s.run(&["machine"]).expect(2, &["is no list of folders"]);
+    assert_eq!(listed.out.matches(words).count(), 2, "{}", listed.out);
     std::fs::write(&go, "").unwrap();
     for child in held {
         finish(child).expect(0, &[]);

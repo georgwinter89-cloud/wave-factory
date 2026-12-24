@@ -125,3 +125,20 @@ fn said<T>(done: Res<T>) -> Option<T> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// rustdoc may have written other arguments into the bundle than cargo gives it here.
+    #[test]
+    fn of_doc_tests_the_number_of_threads_is_not_known() {
+        let has_one_thread = |target: Option<&str>| {
+            let args = [OsString::from("--test-threads=1")];
+            let program = Program::new(None, target.map(String::from), &args);
+            program.call.has_one_thread
+        };
+        assert!(has_one_thread(Some("links")));
+        assert!(!has_one_thread(None));
+    }
+}

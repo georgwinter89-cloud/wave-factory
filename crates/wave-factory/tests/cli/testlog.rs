@@ -14,7 +14,12 @@ use std::process::Command;
 const WAVE: &str = "001-parser";
 
 fn folder(w: &World) -> PathBuf {
-    w.state().join("results").join(WAVE).join("tests")
+    folder_in(&w.state())
+}
+
+/// Where the wave's records lie in a project's state folder.
+fn folder_in(state: &Path) -> PathBuf {
+    state.join("results").join(WAVE).join("tests")
 }
 
 /// The wave's records, the oldest first.
