@@ -486,6 +486,12 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 - Checkers never run on a lane whose builder is not done. A finding always gets a verdict by number: fixed, rejected
   (with a reason) or later. A finding the fixer passed over, rejected without a reason, or called fixed without a new
   commit counts as later and stands in `open`.
+- Everybody who works on a lane, its scout too, gets the lane's `points` word for word: the owner decided them, the point holds
+  against the item's text and the code, and a contradiction is a question for the owner. The lens `correctness` (and `all`) checks
+  each by its number, and one that is not met is a finding. The integrator, its checkers and everybody in the post check get those
+  of all finished lanes, each once, with the lanes behind its number. When several lanes build one point, a lane owes only its own
+  part, and a part whose lane is not finished is named as known to be missing. The lens `wiring` (and `post`) follows each from an
+  entry point. A lane without points, or args without the field, says nothing about them.
 - `done` counts only with a `head` that is a commit (7 to 40 hex digits; white space around it is cut).
 - An agent that breaks off with an error (a limit, for example) counts as lost. The status holds the message of a builder,
   integrator or fixer, the log that of every agent. It costs neither the reports and findings of others on the same item nor the other lanes.
@@ -520,7 +526,8 @@ Phases: Scout, Build, Check, Fix (with the second looks) for the lanes; Integrat
 
 The two helpers (`scope`, `branch`) are told only their commands and their label. Every other agent: its role, the project's
 name, the goal, the lanes with their areas, its item, the files to read first (`AGENTS.md`, `factory/BUILD-RULES.md`; the
-upkeep lens also `factory/UPKEEP.md`; `factory/DECISIONS.md` and `factory/CONTRACTS.md` by need), and these rules: a builder
+upkeep lens also `factory/UPKEEP.md`; `factory/SPEC.md`, if there is one, `factory/DECISIONS.md` and `factory/CONTRACTS.md` by
+need), the points of `factory/SPEC.md` that its item builds (4.3), which no agent ever changes, and these rules: a builder
 makes its own worktree with `wave-factory worktree add`, and keeps what an interrupted run left there, uncommitted work too;
 a scout, a checker and a second look change nothing (what a checker builds goes below `target/`); export
 `WAVE_FACTORY_AGENT=<label>` and directly behind it `WAVE_FACTORY_WAVE=<wave>` (the helpers too; `init` proposes the permission
@@ -596,15 +603,22 @@ as in section 7), or from the one `--run` names:
 
 | Skill | What the desk does with it |
 |---|---|
-| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what it is, how big the waves, what is dangerous on this machine, what is tested by hand), fills in AGENTS.md, areas, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
-| `plan` | turns wishes and open items into a wave: reads the code first, asks the owner what only they can decide, cuts lanes that do not touch, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go. Never starts it |
+| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
+| `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
+| `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in Wellenblick, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; reads the file and runs `plan` again after it, says what differs, and asks again when the wave got bigger. Never starts it |
 | `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers Wellenblick, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
-| `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; updates OPEN, DECISIONS, KNOWN-REDS |
+| `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS |
 | `release` | dry, shows it, asks, publish |
 | `look` | starts `wellenblick` for this project in the background and gives the address |
 
 Each skill's description says when to use it. The desk speaks the owner's language in plain words, asks before every wave
 which size, never derives a standing rule without the owner's yes, never treats a question as an order.
+
+What the owner switches in Wellenblick (section 7) lies uncommitted in `factory/` of the main checkout. A click is their yes to
+exactly this change: `plan`, `wave` and `accept` look for these lines before they need a clean checkout and commit them by themselves
+without another question, on the main branch only, and name each to the owner. Anything else that is uncommitted there is asked
+about. Which lines a click can change, the skill `plan` lists in its section 1; docs/formats.md, "What a click changes", is the
+source of that list, and whoever changes the one changes the other.
 
 ## 6. What `init` puts into a project
 

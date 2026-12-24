@@ -17,7 +17,7 @@ same('the plugin in marketplace.json', JSON.parse(read('.claude-plugin/marketpla
 
 const spec = read('SPEC.md')
 const section = (from, to) => spec.slice(spec.indexOf(from), spec.indexOf(to))
-const SKILLS = ['accept', 'look', 'plan', 'release', 'setup', 'wave']
+const SKILLS = ['accept', 'look', 'plan', 'release', 'setup', 'spec', 'wave']
 same('the skills', fs.readdirSync(new URL('plugin/skills/', root)).sort(), SKILLS)
 for (const s of SKILLS) {
   const text = read(`plugin/skills/${s}/SKILL.md`)
@@ -33,7 +33,7 @@ for (const file of ['SPEC.md', 'README.md', 'docs/guide.md', ...SKILLS.map(s => 
 // The desk's files are named where agents are told, where the desk looks, and in the contract.
 // As a word of its own: rust-toolchain.toml does not name rust-toolchain.
 const names = (text, f) => text.split(/[^\w.-]+/).some(w => w === f || w === f + '.')
-const DESK_FILES = ['wave-factory.toml', 'AGENTS.md', 'CLAUDE.md', '.claude', '.cargo', 'clippy.toml', 'rustfmt.toml', 'rust-toolchain', 'rust-toolchain.toml', 'BUILD-RULES.md', 'UPKEEP.md', 'DECISIONS.md', 'OPEN.md']
+const DESK_FILES = ['wave-factory.toml', 'AGENTS.md', 'CLAUDE.md', '.claude', '.cargo', 'clippy.toml', 'rustfmt.toml', 'rust-toolchain', 'rust-toolchain.toml', 'BUILD-RULES.md', 'UPKEEP.md', 'DECISIONS.md', 'SPEC.md', 'OPEN.md']
 for (const [where, text] of Object.entries({
   'wave.js': read('plugin/workflows/wave.js').match(/^const DESK_FILES = .*$/m)[0],
   'the skill accept': read('plugin/skills/accept/SKILL.md').match(/^    git .*diff .*$/m)[0],
@@ -44,6 +44,22 @@ for (const [where, text] of Object.entries({
 })) same(`the desk's files that ${where} does not name`, DESK_FILES.filter(f => !names(text, f)), [])
 
 const TEMPLATES = 'crates/wave-factory/templates/'
+const skill = name => read(`plugin/skills/${name}/SKILL.md`)
+// Programs find the groups of OPEN.md by their exact names, so the desk must write them so.
+const GROUPS = [...read(TEMPLATES + 'OPEN.md').matchAll(/^## (.+)$/gm)].map(m => m[1])
+const PLAN_READS = ['For the next wave', 'Waiting for the owner', 'To try by hand']
+const ACCEPT_WRITES = ['Waiting for the owner', 'To try by hand', 'Proposed build rules']
+same('the groups that OPEN.md does not have', [...PLAN_READS, ...ACCEPT_WRITES].filter(g => !GROUPS.includes(g)), [])
+for (const [name, groups] of [['plan', PLAN_READS], ['accept', ACCEPT_WRITES]]) same(`the groups that the skill ${name} does not name`, groups.filter(g => !skill(name).includes('`' + g + '`')), [])
+// The owner's clicks lie uncommitted in the main checkout: whoever needs it clean must look for them, not throw them away.
+// Against HEAD, or a change that is staged already is committed unseen; and only the files named, or the rest of the index goes along.
+same('the skills that do not look for the owner\'s switches', ['plan', 'wave', 'accept'].filter(s => !skill(s).includes('git diff HEAD -- factory/')), [])
+if (!/^    git commit -m '.*' -- <the files that hold nothing but switches>$/m.test(skill('plan'))) wrong.push('the skill plan does not say how to commit the switches and nothing else')
+// The desk and the owner copy these forms. The program's own tests read the example in the template (shapes.rs).
+const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*\n/m)[0]
+same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
+same('the example of the points, the template\'s being expected, in the skill spec', skill('spec').includes('\n' + thePoints.replace(/^(?=.)/gm, '    ')), true)
+same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`'].filter(f => !skill('accept').includes(f)), [])
 const MARKS = ['{{name}}', '{{main}}', '{{areas}}', '{{worktrees}}', '{{cargo}}']
 const listed = read(TEMPLATES + 'files.txt').trim().split('\n').map(l => l.split(' -> '))
 same('the templates files.txt lists', listed.map(l => l[0]).sort(), fs.readdirSync(new URL(TEMPLATES, root)).filter(f => f !== 'files.txt').sort())

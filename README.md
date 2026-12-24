@@ -33,7 +33,9 @@ If Claude Code does not know the last command yet, restart it.
 
 The setup checks your tools, asks a few questions about your project, and writes `AGENTS.md`, `wave-factory.toml` and the
 folder `factory/`. It changes a file you already have only after showing you the lines and getting your yes, and it shows
-you the Claude Code permissions that a wave needs instead of setting them.
+you the Claude Code permissions that a wave needs instead of setting them. If you like, it then walks through the finished
+program with you and records in `factory/SPEC.md` what is decided and what is still open: agents build the one exactly, and ask
+you about the other first.
 
 ## The first wave
 

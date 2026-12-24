@@ -25,6 +25,11 @@
 - Five groups of `factory/OPEN.md` have a meaning, two of them with a form of their own: `To try by hand` and `Proposed build
   rules`. A project that has a group of one of these two names already puts its points into that form or renames the group;
   `wave-factory notes` names them.
+- The new skill `spec` records with the owner how the finished program shall be, in a walk through it; `setup` offers it. `plan` asks
+  about every open point before a wave builds it. The agents of a lane get its points word for word, and their checkers hold the
+  work to each by its number.
+- The desk commits what the owner switched in Wellenblick without asking again, sets `built` after a merge, and keeps in
+  `factory/OPEN.md` what to try by hand and which build rules are proposed.
 - Wellenblick has a settings page for the shared memory, the protected projects and the project's `wave-factory.toml`. It is
   the first thing that Wellenblick writes.
 - Wellenblick has switches for what the owner decides: points of the specification fixed or open, open points for the next wave

@@ -76,6 +76,13 @@ export const BUSY = {
   'fix PA': report('fix PA', { verdicts: verdicts([1, 'fixed'], [2, 'later', 'bigger'], [3, 'fixed']) }), 'second PA tests': found('a case was cut'),
   'check IN correctness': found('five'), 'check IN post wiring': found('never called'), 'branch int/001-parser': branchAt(HEAD['fix IN']),
 }
+
+// Every checker of a wave of that size made from the example.
+const FOUR = ['correctness', 'safety', 'tests', 'upkeep']
+export const checks = size => size === 'full'
+  ? [...['PA', 'FE', 'RE', 'IN'].flatMap(id => (id === 'IN' ? FOUR : [...FOUR, 'commonmark']).map(k => `check ${id} ${k}`)), 'check IN post wiring', 'check IN post integration']
+  : [...(size === 'small' ? ['PA'] : ['PA', 'FE', 'RE']).map(id => `check ${id} all`), ...(size === 'lean' ? ['check IN post post'] : [])]
+
 export const limit = () => { throw new Error('no more tokens') }
 
 const OWNED_FILE = { PA: 'crates/linkcheck-parser/src/lib.rs', FE: 'crates/linkcheck-fetch/src/lib.rs', RE: 'crates/linkcheck/src/main.rs' }
