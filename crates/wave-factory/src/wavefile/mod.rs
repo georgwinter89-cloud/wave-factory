@@ -18,7 +18,7 @@ use std::path::Path;
 pub use crate::transcripts::labels::INTEGRATOR;
 pub use args::{Args, Integrator, LaneArgs, PointArgs, Ports, ProjectArgs};
 pub use count::{Agents, agents};
-pub use look::{Look, look, used};
+pub use look::{Look, look, look_at, used};
 pub use parse::{LaneEntry, WaveFile};
 pub use points::Undecided;
 pub use switch::{SwitchedLanes, switch_lane, switch_size};

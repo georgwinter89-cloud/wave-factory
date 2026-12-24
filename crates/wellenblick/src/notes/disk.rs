@@ -125,20 +125,12 @@ impl Places {
                 };
             }
         };
-        let own = p.config.wave.size;
-        let lenses = p.config.lens.len();
         match wavefile::look(&p, wave) {
-            Ok(look) => Looked {
-                size: look.size,
-                own,
-                lenses,
-                blocked_by: look.open.into_iter().map(|open| open.id).collect(),
-                problems: look.problems,
-            },
+            Ok(look) => Looked::of(&p.config, look),
             Err(e) => Looked {
-                size: wave.size.unwrap_or(own),
-                own,
-                lenses,
+                size: wave.size.unwrap_or(p.config.wave.size),
+                own: p.config.wave.size,
+                lenses: p.config.lens.len(),
                 blocked_by: Vec::new(),
                 problems: vec![e.to_string()],
             },

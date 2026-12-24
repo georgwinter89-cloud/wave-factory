@@ -5,10 +5,12 @@ use super::*;
 use crate::computer::Computer;
 use crate::computer::Here;
 use crate::notes::{Places, Stage, Unwritten};
-use crate::settings::file::Ready;
+use crate::settings::file::put_over;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
+use wave_factory::config::Size;
+use wave_factory::files::Beside;
 use wave_factory::wavefile::WaveFile;
 
 pub fn here(d: &Disk) -> Here {
@@ -96,14 +98,14 @@ fn a_file_that_changes_while_the_new_text_is_written_stays() {
     let d = disk();
     let folder = || fs::read_dir(d.root().join("factory")).unwrap().count();
     let before = folder();
-    let ready = Ready::write(&spec(&d), "new", 0o644).unwrap();
+    let ready = Beside::write(&spec(&d), "new", 0o644).unwrap();
     assert_eq!(folder(), before + 1);
     d.write(&spec(&d), "of the desk");
-    assert_eq!(ready.put_over(SPEC), Ok(false));
+    assert_eq!(put_over(ready, &spec(&d), SPEC), Ok(false));
     assert_eq!(fs::read_to_string(spec(&d)).unwrap(), "of the desk");
     assert_eq!(folder(), before, "nothing is left beside it");
-    let ready = Ready::write(&spec(&d), "new", 0o644).unwrap();
-    assert_eq!(ready.put_over("of the desk"), Ok(true));
+    let ready = Beside::write(&spec(&d), "new", 0o644).unwrap();
+    assert_eq!(put_over(ready, &spec(&d), "of the desk"), Ok(true));
     assert_eq!(fs::read_to_string(spec(&d)).unwrap(), "new");
     assert_eq!(folder(), before);
 }
@@ -257,4 +259,32 @@ fn a_wave_is_looked_at_as_plan_does() {
     fs::remove_file(d.root().join("wave-factory.toml")).unwrap();
     let look = here(&d).look(&wave);
     assert_eq!(look.problems, ["there is no wave-factory.toml"]);
+}
+
+/// A click on the size of a wave whose file names none is told against the project's own size, and taken back to none.
+#[test]
+fn a_wave_without_a_size_has_the_project_s_own() {
+    let d = disk();
+    let config = CONFIG.replace("[wave]\n", "[wave]\nsize = \"lean\"\n");
+    d.write(&d.root().join("wave-factory.toml"), &config);
+    commit(&d);
+    let v = state(&d);
+    assert_eq!(
+        (&v["wave"]["size"], &v["changes"]),
+        (&json!("lean"), &json!([]))
+    );
+    let small = wave_factory::wavefile::switch_size(WAVE, Some(Size::Small)).unwrap();
+    here(&d).write_note(&wave(), WAVE, &small).unwrap();
+    let changes = state(&d)["changes"].clone();
+    let [change] = &changes.as_array().unwrap()[..] else {
+        panic!("{changes}");
+    };
+    assert_eq!(
+        (&change["from"], &change["to"]),
+        (&json!({ "size": "lean" }), &json!({ "size": "small" }))
+    );
+    assert_eq!(
+        (&change["undo"]["do"], &change["undo"]["size"]),
+        (&json!("size"), &json!(null))
+    );
 }

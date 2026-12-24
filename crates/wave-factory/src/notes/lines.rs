@@ -25,6 +25,8 @@ pub struct Line<'a> {
     pub kind: Kind,
     /// Whether it begins with a space or a tab. For code and comments, whether the line that opened them does.
     pub is_set_in: bool,
+    /// Whether an earlier line opened the block of code or the comment that this one stands in.
+    pub is_inside: bool,
 }
 
 impl<'a> Line<'a> {
@@ -110,6 +112,7 @@ fn scanned(text: &str) -> (Vec<Line<'_>>, Option<Wrong>) {
             ending: &whole[raw.len()..],
             kind,
             is_set_in: is_block_set_in,
+            is_inside,
         });
         start += whole.len();
     }

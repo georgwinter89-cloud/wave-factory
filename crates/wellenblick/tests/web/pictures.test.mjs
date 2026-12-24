@@ -31,12 +31,18 @@ test('a new and a deleted picture stand alone and are named so', async () => {
 })
 
 test('one that is too large, or that the browser cannot show, is named with its size', async () => {
-  const p = await opened({ before: { url: null, bytes: 25 * 1024 * 1024 }, after: pic('a') })
+  const p = await opened({ before: { url: null, bytes: 25 * 1024 * 1024, why: 'large' }, after: pic('a') })
   assert.match(p.figures()[0].textContent, /too large.*Before · 25 MB/)
   assert.equal(p.images().length, 1)
   p.images()[0].heard.error({})
   assert.match(p.figures()[1].textContent, /cannot show this picture\.After · 2 KB/)
   assert.equal(p.images().length, 0)
+})
+
+test('one that Git keeps elsewhere is not called too large', async () => {
+  const [before, after] = (await opened({ before: { url: null, bytes: 25 * 1024 * 1024, why: 'lfs' }, after: pic('a') })).figures()
+  assert.match(before.textContent, /^Git keeps this picture elsewhere.*Before · 25 MB$/)
+  assert.equal(after.textContent, 'After · 2 KB')
 })
 
 test('a click shows the full size over the view; Escape and a click close only that', async () => {

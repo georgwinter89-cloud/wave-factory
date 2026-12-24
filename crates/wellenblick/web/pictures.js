@@ -5,7 +5,8 @@
 // address must come after the word that says so.
 function pictureOf(label, p, name) {
   const size = WB.fileSize(p.bytes || 0), says = WB.el('figcaption', {}, WB.t(label) + ' · ' + size);
-  if (!p.url) return WB.el('figure', {}, WB.el('div', { class: 'path sub' }, WB.t('changes.picture.too_large')), says);
+  // Of a picture that Git keeps elsewhere there is only its size.
+  if (!p.url) return WB.el('figure', {}, WB.el('div', { class: 'path sub' }, WB.t(p.why === 'lfs' ? 'changes.picture.elsewhere' : 'changes.picture.too_large')), says);
   const button = WB.el('button', { class: 'look', title: WB.t('changes.picture.whole'), onclick: () => showPicture(p.url, name, button) });
   button.append(WB.el('img', {
     loading: 'lazy', decoding: 'async', alt: name, src: p.url,

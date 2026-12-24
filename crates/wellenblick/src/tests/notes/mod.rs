@@ -92,7 +92,9 @@ struct Page {
 
 impl Page {
     fn new(trouble: Trouble, notes: &[(&str, &str)]) -> Page {
-        let c = Test::new(Path::new("/home/alice/notes"), CONFIG, trouble).with_notes(notes);
+        // The lanes of its wave work in this area.
+        let config = format!("{CONFIG}[areas.a]\npaths = [\"src\"]\n");
+        let c = Test::new(Path::new("/home/alice/notes"), &config, trouble).with_notes(notes);
         Page { c }
     }
 

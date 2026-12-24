@@ -33,6 +33,8 @@ struct Patterns {
     moved: Regex,
     /// What of these can go on in the next line.
     begun: Regex,
+    /// What says nothing about the brackets of a line: texts in quotes, and a comment behind the code.
+    aside: Regex,
 }
 
 /// The most lines that one of these calls is looked for in. A bracket that nothing closes, in a comment for example, takes
@@ -47,6 +49,8 @@ fn patterns() -> &'static Patterns {
         let named = format!(r"(?:[^()]*,\s*)?mode\s*=\s*{quoted}");
         // An argument can hold a call, but no call in a call.
         let one = r"[^,()]*(?:\([^()]*\)[^,()]*)*";
+        // `t.replace(')', '')` names no file: a bracket in quotes ends no call.
+        let text = r#"'[^']*'|"[^"]*""#;
         Patterns {
             quoted: re(r#""([^"'\\(),=]*)\\?"|'([^'"\\(),=]*)\\?'"#),
             name: re(r"[A-Za-z_][A-Za-z0-9_]*"),
@@ -54,12 +58,13 @@ fn patterns() -> &'static Patterns {
             looped: re(r"\bfor\s+([A-Za-z_][A-Za-z0-9_, ]*?)\s+in\s+(.*)$"),
             opened: re(&format!(r"\bopen\(\s*({one}),\s*(?:{quoted}|{named})")),
             written: re(&format!(
-                r"\.(?:write_text\(|write_bytes\(|open\(\s*(?:{quoted}|{named})|(?:replace|rename)\(\s*([^,()=]+(?:\([^()]*\)[^,()=]*)*),?\s*\))"
+                r#"\.(?:write_text\(|write_bytes\(|open\(\s*(?:{quoted}|{named})|(?:replace|rename)\(\s*((?:{text}|\([^()]*\)|[^'",()=])+),?\s*\))"#
             )),
             moved: re(&format!(
                 r"\b(?:os\.(replace|rename)|shutil\.(?:(move)|copy2?|copyfile))\(\s*({one}),\s*({one})"
             )),
             begun: re(r"\bopen\(|\.(?:replace|rename|move|copy2?|copyfile)\("),
+            aside: re(&format!("{text}|#.*")),
         }
     })
 }
@@ -102,31 +107,37 @@ fn meant(expression: &str, known: &Known) -> Option<Banks> {
 /// The lines of a text; one in which such a call begins and does not end has those behind it as well.
 fn lines(text: &str) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
-    let mut open = 0;
+    // The last line without what stands aside, and how many more it may take.
+    let (mut bare, mut open) = (String::new(), 0);
     for line in text.lines() {
+        let own = patterns().aside.replace_all(line, "");
         match all.last_mut().filter(|_| open > 0) {
             Some(last) => {
                 last.push(' ');
                 last.push_str(line);
+                bare.push(' ');
+                bare.push_str(&own);
                 open -= 1;
             }
             None => {
                 all.push(line.into());
+                bare = own.into_owned();
                 open = LINES;
             }
         }
-        if !all.last().is_some_and(|line| goes_on(line)) {
+        if !goes_on(&bare) {
             open = 0;
         }
     }
     all
 }
 
-fn goes_on(line: &str) -> bool {
-    let Some(call) = patterns().begun.find(line) else {
+/// Whether such a call begins in this line and does not end. Quoted texts and comments are gone from it.
+fn goes_on(bare: &str) -> bool {
+    let Some(call) = patterns().begun.find(bare) else {
         return false;
     };
-    let count = |sign: char| line[call.start()..].matches(sign).count();
+    let count = |sign: char| bare[call.start()..].matches(sign).count();
     count('(') > count(')')
 }
 

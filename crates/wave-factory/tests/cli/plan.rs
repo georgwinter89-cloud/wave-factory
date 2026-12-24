@@ -46,14 +46,8 @@ fn the_arguments_have_exactly_the_fields_of_the_sample() {
         .expect(0, &[]);
     let args: Value = serde_json::from_str(&ran.out)
         .expect("standard output holds the arguments and nothing else");
-    let mut sample: Value =
+    let sample: Value =
         serde_json::from_str(include_str!("../../../../plugin/tests/args-sample.json")).unwrap();
-    // The plugin's lane adds the points to its sample; until then they are added here.
-    for lane in sample["lanes"].as_array_mut().unwrap() {
-        let lane = lane.as_object_mut().unwrap();
-        lane.entry("points")
-            .or_insert(json!([{ "id": "S1", "text": "One page." }]));
-    }
     let (mut have, mut want) = (BTreeSet::new(), BTreeSet::new());
     fields(&args, "", &mut have);
     fields(&sample, "", &mut want);

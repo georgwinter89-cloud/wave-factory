@@ -3,11 +3,11 @@
 use super::args::{self, PointArgs, Ports};
 use super::points::{self, Undecided};
 use super::{WaveFile, check};
-use crate::config::Size;
+use crate::config::{Config, Size};
 use crate::fail::{Res, broken};
 use crate::files;
 use crate::git;
-use crate::notes;
+use crate::notes::{self, Spec};
 use crate::project::{Project, lane_of};
 use crate::shapes::{self, SPEC};
 
@@ -38,13 +38,30 @@ impl Look {
     }
 }
 
+/// What the texts alone tell: the wave's file, the specification if there is one, and the project's settings.
+pub fn look_at(wave: &WaveFile, spec: Option<&Spec>, config: &Config) -> Look {
+    let size = wave.size.unwrap_or(config.wave.size);
+    let mut problems = check::check(wave, size, config);
+    let found = points::find(wave, spec);
+    problems.extend(found.problems);
+    let ports = args::ports(wave, config);
+    let ports = ports.map_err(|why| problems.push(why)).ok();
+    Look {
+        size,
+        open: found.open,
+        problems,
+        base: None,
+        ports,
+        points: found.of_lanes,
+        has_spec: spec.is_some_and(|spec| !spec.points.is_empty()),
+    }
+}
+
 /// Looks at the project's main checkout, committed or not.
 pub fn look(p: &Project, wave: &WaveFile) -> Res<Look> {
-    let size = wave.size.unwrap_or(p.config.wave.size);
-    let mut problems = check::check(wave, size, &p.config);
     let spec = files::text(&p.root.join(SPEC))?.map(|text| notes::spec(&text));
-    let found = points::find(wave, spec.as_ref());
-    problems.extend(found.problems);
+    let mut look = look_at(wave, spec.as_ref(), &p.config);
+    let problems = &mut look.problems;
     if check::wave_name(&wave.wave).is_ok()
         && let Some(why) = used(p, &wave.wave)?
     {
@@ -53,21 +70,11 @@ pub fn look(p: &Project, wave: &WaveFile) -> Res<Look> {
             wave.wave
         ));
     }
-    let base = base(p, &wave.base)?.map_err(|why| problems.push(why)).ok();
-    let ports = args::ports(wave, &p.config);
-    let ports = ports.map_err(|why| problems.push(why)).ok();
+    look.base = base(p, &wave.base)?.map_err(|why| problems.push(why)).ok();
     // Before a wave the desk can still put them right; its agents may not touch most of these files.
     let notes = shapes::wrong(&p.root).unwrap_or_default();
     problems.extend(shapes::some(notes));
-    Ok(Look {
-        size,
-        open: found.open,
-        problems,
-        base,
-        ports,
-        points: found.of_lanes,
-        has_spec: spec.is_some_and(|spec| !spec.points.is_empty()),
-    })
+    Ok(look)
 }
 
 /// The commit to start from, or why there is none.

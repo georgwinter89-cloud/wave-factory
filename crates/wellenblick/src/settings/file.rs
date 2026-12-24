@@ -3,9 +3,8 @@
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
-use wave_factory::files;
+use std::path::Path;
+use wave_factory::files::{self, Beside};
 
 /// The most bytes of such a file. A larger one is none.
 pub const MOST: usize = 1 << 20;
@@ -30,43 +29,18 @@ pub fn replace(path: &Path, old: &str, new: &str) -> Result<bool, String> {
     let Some(mode) = files::mode(path) else {
         return Ok(false);
     };
-    Ready::write(path, new, mode)?.put_over(old)
+    let new = Beside::write(path, new, mode).map_err(|e| e.to_string())?;
+    put_over(new, path, old)
 }
 
-/// The new text of a file, on the disk beside it. Writing it can take seconds while others write, too, so the file is only
-/// compared after that: whoever changes it until then loses nothing.
-pub struct Ready {
-    path: PathBuf,
-    beside: PathBuf,
-}
-
-impl Ready {
-    pub fn write(path: &Path, new: &str, mode: u32) -> Result<Ready, String> {
-        static COUNT: AtomicU32 = AtomicU32::new(0);
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let count = COUNT.fetch_add(1, Ordering::Relaxed);
-        let beside = format!(".{name}.wellenblick-{}-{count}", std::process::id());
-        let beside = path.with_file_name(beside);
-        files::replace_as(&beside, new, mode).map_err(|e| e.to_string())?;
-        let path = path.into();
-        Ok(Ready { path, beside })
+/// Puts the new text in place when the file still says `old`; else it goes away and the answer is false.
+pub fn put_over(new: Beside, path: &Path, old: &str) -> Result<bool, String> {
+    let now = text(path);
+    if matches!(&now, Ok(Some(now)) if now == old) {
+        return new.put().map(|()| true).map_err(|e| e.to_string());
     }
-
-    /// Puts it in place when the file still says `old`; else it goes away and the answer is false.
-    pub fn put_over(self, old: &str) -> Result<bool, String> {
-        let done = text(&self.path).and_then(|now| {
-            if now.as_deref() != Some(old) {
-                return Ok(false);
-            }
-            let done = fs::rename(&self.beside, &self.path);
-            done.map(|()| true)
-                .map_err(|e| format!("cannot write {}: {e}", self.path.display()))
-        });
-        if done != Ok(true) {
-            files::remove(&self.beside).map_err(|e| e.to_string())?;
-        }
-        done
-    }
+    new.discard().map_err(|e| e.to_string())?;
+    now.map(|_| false)
 }
 
 /// Whether the file could be replaced, or made where there is none: asked without writing anything.

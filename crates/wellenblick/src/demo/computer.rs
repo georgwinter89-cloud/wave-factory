@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 use wave_factory::GB;
-use wave_factory::config::{Config, Size};
+use wave_factory::config::Config;
 use wave_factory::machine::{Change, Listed, Owner, Protected, Settings, Share, State, Work};
 use wave_factory::notes;
-use wave_factory::wavefile::WaveFile;
+use wave_factory::wavefile::{self, WaveFile};
 
 const CORES: usize = 8;
 const TOTAL: u64 = 32 * GB;
@@ -220,29 +220,20 @@ impl Computer for Invented {
         Ok(names.collect())
     }
 
-    /// Of what `plan` looks at there is only the text here: the points that the lanes build, and how many lanes there are.
+    /// Of what `plan` looks at there are only the texts here.
     fn look(&self, wave: &WaveFile) -> Looked {
-        let config = Config::parse(&held(&self.config)).ok();
-        let own = config.as_ref().map(|c| c.wave.size).unwrap_or_default();
-        let size = wave.size.unwrap_or(own);
-        let spec = self.note(&Note::Spec).ok().flatten().unwrap_or_default();
-        let spec = notes::spec(&spec);
-        let open = spec.points.iter().filter(|p| !p.fixed).map(|p| p.id());
-        let builds = |id: &String| wave.going().any(|lane| lane.spec.contains(id));
-        let problem = match wave.going().count() {
-            0 => Some("every lane of this wave is off: take one in again".to_string()),
-            n if size == Size::Small && n > 1 => Some(format!(
-                "size small has exactly one lane, this wave has {n}: take size lean or full"
-            )),
-            _ => None,
+        let config = match Config::parse(&held(&self.config)) {
+            Ok(config) => config,
+            Err(why) => {
+                return Looked {
+                    problems: vec![why.to_string()],
+                    ..Looked::default()
+                };
+            }
         };
-        Looked {
-            size,
-            own,
-            lenses: config.map_or(0, |c| c.lens.len()),
-            blocked_by: open.filter(builds).collect(),
-            problems: problem.into_iter().collect(),
-        }
+        let spec = held(&self.notes).get(&Note::Spec.path()).cloned();
+        let spec = spec.map(|text| notes::spec(&text));
+        Looked::of(&config, wavefile::look_at(wave, spec.as_ref(), &config))
     }
 
     fn can_write_note(&self, _: &Note) -> bool {

@@ -11,7 +11,8 @@ const bankOf = (doc) => ({ wave: 'waves', try: 'open' }[doc] || doc);
 const docTitle = (doc) => WB.t({ spec: 'docs.spec', try: 'docs.try' }[doc] || 'bank.' + bankOf(doc));
 function docFile(doc, run) {
   if (switchesOf(doc)) return NOTES[doc].file();
-  if (doc === 'spec') return 'SPEC.md';
+  // The server shows factory/SPEC.md as soon as there is one, with or without a point; else the project's own.
+  if (doc === 'spec') return N.data && N.data.spec ? N.data.spec.file : 'SPEC.md';
   const [, file] = WB.BANKS.find(([k]) => k === bankOf(doc));
   return doc === 'wave' ? file + ((run && run.wave) || '…') + '.json' : file;
 }

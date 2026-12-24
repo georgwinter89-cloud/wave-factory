@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 const PATH: &str = "/api/settings";
-const JSON: &str = "Content-Type: application/json\r\n";
+pub const JSON: &str = "Content-Type: application/json\r\n";
 
 const NOTES: &str = "/api/notes";
 
@@ -24,7 +24,7 @@ fn body(s: &Server, jobs: u64) -> String {
     json!({ "seen": s.json(PATH)["seen"], "project": { "jobs": jobs } }).to_string()
 }
 
-fn own(s: &Server) -> String {
+pub fn own(s: &Server) -> String {
     format!("Origin: http://127.0.0.1:{}\r\n", s.port())
 }
 

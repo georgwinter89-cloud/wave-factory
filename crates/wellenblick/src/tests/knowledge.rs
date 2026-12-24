@@ -144,15 +144,26 @@ fn what_python_writes_is_found_through_names() {
         "s = open('factory/OPEN.md').read().replace('a', 'w')",
         "open(  # see (below\nx = 1\nprint('factory/OPEN.md')",
         "open('factory/OPEN.md', 'r', encoding='utf-8')",
+        // A bracket in quotes is none.
+        "t = open('factory/OPEN.md').read(); print(t.replace(')', ''))",
+        "t = open('factory/OPEN.md').read()\nt = t.replace(');', ';')",
+        "s = open('src/a.rs').read().replace('foo)', 'bar)')\nopen('src/a.rs', 'w').write(s)\nprint(open('factory/OPEN.md').read())",
+        "s = s.replace('foo(', 'bar(')\nq = 'src/b.rs'\nopen(q, 'w').write(s)\nprint(open('factory/OPEN.md').read())",
+        "t = open('factory/OPEN.md').read()\nt = t.replace(\"(\", '')\nout = 'notes.txt'\nopen(out, 'w').write(t)",
+        // Nor is one in a comment.
+        "a = open('a.txt')  # see (below\nq = 'src/b.rs'\nopen(q, 'w').write(open('factory/OPEN.md').read())",
+        "a = open(  # the first one\n    'a.txt')\nq = 'src/b.rs'\nopen(q, 'w').write(open('factory/OPEN.md').read())",
     ] {
         assert_eq!(of(text), (vec!["b:open"], vec![]), "{text}");
     }
     // A bracket that nothing closes takes only a few lines with it.
     let far = format!(
-        "print('open(')\n{}p = 'factory/OPEN.md'\nopen(p, 'w')",
+        "x = open(\n{}p = 'factory/OPEN.md'\nq = 'factory/CONTRACTS.md'\nopen(p, 'w')",
         "\n".repeat(20)
     );
-    assert_eq!(of(&far), (vec![], vec!["b:open"]));
+    assert_eq!(of(&far), (vec!["b:contracts"], vec!["b:open"]));
+    let two = "s = s.replace('fn a(', 'fn b(')\np = 'factory/OPEN.md'\nq = 'factory/CONTRACTS.md'\nt = open(q).read()\nopen(p, 'w').write(t)";
+    assert_eq!(of(two), (vec!["b:contracts"], vec!["b:open"]));
     let odd = "= = 'factory/OPEN.md\nopen(,'w')\n.write_text(\nopen(((";
     assert_eq!(of(odd).0.len(), 0);
 }

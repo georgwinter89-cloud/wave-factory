@@ -17,7 +17,8 @@ use crate::project::Project;
 use crate::redact::Redactor;
 use serde::{Deserialize, Serialize};
 use std::hash::Hash;
-use wave_factory::config::Size;
+use wave_factory::config::{Config, Size};
+use wave_factory::wavefile::Look;
 
 /// The most characters of a sentence for the page.
 const LINE: usize = 300;
@@ -77,6 +78,18 @@ pub struct Looked {
     /// The open points that lanes which are in would build.
     pub blocked_by: Vec<String>,
     pub problems: Vec<String>,
+}
+
+impl Looked {
+    pub fn of(config: &Config, look: Look) -> Looked {
+        Looked {
+            size: look.size,
+            own: config.wave.size,
+            lenses: config.lens.len(),
+            blocked_by: look.open.into_iter().map(|open| open.id).collect(),
+            problems: look.problems,
+        }
+    }
 }
 
 /// Everything the switches are about.

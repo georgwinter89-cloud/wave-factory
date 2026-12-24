@@ -47,6 +47,12 @@ const CONFIG: &str = r#"
 name = "inkwell"
 [wave]
 worktrees = "../inkwell-wt"
+[areas.cli]
+paths = ["crates/inkwell"]
+[areas.core]
+paths = ["crates/inkwell-core"]
+[areas.html]
+paths = ["crates/inkwell-html"]
 [[precheck]]
 name = "format"
 run = "cargo fmt --all --check"

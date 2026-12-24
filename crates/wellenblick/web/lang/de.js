@@ -222,6 +222,7 @@ WB.words.de = {
   'changes.picture.before': 'Vorher', 'changes.picture.after': 'Nachher', 'changes.picture.new': 'Neu',
   'changes.picture.deleted': 'Gelöscht', 'changes.picture.pixels': '{w} × {h} Pixel', 'changes.picture.whole': 'In voller Größe zeigen',
   'changes.picture.too_large': 'Dieses Bild ist zu groß, um es hier zu zeigen.',
+  'changes.picture.elsewhere': 'Git bewahrt dieses Bild woanders auf (Git LFS), darum kann es hier nicht gezeigt werden.',
   'changes.picture.broken': 'Der Browser kann dieses Bild nicht zeigen.', 'number.kb': '{x} KB', 'number.mb': '{x} MB',
 
   // The tests.

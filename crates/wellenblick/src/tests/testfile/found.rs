@@ -2,7 +2,10 @@
 
 use super::super::server::of_demo;
 use super::*;
+use crate::testfile::State;
+use crate::testfile::modules::find;
 use crate::testfile::rust::{What, items};
+use std::cell::RefCell;
 
 #[test]
 fn every_kind_of_test_is_found_in_its_file() {
@@ -148,4 +151,25 @@ fn a_file_of_nothing_but_modules_is_not_kept() {
         (one.deep, &one.what),
         (1, &What::Function { first: 1, last: 1 })
     );
+}
+
+/// Such a file compiles nowhere, but an agent can commit it, and every other answer waits for this one.
+#[test]
+fn a_module_that_is_named_many_times_is_read_once() {
+    let read = RefCell::new(Vec::new());
+    let text = |path: &str| {
+        read.borrow_mut().push(path.to_string());
+        Some(match path {
+            "src/lib.rs" => "mod a;\n".repeat(300).into_bytes(),
+            "src/a.rs" => "fn x() {}\n".repeat(5_000).into_bytes(),
+            _ => "mod a;\n".repeat(300).into_bytes(),
+        })
+    };
+    let files = ["src/lib.rs", "src/a.rs", "src/b.rs"].map(String::from);
+    let state = State::new(files, text, None, true);
+    assert_eq!(find(&state, "src/lib.rs", "a::x").len(), 5);
+    assert_eq!(read.take(), ["src/lib.rs", "src/a.rs"]);
+    // Nor is it read again where the name is not found.
+    assert_eq!(find(&state, "src/lib.rs", "a::y"), []);
+    assert_eq!(read.take(), ["src/lib.rs", "src/a.rs"]);
 }

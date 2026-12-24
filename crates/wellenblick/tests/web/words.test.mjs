@@ -25,6 +25,8 @@ for (const body of [{}, { errors: [] }, { errors: [{ key: 'mark', text: 'stale' 
     p.says.get = () => spec('S3', { text: 'Pictures stand below the text.', mark: 'other' })
     await p.click(p.at('spec:1:S3=true'))
     assert.match(p.warns()[0], /^Not saved: Pictures stand beside the text\.Somebody changed this entry/)
+    // Why, in the server's words: two entries that say the same are refused at every click.
+    assert.equal(p.warns()[0].includes('stale'), (body.errors || []).length > 0)
     assert.ok(p.main().includes('Pictures stand below') && p.on('spec:1:S3=false'))
   })
 }
@@ -97,6 +99,84 @@ test('words that a click takes out of the file go back into their field', async 
   assert.equal(s.at('spec:1:S5:text').value, 'never')
 })
 
+// A server for one entry: what it says after each change is the entry with that change.
+const tryServer = (over = {}) => {
+  const state = notes(), entry = state.open.groups[3].points[2]
+  Object.assign(entry, over)
+  return { state, post: (c) => { const s = structuredClone(state); Object.assign(s.open.groups[3].points[2], { state: c.state, says: c.says, mark: 'try ' + c.state }); return s } }
+}
+
+test('words that were put back do not replace what is being typed, and hidden ones are not put back', async () => {
+  const key = 'try:1:Read it on a phone.'
+  const p = await opened('try', tryServer())
+  await p.click(p.at(key + ':change'))
+  await p.type(p.at(key + ':text'), 'new words')
+  await p.click(p.at(key + '=works'))
+  await p.click(p.at(key + '=fails'))
+  assert.equal(p.at(key + ':text').value, 'new words')
+  const s = await opened('spec', { state: spec('S5', { answer: { date: '2027-03-04', text: 'key •••' } }), post: () => spec('S5', { fixed: false, answer: null, mark: 'n' }) })
+  await s.click(s.at('spec:1:S5=false'))
+  assert.equal(s.at('spec:1:S5:text').value, '')
+})
+
+test('words that were put back go when the entry has words again', async () => {
+  const key = 'ask:1:Which color?'
+  const p = await opened('open', { post: (c) => {
+    const s = notes(), point = s.open.groups[2].points[2]
+    return Object.assign(point, { options: ['green', 'blue'], answer: c.text && { date: '2027-03-05', text: c.text }, mark: 'n' + c.text }) && s
+  } })
+  await p.click(p.at(key + ':clear'))
+  assert.equal(p.at(key + ':text').value, 'green')
+  await p.click(p.at(key + ':1'))
+  assert.deepEqual(p.sent().map((c) => c.text), [null, 'blue'])
+  assert.ok(p.main().includes('blue') && !p.at(key + ':text') && p.at(key + ':change'))
+  // The same words by the way back under the owner's changes.
+  const undo = { do: 'spec', mark: 'n', fixed: true, answer: 'never' }
+  const s = await opened('spec', { post: (c) => (c.fixed ? notes()
+    : spec('S5', { fixed: false, answer: null, mark: 'n' }, notes({ changes: [{ file: 'factory/SPEC.md', kind: 'spec', text: 'S5', from: { fixed: true }, to: { fixed: false }, undo }] }))) })
+  await s.click(s.at('spec:1:S5=false'))
+  assert.equal(s.at('spec:1:S5:text').value, 'never')
+  await s.click(s.at('undo:spec:S5'))
+  assert.ok(s.on('spec:1:S5=true') && !s.at('spec:1:S5:text') && s.at('spec:1:S5:change'))
+})
+
+test('words that were put back leave with their entry, but not what the owner wrote on in them', async () => {
+  const key = 'try:1:Read it on a phone.'
+  for (const [more, cards] of [['', 0], [' again', 1]]) {
+    const p = await opened('try', tryServer())
+    await p.click(p.at(key + '=works'))
+    if (more) {
+      await p.click(p.at(key + '=fails'))
+      await p.type(p.at(key + ':text'), 'the table is cut off' + more)
+    }
+    p.says.get = () => dropped('try', 'Read it on a phone.')
+    await p.pass(6000)
+    assert.ok(!p.main().includes('Read it on a phone.') || cards)
+    assert.equal(p.warns().length, cards, more)
+  }
+})
+
+test('two texts for questions that are gone at once do not end in one field', async () => {
+  const p = await opened('open')
+  await p.type(p.at('ask:1:Watch pictures, too?:text'), 'Only small ones')
+  await p.type(p.at('ask:1:Which font?:text'), 'A round one')
+  const s = notes()
+  s.open.groups[2].points.splice(0, 2, { ...s.open.groups[2].points[1], text: 'Which fonts and pictures?', mark: 'new' })
+  p.says.get = () => s
+  await p.pass(6000)
+  assert.equal(p.at('ask:1:Which fonts and pictures?:text').value, '')
+  assert.deepEqual(p.warns().map((w) => w.match(/there: (.*\?)/)[1]), ['Watch pictures, too?', 'Which font?'])
+})
+
+test('notes of another form are said to be out of date, and what was there stays', async () => {
+  const p = await opened('open')
+  p.onError = () => {}
+  p.says.get = () => notes({ open: { file: 'factory/OPEN.md' } })
+  await p.pass(6000)
+  assert.equal(p.warns().length, 1)
+  assert.ok(p.at('read-again') && p.main().includes('Which font?'))
+})
+
 test('a hidden part is not written back by taking a change back, nor by a quick answer', async () => {
   const change = (text, undo) => ({ file: 'factory/SPEC.md', kind: 'spec', text, from: { fixed: true }, to: { fixed: false }, undo })
   const changes = [
@@ -150,6 +230,21 @@ test('two rules with the same core are not taken for each other', async () => {
   assert.deepEqual(p.sent().map((c) => c.mark), ['mP', 'mR1'])
 })
 
+test('of two rules that say exactly the same, a click that waits keeps its old mark', async () => {
+  const [first, done] = held()
+  const state = notes(), [one, two] = state.rules.rules
+  state.rules.rules = [one, two, { ...two, n: 3, mark: 'mR3' }]
+  const after = notes()
+  after.rules.rules = [{ ...two, n: 1, mark: 'new 1' }, { ...two, n: 2, mark: 'new 2' }]
+  let n = 0
+  const p = await opened('rules', { state, post: () => (n++ ? after : first.then(() => after)) })
+  await p.click(p.at('rule:1:Search before you write=false'))
+  await p.click(p.at('rule:1:Never weaken a test=false'))
+  done()
+  await settled()
+  assert.deepEqual(p.sent().map((c) => c.mark), ['mR1', 'mR2'])
+})
+
 test('an answer of another form stops no later click', async () => {
   let n = 0
   const p = await opened('spec', { post: () => (n++ ? spec('S3', { fixed: true, mark: 'n' }) : notes({ open: { file: 'factory/OPEN.md' } })) })
@@ -178,7 +273,7 @@ test('an entry with a list and a block of code is drawn as such', async () => {
   const text = 'It takes these files:\n- one.md\n- two.md\n\n```\nrun  me\n```'
   const tags = (p) => [...p.all(p.$('large-body').children[1], { cls: 'point' })].map((row) => [...p.all(row, {})].map((e) => e.tagName))
   const state = spec('S3', { text })
-  for (const g of state.open.groups) for (const x of g.points) x.text = x.kind === 'rules' ? x.text : text
+  for (const g of state.open.groups) for (const x of g.points) x.text = text
   Object.assign(state.rules.rules[0], { text: '**Search before you write.** ' + text + '\n*Why: it helps.*' })
   const p = await opened('spec', { state })
   const [, , s3] = tags(p)

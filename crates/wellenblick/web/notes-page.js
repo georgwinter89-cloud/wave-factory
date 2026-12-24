@@ -47,16 +47,16 @@ function ownWords(entry, { given, options = [], words, send, clear }) {
   const parts = [];
   if (given !== null) {
     parts.push(WB.el('div', { class: 'given' }, WB.t(words.given, { text: given }), ...(on && !open ? [
-      ' ', WB.link(WB.t('notes.change'), act(() => { N.typed.set(key, whole(given)); updateNotes(); }), { 'data-k': key + ':change', 'data-then': field }),
+      ' ', WB.link(WB.t('notes.change'), act(() => { typeWords(key, whole(given)); updateNotes(); }), { 'data-k': key + ':change', 'data-then': field }),
       ...(clear ? [' ', WB.link(WB.t('notes.clear'), act(clear), { 'data-k': key + ':clear', 'data-then': field })] : [])] : [])));
   }
   if (!open) return parts;
-  const text = WB.el('textarea', { rows: 2, 'aria-label': WB.t(words.field), placeholder: WB.t(words.field), 'data-k': field, 'data-then': key + ':change', readonly: busy, oninput: (e) => N.typed.set(key, e.target.value) });
+  const text = WB.el('textarea', { rows: 2, 'aria-label': WB.t(words.field), placeholder: WB.t(words.field), 'data-k': field, 'data-then': key + ':change', readonly: busy, oninput: (e) => typeWords(key, e.target.value) });
   text.value = N.typed.get(key) || '';
   const take = () => { const t = (N.typed.get(key) || '').trim(); if (t) send(t); else text.focus(); };
   const buttons = [
     WB.button(busy ? 'set.saving' : 'set.entry.take', act(take), { class: 'go', 'aria-disabled': wait, 'data-k': key + ':take', 'data-then': key + ':change' }),
-    given === null ? null : WB.button('set.entry.cancel', act(() => { N.typed.delete(key); updateNotes(); }), { 'aria-disabled': wait, 'data-k': key + ':cancel', 'data-then': key + ':change' }),
+    given === null ? null : WB.button('set.entry.cancel', act(() => { forgetWords(key); updateNotes(); }), { 'aria-disabled': wait, 'data-k': key + ':cancel', 'data-then': key + ':change' }),
   ];
   const quick = given === null ? options.map((o, i) => WB.el('button', { disabled: isHidden(o), 'aria-disabled': wait, 'data-k': `${key}:${i}`, 'data-then': key + ':change', onclick: act(() => send(o)) }, o)) : [];
   return [...parts, WB.el('div', { class: 'own' }, quick.length ? WB.el('div', {}, quick) : null, text, WB.el('div', {}, buttons))];

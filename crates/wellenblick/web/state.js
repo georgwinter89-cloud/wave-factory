@@ -9,7 +9,7 @@ WB.Board = class {
   // `computer`: whether the computer can be read, which gives it a part of the board.
   constructor(agents, run, info, computer) {
     this.run = run;
-    this.agents = new Map(agents.map((a) => [a.id, { ...a, now: null, nowKind: '', waiting: null, waits: new Map(), log: [], bad: 0 }]));
+    this.agents = new Map(agents.map((a) => [a.id, { ...a, now: null, nowKind: '', waiting: null, waits: new Map(), log: [], last: null, bad: 0 }]));
     this.L = WB.layout(agents, run, info, computer);
     this.machines = {};
     for (const k of this.L.machines) {
@@ -68,7 +68,12 @@ WB.Board = class {
   }
 
   noteAgent(ag, e) {
+    // A call that uses several parts comes as several events, what it mainly does first: the others say nothing more about
+    // the agent. `last` holds any event, the log only those with a part of the board.
+    const before = ag.last, again = WB.sameCall(before, e);
+    ag.last = e;
     if (e.dir === 'out') {
+      if (again) return this.logCall(ag, e);
       if (e.kind !== 'other') { ag.now = e.say; ag.nowKind = e.kind; }
       if (e.kind === 'wait') ag.waits.set(e.call, e.t);
       ag.waiting = e.kind === 'wait' ? e.say : null;
@@ -77,7 +82,11 @@ WB.Board = class {
       if (!ag.waits.size) ag.waiting = null;
       this.awaited(e);
     }
-    if (WB.failed(e)) ag.bad++;
+    if (WB.failed(e) && !(again && WB.failed(before))) ag.bad++;
+    this.logCall(ag, e);
+  }
+
+  logCall(ag, e) {
     const last = ag.log[ag.log.length - 1];
     if (e.target && e.kind !== 'other' && !WB.sameCall(last, e)) WB.keep(ag.log, e, 40);
   }

@@ -212,6 +212,7 @@ WB.words.en = {
   'sort.falls': 'Largest or last on top', 'changes.picture.before': 'Before', 'changes.picture.after': 'After',
   'changes.picture.new': 'New', 'changes.picture.deleted': 'Deleted', 'changes.picture.pixels': '{w} × {h} pixels',
   'changes.picture.whole': 'Show in full size', 'changes.picture.too_large': 'This picture is too large to be shown here.',
+  'changes.picture.elsewhere': 'Git keeps this picture elsewhere (Git LFS), so it cannot be shown here.',
   'changes.picture.broken': 'The browser cannot show this picture.', 'number.kb': '{x} KB', 'number.mb': '{x} MB',
 
   // The tests.

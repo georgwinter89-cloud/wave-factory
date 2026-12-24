@@ -274,6 +274,31 @@ fn the_first_rule_and_the_only_one() {
     assert_eq!(take_up(&gone.open, 4, &gone.rules).unwrap().rules, text);
 }
 
+/// Nobody touched the tenth rule, so nothing in it holds up another one, and nothing falls out of it.
+#[test]
+fn a_rule_behind_whose_lines_have_no_space_to_give_changes_only_its_number() {
+    let before: String = (1..10).map(|n| format!("{n}. **r{n}** x\n")).collect();
+    for further in [
+        "not set in",
+        " ```\n code\n ```",
+        "  y\n ~~~\n  c\n ~~~",
+        " <!-- a note -->",
+        " <!--\nof two lines\n -->",
+        "  ```\nat the margin\n  ```",
+    ] {
+        let new = put_back(&format!("{before}10. **t** x\n{further}\n"), 1, "");
+        let new = new.unwrap_or_else(|why| panic!("{further}: {why}"));
+        let end = format!("8. **r9** x\n9. **t** x\n{further}\n");
+        assert!(new.rules.ends_with(&end), "{}", new.rules);
+    }
+    // Such a rule itself is not moved, and the message names the line.
+    let text = format!("{before}10. **t** x\n  ```\n  code\n  ```\n");
+    let Err(Refusal::Unfit(why)) = put_back(&text, 10, "") else {
+        panic!("it is moved");
+    };
+    assert!(why.contains("line 11 is set in by too little"), "{why}");
+}
+
 #[test]
 fn a_rule_that_cannot_be_moved_whole_is_refused() {
     // Set in by two, where the number needs four; and not set in at all.

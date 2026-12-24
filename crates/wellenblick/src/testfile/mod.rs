@@ -4,7 +4,7 @@
 
 mod crates;
 mod doc;
-mod modules;
+pub mod modules;
 pub mod rust;
 mod state;
 
@@ -111,6 +111,7 @@ fn places(state: &State, ran: &Ran) -> Vec<Place> {
     found.truncate(PLACES);
     found
 }
+
 /// The text up to the end of the last line that fits, and whether there is more.
 fn cut(bytes: &[u8]) -> (String, bool) {
     let text = String::from_utf8_lossy(bytes);

@@ -213,7 +213,8 @@ fn marked_anew(lines: &[Line], span: Span, old: &str, new: &str) -> Result<Strin
         } else {
             let less = " ".repeat(old.len() - new.len());
             let rest = line.raw.strip_prefix(&less);
-            let rest = rest.filter(|rest| !line.is_shown() || rest.starts_with([' ', '\t']));
+            // At the margin it would no longer belong to the rule.
+            let rest = rest.filter(|rest| line.is_inside || rest.starts_with([' ', '\t']));
             piece += rest.ok_or_else(|| {
                 unfit(format!(
                     "line {} is set in by too little to move this rule: want {} spaces",

@@ -12,12 +12,12 @@ const NOTES_WAIT = 30000;
 // else is shown of these files is asked for again by it. `queue`: the changes on their way, the first one is being sent:
 // { change, what, typed }, `what` the entry in words, `typed` the field its text comes from. `turn`: a reading from before
 // a change is worth nothing. `typed`: what stands in the fields for text, by the key of the field; it stays until it is
-// saved or thrown away. `lost`: what was typed for entries that are gone: { doc, what, text }. `news`: what became of the
+// saved or thrown away. `putBack`: which of these texts the page itself put there and the owner has not touched. `lost`: what was typed for entries that are gone: { doc, what, text }. `news`: what became of the
 // last clicks: { look, lines, seen }. `kept`: points that stay in the list although the filter no longer lets them through,
 // so that nothing vanishes under the finger.
 const N = {
   data: null, json: '', status: null, version: 0, queue: [], asking: false, turn: 0, polled: null,
-  typed: new Map(), lost: [], news: null, filter: 'all', kept: new Set(), rev: 0,
+  typed: new Map(), putBack: new Map(), lost: [], news: null, filter: 'all', kept: new Set(), rev: 0,
 };
 
 // Every change of what the page shows goes through here: it is drawn anew only when `rev` says so.
@@ -73,25 +73,39 @@ function takeNotes(data) {
   N.status = 200;
 }
 
+// The owner writes in a field.
+function typeWords(key, text) {
+  N.putBack.delete(key);
+  N.typed.set(key, text);
+}
+const isPutBack = (key) => N.typed.has(key) && N.typed.get(key) === N.putBack.get(key);
+function forgetWords(key) {
+  N.typed.delete(key);
+  N.putBack.delete(key);
+}
+
 // Keeps what was typed for entries that are no longer there. A question whose words were changed is a new entry in the place
 // of the old one: the text moves to it, and the page says so. Any other text stands by itself until the owner throws it away.
+// What the page put back is no text the owner is writing: it goes with its entry, and when the entry has words again.
 function keepTyped(old, now) {
   for (const [doc, list] of Object.entries(old)) {
     const [before, after] = [list, now[doc]].map((all) => new Set(all.map((p) => p.key)));
     const gone = list.filter((p) => !after.has(p.key)), fresh = now[doc].filter((p) => !before.has(p.key));
     // The points of the specification keep their number: another one is another point.
     const same = doc !== 'spec' && gone.length === 1 && fresh.length === 1 && list.indexOf(gone[0]) === now[doc].indexOf(fresh[0]);
+    for (const p of now[doc]) if (wordsOf(p) !== null && isPutBack(p.key)) forgetWords(p.key);
     for (const { key, text: what } of gone) {
-      const text = N.typed.get(key) || '';
-      N.typed.delete(key);
+      const text = N.typed.get(key) || '', own = !isPutBack(key);
+      forgetWords(key);
       if (!text.trim()) continue;
       if (same) {
         N.typed.set(fresh[0].key, text);
+        if (!own) N.putBack.set(fresh[0].key, text);
         // The keyboard finds the field by its name when it is drawn anew.
         const { dataset } = document.activeElement || {};
         if (dataset && dataset.k === fieldOf(key)) dataset.k = fieldOf(fresh[0].key);
-        sayNotes('warn', [WB.t('notes.reworded', { text: inShort(what) })]);
-      } else N.lost.push({ doc, what: inShort(what), text });
+        if (own) sayNotes('warn', [WB.t('notes.reworded', { text: inShort(what) })]);
+      } else if (own) N.lost.push({ doc, what: inShort(what), text });
     }
   }
 }
@@ -190,7 +204,9 @@ function keepWords(mark, old, now) {
   for (const [doc, list] of Object.entries(withField(old))) {
     const was = list.find((p) => p.mark === mark), is = was && withField(now)[doc].find((p) => p.key === was.key);
     const words = is && wordsOf(is) === null ? whole(wordsOf(was)) : '';
-    if (words && !(N.typed.get(was.key) || '').trim()) N.typed.set(was.key, words);
+    if (!words || (N.typed.get(was.key) || '').trim()) continue;
+    N.typed.set(was.key, words);
+    N.putBack.set(was.key, words);
   }
 }
 
@@ -201,7 +217,8 @@ const notesError = (e) => (/^\w+\.\w+$/.test(e.text) ? notesWhy(e.text) : String
 async function refusedNote({ what }, status, data) {
   const errors = items(data && data.errors);
   if (status !== 409 && errors.length) return sayNotes('warn', [WB.t('notes.not_saved', { what }), ...errors.map(notesError)]);
-  sayNotes('warn', status === 409 ? [WB.t('notes.not_saved', { what }), WB.t('notes.stale')] : [WB.t('notes.unsure', { what }), notReached(status)]);
+  // The server's own reason stands behind it: where two entries say the same, another click would not help.
+  sayNotes('warn', status === 409 ? [WB.t('notes.not_saved', { what }), WB.t('notes.stale'), ...errors.map(notesError)] : [WB.t('notes.unsure', { what }), notReached(status)]);
   await readNotes();
 }
 
@@ -212,7 +229,7 @@ async function sendNote(job) {
   const { said, ...now } = data, old = N.data;
   takeNotes(now);
   // What was typed on meanwhile stays.
-  if (job.typed && ['', job.typed.text].includes((N.typed.get(job.typed.key) || '').trim())) N.typed.delete(job.typed.key);
+  if (job.typed && ['', job.typed.text].includes((N.typed.get(job.typed.key) || '').trim())) forgetWords(job.typed.key);
   keepWords(job.change.mark, old, N.data);
   const marks = marksAfter(job.change, old, N.data);
   for (const j of N.queue.slice(1)) j.change = { ...j.change, mark: marks.get(j.change.mark) || j.change.mark };

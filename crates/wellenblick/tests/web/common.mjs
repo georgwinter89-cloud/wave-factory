@@ -49,7 +49,8 @@ export function canvas() {
   return { ctx, texts, rects }
 }
 
-// What the Rust test wrote for this run: `keys.json` and `demo.json`.
+// What the Rust test wrote for this run: `keys.json`, `demo.json`, and the server's answers about the demo's notes: `notes.json`,
+// and `saved.json` after a click.
 export const fixture = (name) => JSON.parse(readFileSync(join(process.env.WELLENBLICK_FIXTURES, name), 'utf8'))
 
 const LENSES = ['correctness', 'safety', 'tests', 'upkeep']
