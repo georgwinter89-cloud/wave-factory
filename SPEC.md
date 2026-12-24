@@ -37,8 +37,9 @@ plugin/tests/journal.mjs            prints the journal of a full wave, for the p
 plugin/tests/desk-files.json        what is one of the desk's files (4.5) and what is not; holds program and script together
 plugin/tests/files.mjs              versions, skills and templates fit together: node plugin/tests/files.mjs
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which Wellenblick uses for
-                                    finding the project, its state, locks, secret patterns, Claude Code's transcripts and
-                                    what all projects on the computer share (3.5)
+                                    finding the project, its state, locks, secret patterns, Claude Code's transcripts, the
+                                    entries of the notes in factory/ and their changes, the check of a wave file, and what
+                                    all projects on the computer share (3.5)
 crates/wave-factory/templates/      what `init` puts into a project (section 6), embedded by build.rs through files.txt
 crates/wellenblick/                 the program `wellenblick` (section 7); its tests also run both programs together and hold
                                     every command that a text names against the programs' help
@@ -159,7 +160,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | Command | What it does |
 |---|---|
 | `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, prints the permission proposal, offers the protection of 3.5 |
-| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wellenblick`, and `gh` when a release is configured, and the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line); one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wellenblick`, worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wellenblick`, and `gh` when a release is configured, and the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wellenblick`, worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
 | `plan <wave.json>` | checks a wave before it starts and prints the args for the workflow (4.1) |
 | `resume <wave> [--run wf_ID] [--claude-dir DIR]` | writes the script that goes on with a wave whose run stopped (4.6) |
@@ -205,6 +206,9 @@ knows which of them a step builds.
   checks the main checkout as it is, committed or not, and refuses the wave: the desk writes these files.
 - Part A of the gate is red for an entry of another form only in a file that the branch has changed since it left main. The
   others stood so before, and a wave's agents may not touch most of them; the gate says how many there are.
+- The library reads the entries of `factory/SPEC.md`, `OPEN.md` and `BUILD-RULES.md` with the same reader, and makes the changes
+  that a click in Wellenblick stands for. Every byte outside the entry stays; the result is read again, and when it says
+  anything else than what was wanted, nothing changes. An entry of another form cannot be changed.
 
 **The permission proposal** that `init` prints is for `.claude/settings.local.json`, because it names folders of this
 computer. `init` makes the folder of the worktrees, because Claude Code passes over a folder in its settings that is not
@@ -228,6 +232,10 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 
 - Checked are the schema, unique ids, a known area for each lane, no owned path in two lanes unless listed in `shared`,
   `after` without a cycle, a free wave name, and `wave-factory.toml` in the base. All errors come at once.
+- The points a lane names in `spec` must be in `factory/SPEC.md` of the main checkout and `fixed`: the owner decides an open one
+  before a wave builds it. One that is `built` already may be named again.
+- A lane that is `off` is left out of the args, the ports, the overlaps and the numbers. Its fields are checked, but its points may
+  be open. A lane that is in cannot come after one that is off, and one lane at least is in.
 - A name is used when a branch `int/<wave>` or `lane/<id>-<wave>` exists, a merge names it or a gate ran for it. A stored
   plan alone may be replaced.
 - Standard output holds the args and nothing else. The table of lanes and the least and greatest number of agents (4.2) go
@@ -427,16 +435,19 @@ no other workflow. Workflow scripts have no file access, no clock and no randomn
             owned*: [folders and files, relative to the root; at least one],
             text*: the whole task, after*: null | id of the lane whose finished branch it starts from,
             shared*: [files edited together with other lanes], branch, worktree,
-            ports: [[low, high], ..] (those of its areas, may be empty) }],
+            ports: [[low, high], ..] (those of its areas, may be empty),
+            points: [{ id, text }] (from spec*: the points of factory/SPEC.md it builds, ["S2"] in the wave file) }],
   project: { name, main, root, factory: "<root>/factory", language },
   integrator: { id: "IN", branch, worktree } | null (size small: exactly one lane, no integrator),
   scout_model ("" = the session's model), jobs (at least 1), lenses: [{ key, text }], devices: [{ name, note }], has_gate_b }
 ```
 
-`size`, `after` and `shared` may be missing in the wave file; `size` is then the config's. In the args every field is
-there, empty when there is nothing to say. An owned path that lies in another lane's is an error unless both lanes list
-it in `shared`; paths are compared by their parts, so `crates/co` does not hold `crates/core`. `ports` has one range for
-each area of the lane that has ports; lanes in the same area share its range out among them.
+`size`, `after`, `shared` and `spec` may be missing in the wave file; `size` is then the config's. A lane there may also
+have `"off": true`: the owner took it out, and it is not in the args. In the args every field is there, empty when there
+is nothing to say; only args stored by an earlier version have no `points`. A point's text has the owner's answer in its
+last lines. An owned path that lies in another lane's is an error unless both lanes list it in `shared`; paths are
+compared by their parts, so `crates/co` does not hold `crates/core`. `ports` has one range for each area of the lane that
+has ports; lanes in the same area share its range out among them.
 
 All paths are absolute except `owned` and `shared`. `branch` is `lane/<id>-<wave>` or `int/<wave>`; `worktree` ends in
 `/<wave>-<id>` and does not lie inside the project: the script refuses anything else, because agents write there.
@@ -518,7 +529,7 @@ part A for whoever writes on the branch that is the wave's result: the integrato
 wave); zero warnings; never skip or weaken a test; stay in your owned files, ask for the rest by a change request; never
 change **the desk's files**: `wave-factory.toml`, every `AGENTS.md` and `CLAUDE.md`, everything in a folder `.claude` or
 `.cargo`, every `clippy.toml`, `rustfmt.toml`, `rust-toolchain.toml` and `rust-toolchain`, and `BUILD-RULES.md`,
-`UPKEEP.md`, `DECISIONS.md`, `OPEN.md` in `factory/` (they steer the gate and every later agent; a change to them is a
+`UPKEEP.md`, `DECISIONS.md`, `SPEC.md`, `OPEN.md` in `factory/` (they steer the gate and every later agent; a change to them is a
 question for the owner); no git stash, no push, no merge into main, nothing that drops or rewrites work of others; stop only
 processes you started; no network or download unless the item says so (cargo may fetch what `Cargo.lock` names, and the
 crates the item names; what it writes into `Cargo.lock` may be committed by every lane and is no row of the file-scope table
@@ -597,7 +608,8 @@ which size, never derives a standing rule without the owner's yes, never treats 
 ## 6. What `init` puts into a project
 
 `wave-factory.toml`, `AGENTS.md` (hard rules, commands, how to report), `CLAUDE.md` (one line, `@AGENTS.md`: the import that
-makes Claude Code load that file into every session), `factory/DECISIONS.md` (dated, the owner's words), `factory/OPEN.md`,
+makes Claude Code load that file into every session), `factory/SPEC.md` (how the finished program shall be, without a point at
+first), `factory/DECISIONS.md` (dated, the owner's words), `factory/OPEN.md`,
 `factory/CONTRACTS.md` (interfaces between areas), `factory/BUILD-RULES.md` (the numbered rules every builder follows, each
 with its reason in one general sentence), `factory/UPKEEP.md` (the maintainability lens), `factory/KNOWN-REDS.md`,
 `factory/waves/` (wave files). `factory/waves/README.md` says what a wave file is and keeps the folder in git. Templates use

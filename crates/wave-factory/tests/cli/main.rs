@@ -12,6 +12,7 @@ mod merge_safety;
 mod notes;
 mod permissions;
 mod plan;
+mod plan_points;
 mod precheck;
 mod reds;
 mod release;

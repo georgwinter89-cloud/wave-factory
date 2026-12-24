@@ -1,6 +1,7 @@
 //! The parts of `wave-factory`. The program is a thin shell around [`cli::main`]; the public modules are what
-//! Wellenblick shares with it: asking git, finding the project and its state, its locks, work with files, the secret patterns, Claude Code's
-//! transcripts, and what all projects on this computer share: memory, slots and settings.
+//! Wellenblick shares with it: asking git, finding the project and its state, its locks, work with files, the secret patterns,
+//! Claude Code's transcripts, the entries of the notes in `factory/`, the check of a wave file, and what all projects on this
+//! computer share: memory, slots and settings.
 
 pub mod cli;
 pub mod config;
@@ -9,9 +10,11 @@ pub mod files;
 pub mod git;
 pub mod locks;
 pub mod machine;
+pub mod notes;
 pub mod project;
 pub mod secrets;
 pub mod transcripts;
+pub mod wavefile;
 
 mod clock;
 mod desk;
@@ -35,10 +38,10 @@ mod space;
 mod steps;
 mod supervise;
 mod testlog;
-mod wavefile;
 mod workspaces;
 mod worktree;
 
+pub use clock::today;
 pub use desk::agent;
 pub use processes::user;
 pub use space::GB;

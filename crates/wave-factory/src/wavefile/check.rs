@@ -8,6 +8,7 @@ use crate::out;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+/// A lane that is off is checked as well, so that it can be taken in again; only what it would do beside the others is not.
 pub fn check(wave: &WaveFile, size: Size, config: &Config) -> Vec<String> {
     let mut errors = Vec::new();
     errors.extend(wave_name(&wave.wave).err());
@@ -17,10 +18,13 @@ pub fn check(wave: &WaveFile, size: Size, config: &Config) -> Vec<String> {
     if wave.lanes.is_empty() {
         errors.push("the wave has no lane".into());
     }
-    if size == Size::Small && wave.lanes.len() > 1 {
+    let going = wave.going().count();
+    if going == 0 && !wave.lanes.is_empty() {
+        errors.push("every lane of this wave is off: take one in again".into());
+    }
+    if size == Size::Small && going > 1 {
         errors.push(format!(
-            "size small has exactly one lane, this wave has {}: take size lean or full",
-            wave.lanes.len()
+            "size small has exactly one lane, this wave has {going}: take size lean or full"
         ));
     }
     let mut ids = BTreeSet::new();
@@ -108,12 +112,18 @@ fn order(lanes: &[LaneEntry]) -> Vec<String> {
             errors.push(format!("lane {} comes after itself", lane.id));
             continue;
         }
-        if find(after).is_none() {
+        let Some(before) = find(after) else {
             errors.push(format!(
                 "lane {} comes after {after:?}, which is no lane of this wave",
                 lane.id
             ));
             continue;
+        };
+        if before.off && !lane.off {
+            errors.push(format!(
+                "lane {} comes after {after}, which is off: take both out, or both in",
+                lane.id
+            ));
         }
         let mut chain = vec![lane.id.as_str()];
         let mut next = lane.after.as_deref();
@@ -149,6 +159,9 @@ fn overlaps(lanes: &[LaneEntry]) -> Vec<String> {
     let mut errors = Vec::new();
     for (i, one) in lanes.iter().enumerate() {
         for two in &lanes[i + 1..] {
+            if one.off || two.off {
+                continue;
+            }
             let (shared_one, shared_two) = (plain(&one.shared), plain(&two.shared));
             for a in plain(&one.owned) {
                 for b in plain(&two.owned) {
@@ -186,6 +199,8 @@ mod tests {
             text: "The task".into(),
             after: after.map(Into::into),
             shared: Vec::new(),
+            spec: Vec::new(),
+            off: false,
         }
     }
 

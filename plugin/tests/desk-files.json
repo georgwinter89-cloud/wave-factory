@@ -21,6 +21,7 @@
     "factory/BUILD-RULES.md",
     "factory/UPKEEP.md",
     "factory/DECISIONS.md",
+    "factory/SPEC.md",
     "factory/OPEN.md"
   ],
   "lanes": [
@@ -32,6 +33,8 @@
     "docs/claude/notes.md",
     "cargo/config.toml",
     "docs/OPEN.md",
+    "SPEC.md",
+    "docs/SPEC.md",
     "factory/KNOWN-REDS.md",
     "factory/CONTRACTS.md",
     "factory/waves/001-parser.json",

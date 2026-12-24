@@ -2,6 +2,7 @@ AGENTS.md -> AGENTS.md
 CLAUDE.md -> CLAUDE.md
 wave-factory.toml -> wave-factory.toml
 DECISIONS.md -> factory/DECISIONS.md
+SPEC.md -> factory/SPEC.md
 OPEN.md -> factory/OPEN.md
 CONTRACTS.md -> factory/CONTRACTS.md
 BUILD-RULES.md -> factory/BUILD-RULES.md

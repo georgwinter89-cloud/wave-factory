@@ -19,6 +19,12 @@
 - The notes in `factory/` keep their form: `wave-factory notes` checks it, `plan` starts no wave beside an entry of another form,
   and the gate is red when the wave wrote one. In a project from before, run `wave-factory notes` and put right what it names.
   Wellenblick shows such an entry as plain text and no longer the whole file.
+- A project says in `factory/SPEC.md` how the finished program shall be: points that are fixed or open, and built or not. A lane
+  names in `spec` the points it builds, `plan` starts no wave that would build an open one, and `"off": true` takes a lane out of a
+  wave without deleting it. In a project from before, `wave-factory init` writes the file.
+- Five groups of `factory/OPEN.md` have a meaning, two of them with a form of their own: `To try by hand` and `Proposed build
+  rules`. A project that has a group of one of these two names already puts its points into that form or renames the group;
+  `wave-factory notes` names them.
 - Wellenblick has a settings page for the shared memory, the protected projects and the project's `wave-factory.toml`. It is
   the first thing that Wellenblick writes.
 

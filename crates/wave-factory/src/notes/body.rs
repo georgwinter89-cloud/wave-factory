@@ -1,0 +1,192 @@
+//! What stands in an entry: its text, and the values that have a line of their own.
+
+use super::Answer;
+use super::lines::{Kind, Line, Span, Wrong, wrong};
+use crate::clock::is_date;
+
+/// A set-in line that begins with one of these words holds a value of its own, up to the next such line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Word {
+    Answer,
+    Options,
+    How,
+    Says,
+}
+
+impl Word {
+    const ALL: [Word; 4] = [Word::Answer, Word::Options, Word::How, Word::Says];
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Word::Answer => "Answer",
+            Word::Options => "Options",
+            Word::How => "How",
+            Word::Says => "Says",
+        }
+    }
+}
+
+/// Whether a set-in line with these words at its start could be read as the start of a value.
+pub fn begins_a_value(words: &str) -> bool {
+    Word::ALL.iter().any(|word| words.starts_with(word.text()))
+}
+
+/// A value of an entry, with the indexes of its lines.
+#[derive(Debug)]
+pub struct Field {
+    pub word: Word,
+    pub date: Option<String>,
+    pub text: String,
+    pub first: usize,
+    pub last: usize,
+}
+
+#[derive(Debug)]
+pub struct Body {
+    pub text: String,
+    pub fields: Vec<Field>,
+}
+
+impl Body {
+    pub fn field(&self, word: Word) -> Option<&Field> {
+        self.fields.iter().find(|field| field.word == word)
+    }
+
+    pub fn value(&self, word: Word) -> Option<String> {
+        self.field(word).map(|field| field.text.clone())
+    }
+
+    pub fn answer(&self) -> Option<Answer> {
+        let field = self.field(Word::Answer)?;
+        Some(Answer {
+            date: field.date.clone()?,
+            text: field.text.clone(),
+        })
+    }
+
+    /// A word that is there twice, or stands before nothing.
+    pub fn trouble(&self, lines: &[Line]) -> Option<Wrong> {
+        self.fields.iter().enumerate().find_map(|(i, field)| {
+            let word = field.word.text();
+            let what = if field.text.is_empty() {
+                format!("nothing stands behind `{word}`")
+            } else if self.fields[..i].iter().any(|f| f.word == field.word) {
+                format!("an entry has at most one line `{word}`")
+            } else {
+                return None;
+            };
+            Some(wrong(lines[field.first].n, what))
+        })
+    }
+}
+
+/// The date, if the word has one, and what stands behind it.
+pub fn value_in<'a>(line: &Line<'a>, word: Word) -> Option<(Option<String>, &'a str)> {
+    if !line.is_shown() || !line.is_set_in {
+        return None;
+    }
+    let rest = line.text().trim_start().strip_prefix(word.text())?;
+    if word != Word::Answer {
+        return Some((None, rest.strip_prefix(':')?));
+    }
+    let (date, text) = rest.strip_prefix(" (")?.split_once("):")?;
+    is_date(date).then(|| (Some(date.to_string()), text))
+}
+
+/// The options of a value `<a> | <b>`; none when it is only a sentence.
+pub fn options(text: &str) -> Vec<String> {
+    let all: Vec<String> = text.split('|').map(|o| o.trim().to_string()).collect();
+    if all.len() < 2 || all.iter().any(String::is_empty) {
+        return Vec::new();
+    }
+    all
+}
+
+/// The text of an entry or one of its values, by the indexes of its lines.
+struct Part<'a> {
+    /// None for the text.
+    start: Option<(Word, Option<String>)>,
+    /// What stands in its first line.
+    rest: &'a str,
+    first: usize,
+    last: usize,
+}
+
+/// The entry's text, which begins with `rest` in its first line, and the values that it can have here.
+pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
+    let mut parts = vec![Part {
+        start: None,
+        rest,
+        first: span.first,
+        last: span.first,
+    }];
+    for (i, line) in lines
+        .iter()
+        .enumerate()
+        .take(span.last + 1)
+        .skip(span.first + 1)
+    {
+        let mut found = words.iter();
+        let found = found.find_map(|word| Some((*word, value_in(line, *word)?)));
+        match found {
+            Some((word, (date, rest))) => parts.push(Part {
+                start: Some((word, date)),
+                rest,
+                first: i,
+                last: i,
+            }),
+            None => parts.last_mut().expect("the first line's").last = i,
+        }
+    }
+    let mut text = String::new();
+    let mut fields = Vec::new();
+    for Part {
+        start,
+        rest,
+        first,
+        last,
+    } in parts
+    {
+        let further = &lines[first + 1..=last];
+        match start {
+            Some((word, date)) => {
+                let value = joined(rest, further, ' ');
+                if word == Word::Options && options(&value).is_empty() {
+                    // Somebody's own words that begin alike: they stay part of the text.
+                    text.push('\n');
+                    text += &joined(lines[first].text().trim_start(), further, '\n');
+                    continue;
+                }
+                fields.push(Field {
+                    word,
+                    date,
+                    text: value,
+                    first,
+                    last,
+                });
+            }
+            None => text += &joined(rest, further, '\n'),
+        }
+    }
+    Body { text, fields }
+}
+
+/// The words behind `rest` as one text, without comments and without what the lines are set in by. `glue` stands between
+/// two lines of prose: a line's end is only a wrap in a value, and is kept in a text that may hold a list.
+fn joined(rest: &str, further: &[Line], glue: char) -> String {
+    let shown = further.iter().filter(|line| line.is_shown());
+    let width = shown.map(Line::indent).min().unwrap_or(0);
+    let mut all = rest.trim().to_string();
+    let mut was_prose = true;
+    for line in further.iter().filter(|line| line.kind != Kind::Comment) {
+        let is_prose = line.is_shown();
+        let words = line.text().get(line.indent().min(width)..);
+        all.push(if was_prose && is_prose { glue } else { '\n' });
+        all += match words {
+            Some(words) if is_prose && glue == ' ' => words.trim_start(),
+            words => words.unwrap_or_default(),
+        };
+        was_prose = is_prose;
+    }
+    all.trim().to_string()
+}

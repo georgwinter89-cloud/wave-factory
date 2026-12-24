@@ -3,14 +3,17 @@
 
 use crate::config::Size;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Agents {
     pub least: usize,
     pub most: usize,
 }
 
-/// `lenses` are the project's own.
-pub fn agents(size: Size, lanes: usize, lenses: usize) -> Agents {
+/// `lanes` counts those that are in, `lenses` are the project's own. None when a wave of this size cannot have so many lanes.
+pub fn agents(size: Size, lanes: usize, lenses: usize) -> Option<Agents> {
+    if lanes == 0 || (size == Size::Small && lanes > 1) {
+        return None;
+    }
     // Builder and one checker; at most the checker twice and a fixer.
     let short = Agents { least: 2, most: 4 };
     let (lane, join) = match size {
@@ -34,10 +37,10 @@ pub fn agents(size: Size, lanes: usize, lenses: usize) -> Agents {
             },
         ),
     };
-    Agents {
+    Some(Agents {
         least: lanes * lane.least + join.least,
         most: lanes * lane.most + join.most,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -46,28 +49,13 @@ mod tests {
 
     #[test]
     fn the_sizes_count_as_the_spec_says() {
-        assert_eq!(agents(Size::Small, 1, 0), Agents { least: 2, most: 4 });
-        assert_eq!(agents(Size::Small, 1, 3), Agents { least: 2, most: 4 });
-        assert_eq!(
-            agents(Size::Lean, 3, 1),
-            Agents {
-                least: 10,
-                most: 20
-            }
-        );
-        assert_eq!(
-            agents(Size::Full, 1, 0),
-            Agents {
-                least: 16,
-                most: 53
-            }
-        );
-        assert_eq!(
-            agents(Size::Full, 3, 1),
-            Agents {
-                least: 31,
-                most: 105
-            }
-        );
+        let count = |size, lanes, lenses| agents(size, lanes, lenses).map(|a| (a.least, a.most));
+        assert_eq!(count(Size::Small, 1, 0), Some((2, 4)));
+        assert_eq!(count(Size::Small, 1, 3), Some((2, 4)));
+        assert_eq!(count(Size::Lean, 3, 1), Some((10, 20)));
+        assert_eq!(count(Size::Full, 1, 0), Some((16, 53)));
+        assert_eq!(count(Size::Full, 3, 1), Some((31, 105)));
+        assert_eq!(count(Size::Small, 2, 0), None);
+        assert_eq!(count(Size::Full, 0, 0), None);
     }
 }

@@ -251,6 +251,20 @@ fn doctor_names_an_entry_of_another_form_and_stays_green() {
     assert!(!w.run(&["doctor"]).expect(0, &[]).out.contains("texts"));
 }
 
+/// A project from before has no specification: that is worth a word, and nothing is missing.
+#[test]
+fn doctor_says_that_there_is_no_specification() {
+    let w = World::new(PLAIN);
+    let words = "note    specification: there is no factory/SPEC.md";
+    w.run(&["doctor"]).expect(0, &[words, "wave-factory:spec"]);
+    // The project's own is another file.
+    w.write("SPEC.md", "# How it is built\n");
+    w.run(&["doctor"]).expect(0, &[words]);
+    w.write("factory/SPEC.md", "# How it shall be\n");
+    let ran = w.run(&["doctor"]).expect(0, &[]);
+    assert!(!ran.out.contains("specification"), "{}", ran.out);
+}
+
 #[test]
 fn doctor_says_what_would_turn_the_first_gate_red() {
     let w = World::new(PLAIN);
