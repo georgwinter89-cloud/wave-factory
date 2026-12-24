@@ -7,48 +7,47 @@ use crate::git;
 use crate::notes::{self, Rule};
 use crate::out;
 use crate::project::Project;
-
-const FILE: &str = "factory/BUILD-RULES.md";
+use crate::shapes::BUILD_RULES;
 
 pub struct Frozen {
     /// Whether the base has the file. Else no agent is told of it.
     pub is_there: bool,
     /// What the desk has to know about it.
-    pub notes: Vec<String>,
+    pub note: Option<String>,
 }
 
 pub fn at(p: &Project, base: &str) -> Res<Frozen> {
     let old = committed(p, base)?;
-    let new = files::text(&p.root.join(FILE))?;
+    let new = files::text(&p.root.join(BUILD_RULES))?;
     let short = &base[..12];
     let note = match (&old, &new) {
         (None, None) => Some(format!(
-            "the project has no {FILE}: the agents are told of no build rules"
+            "the project has no {BUILD_RULES}: the agents are told of no build rules"
         )),
         (None, Some(_)) => Some(format!(
-            "{FILE} is not in the base {short}, so the agents are told of no build rules: they hold for this wave only when \
+            "{BUILD_RULES} is not in the base {short}, so the agents are told of no build rules: they hold for this wave only when \
              `base` is a commit that has them"
         )),
         (Some(old), new) => differences(old, new.as_deref().unwrap_or_default()).map(|what| {
             format!(
-                "{FILE} here is not the one of the base {short}, which holds for the whole wave: {what}. What lies here holds \
+                "{BUILD_RULES} here is not the one of the base {short}, which holds for the whole wave: {what}. What lies here holds \
                  for this wave only when `base` is a commit that has it"
             )
         }),
     };
     Ok(Frozen {
         is_there: old.is_some(),
-        notes: note.into_iter().collect(),
+        note,
     })
 }
 
 /// The file's text in that commit. A link counts as no file: git would print the name it leads to.
 fn committed(p: &Project, commit: &str) -> Res<Option<String>> {
-    let entry = git::read(&p.root, &["ls-tree", commit, "--", FILE])?;
+    let entry = git::read(&p.root, &["ls-tree", commit, "--", BUILD_RULES])?;
     if !entry.starts_with("100") {
         return Ok(None);
     }
-    git::read(&p.root, &["show", &format!("{commit}:{FILE}")]).map(Some)
+    git::read(&p.root, &["show", &format!("{commit}:{BUILD_RULES}")]).map(Some)
 }
 
 /// What the desk's file has that the wave does not get, and the other way round; None when both say the same.

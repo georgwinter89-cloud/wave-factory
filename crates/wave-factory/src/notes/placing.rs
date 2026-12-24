@@ -2,8 +2,9 @@
 //! where it stood before.
 
 use super::lines::{Kind, Line, ending, scan};
-use super::rules::{GroupLine, Numbered, groups, numbered};
-use super::was::{Was, spaced};
+use super::rules::{GroupLine, Numbered, groups, is_first_of_group, numbered};
+use super::was::Was;
+use super::words::spaced;
 use std::ops::Range;
 
 pub fn is_blank(line: &Line) -> bool {
@@ -102,9 +103,8 @@ fn gap_between_rules(lines: &[Line], all: &[Numbered], seam: usize) -> Option<bo
 
 /// Whether an empty line stands above the first rule of a group. The group `own` does not count, for the same reason.
 fn gap_below_groups(lines: &[Line], all: &[Numbered], own: Option<GroupLine>) -> Option<bool> {
-    let is_first = |i: usize| i == 0 || all[i - 1].group != all[i].group;
     let has_line = |i: usize| all[i].group.is_some() && all[i].group != own;
-    let firsts = (0..all.len()).filter(|&i| has_line(i) && is_first(i));
+    let firsts = (0..all.len()).filter(|&i| has_line(i) && is_first_of_group(all, i));
     let mut gaps = firsts.map(|i| is_blank(&lines[all[i].span.first - 1]));
     gaps.next_back()
 }

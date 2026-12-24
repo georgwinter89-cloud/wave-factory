@@ -3,6 +3,7 @@
 use super::body::body;
 use super::lines::{Line, Span, Wrong, scan, unclosed, wrong};
 use super::read::place;
+use super::words::spaced;
 use super::{Rule, Rules};
 
 /// The bold words that an entry begins with; they may go on in the next line.
@@ -12,7 +13,7 @@ pub fn core(lines: &[Line], span: Span, rest: &str) -> Option<String> {
     let whole: Vec<&str> = [rest].into_iter().chain(further).collect();
     let whole = whole.join(" ");
     let (core, _) = whole.strip_prefix("**")?.split_once("**")?;
-    Some(core.split_whitespace().collect::<Vec<_>>().join(" "))
+    Some(spaced(core))
 }
 
 /// A number that is small enough that there is always a next one.
@@ -66,6 +67,11 @@ pub fn numbered<'a>(lines: &[Line<'a>]) -> Vec<Numbered<'a>> {
         })
     });
     found.collect()
+}
+
+/// Whether nothing but the group's line tells where this rule belongs: no rule of its group stands above it.
+pub fn is_first_of_group(all: &[Numbered], i: usize) -> bool {
+    i == 0 || all[i - 1].group != all[i].group
 }
 
 /// The rules whose number does not go up. A gap is right: the number of a rule that went back to the proposals stays free.

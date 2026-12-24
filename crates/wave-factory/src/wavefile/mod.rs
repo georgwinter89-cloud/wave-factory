@@ -43,7 +43,7 @@ pub(crate) fn plan(p: &Project, file: &Path) -> Res<u8> {
     p.make_state()?;
     args.store(&p.results())?;
     table(&args, &off, look.has_spec);
-    for note in rules.notes {
+    if let Some(note) = rules.note {
         out::note(note);
     }
     out::plain(serde_json::to_string_pretty(&args).expect("plain data"));

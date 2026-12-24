@@ -2,13 +2,13 @@
 //! back.
 
 use super::body::{Word, body};
-use super::change::{closed, edited, nothing_on, point_on, proven, unfit, valued};
+use super::change::{closed, comments_kept, edited, nothing_on, point_on, proven, unfit, valued};
 use super::lines::{Line, Section, Span, ending, outline, scan};
 use super::placing::{below, is_blank, rule_taken_out, with_rule};
 use super::read::words;
-use super::rules::{countable, numbered, out_of_order, ruled};
-use super::was::{Was, highest, spaced};
-use super::words::wrapped;
+use super::rules::{countable, is_first_of_group, numbered, out_of_order, ruled};
+use super::was::{Was, highest};
+use super::words::{spaced, wrapped};
 use super::{Group, GroupKind, Open, OpenPoint, Place, Refusal, Rule, open, rules};
 use std::ops::Range;
 
@@ -240,6 +240,10 @@ pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchang
     if was.is_some() {
         in_order(&old)?;
     }
+    let was = was.map(|was| {
+        let lower = numbers().filter(|number| *number < was.number).max();
+        was.with_group(&lines, lower.unwrap_or(0))
+    });
     let number = match &was {
         Some(was) => was.number,
         None => {
@@ -252,6 +256,11 @@ pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchang
     let without = edited(open_text, without.into_iter().collect());
     let bare = scan(&without);
     let bare_span = Span::from(&bare, line - 1);
+    // A comment beside the line `Was:` no longer belongs to the entry once that line is gone.
+    comments_kept(
+        &lines[span.first..=span.last],
+        &bare[bare_span.first..=bare_span.last],
+    )?;
     let piece = marked_anew(&bare, bare_span, "- ", &format!("{number}. "))?;
 
     let (range, piece, group) = with_rule(rules_text, &piece, was.as_ref());
@@ -293,8 +302,7 @@ pub fn put_back(rules_text: &str, line: usize, open_text: &str) -> Result<Exchan
     let its = |i: &usize| lines[all[*i].span.first].n == line;
     let i = (0..all.len()).find(its).expect("the reader has found it");
     let span = all[i].span;
-    let is_first = i == 0 || all[i - 1].group != all[i].group;
-    let first_of = all[i].group.filter(|_| is_first);
+    let first_of = all[i].group.filter(|_| is_first_of_group(&all, i));
     let was = Was {
         number: rule.number,
         first_of: first_of.map(|(_, name)| spaced(name)),

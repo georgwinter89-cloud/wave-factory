@@ -163,8 +163,10 @@ for (const size of SIZES) {
     const { programs: _, has_build_rules: __, ...old } = argsOf(size)
     equal(`${size}: args of an earlier version still run, and the rules are read`, has(await run(old)), [true, true, false])
   }
-  const a = { ...argsOf('small'), programs: [{ name: 'Blender', note: '' }, { name: 'ffmpeg', note: 'cuts\n  the films' }] }
-  check('several programs stand in one line, and one without a note has only its name', (await run(a)).get('build PA').prompt.includes('\n\nPROGRAMS. This project uses these: Blender; ffmpeg (cuts the films).\n\n'), null)
+  const several = [{ name: 'Blender', note: ' ' }, { name: 'ffmpeg', note: 'cuts\n  the films\n' }]
+  const { prompt } = (await run({ ...argsOf('small'), programs: several, devices: several })).get('build PA')
+  check('several programs stand in one line, and one without a note has only its name', prompt.includes('\n\nPROGRAMS. This project uses these: Blender; ffmpeg (cuts the films).\n\n'), null)
+  check('devices are named in the same way', prompt.includes('\n\nDEVICES. Shared test devices, one user at a time: Blender; ffmpeg (cuts the films). Every command'), null)
 }
 
 // ---- An agent that is started again is another one: the lost one may still run.

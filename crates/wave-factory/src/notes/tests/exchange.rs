@@ -2,15 +2,6 @@
 
 use super::*;
 
-/// What the proposals remember of the time when they held.
-pub fn numbers_kept(open_text: &str) -> Vec<Option<usize>> {
-    let read = open(open_text);
-    let proposed = read.groups.iter().filter(|g| g.kind == GroupKind::Rules);
-    proposed
-        .flat_map(|g| g.points.iter().map(|p| p.was))
-        .collect()
-}
-
 /// The text with a line below its last entry, as a file's end has it.
 fn with_line(text: &str, line: &str) -> String {
     let its = ["\r\n", "\n"].into_iter().find(|end| text.ends_with(end));
@@ -20,49 +11,6 @@ fn with_line(text: &str, line: &str) -> String {
         None => format!("{text}{other}  {line}"),
     }
 }
-
-pub const RULES: &str = "\
-# Build rules
-
-**Code**
-
-1. **Eins.** Größer.
-2. **Zwei.** Same.
-3. **Drei,
-   vier.** Mit Code:
-
-   ```
-   1. **no rule**
-   ```
-4. **Vier.** x
-5. **Fünf.** x
-6. **Sechs.** x
-7. **Sieben.** x
-8. **Acht.** x
-9. **Neun.** x
-
-**Tests**
-
-10. **Zwei.** Same.
-    Weiter.
-11. **Elf.** x
-    <!-- a note -->
-";
-
-pub const PROPOSED: &str = "\
-# Open
-
-## Later
-- a
-
-## Proposed build rules
-- **Alt.** x
-- **Every error names
-  the file.** *Why: größer.*
-
-  - a list
-- **Zwei.** Same.
-";
 
 #[test]
 fn a_rule_is_taken_up_and_comes_back() {
@@ -105,7 +53,8 @@ fn a_rule_with_nothing_but_code_below_it_is_moved() {
         for text in shapes(&format!(
             "# Open\n\n## Proposed build rules\n- **A.** x\n{block}\n"
         )) {
-            // With both kinds of line ends it takes the neighbour's: see above.
+            // With both kinds of line ends it takes the neighbour's: see
+            // `a_line_end_comes_from_the_neighbour` in moving.rs.
             if is_mixed(&text) {
                 continue;
             }

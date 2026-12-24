@@ -338,7 +338,8 @@ point that is moved goes into the first.
   the highest number of all rules and all lines `Was:` plus one.
 - `Was: rule 7` stands below a proposal that was a rule before. With the owner's yes it gets that number and its place again: behind
   the rule with the next lower number, in that rule's group. When it was the first rule of its group, the line names the group,
-  `Was: rule 10, first of Tests`, and it comes back as the first one below that group's line. When another rule has the number by
+  `Was: rule 10, first of Tests`, and it comes back as the first one below that group's line. While such a rule waits, the ones that
+  stood behind it in its group come back below that line as well, though theirs name no group. When another rule has the number by
   now, it gets a new one like any other proposal. Any other text behind `Was:` is an entry of another form.
 
 ### What a click changes
@@ -356,7 +357,7 @@ every other byte stays, line ends included.
 - A rule that is taken back becomes the last proposal, with a line `Was:`. The other rules keep their numbers. It is refused when one
   of its further lines is set in by too little to be moved, or when the numbers in the file do not go up.
 - A comment below an answer or the owner's words stays. When one stands between their lines, they are not replaced, and the message
-  names the line.
+  names the line. In the same way a rule is not taken up when a comment would go along with its line `Was:`.
 - The way back gives the same file, with these exceptions:
   - the place of a point in its group;
   - the place of a line `Answer` or `Says` that was taken out, which comes back as the last one of its entry;
@@ -365,6 +366,6 @@ every other byte stays, line ends included.
   - the line end behind an entry in a file with two kinds of them: it is that of the line above;
   - a proposed rule that never held before: taken up and taken back it has a line `Was:`, or its number would be given away;
   - a comment or other words between two rules: a rule that comes back stands right behind the one before it, above them;
-  - a rule that stood alone above all groups: it comes back in the group of the rule behind it.
+  - a rule that stood above all groups, when no other one is left there: it comes back in the group of the rule behind it.
 - The words `fixed`, `open`, `new`, `works`, `Answer` and the others stay English in the files, whatever language the owner
   speaks.

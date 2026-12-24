@@ -9,10 +9,14 @@ pub const LONGEST: usize = 2000;
 /// Where a line is wrapped, as in the other files of a project.
 const WIDTH: usize = 120;
 
+/// With one space for every row of spaces and every line break.
+pub fn spaced(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// One paragraph: every line break and every row of spaces is one space.
 pub fn paragraph(text: &str) -> Result<String, Refusal> {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let text = words.join(" ");
+    let text = spaced(text);
     if text.is_empty() {
         return Err(Refusal::Words("the text is empty".into()));
     }

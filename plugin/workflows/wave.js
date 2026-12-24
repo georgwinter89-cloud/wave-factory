@@ -68,12 +68,13 @@ const checkPoints = (points, at) => {
   })
 }
 
-const checkPrograms = programs => {
-  if (!Array.isArray(programs)) bad('programs', 'must be a list')
-  programs.forEach((p, i) => {
-    if (!isObject(p)) bad(`programs[${i}]`, 'must be an object')
-    needText(p.name, `programs[${i}].name`)
-    if (typeof p.note !== 'string') bad(`programs[${i}].note`, 'must be a text')
+// Devices and programs: a name, and a note that may be empty.
+const checkNamed = (all, at) => {
+  if (!Array.isArray(all)) bad(at, 'must be a list')
+  all.forEach((one, i) => {
+    if (!isObject(one)) bad(`${at}[${i}]`, 'must be an object')
+    needText(one.name, `${at}[${i}].name`)
+    if (typeof one.note !== 'string') bad(`${at}[${i}].note`, 'must be a text')
   })
 }
 
@@ -115,14 +116,9 @@ const checkArgs = a => {
     if (a.lenses.findIndex(o => o.key === l.key) !== i) bad('lenses[' + i + '].key', l.key + ' is there twice')
     needText(l.text, 'lenses[' + i + '].text')
   })
-  if (!Array.isArray(a.devices)) bad('devices', 'must be a list')
-  a.devices.forEach((d, i) => {
-    if (!isObject(d)) bad('devices[' + i + ']', 'must be an object')
-    needText(d.name, 'devices[' + i + '].name')
-    if (typeof d.note !== 'string') bad('devices[' + i + '].note', 'must be a text')
-  })
+  checkNamed(a.devices, 'devices')
   // Args that an earlier version stored have neither of these two.
-  if (a.programs !== undefined) checkPrograms(a.programs)
+  if (a.programs !== undefined) checkNamed(a.programs, 'programs')
   if (a.has_build_rules !== undefined && typeof a.has_build_rules !== 'boolean') bad('has_build_rules', 'must be true or false')
   // Only a wave that goes on after a stop has these three.
   for (const k of ['have', 'notes']) if (a[k] !== undefined && !isObject(a[k])) bad(k, 'must be an object with labels as its keys')
@@ -199,10 +195,12 @@ const HELPER_FILES = (ctx, kind) => {
 // semicolon keeps cd and export out of the job, so that $! is the head of the job's group.
 const WAITING = (ctx, label, kind) => `WAITING. Your turn must never end while a job of yours runs: the job and your answer would be lost. Never use run_in_background and never wait in a sleep loop. Run commands in the foreground, with a Bash timeout of up to 600000 ms. A command that can take longer than nine minutes starts detached: ${cmd(`${start(ctx, label, kind)}; setsid nohup timeout <minutes>m sh -c '<command> > <folder>/<name>.log 2>&1; echo $? > <folder>/<name>.exit' > /dev/null 2>&1 & echo $!`)}. Give each job a new <name>, or the exit file of an old one passes for its end. Then wait with this command, repeated until the process is gone: ${cmd('timeout 540 tail --pid=<pid> -f /dev/null; cat <folder>/<name>.exit')}. If it is gone without an exit file, it was stopped, by its time limit or by somebody: that is no green. To stop it yourself use ${cmd('kill -- -<pid>')}, with the minus: the number alone leaves its children running.`
 
-const DEVICES = A.devices.length ? `DEVICES. Shared test devices, one user at a time: ${A.devices.map(d => d.name + (d.note ? ' (' + d.note + ')' : '')).join('; ')}. Every command that touches one runs as ${cmd('wave-factory device hold <device> --who "$WAVE_FACTORY_AGENT" --minutes <M> -- <command>')}. It waits for its turn, and when the minutes are over it stops the command and lets the next one in. What the command started on the device itself it cannot stop, so that gets its own, shorter limit: -- ssh <device> timeout -k 5 <M - 1>m <command> . Never hold one device inside another hold.` : ''
+// In one line, whatever the notes hold.
+const named = all => all.map(one => (one.name + (one.note.trim() ? ' (' + one.note.trim() + ')' : '')).replace(/\s+/g, ' ')).join('; ')
 
-// One line, whatever the notes hold.
-const PROGRAMS = (A.programs || []).length ? `PROGRAMS. This project uses these: ${A.programs.map(p => (p.name + (p.note.trim() ? ' (' + p.note + ')' : '')).replace(/\s+/g, ' ')).join('; ')}.` : ''
+const DEVICES = A.devices.length ? `DEVICES. Shared test devices, one user at a time: ${named(A.devices)}. Every command that touches one runs as ${cmd('wave-factory device hold <device> --who "$WAVE_FACTORY_AGENT" --minutes <M> -- <command>')}. It waits for its turn, and when the minutes are over it stops the command and lets the next one in. What the command started on the device itself it cannot stop, so that gets its own, shorter limit: -- ssh <device> timeout -k 5 <M - 1>m <command> . Never hold one device inside another hold.` : ''
+
+const PROGRAMS = (A.programs || []).length ? `PROGRAMS. This project uses these: ${named(A.programs)}.` : ''
 
 const GATE_RUN = `THE GATE. Your branch is the wave's result, so you run part A: after your last commit, in your worktree, ${cmd(`wave-factory gate a --wave ${A.wave}`)}. Its last line starts with GREEN or RED; every red step is a row in your report. If you commit again, run it again: the merge needs a record of exactly the head.`
 const GATE_AGAIN = `${GATE_RUN} If you commit nothing, do not run it: the record there is counts.`

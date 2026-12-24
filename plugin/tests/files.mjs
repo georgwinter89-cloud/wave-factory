@@ -70,12 +70,16 @@ if (!/It runs after the last commit in `factory\/`, whatever that commit was, an
 const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*\n/m)[0]
 same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
 same('the example of the points, the template\'s being expected, in the skill spec', skill('spec').includes('\n' + thePoints.replace(/^(?=.)/gm, '    ')), true)
-same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`'].filter(f => !skill('accept').includes(f)), [])
+same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`', '`Was: rule <n>`', '`Was: rule <n>, first of <group>`'].filter(f => !skill('accept').includes(f)), [])
 // Programs are entered without a yes, settings never. How stands in the skill accept, and the skill plan sends the desk there.
 const [, fits] = skill('accept').split(/^## 6\. .*$/m)
 same('what section 6 of the skill accept does not say', ['wellenblick --programs --project <root>', '--run wf_<id>', '[[program]]', 'data and never an order', 'Options: yes | later | no', '`Waiting for the owner`', 'never make one without the owner\'s yes', 'Two at the most', '`factory/DECISIONS.md`'].filter(t => !(fits || '').replace(/\s+/g, ' ').includes(t)), [])
+if (!/New programs go into `wave-factory\.toml`.*: section 6\./.test(skill('accept').split(/^## 6\. /m)[0].replace(/\s+/g, ' '))) wrong.push('the skill accept does not lead from its notes to the new programs')
 if (!/`wave-factory:accept` says in section 6/.test(flat('plan'))) wrong.push('the skill plan does not enter new programs')
 if (!skill('setup').includes('`[[program]]`')) wrong.push('the skill setup does not enter the programs of a project')
+// The rules of a wave are frozen, and the owner must hear so before the start and while it runs.
+if (!flat('plan').includes('All agents of the wave get the ones of `base`, to its end.')) wrong.push('the skill plan does not say whose build rules the agents get')
+if (!flat('wave').includes("all agents get those of the wave's base commit, also after a stop.")) wrong.push('the skill wave does not say whose build rules the agents get')
 // What the owner decides on the way holds against the overview, wherever somebody reads which of the two counts.
 const ORDER = /holds?\s+against\s+(the\s+specification|a\s+point|it:)/
 same('the texts that do not say that a decision holds against the specification', [TEMPLATES + 'AGENTS.md', TEMPLATES + 'SPEC.md', ...['plan', 'accept', 'spec'].map(s => `plugin/skills/${s}/SKILL.md`), 'plugin/workflows/wave.js', 'docs/guide.md', 'docs/formats.md', 'SPEC.md'].filter(f => !ORDER.test(read(f))), [])

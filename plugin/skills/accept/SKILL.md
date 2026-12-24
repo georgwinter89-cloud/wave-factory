@@ -115,7 +115,8 @@ Then the notes. Look for new switches first, in the same way. Programs read thes
   before their yes, which they give here or in Wellenblick; then it moves to the end of `factory/BUILD-RULES.md` as
   `<n>. **<core>.** <more>. *Why: ...*`. `<n>` is the highest number of all rules and of all lines `Was: rule <n>` in
   `factory/OPEN.md`, plus one. A rule keeps its number for ever: when one goes back to the proposals, the others keep theirs, and it gets
-  a line `Was: rule <n>`, set in. With that line it moves back to its old number and place, and the line goes.
+  a line `Was: rule <n>`, set in, or `Was: rule <n>, first of <group>` when no rule of its group stands above it. With that line it
+  moves back to its old number and place, and the line goes.
 - Reds get their rows in `factory/KNOWN-REDS.md`, with the wave or the date they are due.
 - New programs go into `wave-factory.toml`, and what else would fit into `factory/OPEN.md`: section 6.
 

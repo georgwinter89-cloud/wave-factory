@@ -1,6 +1,5 @@
 //! A build rule keeps its number for ever, and comes back to its place.
 
-use super::exchange::{PROPOSED, RULES, numbers_kept};
 use super::*;
 
 /// Takes the rule on this line back and up again. Both files must be the same as before, byte for byte.
@@ -55,9 +54,16 @@ fn every_rule_that_goes_leaves_a_gap_and_comes_back_byte_for_byte() {
     let spaced = "**A**\n\n1. **a** x\n\n2. **b** x\n\n**B**\n\n3. **c** x\n\n4. **d** x\n";
     // An empty line between rules, but none below a group's line, and a rule in the very first line.
     let mixed = "1. **z** x\n\n2. **y** x\n\n3. **w** x\n\n**A**\n4. **a** x\n\n5. **b** x\n\n**B**\n6. **c** x\n\n8. **d** x\n";
-    for file in [RULES, LOOSE, template, tight, bare, spaced, mixed] {
+    // The only rule of the only group, and the first one right below a heading or its group's line.
+    let single = "# R\n\n**A**\n\n1. **a.** x\n";
+    let headed = "# R\n1. **a** x\n\n2. **b** x\n\n3. **c** x\n";
+    let below_it = "# R\n\n**A**\n1. **a** x\n\n2. **b** x\n\n3. **c** x\n";
+    for file in [
+        RULES, LOOSE, template, tight, bare, spaced, mixed, single, headed, below_it,
+    ] {
         for text in shapes(file) {
-            // Where the kind of line end changes, a line gets that of its neighbour: see above.
+            // Where the kind of line end changes, a line gets that of its neighbour: see
+            // `a_line_end_comes_from_the_neighbour` in moving.rs.
             if is_mixed(&text) {
                 continue;
             }
@@ -109,6 +115,58 @@ fn several_rules_go_and_come_back_in_any_order() {
         }
         assert_eq!(now.rules, RULES, "{order:?}");
         assert_eq!(now.open, "## Proposed build rules\n");
+    }
+}
+
+/// Every order of these.
+fn orders<T: Copy>(all: &[T]) -> Vec<Vec<T>> {
+    if all.is_empty() {
+        return vec![Vec::new()];
+    }
+    let begun_with = |i: usize| {
+        let others = [&all[..i], &all[i + 1..]].concat();
+        orders(&others).into_iter().map(move |mut order| {
+            order.insert(0, all[i]);
+            order
+        })
+    };
+    (0..all.len()).flat_map(begun_with).collect()
+}
+
+/// The first rules of a group may go in any order: one that went before the first one did names no group, and must not come back
+/// in the group above.
+#[test]
+fn a_group_gets_its_rules_back_whatever_went_and_came_first() {
+    let template = include_str!("../../../templates/BUILD-RULES.md");
+    // Two groups that lose all their rules.
+    let small = "**A**\n1. **a** x\n2. **b** x\n**B**\n3. **c** x\n4. **d** x\n**C**\n5. **e** x\n";
+    for (file, starts) in [
+        (RULES, vec![3, 10, 11]),
+        (template, vec![10, 11, 15]),
+        (small, vec![1, 2, 3, 4]),
+    ] {
+        let orders = orders(&starts);
+        for down in &orders {
+            let mut gone = Exchanged {
+                open: "## Proposed build rules\n".into(),
+                rules: file.into(),
+            };
+            for n in down {
+                let line = line_of(&gone.rules, &format!("{n}. "), 0);
+                gone = put_back(&gone.rules, line, &gone.open).unwrap();
+            }
+            for up in &orders {
+                let mut now = gone.clone();
+                for n in up {
+                    let read = open(&now.open);
+                    let mut points = read.groups[0].points.iter();
+                    let point = points.find(|p| p.was == Some(*n)).unwrap();
+                    now = take_up(&now.open, point.place.line, &now.rules).unwrap();
+                }
+                assert_eq!(now.rules, file, "down {down:?}, up {up:?}");
+                assert_eq!(now.open, "## Proposed build rules\n");
+            }
+        }
     }
 }
 
@@ -191,6 +249,42 @@ fn a_number_that_was_given_away_is_not_there_twice() {
     let odd = "## Proposed build rules\n- no bold\n  Was: rule 20\n- **o** x\n";
     let new = take_up(odd, 4, "1. **a** x\n").unwrap();
     assert_eq!(new.rules, "1. **a** x\n21. **o** x\n");
+    let torn = "## Proposed build rules\n- **n** x\n- **o** y\n  Was: rule 20\njunk\n";
+    let new = take_up(torn, 2, "1. **a** x\n").unwrap();
+    assert_eq!(new.rules, "1. **a** x\n21. **n** x\n");
+    // In another group these are words like any others.
+    let words = "## Later\n- a\n  Was: rule 90\n\n## Proposed build rules\n- **n** x\n";
+    let new = take_up(words, 6, "1. **a** x\n").unwrap();
+    assert_eq!(new.rules, "1. **a** x\n2. **n** x\n");
+}
+
+/// The line `Was:` goes when the rule comes back. A comment that would go along with it is somebody's words.
+#[test]
+fn a_comment_beside_the_old_number_is_not_lost() {
+    for (entry, line) in [
+        (
+            "- **A.** a\n<!-- ask Kim before this comes back -->\n  Was: rule 7\n",
+            3,
+        ),
+        (
+            "- **A.** a\n  Was: rule 10, first of\n  <!-- the owner's remark -->\n  Tests\n",
+            4,
+        ),
+    ] {
+        let text = format!("## Proposed build rules\n{entry}");
+        let Err(Refusal::Unfit(why)) = take_up(&text, 2, "1. **a** x\n") else {
+            panic!("the comment is lost: {entry}");
+        };
+        assert!(why.starts_with(&format!("line {line} stands ")), "{why}");
+    }
+    // One that is set in stays with the rule.
+    let text =
+        "## Proposed build rules\n- **A.** a\n  <!-- one -->\n  Was: rule 7\n  <!-- two -->\n";
+    let new = take_up(text, 2, "1. **a** x\n").unwrap();
+    assert_eq!(
+        new.rules,
+        "1. **a** x\n7. **A.** a\n   <!-- one -->\n   <!-- two -->\n"
+    );
 }
 
 /// Nobody can tell the place of a rule among numbers that go down or are there twice. The message names the line.
