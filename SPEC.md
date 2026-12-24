@@ -38,8 +38,8 @@ plugin/tests/desk-files.json        what is one of the desk's files (4.5) and wh
 plugin/tests/files.mjs              versions, skills and templates fit together: node plugin/tests/files.mjs
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which Wellenblick uses for
                                     finding the project, its state, locks, secret patterns, Claude Code's transcripts, the
-                                    entries of the notes in factory/ and their changes, the check of a wave file, and what
-                                    all projects on the computer share (3.5)
+                                    entries of the notes in factory/ and their changes, the check of a wave file, the two
+                                    lines in which libtest sums up, and what all projects on the computer share (3.5)
 crates/wave-factory/templates/      what `init` puts into a project (section 6), embedded by build.rs through files.txt
 crates/wellenblick/                 the program `wellenblick` (section 7); its tests also run both programs together and hold
                                     every command that a text names against the programs' help
@@ -144,9 +144,9 @@ hash written with 16 digits.
 - `results/<wave>/tests/<start in unix ms>-<pid>.json`: the **test record** of one test program, written once when it has
   ended. `slot` (3.5) makes it, so there are records only of what a protected project's session runs. It goes to the project
   whose checkout or worktree the program runs in, though the session may have been started for another; where that folder belongs
-  to no project with a `wave-factory.toml`, to the one that `WAVE_FACTORY_PROJECT` names. Of a program that did not get through it
-  has `total`, the number of tests that the program announced, and `running`, the test that ran, when the output holds
-  that: with one thread. The newest 500 of a wave stay.
+  to no project with a `wave-factory.toml`, to the one that `WAVE_FACTORY_PROJECT` names. It has the
+  number of tests that the program announced (`total`) and, when a signal or an abort ended the program, the test that ran
+  (`running`), as far as the output holds that: with one thread. The newest 500 of a wave stay.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
 - `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5).
 
