@@ -37,9 +37,11 @@ Object.assign(WB.words.en, {
 
   // The build rules.
   'notes.rules.proposed': 'Proposals', 'notes.rules.hold': 'In force', 'notes.rule': 'Rule: {text}', 'notes.rule.proposed': 'Proposal', 'notes.rule.holds': 'In force',
-  'notes.rules.running': 'Wave {wave} has started and is not merged yet. While it runs, each agent that starts from now on follows what you switch here, and earlier ones did not. Better switch when it has ended.',
+  'notes.rules.running': 'Wave {wave} has started and is not merged yet. Its rules are fixed: what you switch here holds from the next wave on.',
+  'notes.rule.was': 'was rule {number} and gets this number back',
 
-  // The wave that has not started.
+  // The wave that runs, and the one that has not started.
+  'notes.wave.runs': 'running', 'notes.wave.waits': 'waiting', 'notes.lane.show': 'Show the task', 'notes.lane.hide': 'Hide the task',
   'notes.lane.in': 'In', 'notes.lane.out': 'Out', 'notes.lane.after': 'builds on {id}', 'notes.lane.stuck': 'builds on {id}: take in {id} first',
   'notes.lane.spec': 'points of the specification: {ids}', 'notes.agents': '{least} to {most} agents',
   'notes.size.never': 'not with this number of lanes: {sizes}', 'notes.wave.no_lane': 'Without a lane there is no wave.',

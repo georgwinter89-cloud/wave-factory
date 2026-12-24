@@ -176,9 +176,9 @@ function sayNotes(look, lines) {
 }
 
 // What `mark` became by a change of the page's own, for the clicks that still wait: each change of a wave gives its file a
-// new mark, and a rule that moves gives others a new number. A mark that somebody else's change made old stays old, and the
-// server refuses the click: the owner did not see what stands there now. So a rule is the same one only where all of its text
-// is, and where no other one says the same.
+// new mark, and a server from before gives the rules behind one that moves a new number and with it a new mark. A mark that
+// somebody else's change made old stays old, and the server refuses the click: the owner did not see what stands there now.
+// So a rule is the same one only where all of its text is, and where no other one says the same.
 function marksAfter(change, old, now) {
   const marks = new Map();
   if (change.do === 'rule') {

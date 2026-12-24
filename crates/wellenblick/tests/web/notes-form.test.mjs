@@ -20,7 +20,7 @@ function fields(value, at = '', out = new Map()) {
 test('the answers made by hand have the fields of the server\'s', () => {
   const [mine, its] = [fields(notes()), fields(fixture('notes.json'))]
   const both = [...its.keys()].filter((at) => mine.has(at)).sort()
-  assert.deepEqual(both, ['', '.open', '.open.groups[]', '.open.groups[].points[]', '.rules', '.rules.rules[]', '.spec', '.spec.points[]', '.spec.points[].answer', '.wave', '.wave.agents', '.wave.lanes[]'])
+  assert.deepEqual(both, ['', '.building', '.building.lanes[]', '.open', '.open.groups[]', '.open.groups[].points[]', '.rules', '.rules.rules[]', '.spec', '.spec.points[]', '.spec.points[].answer', '.wave', '.wave.agents', '.wave.lanes[]'])
   for (const at of both) assert.deepEqual(mine.get(at), its.get(at), at || 'the whole answer')
 })
 
