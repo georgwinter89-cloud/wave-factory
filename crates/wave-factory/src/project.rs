@@ -1,6 +1,6 @@
 //! Finding the project: its config, its main checkout and the state folder that all its worktrees share.
 
-use crate::config::{self, Config, Device, Lens, Step};
+use crate::config::{self, Config, Device, Lens, Program, Step};
 use crate::fail::{OrBroken, Res, broken};
 use crate::files::{self, value_of};
 use crate::git;
@@ -191,6 +191,7 @@ impl Project {
             gate: &c.gate,
             lens: &c.lens,
             device: &c.device,
+            program: &c.program,
             release: c.release.as_ref().map(|r| config::ReleaseKeys {
                 version_file: self.absolute(&r.version_file),
                 notes: self.absolute(&r.notes),
@@ -245,6 +246,7 @@ pub struct FullConfig<'a> {
     gate: &'a config::Gate,
     lens: &'a [Lens],
     device: &'a [Device],
+    program: &'a [Program],
     release: Option<config::ReleaseKeys>,
 }
 
@@ -257,20 +259,29 @@ pub fn folder_with_config(from: &Path) -> Option<PathBuf> {
 
 /// The main checkout of the repository that `dir` belongs to, canonical.
 pub fn main_checkout(dir: &Path) -> Res<PathBuf> {
+    look_for_main_checkout(dir)?.map_err(|first| {
+        broken(format!(
+            "{} is no checkout: a bare repository or a submodule cannot be the main checkout",
+            first.display()
+        ))
+    })
+}
+
+/// The same for whoever goes on without one: the inner error is no failure, but the folder that git names in its place.
+pub fn look_for_main_checkout(dir: &Path) -> Res<Result<PathBuf, PathBuf>> {
     let list = git::worktrees(dir)?;
     let first = list
-        .first()
-        .ok_or_else(|| broken("git names no worktree"))?;
-    if !first.path.join(".git").exists() {
-        return Err(broken(format!(
-            "{} is no checkout: a bare repository or a submodule cannot be the main checkout",
-            first.path.display()
-        )));
+        .into_iter()
+        .next()
+        .ok_or_else(|| broken("git names no worktree"))?
+        .path;
+    if !first.join(".git").exists() {
+        return Ok(Err(first));
     }
-    first
-        .path
-        .canonicalize()
-        .or_broken(|| format!("cannot open {}", first.path.display()))
+    let real = first.canonicalize();
+    Ok(Ok(real.or_broken(|| {
+        format!("cannot open {}", first.display())
+    })?))
 }
 
 /// `${XDG_STATE_HOME:-~/.local/state}`.

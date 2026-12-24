@@ -17,7 +17,10 @@ fn one_key_is_enough_and_the_rest_has_defaults() {
         (c.wave.size, c.wave.worktrees.as_str()),
         (Size::Small, "../parser-wt")
     );
-    assert!(c.wave.jobs >= 2);
+    assert!(automatic_jobs() >= 2);
+    assert_eq!(c.wave.jobs, automatic_jobs());
+    let zero = Config::parse(&format!("{LEAST}[wave]\njobs = 0\n")).unwrap();
+    assert_eq!(zero.wave.jobs, automatic_jobs());
     assert_eq!(c.gate.min_free_gb, 10);
     assert!(c.release.is_none() && c.parts().is_empty());
     let r = Config::parse(&format!("{LEAST}[release]\n"))
@@ -84,6 +87,36 @@ fn values_that_cannot_work_are_refused() {
             &"[[device]]\nname = \"pi\"\n".repeat(2),
             "[[device]] name \"pi\" is there twice",
         ),
+        ("[[program]]\nname = \"a b\"\n", "[[program]] name"),
+        ("[[program]]\nnote = \"x\"\n", "name"),
+        (
+            "[[program]]\nname = \"a\"\ncommand = \"\"\n",
+            "is no program",
+        ),
+        (
+            "[[program]]\nname = \"a\"\ncommand = \"/opt/..\"\n",
+            "is no program",
+        ),
+        (
+            "[[program]]\nname = \"a\"\ncommand = \"blender -b\"\n",
+            "without arguments",
+        ),
+        (
+            "[[program]]\nname = \"a\"\ncommand = \"x\"\n[[program]]\nname = \"a\"\ncommand = \"y\"\n",
+            "[[program]] name \"a\" is there twice",
+        ),
+        (
+            "[[program]]\nname = \"a\"\ncommand = \"x\"\n[[program]]\nname = \"b\"\ncommand = \"/opt/x\"\n",
+            "\"a\" and \"b\" have the same command",
+        ),
+        (
+            "[[program]]\nname = \"Blender\"\n[[program]]\nname = \"b\"\ncommand = \"blender\"\n",
+            "the same command",
+        ),
+        (
+            "[[program]]\nname = \"b\"\ncommand = \"blender\"\n[[program]]\nname = \"Blender\"\n",
+            "the same command",
+        ),
         (
             "[release]\nversion_file = \"../other/Cargo.toml\"\n",
             "[release] version_file: the path",
@@ -108,4 +141,25 @@ fn values_that_cannot_work_are_refused() {
     }
     assert!(Config::parse("[project]\nname = \"..\"\n").is_err());
     assert!(Config::parse("[project]\nname = \"a/b\"\n").is_err());
+}
+
+#[test]
+fn a_program_is_known_by_the_last_part_of_what_is_called() {
+    let c = Config::parse(&format!(
+        "{LEAST}[[program]]\nname = \"Blender\"\nnote = \"renders\"\n[[program]]\nname = \"cad\"\n\
+         command = \"/opt/cad/FreeCADCmd\"\n"
+    ))
+    .unwrap();
+    let [blender, cad] = &c.program[..] else {
+        panic!("two programs")
+    };
+    for word in ["blender", "Blender", "/usr/bin/blender", "./BLENDER"] {
+        assert!(blender.is_called(word), "{word}");
+    }
+    for word in ["", "/", "..", "blender-4", "xblender", "/opt/blender/run"] {
+        assert!(!blender.is_called(word), "{word}");
+    }
+    assert!(cad.is_called("FreeCADCmd") && cad.is_called("/usr/bin/FreeCADCmd"));
+    // Whoever writes the command writes it as it is.
+    assert!(!cad.is_called("freecadcmd") && !cad.is_called("cad"));
 }

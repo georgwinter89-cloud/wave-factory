@@ -1,5 +1,5 @@
 use crate::harness::{PLAIN, World, finish, spawn, write};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::Path;
 
 #[test]
@@ -26,7 +26,9 @@ fn worktrees_inside_the_project_are_refused() {
 
 #[test]
 fn the_config_is_printed_with_defaults_and_absolute_paths() {
-    let w = World::new(&format!("{PLAIN}[release]\nartifacts = [\"dist/*.gz\"]\n"));
+    let w = World::new(&format!(
+        "{PLAIN}[[program]]\nname = \"blender\"\n[release]\nartifacts = [\"dist/*.gz\"]\n"
+    ));
     let ran = w.run(&["config", "--json"]).expect(0, &[]);
     let c: Value = serde_json::from_str(&ran.out).unwrap();
     let below = |path: &str| w.root.join(path).display().to_string();
@@ -43,6 +45,10 @@ fn the_config_is_printed_with_defaults_and_absolute_paths() {
             .to_string()
     );
     assert_eq!(c["areas"]["core"]["paths"][0], below("src/"));
+    assert_eq!(
+        c["program"],
+        json!([{ "name": "blender", "note": "", "command": null }])
+    );
     assert_eq!(c["release"]["version_file"], below("Cargo.toml"));
     assert_eq!(c["release"]["artifacts"][0], below("dist/*.gz"));
 }

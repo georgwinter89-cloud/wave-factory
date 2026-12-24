@@ -6,6 +6,7 @@ use super::owner::Owner;
 use super::projects::projects;
 use super::runtime;
 use super::settings::Settings;
+use super::slice::Share;
 use super::state::{State, Work, state};
 use crate::clock;
 use crate::fail::Res;
@@ -50,9 +51,7 @@ pub fn print() -> Res<u8> {
         "used: {}{ended}",
         used.map_or("nothing".into(), shown)
     ));
-    for share in shares {
-        out::plain(format!("used by {}: {}", share.name, shown(share.bytes)));
-    }
+    used_by(&shares).into_iter().for_each(out::plain);
     out::plain(format!(
         "computer: {} free of {}; below {} free nothing new starts beside what runs",
         available.map_or_else(unknown, shown),
@@ -93,6 +92,20 @@ pub fn print() -> Res<u8> {
     Ok(0)
 }
 
+/// One line for each project; where two have the same name, with the folder.
+fn used_by(shares: &[Share]) -> Vec<String> {
+    let line = |share: &Share| {
+        let is_one = shares.iter().filter(|s| s.name == share.name).count() == 1;
+        let place = match &share.root {
+            _ if is_one => String::new(),
+            Some(root) => format!(", {}", root.display()),
+            None => format!(", in a folder that is not known ({})", share.id),
+        };
+        format!("used by {}{place}: {}", share.name, shown(share.bytes))
+    };
+    shares.iter().map(line).collect()
+}
+
 /// One holder of a slot, or one that waits.
 pub fn said(work: &Work) -> String {
     let project = work.project.as_ref().map_or("no project", |p| &p.name);
@@ -129,4 +142,33 @@ pub fn propose(root: &std::path::Path) -> Res<()> {
         claude::SETTINGS
     ));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::space::GB;
+
+    #[test]
+    fn two_projects_of_one_name_are_told_apart_by_their_folder() {
+        let share = |id: &str, name: &str, root: Option<&str>| Share {
+            id: id.into(),
+            name: name.into(),
+            root: root.map(Into::into),
+            bytes: 2 * GB,
+        };
+        let shares = [
+            share("parser-1", "parser", Some("/home/alice/parser")),
+            share("parser-2", "parser", None),
+            share("notes-3", "notes", Some("/home/alice/notes")),
+        ];
+        assert_eq!(
+            used_by(&shares),
+            [
+                "used by parser, /home/alice/parser: 2.0 GB",
+                "used by parser, in a folder that is not known (parser-2): 2.0 GB",
+                "used by notes: 2.0 GB",
+            ]
+        );
+    }
 }

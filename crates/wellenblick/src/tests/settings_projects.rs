@@ -1,12 +1,15 @@
 //! The projects of the settings page: which one a path means, and whose memory is whose.
 
+use super::CONFIG;
 use super::computer::{Test, Trouble};
 use super::settings::Page;
-use super::{CONFIG, Disk};
 use crate::computer::Computer;
 use crate::secrets::HIDDEN;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use wave_factory::machine::Share;
 
 /// A page of a project whose `forbid` hides these names.
 fn hiding(names: &str) -> Page {
@@ -50,28 +53,36 @@ fn a_project_named_twice_is_refused() {
 }
 
 #[test]
-fn memory_is_told_only_where_it_is_clear_whose_it_is() {
-    let used = |p: &Page| -> Vec<Value> {
+fn memory_is_told_by_the_folder_and_not_by_the_name() {
+    // The number of each project of that name, by its folder.
+    let used = |p: &Page| -> BTreeMap<String, Value> {
         let v = p.get();
         let all = v["machine"]["projects"].as_array().unwrap().iter();
         all.filter(|p| p["name"] == "tidepool")
-            .map(|p| p["used"].clone())
+            .map(|p| (p["path"].as_str().unwrap().into(), p["used"].clone()))
             .collect()
     };
+    let (own, other) = ("~/alice/tidepool", "/another/tidepool");
+    let want = |of_own: Value, of_other: Value| {
+        BTreeMap::from([(own.to_string(), of_own), (other.to_string(), of_other)])
+    };
     let p = Page::new(Trouble::default());
-    assert!(used(&p)[0].is_number());
-    p.save(json!({ "protect": ["/another/tidepool"] })).unwrap();
-    assert_eq!(used(&p), [Value::Null, Value::Null], "two of one name");
-
+    p.save(json!({ "protect": [other] })).unwrap();
     let mut state = p.c.state();
     let share = state.shares[0].clone();
     assert_eq!(share.name, "tidepool");
-    state.shares.push(share);
-    let d = Disk::configured();
-    let c = Test::saying(&d.root(), CONFIG, Arc::new(Mutex::new(state)));
-    assert_eq!(
-        used(&Page { d, c }),
-        [Value::Null],
-        "two shares of one name"
-    );
+    assert_eq!(used(&p), want(json!(share.bytes), Value::Null));
+
+    // Now the other one uses some too, and so does a third one of that name whose folder nobody knows.
+    let more = |root: Option<&str>, bytes: u64| Share {
+        root: root.map(PathBuf::from),
+        bytes,
+        ..share.clone()
+    };
+    state.shares.insert(0, more(None, 6));
+    state.shares.push(more(Some(other), 5));
+    let c = Test::saying(&p.d.root(), CONFIG, Arc::new(Mutex::new(state)));
+    let p = Page { d: p.d, c };
+    p.save(json!({ "protect": [other] })).unwrap();
+    assert_eq!(used(&p), want(json!(share.bytes), json!(5)));
 }

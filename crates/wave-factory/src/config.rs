@@ -26,6 +26,8 @@ pub struct Config {
     pub lens: Vec<Lens>,
     #[serde(default)]
     pub device: Vec<Device>,
+    #[serde(default)]
+    pub program: Vec<Program>,
     pub release: Option<ReleaseKeys>,
 }
 
@@ -64,7 +66,7 @@ pub struct WaveKeys {
     pub size: Size,
     /// Empty in the file means `../<name>-wt`; filled in by [`Config::parse`].
     pub worktrees: String,
-    /// 0 means a quarter of the cores, at least 2; filled in by [`Config::parse`].
+    /// 0 means [`automatic_jobs`]; filled in by [`Config::parse`].
     pub jobs: usize,
     pub scout_model: String,
 }
@@ -114,6 +116,54 @@ pub struct Device {
     pub name: String,
     #[serde(default)]
     pub note: String,
+}
+
+/// A program of the project that agents use, and that is no shared device.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Program {
+    pub name: String,
+    #[serde(default)]
+    pub note: String,
+    /// How it is called. None means like `name`, in capitals or not.
+    pub command: Option<String>,
+}
+
+impl Program {
+    /// Whether `word`, the first one of a command, calls this program: a path counts by its last part.
+    pub fn is_called(&self, word: &str) -> bool {
+        let Some(word) = called(word) else {
+            return false;
+        };
+        match &self.command {
+            Some(command) => called(command) == Some(word),
+            None => word.eq_ignore_ascii_case(&self.name),
+        }
+    }
+
+    fn check(&self) -> Result<(), String> {
+        file_name("[[program]] name", &self.name)?;
+        let Some(command) = &self.command else {
+            return Ok(());
+        };
+        if called(command).is_none() || command.contains(char::is_whitespace) {
+            return Err(format!(
+                "[[program]] {:?}: command = {command:?} is no program: want its name or path alone, without arguments",
+                self.name
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether one word can call both.
+    fn is_called_like(&self, other: &Program) -> bool {
+        let word = |p: &Program| p.command.clone().unwrap_or_else(|| p.name.clone());
+        self.is_called(&word(other)) || other.is_called(&word(self))
+    }
+}
+
+fn called(word: &str) -> Option<&str> {
+    Path::new(word).file_name()?.to_str()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -168,6 +218,12 @@ fn default_language() -> String {
     "en".into()
 }
 
+/// The cargo jobs of an agent when the config names no number: a quarter of the cores, at least 2.
+pub fn automatic_jobs() -> usize {
+    let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+    (cores / 4).max(2)
+}
+
 impl Config {
     pub fn load(file: &Path) -> Res<Config> {
         let text = std::fs::read_to_string(file)
@@ -182,8 +238,7 @@ impl Config {
             config.wave.worktrees = format!("../{}-wt", config.project.name);
         }
         if config.wave.jobs == 0 {
-            let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
-            config.wave.jobs = (cores / 4).max(2);
+            config.wave.jobs = automatic_jobs();
         }
         config.check()?;
         if let Some(release) = &mut config.release {
@@ -267,6 +322,26 @@ impl Config {
             file_name("[[device]] name", &device.name)?;
             if !names.insert(&device.name) {
                 return Err(format!("[[device]] name {:?} is there twice", device.name));
+            }
+        }
+        self.check_programs()
+    }
+
+    fn check_programs(&self) -> Result<(), String> {
+        for (at, program) in self.program.iter().enumerate() {
+            program.check()?;
+            let before = &self.program[..at];
+            if before.iter().any(|p| p.name == program.name) {
+                return Err(format!(
+                    "[[program]] name {:?} is there twice",
+                    program.name
+                ));
+            }
+            if let Some(other) = before.iter().find(|p| p.is_called_like(program)) {
+                return Err(format!(
+                    "[[program]] {:?} and {:?} have the same command: nobody could tell which one is called",
+                    other.name, program.name
+                ));
             }
         }
         Ok(())

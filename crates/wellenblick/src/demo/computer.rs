@@ -82,19 +82,25 @@ impl Invented {
 impl Computer for Invented {
     fn state(&self) -> State {
         let s = held(&self.settings);
+        let owner = |name: &str| Owner {
+            name: name.into(),
+            root: self.sibling(name),
+        };
         let work = |name: &str, agent: Option<&str>, what: &str, ago: u64| Work {
-            project: Some(Owner {
-                name: name.into(),
-                root: self.sibling(name),
-            }),
+            project: Some(owner(name)),
             agent: agent.map(String::from),
             what: what.into(),
             pid: 1,
             since: self.began.saturating_sub(ago),
         };
-        let share = |name: &str, tenths: u64| Share {
-            name: name.into(),
-            bytes: tenths * GB / 10,
+        let share = |name: &str, tenths: u64| {
+            let owner = owner(name);
+            Share {
+                id: owner.id(),
+                name: owner.name,
+                root: Some(owner.root),
+                bytes: tenths * GB / 10,
+            }
         };
         State {
             limit: s.limit_of(Some(TOTAL)),

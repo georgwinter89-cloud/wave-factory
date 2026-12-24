@@ -3,12 +3,17 @@
 use super::super::hide::NAME;
 use super::*;
 
+mod running;
+
 fn read(text: &str, exit: i32) -> Found {
     read_as(false, text, exit)
 }
 
 fn read_as(is_quiet: bool, text: &str, exit: i32) -> Found {
-    let mut parser = Parser::new(is_quiet);
+    let mut parser = Parser::new(Call {
+        is_quiet,
+        has_one_thread: false,
+    });
     parser.feed(text.as_bytes());
     parser.finish(exit)
 }
@@ -49,7 +54,7 @@ const ALL: &str = "\nrunning 5 tests\ntest c_ign ... ignored, slow\ntest c_ign2 
 fn every_test_has_its_name_its_outcome_and_a_failure_its_words() {
     let text = format!("{ALL}{}", end(1, 2, 2));
     let found = read(&text, 101);
-    assert!(found.is_libtest && found.names);
+    assert!(found.total.is_some() && found.names);
     assert_eq!(sums_of(&found), Some((1, 2, 2)));
     let want = [
         "c_ign ignored",
@@ -89,7 +94,7 @@ fn with_q_only_failures_have_a_name() {
         end(2, 1, 1)
     );
     let found = read(&text, 101);
-    assert!(found.is_libtest && !found.names);
+    assert!(found.total.is_some() && !found.names);
     assert_eq!(sums_of(&found), Some((2, 1, 1)));
     assert_eq!(told(&found), ["b_bad failed [words]"]);
     let found = read("\nrunning 4 tests\ni. 2/4\nb_bad --- FAILED\n.", 137);
@@ -110,26 +115,8 @@ fn with_q_no_line_names_a_test() {
         assert_eq!(sums_of(&found), Some((1, 0, 0)), "{printed}");
         assert!(!found.names && found.tests.is_empty(), "{printed}");
         let found = read_as(true, &begun, 134);
-        assert!(found.is_libtest && !found.names, "{printed}");
+        assert!(found.total.is_some() && !found.names, "{printed}");
         assert_eq!((sums_of(&found), told(&found)), (None, vec![]), "{printed}");
-    }
-}
-
-#[test]
-fn the_arguments_say_whether_libtest_prints_dots() {
-    for (args, is_quiet) in [
-        ("", false),
-        ("quiet --exact", false),
-        ("-q", true),
-        ("lexer --quiet --test-threads=1", true),
-        ("--format terse", true),
-        ("--format=terse", true),
-        ("-q --format pretty", false),
-        ("--format=pretty --quiet", false),
-        ("-- -q", false),
-    ] {
-        let words: Vec<_> = args.split(' ').map(std::ffi::OsString::from).collect();
-        assert_eq!(asks_for_dots(&words), is_quiet, "{args}");
     }
 }
 
@@ -316,7 +303,9 @@ fn benchmarks_neither_pass_nor_fail() {
 #[test]
 fn another_harness_has_no_sums() {
     let found = read("checking...\ntest a ... ok\nall good\n", 0);
-    assert!(!found.is_libtest && !found.names && found.tests.is_empty() && found.sums.is_none());
+    assert!(
+        found.total.is_none() && !found.names && found.tests.is_empty() && found.sums.is_none()
+    );
 }
 
 #[test]

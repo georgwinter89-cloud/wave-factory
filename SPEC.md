@@ -38,8 +38,8 @@ plugin/tests/desk-files.json        what is one of the desk's files (4.5) and wh
 plugin/tests/files.mjs              versions, skills and templates fit together: node plugin/tests/files.mjs
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which Wellenblick uses for
                                     finding the project, its state, locks, secret patterns, Claude Code's transcripts, the
-                                    entries of the notes in factory/ and their changes, the check of a wave file, and what
-                                    all projects on the computer share (3.5)
+                                    entries of the notes in factory/ and their changes, the check of a wave file, the two
+                                    lines in which libtest sums up, and what all projects on the computer share (3.5)
 crates/wave-factory/templates/      what `init` puts into a project (section 6), embedded by build.rs through files.txt
 crates/wellenblick/                 the program `wellenblick` (section 7); its tests also run both programs together and hold
                                     every command that a text names against the programs' help
@@ -107,6 +107,11 @@ text = "Compare with RFC 9110 ..."
 name = "pi"
 note = "ssh pi, read AGENTS.md first"
 
+[[program]]                       # optional programs that agents use and nobody has to wait for
+name = "Blender"
+note = "renders the models"
+command = "blender"               # as it is called, by the last part of its path; missing = like `name`, in capitals or not
+
 [release]
 version_file = "Cargo.toml"       # [workspace.package] or [package] version
 notes = "CHANGELOG.md"            # the section "## <version>" becomes the release's text
@@ -137,7 +142,12 @@ hash written with 16 digits.
   rename). The first steps of part A are always `known reds` and `notes`. A step that ran as main has it (3.3) is named
   `<name> (as on <main>)`.
 - `results/<wave>/tests/<start in unix ms>-<pid>.json`: the **test record** of one test program, written once when it has
-  ended. `slot` (3.5) makes it, so there are records only of protected projects. The newest 500 of a wave stay.
+  ended. `slot` (3.5) makes it, so there are records only of what a protected project's session runs. It goes to the project
+  whose checkout or worktree the program runs in, though the session may have been started for another; where that folder belongs
+  to no project with a `wave-factory.toml`, to the one that `WAVE_FACTORY_PROJECT` names. A submodule belongs to the project
+  around it. When git cannot read the checkout there is no record, and that is said once. A record has the number of tests that
+  the program announced (`total`) and, when a signal or an abort ended the program, the test that ran (`running`), as far as the
+  output holds that: with one thread. The newest 500 of a wave stay.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
 - `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5).
 
@@ -175,7 +185,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `device status` | one line per device: free, or who holds it, also when only a process of a killed run still does |
 | `release dry <version>` | checks and builds a release and prints what publishing would do; sets and sends nothing |
 | `release publish <version> --owner-said '<text>'` | the same checks again, then the release itself |
-| `machine` | what all projects on this computer share, one line each: the limit, what is used, the slots, who holds one and who waits, the known projects |
+| `machine` | what all projects on this computer share, one line each: the limit, what is used and by which project (with its folder when two have the same name), the slots, who holds one and who waits, the known projects |
 | `machine set [--memory-gb N] [--slots N] [--reserve-gb N]` | writes `machine.toml` and gives the limit to a slice that already runs |
 | `machine protect <folder>`, `machine unprotect <folder>` | puts a project under the limit, or takes that back |
 | `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
@@ -412,7 +422,9 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
   run free.
 
 **In the library**, for Wellenblick: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
-waiters without a lock and without starting a program; what cannot be read is None and never 0. `machine::projects()` gives the
+waiters without a lock and without starting a program; what cannot be read is None and never 0. Each `Share` of the use has the
+`id` that the project's part of the slice carries, the project's name, and its main checkout as `root`: None when the part belongs
+to no project that is protected or known, or their list cannot be read. `machine::projects()` gives the
 protected and the known projects, each with whether cargo or rustc runs for it outside the slice. `machine::protect`,
 `unprotect` and `set` do what the commands do, and refuse for an agent; `check` and `may_protect` only try, and write nothing;
 `remember` adds a project to the known ones.

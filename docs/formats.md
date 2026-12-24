@@ -149,10 +149,17 @@ written when the run starts and again after every step. The merge and the releas
 `results/<wave>/tests/<start>-<pid>.json` in the project's state folder: one test program, written when it has ended. The
 newest 500 of a wave stay.
 
-There is one for each test program, benchmark and bundle of doc tests that cargo starts through the queue, so only in a
-**protected** project (`wave-factory machine protect`), and only when the wave is known: from `WAVE_FACTORY_WAVE`, which the
-gate and the workflow set, from the lane's worktree, or from its branch. There is none for `--list`, for cargo-nextest, for a doc
-test that rustdoc makes a program of its own from, for a test program that a test starts, and while the queue cannot be used.
+There is one for each test program, benchmark and bundle of doc tests that cargo starts through the queue, so only from a
+session of a **protected** project (`wave-factory machine protect`), and only when the wave is known: from `WAVE_FACTORY_WAVE`,
+which the gate and the workflow set, from the lane's worktree, or from its branch. There is none for `--list`, for
+cargo-nextest, for a doc test that rustdoc makes a program of its own from, for a test program that a test starts, and while the
+queue cannot be used.
+
+The project is the one whose checkout or worktree the program runs in, also when the session was started for another one and
+this one is not protected. A submodule belongs to the project around it; a copy made with `git clone` is a project of its own.
+Only where the folder belongs to no project with a `wave-factory.toml`, the project of the session counts
+(`WAVE_FACTORY_PROJECT`). Where git cannot read the checkout, no record is kept, and that is said once. In a gate it is always
+the gate's.
 
 | Field | What it holds |
 |---|---|
@@ -170,9 +177,17 @@ test that rustdoc makes a program of its own from, for a test program that a tes
 | `passed` | how many tests passed; `null` when the program did not say it |
 | `failed` | how many failed; `null` as above |
 | `ignored` | how many were ignored; `null` as above |
+| `total` | how many tests the program announced in its line `running N tests`; `null` when it had no such line. New: a record from before lacks it, which means the same as `null` |
 | `names` | whether `tests` names every test that the three sums count |
 | `tests` | each test with its `name`, its `outcome` (`ok`, `failed` or `ignored`) and the `message`: the first lines of a failure, at most 2000 bytes, else `""` |
+| `running` | the names of the tests that had begun and have no outcome, at most 100; `[]` when the program got through or nobody can say it. New: a record from before lacks it, which means the same as `[]` |
 
+- `running` names a test only when the output holds it. libtest names a test before it runs only with one thread
+  (`--test-threads=1`, `RUST_TEST_THREADS=1`, or a computer with one core), and then it is one test. With several threads it says
+  nothing until a test has ended, with `-q` it names none, and of doc tests the number of threads is not known: `[]`. So it is
+  when a test's own output could be taken for an outcome or for another test.
+- `total` counts the ignored tests too, and benchmarks, which are in none of the three sums. So a `total` above the sums says
+  that the program did not get through only when it ran no benchmark. A program that got through ends with 0 or 101.
 - `names` is false when libtest prints dots (`-q`, `--format terse`), when a test printed a line that cannot be told from a
   result, and with more than 20000 tests. Then `tests` holds only the failures that have a name.
 - A harness of its own (`harness = false`) has no sums and no names; its exit code tells. So it is when the output went to a
@@ -198,6 +213,7 @@ test that rustdoc makes a program of its own from, for a test program that a tes
   "passed": 1,
   "failed": 1,
   "ignored": 1,
+  "total": 3,
   "names": true,
   "tests": [
     { "name": "reference::full", "outcome": "ok", "message": "" },
@@ -207,7 +223,8 @@ test that rustdoc makes a program of its own from, for a test program that a tes
       "message": "thread 'reference::collapsed' (4711) panicked at tests/links.rs:12:5:\nassertion `left == right` failed"
     },
     { "name": "reference::every_example", "outcome": "ignored", "message": "" }
-  ]
+  ],
+  "running": []
 }
 ```
 

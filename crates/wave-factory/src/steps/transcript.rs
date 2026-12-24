@@ -1,6 +1,7 @@
 //! What a step prints: every byte into its log, a short form onto the terminal.
 
 use super::warnings::{Counter, plain};
+use crate::libtest;
 use crate::out;
 use std::collections::VecDeque;
 use std::io::{self, Write};
@@ -42,15 +43,12 @@ impl Tests {
     fn line(&mut self, line: &str) {
         self.gave_up |= (line.starts_with("error: ") || line.starts_with("error["))
             && !line.starts_with("error: test ");
-        self.said |= line.starts_with("running ") && line.contains(" test");
-        if let Some(results) = line.strip_prefix("test result: ") {
+        self.said |= libtest::announced(line).is_some();
+        if let Some(t) = libtest::totals(line) {
             self.said = true;
-            // `ok. 3 passed; 0 failed; 1 ignored; 0 measured; 2 filtered out; finished in 0.01s`
-            let words: Vec<&str> = results.split([' ', ';']).collect();
-            for pair in words.windows(2) {
-                if ["passed", "failed", "measured"].contains(&pair[1]) {
-                    self.ran += pair[0].parse::<usize>().unwrap_or(0);
-                }
+            // Whatever a program prints can stand in such a line.
+            for ran in [t.passed, t.failed, t.measured] {
+                self.ran = self.ran.saturating_add(ran);
             }
         }
     }
@@ -201,7 +199,19 @@ mod tests {
         assert!(!ran(&none) && !ran(&format!("{none}{none}")));
         assert!(!ran(&result(0, 0, 3)), "ignored tests did not run");
         assert!(ran(&format!("{none}{}", result(1, 0, 0))) && ran(&result(0, 1, 2)));
+        let measured = "0 failed; 0 ignored; 3 measured; 0 filtered out; finished in 0.01s";
+        let benchmarks = format!("running 3 tests\ntest result: ok. 0 passed; {measured}\n");
+        assert!(ran(&benchmarks), "benchmarks ran");
+        let other =
+            "running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 filtered out\n";
+        assert!(ran(other), "a harness that knows no benchmarks");
         assert!(ran("no harness at all\n"));
+        assert!(ran("running all tests\n"), "a script's own words");
+        let max = usize::MAX;
+        assert!(ran(&format!(
+            "{0}{0}",
+            format!("test result: ok. {max} passed; 0 failed; 0 ignored; 0 measured\n")
+        )));
     }
 
     #[test]

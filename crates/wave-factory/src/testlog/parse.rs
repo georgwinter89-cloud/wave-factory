@@ -7,9 +7,10 @@ mod decide;
 mod lines;
 
 use super::hide::{hide, kept_name};
+use super::libtest::{announced, totals};
 use crate::steps::warnings::plain;
-pub use lines::asks_for_dots;
-use lines::{Said, header, output_of, result, test_line};
+pub use lines::Call;
+use lines::{Said, output_of, test_line};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -50,12 +51,15 @@ pub struct Sums {
 /// What the output told.
 #[derive(Debug, Default)]
 pub struct Found {
-    pub is_libtest: bool,
+    /// How many tests the program announced; None when it is not libtest's.
+    pub total: Option<usize>,
     /// None when nobody said them.
     pub sums: Option<Sums>,
     /// Whether `tests` names every test that the sums count; else it holds only the failures that have a name.
     pub names: bool,
     pub tests: Vec<Test>,
+    /// Those that had begun when the program ended before its time, as far as its output holds it.
+    pub running: Vec<String>,
 }
 
 /// Where a test's name was read.
@@ -95,10 +99,10 @@ enum Part {
 
 #[derive(Default)]
 pub struct Parser {
-    /// libtest prints dots, so a line that names a test is not its own.
-    is_quiet: bool,
+    call: Call,
     line: Vec<u8>,
-    is_libtest: bool,
+    /// What the program's own `running n tests` said. Without that line it is no libtest.
+    total: Option<usize>,
     part: Part,
     /// Between `running n tests` and `test result: ..` of a program that a test ran: how many of its tests have not named
     /// themselves yet.
@@ -112,6 +116,8 @@ pub struct Parser {
     /// line ended with.
     running: Option<usize>,
     ending: Option<Outcome>,
+    /// Lines stood where libtest does not put its own, so nobody can say any more which test runs.
+    is_unclear: bool,
     /// With `-q` only failures have a name.
     quiet_failures: Vec<String>,
     messages: HashMap<String, String>,
@@ -123,10 +129,9 @@ pub struct Parser {
 }
 
 impl Parser {
-    /// `is_quiet` is what [`asks_for_dots`] says about the call.
-    pub fn new(is_quiet: bool) -> Parser {
+    pub fn new(call: Call) -> Parser {
         Parser {
-            is_quiet,
+            call,
             ..Parser::default()
         }
     }
@@ -144,15 +149,22 @@ impl Parser {
     fn end_line(&mut self) {
         let line = plain(&String::from_utf8_lossy(&self.line));
         self.line.clear();
-        if let Some((is_ok, sums)) = result(&line) {
+        if let Some(totals) = totals(&line) {
             let failed = std::mem::take(&mut self.list);
             self.result = Some(Result {
-                is_ok,
-                sums,
+                is_ok: totals.is_ok,
+                sums: Sums {
+                    passed: totals.passed,
+                    failed: totals.failed,
+                    ignored: totals.ignored,
+                },
                 failed,
             });
             if self.inner.take().is_some() {
                 self.part = Part::Results;
+            } else {
+                // The program's own: no test runs behind it.
+                self.is_unclear = true;
             }
         }
         match self.part {
@@ -163,9 +175,11 @@ impl Parser {
     }
 
     fn result_line(&mut self, line: &str) {
-        if let Some(count) = header(line) {
+        if let Some(count) = announced(line) {
             // The first one is the program's own.
-            if std::mem::replace(&mut self.is_libtest, true) {
+            if self.total.is_none() {
+                self.total = Some(count);
+            } else {
                 self.inner = Some(self.inner.unwrap_or(0).saturating_add(count));
             }
         } else if line == "successes:" || line == "failures:" {
@@ -191,10 +205,12 @@ impl Parser {
                 self.quiet_failures.push(kept_name(name));
             }
         } else if let Some((name, said)) = line.rfind("test ").and_then(|at| test_line(&line[at..]))
-            && said.is_some()
-            && !name.contains(' ')
         {
-            self.see(name, said, At::Middle);
+            // Perhaps the next test, behind what a thread of the one before has printed.
+            self.is_unclear = true;
+            if said.is_some() && !name.contains(' ') {
+                self.see(name, said, At::Middle);
+            }
         }
         self.ending = if line.ends_with("ok") {
             Some(Outcome::Ok)
@@ -208,6 +224,8 @@ impl Parser {
     /// The next test has started, so the last line ended with the outcome of the one before.
     fn end_running(&mut self) {
         if let Some(index) = self.running.take() {
+            // Without an outcome in between, one of the two names is not the program's own.
+            self.is_unclear |= self.ending.is_none();
             self.seen[index].said = self.ending.map(Said::Outcome);
         }
     }
@@ -305,8 +323,10 @@ impl Parser {
     pub fn finish(mut self, exit: i32) -> Found {
         if !self.line.is_empty() {
             self.end_line();
+            // libtest ends the line behind an outcome.
+            self.ending = None;
         }
-        if !self.is_libtest {
+        if self.total.is_none() {
             return Found::default();
         }
         // These are the two codes that libtest ends with. With any other one the last sums are those of another program

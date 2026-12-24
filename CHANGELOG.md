@@ -42,6 +42,13 @@
   view fits a narrow window.
 - Wellenblick no longer counts whoever only reads a knowledge file as a writer of it when the reading is done by a Python script or
   when the file is copied.
+- `[[program]]` in `wave-factory.toml` names a program that agents use and that is no shared device, such as Blender.
+- The record of a test program goes to the project it runs in, also when the session was started for another one.
+- The record of a test program says how many tests the program had announced (`total`) and, with one thread, which test ran when a
+  signal or an abort ended it (`running`).
+- `wave-factory reds rerun` no longer takes a script's own line like `running all tests` for a test program that ran nothing.
+- Two projects of the same name have a number each for the memory they use: `wave-factory machine` puts the folder behind the name,
+  and Wellenblick's settings page shows each number at its project.
 
 ## 0.1.0
 

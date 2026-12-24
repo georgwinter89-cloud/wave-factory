@@ -2,6 +2,7 @@
 //! lies beside the Claude app: when memory runs out, a build is ended and not the app with all its sessions. Below it each
 //! project has a slice of its own, without a limit, so that the kernel counts what each one uses.
 
+use super::owner::Owner;
 use super::runtime;
 use super::systemd::{No, PATIENCE, ask};
 use crate::clock;
@@ -30,8 +31,30 @@ pub struct Slice {
 /// What one project uses in the slice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Share {
+    /// The name of the project's part of the slice: that of the project, which may be cut, and what tells it apart from
+    /// another project of the same name.
+    pub id: String,
     pub name: String,
+    /// The project's main checkout, None when nobody knows it.
+    pub root: Option<PathBuf>,
     pub bytes: u64,
+}
+
+impl Share {
+    /// Of the part with this id, which belongs to one of these projects or to none of them.
+    fn of(id: String, bytes: u64, owners: &[Owner]) -> Share {
+        let owner = owners.iter().find(|owner| owner.id() == id);
+        let name = match owner {
+            Some(owner) => &owner.name,
+            None => id.rsplit_once('-').map_or(id.as_str(), |(name, _)| name),
+        };
+        Share {
+            name: name.into(),
+            root: owner.map(|owner| owner.root.clone()),
+            id,
+            bytes,
+        }
+    }
 }
 
 /// What the kernel counts in the slice.
@@ -116,26 +139,28 @@ impl Slice {
         })
     }
 
-    /// What each project uses, the greatest first.
-    pub fn shares(&self) -> Vec<Share> {
+    /// What each project uses, the greatest first. `owners` gives the known projects, and is asked only when somebody uses
+    /// something.
+    pub fn shares(&self, owners: impl FnOnce() -> Vec<Owner>) -> Vec<Share> {
         let begin = format!("{}-", self.stem());
         let units = std::fs::read_dir(self.folder())
             .into_iter()
             .flatten()
             .flatten();
-        let mut shares: Vec<Share> = units
+        let parts: Vec<(String, u64)> = units
             .filter_map(|unit| {
                 let name = unit.file_name().into_string().ok()?;
                 let id = unescape(name.strip_prefix(&begin)?.strip_suffix(".slice")?);
-                // Behind the name stands what tells two projects of the same name apart.
-                let name = id.rsplit_once('-').map_or(id.as_str(), |(name, _)| name);
-                Some(Share {
-                    name: name.into(),
-                    bytes: used(&unit.path())?,
-                })
+                Some((id, used(&unit.path())?))
             })
             .collect();
-        shares.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.name.cmp(&b.name)));
+        if parts.is_empty() {
+            return Vec::new();
+        }
+        let owners = owners();
+        let share = |(id, bytes)| Share::of(id, bytes, &owners);
+        let mut shares: Vec<Share> = parts.into_iter().map(share).collect();
+        shares.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.id.cmp(&b.id)));
         shares
     }
 
@@ -332,6 +357,29 @@ mod tests {
             (slice.limit(), slice.used(), slice.killed()),
             (None, None, None)
         );
+    }
+
+    #[test]
+    fn a_share_belongs_to_the_project_with_its_id_and_not_to_another_of_that_name() {
+        let owner = |name: &str, root: &str| Owner {
+            name: name.into(),
+            root: root.into(),
+        };
+        let long = "a-very-long-name-".repeat(4);
+        let owners = [
+            owner("parser", "/home/alice/parser"),
+            owner("parser", "/home/alice/old/parser"),
+            owner(&long, "/home/alice/long"),
+        ];
+        for owner in &owners {
+            let share = Share::of(owner.id(), 7, &owners);
+            assert_eq!(
+                (&share.id, &share.name, &share.root, share.bytes),
+                (&owner.id(), &owner.name, &Some(owner.root.clone()), 7)
+            );
+        }
+        let unknown = Share::of("my-parser-0123abcd".into(), 7, &owners);
+        assert_eq!((unknown.name.as_str(), unknown.root), ("my-parser", None));
     }
 
     #[test]
