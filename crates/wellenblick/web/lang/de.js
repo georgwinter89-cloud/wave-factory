@@ -224,6 +224,8 @@ WB.words.de = {
   'tests.head.test': 'Test', 'tests.head.crate': 'Paket', 'tests.head.latest': 'Zuletzt', 'tests.head.runs': 'Läufe',
   'outcome.ok': 'grün', 'outcome.failed': 'rot', 'outcome.ignored': 'übersprungen', 'tests.reds': '{n}× rot',
   'tests.runs': '{n}× gelaufen', 'tests.only_counted': 'nur gezählt: {counts}',
+  'tests.ended_early': 'vorzeitig beendet mit Exit-Code {code}: abgestürzt oder gestoppt',
+  'tests.ran_through': 'bis zum Ende gelaufen: {counts}',
   'tests.exit_only': 'nur gezählt: die Namen sind nicht bekannt', 'tests.why': 'Warum rot', 'tests.last': 'Letzte Läufe',
   'tests.changes': 'Änderungen des Agenten ansehen', 'tests.none': 'Von dieser Welle ist kein Test aufgezeichnet.',
   'tests.none_match': 'Zu dieser Auswahl passt kein Test.',

@@ -522,7 +522,7 @@ removed again, never in one that agents share, and never run a file there that y
 obvious file name, and one then runs the other's script); git with `-C <worktree>` in a command without `cd`, because Claude
 Code asks a person about the two together; a throwaway copy is made with `git -C <root> worktree add --detach` in that folder
 of one's own, with a target folder beside it; commit on your branch, with the message in a file (3.3) and `Wave-Agent: <label>` as its last line, a
-git trailer, in merges too (builders, fixers and the integrator; `git::wave_agent` in the library reads it); the integrator merges
+git trailer, in merges too (builders, fixers and the integrator; Wellenblick's log of the changes reads it); the integrator merges
 each lane by its own command, whose message `Merge lane/<id>-<wave>` Wellenblick reads; report reds as rows; the report
 claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, devices and
 waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).

@@ -41,7 +41,7 @@ fn every_other_byte_and_the_mode_stay() {
     let w = World::named("My Project", PLAIN);
     w.write(SETTINGS, ODD);
     let file = w.root.join(SETTINGS);
-    std::fs::set_permissions(&file, PermissionsExt::from_mode(0o640)).unwrap();
+    std::fs::set_permissions(&file, PermissionsExt::from_mode(0o666)).unwrap();
     protect(&w).expect(0, &["is protected from the next start"]);
     let new = text(&w);
     let value = Value::from(script(&w).to_str().unwrap());
@@ -55,7 +55,11 @@ fn every_other_byte_and_the_mode_stay() {
     assert!(!is_listed(&w));
     unprotect(&w).expect(0, &["was not protected"]);
     let mode = file.metadata().unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o640);
+    assert_eq!(
+        mode & 0o777,
+        0o666,
+        "whatever the umask takes from a new file"
+    );
     let left: Vec<_> = std::fs::read_dir(file.parent().unwrap()).unwrap().collect();
     assert_eq!(left.len(), 1, "no helper file stays");
 }
@@ -208,6 +212,31 @@ fn what_it_cannot_change_safely_it_refuses() {
     let tree = w.root.parent().unwrap().join("tree");
     w.run(&["machine", "protect", tree.to_str().unwrap()])
         .expect(1, &["not the project's main checkout"]);
+}
+
+/// Whoever reads that it failed must be able to rely on that: neither the entry nor the list may have changed.
+#[test]
+fn a_protection_that_fails_in_the_middle_leaves_nothing_behind() {
+    let w = World::new(PLAIN);
+    let before = "{\"a\": 1}\n";
+    w.write(SETTINGS, before);
+    let config = settings_file(&w).parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&config).unwrap();
+    let exclude = w.root.join(".git/info/exclude");
+    write(&exclude, "");
+    for (path, closed, open) in [(&exclude, 0o444, 0o644), (&config, 0o555, 0o755)] {
+        let mode = |mode| std::fs::set_permissions(path, PermissionsExt::from_mode(mode)).unwrap();
+        mode(closed);
+        let ran = protect(&w);
+        mode(open);
+        ran.expect(2, &["cannot write", path.to_str().unwrap()]);
+        let after = text(&w);
+        assert!(!after.contains(KEY), "{}: {after}", path.display());
+        assert!(path != &exclude || after == before, "{after}");
+        assert!(!settings_file(&w).exists(), "{}", path.display());
+    }
+    protect(&w).expect(0, &["is protected from the next start"]);
+    assert!(is_listed(&w) && text(&w).contains(KEY));
 }
 
 #[test]

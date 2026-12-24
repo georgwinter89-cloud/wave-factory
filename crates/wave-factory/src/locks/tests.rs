@@ -78,7 +78,8 @@ fn a_lock_that_its_signer_has_no_more_is_not_listed() {
     last.wait().unwrap();
     let mut lock = Lock::wait(&path).unwrap();
     lock.sign(&gone).unwrap();
-    assert!(is_held(&path).unwrap());
+    // The kernel is asked for the lock itself: its list can miss one while other tests take and free theirs.
+    assert!(Lock::try_take(&path).unwrap().is_none());
     assert_eq!(held_in(&dir).unwrap(), []);
     let own = Holder::now("fix PA", None);
     lock.sign(&own).unwrap();

@@ -243,11 +243,8 @@ pub const CARGO: &str = "\
 ";
 
 pub const CONTRACTS: &str = "\
-@@ -11,2 +11,6 @@
- `parse` gives a `Page`. It never fails: what it does not know is text.
- 
-+## A list item has children
-+
-+`ListItem::children` is the list inside an item, empty for most. The parser stops at 32 levels, so whoever walks the
-+tree may call itself.
+@@ -6,2 +6,3 @@
+ |---|---|---|---|---|
+ | `parse` gives a `Page` and never fails: what it does not know is text | `crates/inkwell-core/src/tree.rs` | core | html, cli | `lists.rs` in `crates/inkwell-core/tests/` |
++| `ListItem::children` is the list inside an item, empty for most; the parser stops at 32 levels, so whoever walks the tree may call itself | `crates/inkwell-core/src/lists.rs` | core | html | `nested.rs` in `crates/inkwell-core/tests/` |
 ";

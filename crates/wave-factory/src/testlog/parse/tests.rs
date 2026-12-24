@@ -252,6 +252,16 @@ fn another_test_program_inside_a_test_is_not_this_one() {
     let found = read(&text, 0);
     assert!(found.names);
     assert_eq!(told(&found), ["a ok", "b ok"]);
+    // Two at once: the results of both are counted off against what both have announced.
+    let text = format!(
+        "\nrunning 2 tests\n\nrunning 1 test\n\nrunning 1 test\ntest x ... ok\ntest y ... ok\n{0}{0}\
+         test a ... ok\ntest b ... ok\n{1}",
+        end(1, 0, 0),
+        end(2, 0, 0)
+    );
+    let found = read(&text, 0);
+    assert!(found.names);
+    assert_eq!(told(&found), ["a ok", "b ok"]);
     // Cut off, its sums must not pass for those of the outer one.
     let found = read(&format!("\nrunning 2 tests\ntest a ... ok\n{inner}"), 134);
     assert_eq!(

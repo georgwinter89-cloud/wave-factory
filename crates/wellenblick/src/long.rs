@@ -142,6 +142,7 @@ fn patterns() -> &'static Patterns {
 fn key_blocks(lines: &[(&str, &str)]) -> Vec<bool> {
     let p = patterns();
     let mut hidden = vec![false; lines.len()];
+    let mut ends_only = vec![false; lines.len()];
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i].1;
@@ -161,12 +162,16 @@ fn key_blocks(lines: &[(&str, &str)]) -> Vec<bool> {
             hidden[i..=last].fill(true);
             i = last + 1;
         } else {
-            if p.end.is_match(line) && !p.begin.is_match(line) {
-                let body = lines[..i].iter().rev().take_while(|l| is_of_a_key(l.1));
-                hidden[i - body.count()..=i].fill(true);
-            }
+            ends_only[i] = p.end.is_match(line) && !p.begin.is_match(line);
             i += 1;
         }
+    }
+    // Upwards from each end without a beginning, all in one pass: the end of a key looks like a line of one, and a
+    // walk from each of them would go over the same lines again and again.
+    let mut is_below_a_key = false;
+    for i in (0..lines.len()).rev() {
+        is_below_a_key = ends_only[i] || is_below_a_key && is_of_a_key(lines[i].1);
+        hidden[i] |= is_below_a_key;
     }
     hidden
 }

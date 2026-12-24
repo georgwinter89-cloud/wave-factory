@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
+use wave_factory::git::WAVE_AGENT;
 
 /// The most bytes of one branch's log.
 const LOG: usize = 16 << 20;
@@ -28,8 +29,12 @@ pub const PLAIN: [&str; 6] = [
 ];
 
 /// The mark before each commit, its full and its short hash, its time, its parents, who made it, its subject.
-const FORMAT: &str = "--format=%x01%H%x00%h%x00%ct%x00%P%x00\
-                      %(trailers:key=Wave-Agent,valueonly,separator=%x2C)%x00%s";
+fn format() -> String {
+    format!(
+        "--format=%x01%H%x00%h%x00%ct%x00%P%x00\
+         %(trailers:key={WAVE_AGENT},valueonly,separator=%x2C)%x00%s"
+    )
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Commit {
@@ -113,10 +118,11 @@ fn own_of_merges(repo: &Path, merges: &[&str]) -> Result<(Vec<Commit>, bool), St
 
 fn numbers(repo: &Path, args: &[&str]) -> Result<(Vec<u8>, bool), String> {
     let (command, rest) = args.split_at(1);
+    let format = format();
     let all = [
         command,
         &PLAIN[..],
-        &["--numstat", "-z", FORMAT],
+        &["--numstat", "-z", &format],
         rest,
         &["--"],
     ]

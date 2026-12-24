@@ -308,34 +308,8 @@ fn parse_worktrees(text: &str) -> Vec<Worktree> {
     found
 }
 
-/// The trailer that names the agent of a commit.
+/// The trailer that names the agent of a commit: a wave's agents end their messages with the line `Wave-Agent: <label>`.
 pub const WAVE_AGENT: &str = "Wave-Agent";
-
-/// The agent that made the commit with this message: a wave's agents end it with the line `Wave-Agent: <label>`. None when no
-/// agent did. A git that cannot be asked looks the same, but it is the one that gave the message.
-///
-/// It starts git once. Of many commits `git log --format='%(trailers:key=Wave-Agent,valueonly)'` tells it in one go.
-pub fn wave_agent(message: &str) -> Option<String> {
-    // A user's own separators would change what counts. The dashes below a commit's text mean nothing here.
-    let mut git = command(Path::new("/"))
-        .args(["-c", "trailer.separators=:", "interpret-trailers"])
-        .args(["--parse", "--no-divider"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    // It reads all before it writes, so neither waits for the other.
-    let sent = git.stdin.take()?.write_all(message.as_bytes());
-    let out = git.wait_with_output().ok()?;
-    sent.ok()?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let trailers = text.lines().filter_map(|line| line.split_once(':'));
-    // A commit made of several has a line of each; the last one made it.
-    let agents = trailers.filter(|(key, _)| key.eq_ignore_ascii_case(WAVE_AGENT));
-    let agent = agents.map(|(_, label)| label.trim()).next_back()?;
-    (!agent.is_empty()).then(|| agent.to_string())
-}
 
 /// The waves whose result is on `main`: `wave-factory merge` leaves a `Wave:` line in its commit.
 pub fn merged_waves(dir: &Path, main: &str) -> Res<Vec<String>> {

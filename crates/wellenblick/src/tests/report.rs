@@ -94,6 +94,35 @@ fn every_role_has_its_form() {
     assert_eq!(r["kind"], "build", "an earlier version had fewer fields");
 }
 
+/// docs/formats.md is held to the workflow's schemas by `plugin/tests/files.mjs`. Here its examples hold this reader:
+/// a field that gets another kind there would else turn every report into raw JSON on the page.
+#[test]
+fn the_documented_answers_have_their_form() {
+    let text = include_str!("../../../../docs/formats.md");
+    for (heading, label, kind) in [
+        ("The map of a scout", "scout PA", "map"),
+        ("The report of a builder", "build PA", "build"),
+        ("The report of a fixer", "fix PA", "fix"),
+        ("The findings of a checker", "check PA safety", "find"),
+    ] {
+        let (_, section) = text.split_once(&format!("### {heading}\n")).unwrap();
+        let (_, example) = section.split_once("```json\n").unwrap();
+        let (example, _) = example.split_once("```").unwrap();
+        let example: Value = serde_json::from_str(example).unwrap();
+        let kind_of = |v: &Value| {
+            let r = told(wave(), &[said(1, label, v.clone())], "a0000001").unwrap();
+            r["kind"].as_str().unwrap().to_string()
+        };
+        assert_eq!(kind_of(&example), kind, "{heading}");
+        // The reader knows each field: none may hold an object, and one that it did not look at could.
+        for field in example.as_object().unwrap().keys() {
+            let mut other = example.clone();
+            other[field] = json!({ "a": 1 });
+            assert_eq!(kind_of(&other), "other", "{heading}: {field}");
+        }
+    }
+}
+
 #[test]
 fn a_fixer_s_findings_have_the_numbers_it_was_given() {
     let mut fix = work();

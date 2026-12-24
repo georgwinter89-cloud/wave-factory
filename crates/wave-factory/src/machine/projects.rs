@@ -140,12 +140,25 @@ pub fn protect(folder: &Path) -> Res<Vec<String>> {
     let tracked = git::tracks(&root, claude::SETTINGS)?;
     // It stays known when the protection ends, and can be offered again.
     add_known(&root)?;
+    // The gate refuses a checkout with a file that git does not know. It comes before the entry: alone it does no harm.
+    if !tracked && !git::ignores(&root, claude::SETTINGS)? {
+        git::exclude(&root, &format!("/{}", claude::SETTINGS))?;
+    }
     claude::write_script(&owner)?;
     let added = claude::add(&owner)?;
     let listed = settings.protects(&root);
     if !listed {
         settings.projects.push(Protected { path: root.clone() });
-        settings.save()?;
+        if let Err(e) = settings.save() {
+            // Whoever is told that it failed must not have a project that is protected in part.
+            if added && let Err(stays) = claude::remove(&root) {
+                return Err(e.after(&format!(
+                    "the entry in {} stays ({stays})",
+                    claude::SETTINGS
+                )));
+            }
+            return Err(e);
+        }
     }
     let mut said = vec![if added || !listed {
         format!(
@@ -160,9 +173,6 @@ pub fn protect(folder: &Path) -> Res<Vec<String>> {
             "git tracks {} of this project, and the entry holds on this computer alone: do not commit it",
             claude::SETTINGS
         ));
-    } else if !git::ignores(&root, claude::SETTINGS)? {
-        // The gate refuses a checkout with a file that git does not know.
-        git::exclude(&root, &format!("/{}", claude::SETTINGS))?;
     }
     Ok(said)
 }

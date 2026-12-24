@@ -70,6 +70,30 @@ fn a_key_over_several_lines_is_hidden_whole() {
     );
 }
 
+/// The end of a key looks like a line of one. If each looks back over all before it, a text of 1 MB, as any knowledge
+/// file may be, takes minutes.
+#[test]
+fn a_text_of_nothing_but_ends_of_keys_takes_no_longer_than_another_one() {
+    let r = rules();
+    let end = |word: &str| format!("{0}{word} {0}\n", "-".repeat(5));
+    let time = |text: &str| {
+        let start = std::time::Instant::now();
+        (r.red.text(text), start.elapsed())
+    };
+    let n = 5_000;
+    let (_, other) = time(&end("MIDDLE").repeat(n));
+    let (shown, took) = time(&format!("prose, and\n{}after", end("END").repeat(n)));
+    let hidden = format!("{HIDDEN}\n").repeat(n);
+    assert!(shown == format!("prose, and\n{hidden}after"));
+    // Compared with each other, both are as slow as this computer is right now.
+    assert!(took < other * 5, "{took:?}, and the other one {other:?}");
+    // What looks like a key's line above an end is hidden, also when other ends stand between.
+    let shown = r
+        .red
+        .text(&format!("so\n\n{0}\n{1}{0}\n{1}!", key_line(1), end("END")));
+    assert_eq!(shown, format!("{}!", format!("{HIDDEN}\n").repeat(6)));
+}
+
 #[test]
 fn a_value_on_the_line_after_its_name_is_hidden() {
     let r = rules();

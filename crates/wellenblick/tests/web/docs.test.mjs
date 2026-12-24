@@ -182,6 +182,13 @@ test('thousands of decisions or open points come in parts', async () => {
   await p.show({ view: 'doc', key: 'decisions' })
   assert.equal([...p.all(main(p), { cls: 'decision' })].length, 300)
   assert.match(main(p).textContent, /show 700 more$/)
+  // The tables of all chapters share one budget of rows.
+  const table = '|a|\n|-|\n' + 'x|\n'.repeat(400)
+  p.answers['/api/document'] = doc('# Decisions\n\n' + Array.from({ length: 20 }, (_, i) => `## D${i} (2026-01-01)\n\n${table}\n`).join('\n'))['/api/document']
+  await p.show({ view: 'tests' })
+  await p.show({ view: 'doc', key: 'decisions' })
+  assert.equal([...p.all(main(p), { cls: 'decision' })].length, 20)
+  assert.equal([...p.all(main(p), {})].filter((e) => e.tagName === 'TD').length, 1500)
   const lanes = Array.from({ length: 5000 }, (_, i) => ({ id: 'L' + i, title: 't' }))
   p.answers['/api/document'] = doc(JSON.stringify({ goal: 'g', lanes }))['/api/document']
   await p.show({ view: 'tests' })

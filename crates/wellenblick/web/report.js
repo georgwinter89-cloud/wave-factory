@@ -1,7 +1,8 @@
 // An agent's report in words: what it answered, by kind. An answer of a shape nobody knows is shown as it came.
 'use strict';
 
-// What must be there for a kind to be shown as that kind.
+// What the form of a kind cannot be drawn without. The server has told the kind already, by more fields than these (`form` in
+// src/report.rs); this only keeps an answer that is none of it from stopping the page.
 const NEEDS = {
   map: ['map', 'string'], build: ['summary', 'string'], fix: ['summary', 'string'], find: ['findings', 'list'],
   scope: ['lanes', 'list'], branch: ['files', 'list'],

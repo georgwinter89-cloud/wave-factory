@@ -214,6 +214,7 @@ WB.words.en = {
   'tests.count': '{shown} of {all}', 'tests.head.outcome': 'Result', 'tests.head.test': 'Test', 'tests.head.crate': 'Crate',
   'tests.head.latest': 'Latest', 'tests.head.runs': 'Runs', 'outcome.ok': 'green', 'outcome.failed': 'red',
   'outcome.ignored': 'skipped', 'tests.reds': 'red {n}×', 'tests.runs': 'ran {n}×',
+  'tests.ended_early': 'ended early with exit code {code}: crashed or stopped', 'tests.ran_through': 'ran to its end: {counts}',
   'tests.only_counted': 'only counted: {counts}', 'tests.exit_only': 'only counted: the names are not known',
   'tests.why': 'Why it is red', 'tests.last': 'Latest runs', 'tests.changes': 'See this agent’s changes',
   'tests.none': 'No test of this wave was recorded.', 'tests.none_match': 'No test fits this selection.',

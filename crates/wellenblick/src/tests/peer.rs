@@ -1,6 +1,6 @@
 //! Whose connection it is.
 
-use crate::peer::{is_same_user, owner};
+use crate::peer::{is_of, is_same_user, owner};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 
 fn at(address: &str) -> SocketAddr {
@@ -49,6 +49,10 @@ fn the_user_is_read_from_the_line_of_that_very_connection() {
         assert_eq!(owner(&list, peer, own), Some(1002), "{list}");
         assert_eq!(owner(&list, own, peer), Some(1001));
         assert_eq!(owner(&list, at("127.0.0.2:50000"), own), None);
+        // Another user of this computer, root included, is not the one who may save.
+        let lists = [String::new(), list];
+        let is = |user| is_of(user, &lists, peer, own);
+        assert_eq!([1002, 1001, 1003, 0].map(is), [true, false, false, false]);
     }
     let without = format!("{HEAD}{}", others.concat());
     assert_eq!(owner(&without, peer, own), None);

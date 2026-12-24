@@ -70,6 +70,75 @@ fn the_user_s_git_settings_change_no_answer_and_start_nothing() {
     assert!(!mark.exists(), "a program of the settings ran: {told}");
 }
 
+/// The commits lie in a lane where no agent worked at that time: whom git does not name there, the desk made.
+#[test]
+fn the_agent_of_a_commit_is_read_from_its_last_paragraph() {
+    let long = format!(
+        "Long\n\n{}\nWave-Agent: build PA\n",
+        "words and words\n".repeat(20_000)
+    );
+    let cases = [
+        ("Read links\n\nWords.\n\nWave-Agent: build PA\n", "build PA"),
+        (
+            "Read links\n\nWave-Agent: fix IN post\nCo-Authored-By: Alice <alice@example.com>\n",
+            "fix IN post",
+        ),
+        (
+            "Read links\n\nCo-Authored-By: Alice <alice@example.com>\nwave-agent:  build PA ",
+            "build PA",
+        ),
+        (
+            "Two in one\n\nWave-Agent: build PA\nWave-Agent: fix PA\n",
+            "fix PA",
+        ),
+        (
+            "With a line of dashes\n\n---\n\nWave-Agent: build PA\n",
+            "build PA",
+        ),
+        (
+            "Cut off\n\nWave-Agent: build PA\n\nCo-Authored-By: Alice <alice@example.com>\n",
+            "desk",
+        ),
+        ("Glued\nWave-Agent: build PA\n", "desk"),
+        (
+            "Prose\n\nThe line Wave-Agent: build PA is missing.\n",
+            "desk",
+        ),
+        ("Merge wave 001\n\nWave: 001-parser\n", "desk"),
+        ("Nobody\n\nWave-Agent:\n", "desk"),
+        ("", "desk"),
+        (&long, "build PA"),
+    ];
+    let m = Made::new();
+    let root = m.d.root();
+    // Git's own answer is the same whatever its user has set.
+    git(&root, &["config", "trailer.separators", "#"]);
+    let pa = m.worktree("lane/PA-002-search", "main");
+    let said = m.d.base().join("message");
+    for (n, (message, _)) in cases.iter().enumerate() {
+        m.write(&pa, &format!("{n:02}"), "x\n");
+        fs::write(&said, message).unwrap();
+        git(&pa, &["add", "-A"]);
+        let file = said.to_str().unwrap();
+        let how = [
+            "commit",
+            "-q",
+            "--allow-empty-message",
+            "--cleanup=verbatim",
+        ];
+        git(&pa, &[&how[..], &["-F", file]].concat());
+    }
+    let ctx = m.wave(&[], false);
+    let (_, v) = m.ask(&ctx, None, None);
+    let changes = v["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), cases.len());
+    for (n, (message, who)) in cases.iter().enumerate() {
+        let path = format!("{n:02}");
+        let c = changes.iter().find(|c| c["path"] == *path).unwrap();
+        assert_eq!(c["who"], *who, "{:?}", &message[..message.len().min(80)]);
+    }
+}
+
 #[test]
 fn a_file_that_became_a_link_has_both_parts() {
     let m = Made::new();

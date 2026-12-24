@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use wave_factory::git::wave_agent;
 
 const WAVE: &str = "001-parser";
 
@@ -329,5 +328,5 @@ fn a_merge_with_a_conflict_keeps_its_agent() {
     w.git(&w.root, &["commit", "--quiet", "--no-edit"]);
     let message = w.git(&w.root, &["log", "-1", "--format=%B"]);
     assert_eq!(message.lines().next(), Some("Merge lane/PA-001-parser"));
-    assert_eq!(wave_agent(&message).as_deref(), Some("build IN"));
+    assert_eq!(w.agent_of_head(&w.root), "build IN");
 }

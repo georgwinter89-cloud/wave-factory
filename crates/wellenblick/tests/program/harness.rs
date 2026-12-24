@@ -57,6 +57,8 @@ pub fn at_home(home: &Path, program: &Path, args: &[&str]) -> Command {
         .env("CLAUDE_CONFIG_DIR", home.join("claude"))
         // It leads to the user's systemd, wherever the runtime folder is.
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        // cargo-nextest sets it, and below it `slot` writes no record.
+        .env_remove("NEXTEST")
         .env_remove("RUSTC_WRAPPER")
         .env_remove("RUSTC_WORKSPACE_WRAPPER");
     c

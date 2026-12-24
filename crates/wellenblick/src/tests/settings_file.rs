@@ -268,14 +268,15 @@ fn a_file_is_replaced_whole_with_its_mode_and_behind_its_link() {
     let link = d.root().join(wave_factory::config::FILE);
     let file = d.base().join("a file.toml");
     fs::rename(&link, &file).unwrap();
-    fs::set_permissions(&file, Permissions::from_mode(0o640)).unwrap();
+    fs::set_permissions(&file, Permissions::from_mode(0o666)).unwrap();
     symlink(&file, &link).unwrap();
     Here { root: d.root() }.write_config(CONFIG, "new").unwrap();
     assert!(link.is_symlink());
     assert_eq!(text(&link), Ok(Some("new".into())));
     assert_eq!(
         fs::metadata(&file).unwrap().permissions().mode() & 0o777,
-        0o640
+        0o666,
+        "whatever the umask takes from a new file"
     );
     // What is there and is no text is no missing file.
     fs::write(&file, b"\xff\xfe").unwrap();

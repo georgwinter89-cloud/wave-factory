@@ -138,6 +138,35 @@ test('an agent’s tests are also those it ran before somebody else did', async 
   assert.deepEqual(p.names(), ['both'])
 })
 
+test('a program that crashed is red although none of its tests is, until a run comes to its end', async () => {
+  // As a stack overflow or the memory limit ends it: libtest has no result for the test that ran.
+  const crashed = runOf({ exit: 134, passed: 1, failed: 0, ignored: 0 })
+  const good = runOf({ start: 1700, passed: 2, ignored: 0 })
+  const tests = [testOf(1, { name: 'a_good', runs: 1 })]
+  const p = await opened({ runs: [crashed], tests })
+  const info = () => p.text('large-info')
+  assert.deepEqual(p.names(), ['nested ended early with exit code 134: crashed or stopped', 'a_good'])
+  assert.match(p.rows.children[0].textContent, /^red/)
+  assert.match(info(), /^1 red1 green/)
+  await p.click(p.find(p.bar, { text: 'Only red' }))
+  assert.equal(p.names().length, 1)
+  await p.click(p.rows.children[0])
+  assert.match(p.side.textContent, /ended early with exit code 134/)
+  // Also when a test had failed before the end, and as the memory limit ends it.
+  const killed = await opened({ runs: [runOf({ exit: 137, passed: 1, failed: 1 })], tests: [testOf(1, { outcome: 'failed' })] })
+  assert.match(killed.names()[0], /^nested ended early with exit code 137/)
+
+  const later = await opened({ runs: [crashed, good], tests })
+  assert.deepEqual(later.names(), ['nested ran to its end: 2 green, 0 red', 'a_good'])
+  await later.click(later.find(later.bar, { text: 'Only red' }))
+  assert.match(later.rows.textContent, /No test fits this selection/)
+  await later.click(later.find(later.bar, { text: 'Was red once' }))
+  assert.match(later.rows.textContent, /^greennested.*2 · red 1×$/)
+  // Tests that failed one by one say all there is to say.
+  const failed = await opened({ runs: [runOf({ exit: 101, passed: 1, failed: 1 })], tests: [testOf(1, { outcome: 'failed' })] })
+  assert.equal(failed.names().length, 1)
+})
+
 test('of runs without names the newest one counts, in whatever order they come', async () => {
   const run = (over) => runOf({ names: false, target: 'pages', ...over })
   const p = await opened({ runs: [run({ start: 1800, passed: 9 }), run({ start: 1900, exit: 101, passed: 7, failed: 2 }), run({ start: 1700, passed: 8 })], tests: [] })

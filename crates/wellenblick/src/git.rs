@@ -36,6 +36,8 @@ pub fn read_most(folder: &Path, args: &[&OsStr], most: usize) -> Result<(Vec<u8>
     let mut git = command(folder)
         // A project's own watcher is a program that this one would start.
         .args(["-c", "core.fsmonitor=false"])
+        // The user's own separators would hide the line that names a commit's agent.
+        .args(["-c", "trailer.separators=:"])
         .args(args)
         .env("LC_ALL", "C")
         .stdout(Stdio::piped())

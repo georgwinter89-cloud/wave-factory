@@ -7,10 +7,14 @@ use std::net::{IpAddr, SocketAddr};
 /// user of this one. What cannot be told counts as no.
 pub fn is_same_user(peer: SocketAddr, own: SocketAddr) -> bool {
     let lists = ["/proc/net/tcp", "/proc/net/tcp6"];
-    let mut found = lists
-        .iter()
-        .filter_map(|list| owner(&fs::read_to_string(list).ok()?, peer, own));
-    found.next() == Some(wave_factory::user())
+    let lists = lists.map(|list| fs::read_to_string(list).unwrap_or_default());
+    is_of(wave_factory::user(), &lists, peer, own)
+}
+
+/// Whether these lists of the kernel have the connection as that user's.
+pub fn is_of(user: u32, lists: &[String], peer: SocketAddr, own: SocketAddr) -> bool {
+    let mut found = lists.iter().filter_map(|list| owner(list, peer, own));
+    found.next() == Some(user)
 }
 
 /// An open connection. The kernel lists one that was closed as the root user's, whoever had it.

@@ -13,21 +13,26 @@ const T = { run: '', ...EVERYTHING, list: { key: '', rows: [] } };
 
 const testKey = (t) => [t.crate, t.target, t.name].join('|');
 
-// Runs whose output held no names, as one row for each test program: its tests are only counted.
-function countedRows(runs) {
+// Whether a crash or a kill ended the program. The test that ran then has no result, so no test of the run need be red: only
+// the exit code tells. A test program that comes to its end has 0, or 101 when tests failed.
+const endedEarly = (r) => r.names && r.exit !== 0 && !(r.exit === 101 && r.failed);
+
+// The test programs whose runs say more than their tests by name do, one row for each: those whose output held no names, so
+// that the tests are only counted, and those that ended early once. Of the latter every run counts: a good one makes up for it.
+function programRows(runs) {
   const programs = new Map();
   for (const r of runs) {
-    if (r.names) continue;
     const key = testKey({ ...r, name: '' });
     if (!programs.has(key)) programs.set(key, []);
     programs.get(key).push(r);
   }
-  return [...programs].map(([key, all]) => {
+  const telling = [...programs].map(([key, all]) => [key, all.some(endedEarly) ? all : all.filter((r) => !r.names)]);
+  return telling.filter(([, all]) => all.length).map(([key, all]) => {
     all.sort((a, b) => b.start - a.start);
     const last = all.map((r) => [r.start, r.exit === 0 ? 'ok' : 'failed', r.who]);
-    const [{ crate, target, who, start, passed, failed }] = all;
+    const [{ crate, target, who, start, passed, failed, names, exit }] = all;
     return {
-      key, crate, target, name: '', outcome: last[0][1], message: '', who, time: start, passed, failed,
+      key, crate, target, name: '', outcome: last[0][1], message: '', who, time: start, passed, failed, names, exit, early: endedEarly(all[0]),
       runs: all.length, reds: last.filter((l) => l[1] === 'failed').length, last: last.slice(0, 10),
     };
   });
@@ -36,7 +41,7 @@ function countedRows(runs) {
 // Everything the list can show, the red ones first.
 function testRows(data) {
   const order = (a, b) => RANK_OF[a.outcome] - RANK_OF[b.outcome] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
-  return [...data.tests.map((t) => ({ ...t, key: testKey(t) })), ...countedRows(data.runs)].sort(order);
+  return [...data.tests.map((t) => ({ ...t, key: testKey(t) })), ...programRows(data.runs)].sort(order);
 }
 
 // The rows that pass the filters. Sorted once per answer and filtered once per change of a filter.
@@ -55,12 +60,18 @@ function shownRows(answer) {
 const light = (outcome) => WB.el('i', { style: 'background:' + (OUTCOME[outcome] || OUTCOME.ignored) });
 const outcomeWord = (outcome) => WB.word('outcome', outcome);
 const nameOf = (t) => t.name || t.target;
-const countOf = (t) => (t.passed == null ? WB.t('tests.exit_only') : WB.t('tests.only_counted', { counts: WB.t('panel.counts', { pass: t.passed, fail: t.failed || 0 }) }));
+
+// How a program's latest run went.
+function wentOf(t) {
+  if (t.early) return WB.t('tests.ended_early', { code: t.exit == null ? '–' : String(t.exit) });
+  if (t.passed == null) return WB.t('tests.exit_only');
+  return WB.t(t.names ? 'tests.ran_through' : 'tests.only_counted', { counts: WB.t('panel.counts', { pass: t.passed, fail: t.failed || 0 }) });
+}
 
 function testRow(t, i) {
   return WB.el('button', { class: 'test' + (t.key === T.chosen ? ' on' : ''), style: `top:${i * ROW}px`, 'data-k': t.key, onclick: () => choose(t.key) },
     WB.el('span', { class: 'st' }, light(t.outcome), outcomeWord(t.outcome)),
-    WB.el('span', { class: 'nm', title: nameOf(t) }, nameOf(t), t.name ? null : WB.el('em', {}, ' ' + countOf(t))),
+    WB.el('span', { class: 'nm', title: nameOf(t) }, nameOf(t), t.name ? null : WB.el('em', {}, ' ' + wentOf(t))),
     WB.el('span', {}, t.crate),
     WB.el('span', {}, WB.who(A.board, null, t.who).name + ', ' + WB.clock(t.time)),
     WB.el('span', {}, String(t.runs), t.reds ? WB.el('span', { class: 'm' }, ' · ' + WB.t('tests.reds', { n: t.reds })) : null));
@@ -110,7 +121,7 @@ function testDetail(t) {
   const agent = WB.who(A.board, null, t.who);
   return [
     WB.el('div', { class: 'nm big' }, nameOf(t)), WB.dim([t.crate, t.target].filter(Boolean).join(' · ')),
-    t.name ? null : WB.el('div', { class: 'card' }, countOf(t)),
+    t.name ? null : WB.el('div', { class: 'card' }, wentOf(t)),
     ...(t.message ? [title('tests.why'), WB.el('pre', { class: 'bad' }, t.message)] : []),
     title('tests.last'),
     ...t.last.map(([time, outcome, who]) => WB.el('div', { class: 'run' }, light(outcome), WB.el('span', {}, WB.clock(time)), WB.el('span', {}, outcomeWord(outcome)),
@@ -136,10 +147,11 @@ VIEWS.tests = {
     return WB.t('tests.title');
   },
   fill(a, bar, list, side, info) {
-    const [heads, rows] = list.children, { tests } = a.data, run = A.board.run.id;
+    const [heads, rows] = list.children, run = A.board.run.id;
     if (T.run !== run) Object.assign(T, EVERYTHING, { run });
     const shown = shownRows(a);
-    fillInfo(info, a.rev, () => Object.keys(OUTCOME).map((k) => WB.el('span', { class: 'st' }, light(k), tests.filter((t) => t.outcome === k).length + ' ' + outcomeWord(k))));
+    // Programs count as well: a wave whose only red is a crash is not green.
+    fillInfo(info, a.rev, () => Object.keys(OUTCOME).map((k) => WB.el('span', { class: 'st' }, light(k), T.list.all.filter((t) => t.outcome === k).length + ' ' + outcomeWord(k))));
     WB.fill(bar, [a.rev, T.only, T.crate, T.who], () => filterBar(a.data));
     bar.children[bar.children.length - 1].textContent = WB.t('tests.count', { shown: shown.length, all: T.list.all.length });
     WB.fill(heads, 'heads', () => ['outcome', 'test', 'crate', 'latest', 'runs'].map((k) => WB.el('span', {}, WB.t('tests.head.' + k))));

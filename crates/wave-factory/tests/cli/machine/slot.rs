@@ -123,7 +123,6 @@ fn what_was_set_for_cargo_is_found_wherever_cargo_finds_it() {
     assert_eq!((most(&included_log).1, most(&nearer_log).1), (1, 2));
 }
 
-/// Usual for an agent of a protected session: it runs `wave-factory precheck`, and that sends cargo to the queue again.
 /// Whether a runner under a condition holds depends on the compiler's flags, and cargo takes those from many places. Each
 /// case runs without the queue as well: what cargo does is the measure.
 #[test]
@@ -136,6 +135,7 @@ fn a_runner_whose_condition_hangs_on_the_flags_is_found() {
     let of_host = format!("CARGO_TARGET_{of_host}_RUSTFLAGS");
     let mine = "rustflags = [\"--cfg\", \"mine\"]\n";
     let target = format!("[target.{host}]\n{mine}");
+    let target_other = target.replace("mine", "other");
     let build = format!("[build]\n{mine}");
     let other = "[build]\nrustflags = [\"--cfg\", \"other\"]\n";
     let condition = format!("[target.'cfg(unix)']\n{mine}");
@@ -155,6 +155,20 @@ fn a_runner_whose_condition_hangs_on_the_flags_is_found() {
             &target,
             "",
             ("CARGO_BUILD_RUSTFLAGS", "--cfg other"),
+            true,
+        ),
+        (
+            "the build's variable beside a file",
+            other,
+            "",
+            ("CARGO_BUILD_RUSTFLAGS", "--cfg mine"),
+            true,
+        ),
+        (
+            "the encoded variable before all",
+            &target_other,
+            "",
+            ("CARGO_ENCODED_RUSTFLAGS", "--cfg\x1fmine"),
             true,
         ),
         ("a table with a condition", &condition, "", none, true),
@@ -189,6 +203,7 @@ fn a_runner_whose_condition_hangs_on_the_flags_is_found() {
     }
 }
 
+/// Usual for an agent of a protected session: it runs `wave-factory precheck`, and that sends cargo to the queue again.
 #[test]
 fn a_command_of_the_program_inside_a_line_builds_once_through_the_queue() {
     let w = protected("slots = 1\nreserve_gb = 0");

@@ -119,6 +119,12 @@ test('a file the wave did not change is not mistaken for another one of its name
     assert.ok(p.text().includes(file + ' was not changed in this selection'), file)
     assert.deepEqual(p.asked.slice(before).map((a) => a.query.get('file')).filter(Boolean), [], file)
   }
-  await p.show({ view: 'changes', file: 'wt/002-x-PA/crates/core/Cargo.toml:4', by: 'a2' })
-  assert.equal(p.asked.at(-1).query.get('file'), 'crates/core/Cargo.toml')
+  // Below the home folder as below the root, nobody knows where the worktree begins.
+  for (const file of ['wt/002-x-PA/crates/core/Cargo.toml:4', '~/x/wt/002-x-PA/crates/core/Cargo.toml']) {
+    const before = p.asked.length
+    await p.show({ view: 'changes', file, by: 'a2' })
+    assert.ok(p.find(p.$('large-body'), { cls: 'path', text: 'crates/core/Cargo.toml' }), file)
+    assert.ok(!p.text().includes('was not changed in this selection'), file)
+    assert.ok(p.asked.slice(before).every((a) => !a.query.get('file') || a.query.get('file') === 'crates/core/Cargo.toml'), file)
+  }
 })

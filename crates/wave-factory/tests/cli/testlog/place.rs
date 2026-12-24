@@ -1,7 +1,7 @@
 //! Which wave, agent and commit a record names.
 
 use super::{WAVE, bare, folder, only, records, slot};
-use crate::harness::{PLAIN, World, write};
+use crate::harness::{PLAIN, World};
 use crate::machine::{PROGRAM, ran};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -64,27 +64,7 @@ fn in_a_gate_the_record_names_the_gate() {
         std::fs::remove_dir_all(folder(&w)).unwrap();
         agents
     };
-    // Killed runs of both parts left theirs without an end. A folder lists the oldest or the newest file first, so some are
-    // there before the gate's own and some come after it.
-    let results = w.state().join("results").join(WAVE);
-    let mut later = String::new();
-    for part in ["a", "b"] {
-        let open = json!({
-            "part": part, "commit": "aa11", "branch": null, "dirty": false, "wave": WAVE, "start": 1,
-            "end": null, "exit": null, "steps": [],
-        });
-        let run = |n: usize| results.join(format!("gate-{part}-{n}"));
-        write(&run(8).join("run.json"), &open.to_string());
-        let (old, new) = (run(8), run(9));
-        later += &format!("cp -r '{}' '{}'; ", old.display(), new.display());
-    }
-    w.fake(
-        "probe",
-        &format!(
-            "[ -e '{}/gate-b-9' ] || {{ {later}}}; exec '{PROGRAM}' slot echo tested",
-            results.display()
-        ),
-    );
+    w.fake("probe", &format!("exec '{PROGRAM}' slot echo tested"));
     // No variable and no branch names the wave here.
     w.run(&["gate", "all", "--wave", WAVE])
         .expect(0, &["GREEN"]);

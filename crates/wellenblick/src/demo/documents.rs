@@ -48,15 +48,16 @@ What the owner decided, and why. The newest stands last.
 
 ## The parser never fails (2025-12-02)
 
-A text that Markdown does not know stays a text. Nobody wants a website that stops at a typing error.
+- A text that Markdown does not know stays a text.
+- Nobody wants a website that stops at a typing error.
 
 ## Only one page for each file (2025-12-19)
 
-A page for each heading was tried. The links became too long to say aloud.
+- A page for each heading was tried. The links became too long to say aloud.
 
 ## A watch mode without a new crate (2026-01-05)
 
-Asking for the files' times every 200 ms is enough for a folder of notes, and works on every system.
+- Asking for the files' times every 200 ms is enough for a folder of notes, and works on every system.
 ";
 
 const CONTRACTS: &str = "\
@@ -64,14 +65,10 @@ const CONTRACTS: &str = "\
 
 What one crate promises another.
 
-## The parser gives a tree
-
-`parse` gives a `Page`. It never fails: what it does not know is text.
-
-## A list item has children
-
-`ListItem::children` is the list inside an item, empty for most. The parser stops at 32 levels, so whoever walks the
-tree may call itself.
+| Interface | Where | Owner (area) | Used by | The test that holds it |
+|---|---|---|---|---|
+| `parse` gives a `Page` and never fails: what it does not know is text | `crates/inkwell-core/src/tree.rs` | core | html, cli | `lists.rs` in `crates/inkwell-core/tests/` |
+| `ListItem::children` is the list inside an item, empty for most; the parser stops at 32 levels, so whoever walks the tree may call itself | `crates/inkwell-core/src/lists.rs` | core | html | `nested.rs` in `crates/inkwell-core/tests/` |
 ";
 
 const OPEN: &str = "\
@@ -91,20 +88,25 @@ const OPEN: &str = "\
 const REDS: &str = "\
 # Known red tests
 
-None.
+None right now.
+
+| test | message | class | owner | first | last | due | state |
+|---|---|---|---|---|---|---|---|
 ";
 
 const RULES: &str = "\
 # How code is written here
 
-- A file has one matter. Before 400 lines it is split.
-- An error names the file and the line of the text that caused it.
-- What a user typed never ends the program.
+1. **A file has one matter.** Before 400 lines it is split.
+2. **An error names its place:** the file and the line of the text that caused it.
+3. **What a user typed never ends the program.** It becomes text on the page.
 ";
 
 const UPKEEP: &str = "\
 # Upkeep
 
-- `lists.rs` and `quotes.rs` find the indent of a line in two ways.
-- The tests write their pages into one folder and must not run twice at once.
+What a reviewer looks for.
+
+1. **Two ways to one thing.** `lists.rs` and `quotes.rs` find the indent of a line each for itself.
+2. **Tests that share a folder.** Those that write pages use the same one and must not run twice at once.
 ";

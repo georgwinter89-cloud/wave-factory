@@ -157,6 +157,13 @@ impl World {
         ran.out.trim_end().to_string()
     }
 
+    /// The agent that the last commit names, read as Wellenblick reads it.
+    pub fn agent_of_head(&self, folder: &Path) -> String {
+        let key = wave_factory::git::WAVE_AGENT;
+        let format = format!("--format=%(trailers:key={key},valueonly)");
+        self.git(folder, &["log", "-1", &format])
+    }
+
     /// The program, ready to run in `folder`.
     pub fn program(&self, folder: &Path, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_wave-factory"));
