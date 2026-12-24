@@ -64,6 +64,10 @@ import { argsOf, check, equal, misfits, newContext, run, sample, source } from '
     ['args.have', 'full', set('have', [])], ['args.notes', 'full', set('notes', 'read it')], ['args.notes["build PA"]', 'full', set('notes', { 'build PA': ' ' })],
     ['args.lost', 'full', set('lost', 'scout PA')], ['args.lost', 'full', set('lost', [1])],
     ['args.devices[0].name', 'full', a => { delete a.devices[0].name; return a }], ['args.devices[0].note', 'full', a => { delete a.devices[0].note; return a }],
+    // Neither of the two is there at all in args of an earlier version (wave-texts.mjs).
+    ...[null, 'pandoc', { name: 'pandoc', note: '' }].map(v => ['args.programs', 'full', set('programs', v)]), ['args.programs[0]', 'full', set('programs', ['pandoc'])],
+    ['args.programs[0].name', 'full', set('programs.0.name', ' ')], ['args.programs[0].note', 'full', a => { delete a.programs[0].note; return a }],
+    ...[null, 'yes'].map(v => ['args.has_build_rules', 'full', set('has_build_rules', v)]),
   ]
   const wrong = []
   for (const [i, [field, size, change]] of cases.entries()) {

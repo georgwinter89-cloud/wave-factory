@@ -85,15 +85,19 @@ fn inside<T: Bare + PartialEq>(
     wanted: T,
 ) -> Result<String, Refusal> {
     let new = edited(text, edits);
-    let (old_lines, new_lines) = (scan(text), scan(&new));
-    let is_comment = |line: &&Line| line.kind == Kind::Comment;
-    let mut left = new_lines.iter().filter(is_comment).map(|line| line.raw);
-    for line in old_lines.iter().filter(is_comment) {
-        if left.next() != Some(line.raw) {
-            return Err(in_the_way(line));
-        }
-    }
+    comments_kept(&scan(text), &scan(&new))?;
     proven(new, read, wanted)
+}
+
+/// Refuses a change that would lose a comment, and names the first one.
+pub fn comments_kept(old: &[Line], new: &[Line]) -> Result<(), Refusal> {
+    let is_comment = |line: &&Line| line.kind == Kind::Comment;
+    let mut left = new.iter().filter(is_comment).map(|line| line.raw);
+    let mut all = old.iter().filter(is_comment);
+    match all.find(|line| left.next() != Some(line.raw)) {
+        None => Ok(()),
+        Some(line) => Err(in_the_way(line)),
+    }
 }
 
 fn in_the_way(line: &Line) -> Refusal {
@@ -157,7 +161,7 @@ fn marked(line: &Line) -> Range<usize> {
 }
 
 /// Writes one value of an entry, or takes it out: in its place when there is one already, else at the entry's end.
-fn valued(
+pub fn valued(
     lines: &[Line],
     span: Span,
     body: &Body,

@@ -1,6 +1,10 @@
-//! The form of the notes in `factory/`: where it is only said, and where it stops a wave.
+//! The notes in `factory/`: their form, where it is only said and where it stops a wave, and the build rules that a wave gets.
 
-use crate::harness::{PLAIN, World, lane, wave_file};
+use crate::harness::{PLAIN, World, lane, plugin_test, wave_file};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use std::io::Write;
+use std::process::{Command, Stdio};
 
 const WAVE: &str = "001-parser";
 const GOOD: &str = "# Decisions\n\n## Storage (2027-03-04)\n- One file.\n";
@@ -32,6 +36,40 @@ fn no_wave_starts_beside_an_entry_of_another_form() {
     w.write("factory/OPEN.md", &"- Nowhere\n".repeat(30));
     w.plan_file(&wave)
         .expect(1, &["factory/OPEN.md:10: ", "20 more entries"]);
+}
+
+/// Everything below a comment or a block of code that is never closed is hidden, so its beginning is named everywhere.
+#[test]
+fn a_block_that_is_never_closed_is_named_with_its_line() {
+    let w = World::new(PLAIN);
+    let wave = wave_file(WAVE, "full", vec![lane("PA", "src/a.rs")]);
+    for (file, head, entry) in [
+        ("factory/OPEN.md", "## Later\n", "- a\n"),
+        ("factory/BUILD-RULES.md", "**Code**\n", "1. **a.** x\n"),
+        ("factory/SPEC.md", "## A\n", "- S1 [fixed] a\n"),
+    ] {
+        for (begin, end, what) in [
+            ("<!-- b", "-->", "comment"),
+            ("```", "```", "block of code"),
+        ] {
+            let hint =
+                format!("{file}:4: this {what} is never closed, so nothing behind it can be read");
+            let text = format!("{head}{entry}\n{begin}\n");
+            w.write(file, &text);
+            let ran = w.run(&["notes"]).expect(1, &[&hint]);
+            assert_eq!(ran.last_line(), "RED: 1 line in factory/ of another form");
+            let doctor = w.run(&["doctor"]);
+            assert!(
+                doctor.out.contains(&hint) || doctor.err.contains(&hint),
+                "{}",
+                doctor.out
+            );
+            w.plan_file(&wave).expect(1, &["cannot start", &hint]);
+            w.write(file, &format!("{text}{end}\n"));
+            w.run(&["notes"]).expect(0, &["GREEN"]);
+        }
+        std::fs::remove_file(w.root.join(file)).unwrap();
+    }
 }
 
 /// The agents of a wave may not touch the owner's decisions, so an old entry there must not make their gate red.
@@ -73,4 +111,138 @@ fn what_cannot_be_read_counts_as_changed_too() {
     w.commit_in(&folder, "Spoil the file");
     w.run_in(&folder, &["gate", "a", "--wave", WAVE])
         .expect(1, &["notes (exit 1)"]);
+}
+
+const RULES: &str = "# Build rules\n\n**Code**\n\n1. **a.** x\n2. **b.** x\n3. **c.** x\n";
+
+/// Plans a small wave from the last commit.
+fn planned(w: &World) -> (Value, String) {
+    let ran = w.plan(WAVE, "small", &[("PA", "src/")]);
+    let ran = ran.expect(0, &[]);
+    (serde_json::from_str(&ran.out).unwrap(), ran.err)
+}
+
+/// The wave gets the rules of its base. The desk hears what differs from those in its checkout, committed or not.
+#[test]
+fn the_rules_that_the_wave_does_not_get_are_named() {
+    let w = World::new(PLAIN);
+    let (args, err) = planned(&w);
+    assert_eq!(args["has_build_rules"], false);
+    assert!(
+        err.contains("the project has no factory/BUILD-RULES.md"),
+        "{err}"
+    );
+    w.write("factory/BUILD-RULES.md", RULES);
+    let (args, err) = planned(&w);
+    assert_eq!(args["has_build_rules"], false);
+    assert!(
+        err.contains("factory/BUILD-RULES.md is not in the base"),
+        "{err}"
+    );
+
+    let base = w.commit("Agree on the rules");
+    let (args, err) = planned(&w);
+    assert_eq!(args["has_build_rules"], true);
+    assert!(!err.contains("BUILD-RULES"), "they are the same: {err}");
+    let here = |text: &str, what: &str| {
+        w.write("factory/BUILD-RULES.md", text);
+        let (args, err) = planned(&w);
+        assert_eq!(
+            (&args["has_build_rules"], &args["base"]),
+            (&json!(true), &json!(base))
+        );
+        let note = format!(
+            "factory/BUILD-RULES.md here is not the one of the base {}, which holds for the whole wave: {what}. What lies here \
+             holds for this wave only when `base` is a commit that has it",
+            &base[..12]
+        );
+        assert!(err.contains(&note), "{err}");
+    };
+    here(&RULES.replace("2. **b.** x\n", ""), "gone: rule 2");
+    here(
+        &format!("{RULES}4. **d.** x\n7. **e.** x\n"),
+        "new: rules 4, 7",
+    );
+    let all = RULES
+        .replace("1. **a.** x\n", "")
+        .replace("3. **c.** x", "3. **c.** y\n5. **d.** x");
+    here(&all, "new: rule 5; gone: rule 1; changed: rule 3");
+    here(
+        &RULES.replace("Code", "Tests"),
+        "other words or groups around the same rules",
+    );
+    std::fs::remove_file(w.root.join("factory/BUILD-RULES.md")).unwrap();
+    let (args, err) = planned(&w);
+    assert_eq!(args["has_build_rules"], true);
+    assert!(err.contains("gone: rules 1, 2, 3"), "{err}");
+}
+
+/// The command that agents are told prints the rules of the base, wherever the project lies and whatever lies in it by now, and
+/// what `init` proposes lets it run without a question.
+#[test]
+fn the_command_for_the_rules_prints_those_of_the_base() {
+    for folder in ["parser", "the parser"] {
+        let w = World::named(folder, PLAIN);
+        w.write("factory/BUILD-RULES.md", RULES);
+        w.commit("Agree on the rules");
+        let (args, _) = planned(&w);
+        w.write("factory/BUILD-RULES.md", "# Build rules\n\n9. **z.** x\n");
+        w.commit("Other rules");
+        let told = commands(&args);
+        let shows: BTreeSet<&String> = told.iter().filter(|c| c.contains("BUILD-RULES")).collect();
+        let [command] = shows.into_iter().collect::<Vec<_>>()[..] else {
+            panic!("one command: {told:?}");
+        };
+        let mut shell = Command::new("sh");
+        shell.args(["-c", command]).current_dir("/");
+        w.prepare(&mut shell);
+        let out = shell.output().unwrap();
+        assert!(out.status.success(), "{command}: {out:?}");
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), RULES);
+
+        let proposed = w.run(&["init"]).expect(0, &[]);
+        let (start, _) = command.split_once(" show ").unwrap();
+        let rule = serde_json::to_string(&format!("Bash({start} show:*)")).unwrap();
+        assert!(
+            proposed.out.contains(&rule),
+            "{rule} is not in {}",
+            proposed.out
+        );
+    }
+}
+
+/// What stands in backticks in the texts of all agents.
+fn commands(args: &Value) -> Vec<String> {
+    let mut node = Command::new("node")
+        .arg(plugin_test("commands.mjs"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the tests need Node");
+    let mut input = node.stdin.take().unwrap();
+    input.write_all(args.to_string().as_bytes()).unwrap();
+    drop(input);
+    let out = node.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let lines = String::from_utf8(out.stdout).unwrap();
+    let command = |line: &str| {
+        let line: Value = serde_json::from_str(line).unwrap();
+        line["command"].as_str().unwrap().to_string()
+    };
+    lines.lines().map(command).collect()
+}
+
+/// git would print the name that a link leads to, and no rules.
+#[test]
+fn a_link_in_the_place_of_the_rules_is_no_file() {
+    let w = World::new(PLAIN);
+    w.write("docs/rules.md", RULES);
+    std::os::unix::fs::symlink("../docs/rules.md", w.root.join("factory/BUILD-RULES.md")).unwrap();
+    w.commit("Keep the rules elsewhere");
+    let (args, err) = planned(&w);
+    assert_eq!(args["has_build_rules"], false);
+    assert!(
+        err.contains("factory/BUILD-RULES.md is not in the base"),
+        "{err}"
+    );
 }

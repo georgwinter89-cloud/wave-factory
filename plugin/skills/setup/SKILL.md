@@ -65,7 +65,8 @@ not now, go on without it: `/wave-factory:spec` does it at any time, and every p
 - `AGENTS.md`: the paragraph about the project, further hard rules from round 3, the project's commands.
 - `wave-factory.toml`: check the areas that `init` found. An area is a part one builder can change without touching the
   others; its paths do not overlap another's. Give a port range to areas whose tests open ports. Set `size`, `language`,
-  the steps of `[[precheck]]`, `[[gate.a]]` and `[[gate.b]]`, and `[[device]]`. Run each step once: a gate that is red
+  the steps of `[[precheck]]`, `[[gate.a]]` and `[[gate.b]]`, and `[[device]]`. Enter as `[[program]]` what the project obviously needs
+  and nobody has to wait for, such as Blender, with a note of what for; tell the owner which. Run each step once: a gate that is red
   before the first wave makes every wave red. Report what fails and ask how to go on.
 - `factory/DECISIONS.md`: what the owner decided just now, in their words. Each entry is a line `## <title> (<yyyy-mm-dd>)`,
   nothing but the date in the brackets, and below it bullets `- <what was decided>`.

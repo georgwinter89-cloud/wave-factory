@@ -67,6 +67,11 @@ What you can expect of it: it asks before each wave and which size; it asks befo
 question without taking it as an order; it proposes rules and writes them down only after your yes; it tells you about reds
 and open points instead of smoothing them over.
 
+It also notices when the project has outgrown its settings: a checker of its own when mistakes of one kind came up in several
+lanes, a step of the gate for what broke unnoticed, an area for a new folder. That changes how work is done and checked, so it stands
+in `factory/OPEN.md` under `Waiting for the owner`, with what the desk saw, and waits for your yes. There are never more than two at a
+time, and what you said no to does not come again.
+
 **Its memory is the folder `factory/`,** not the conversation. A new session that reads it knows what the old one knew.
 
 | File | What it holds |
@@ -128,8 +133,12 @@ What you would else have to type to the desk, you can switch in Wellenblick (`/w
 A click changes the file in your main checkout at once. It is your yes to exactly this change, so the desk commits it without
 asking again, and names each one to you. Starting a wave, a merge, a push and a release have no switch: for these you say yes in
 the chat, and when a click made a wave bigger than the one you said yes to, the desk asks again. A wave that runs builds the
-points as they were at its start; a change holds from the next one on. A build rule is different: agents read the rules when they
-start, so a rule that you switch while a wave runs reaches the later ones of that wave. Better switch rules when it has ended.
+points as they were at its start, and works by the build rules of the commit it started from; a change holds from the next one
+on. `wave-factory plan` says when the rules in your checkout are not those of that commit.
+
+A build rule keeps its number for ever. When you take one back, the others stay as they are and a gap stays; its proposal remembers the
+number in a line `Was: rule 7`, and when you put it in force again it stands where it stood. The number in the file counts: some
+Markdown viewers count a list with a gap on by themselves.
 
 ## 3. Waves and their sizes
 
@@ -188,7 +197,8 @@ integrator carries it out.
 **The desk's files.** `wave-factory.toml`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cargo/`, `clippy.toml`, `rustfmt.toml`,
 `rust-toolchain`, `rust-toolchain.toml` and in `factory/` the rules and decisions (`BUILD-RULES.md`, `UPKEEP.md`,
 `DECISIONS.md`, `SPEC.md`, `OPEN.md`) are off limits for every agent of a wave. The gate runs with the settings of the branch it tests,
-so a wave that could change them could also loosen its own test. If one is changed all the same, the desk finds it before
+so a wave that could change them could also loosen its own test. The build rules it works by are those of the commit it started
+from, whatever happens to the file meanwhile. If one is changed all the same, the desk finds it before
 the gate runs and shows you the lines, and `wave-factory merge` names it once more.
 
 **The scout** (full) reads the code and draws a map for the builder: what to build on, what exists already, which tests
@@ -309,6 +319,11 @@ might forget to delete.
 Write into the device's `note` and into `AGENTS.md` what is allowed there and what is not. If something on it can be broken
 for good, say so, or do not list it.
 
+**A program is no device.** What agents call and nobody has to wait for, such as Blender or a converter, is listed as `[[program]]`
+with a note of what it is for. The agents that build and check are told of it, and Wellenblick shows it as a card. You need not enter
+one yourself: when agents used a program that is not listed, the desk enters it with the notes after a merge or with the next plan,
+and tells you. Say so if you do not want it there.
+
 ## 10. Merge and release
 
 After a wave the desk runs the gate, explains the reds, says what is open and what you should try by hand, and asks one
@@ -374,7 +389,7 @@ The reasons behind the method stand in the chapters before. Three more shaped th
 - **A job that was started detached outlives its agent.** So each has a time limit, and after a stopped wave the desk looks for
   leftovers before it starts again.
 - **Rules cost attention.** Ten that everybody follows beat fifty that everybody skims. Add one when something went wrong
-  that it would have prevented, with its reason, and take out those that no longer matter. The desk writes a new one under
+  that it would have prevented, with its reason, and take back those that no longer matter. The desk writes a new one under
   `Proposed build rules` in `factory/OPEN.md`; it holds only after your yes.
 
 ## 13. When something goes wrong

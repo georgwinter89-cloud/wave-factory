@@ -11,8 +11,9 @@ These five groups have a meaning, and the owner can switch their points in Welle
   `Answer (<yyyy-mm-dd>): <text>`, set in.
 * `To try by hand`: `- [new] <what to try and what to see>`, then `[works <yyyy-mm-dd>]` or `[fails <yyyy-mm-dd>]`. Below it
   there may be the lines `How: <what to type or click>` and `Says: <the owner's words>`, set in.
-* `Proposed build rules`: `- **<core>.** <more>. *Why: ...*`. Nobody follows one before the owner's yes; then it moves to the end
-  of `BUILD-RULES.md`.
+* `Proposed build rules`: `- **<core>.** <more>. *Why: ...*`. Nobody follows one before the owner's yes; then it moves into
+  `BUILD-RULES.md`. A line `Was: rule <n>` below it, set in, is the number it had there before and gets again; the first
+  rule of a group has `Was: rule <n>, first of <group>`.
 
 ## For the next wave
 

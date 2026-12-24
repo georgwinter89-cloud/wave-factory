@@ -170,15 +170,18 @@ fn a_lane_that_is_off_is_checked_and_holds_up_those_behind_it() {
     refused(vec![first(), odd], "PB works in the area \"net\"");
 }
 
-/// A wave that was planned before there were points goes on to its end.
+/// A wave that was planned before there were points, programs and frozen rules goes on to its end.
 #[test]
-fn stored_args_without_points_are_still_read() {
+fn stored_args_of_an_earlier_version_are_still_read() {
     let w = World::new(PLAIN);
     w.plan(WAVE, "small", &[("PA", "src/")]).expect(0, &[]);
     let file = w.state().join("results/001-parser/wave.json");
     let mut args: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let lane = args["lanes"][0].as_object_mut().unwrap();
     assert_eq!(lane.remove("points"), Some(json!([])));
+    let all = args.as_object_mut().unwrap();
+    assert_eq!(all.remove("programs"), Some(json!([])));
+    assert_eq!(all.remove("has_build_rules"), Some(json!(false)));
     std::fs::write(&file, args.to_string()).unwrap();
     w.run(&["worktree", "add", "PA", WAVE, "main"])
         .expect(0, &[]);
