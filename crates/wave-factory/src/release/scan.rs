@@ -57,7 +57,7 @@ impl<'a> Report<'a> {
     /// The next line of a text that is read line by line: its hits, and a private key that ends in it.
     fn line(
         &mut self,
-        trail: &mut Trail<String>,
+        trail: &mut Trail,
         path: Option<&str>,
         text: &str,
         place: impl Fn() -> String,
@@ -70,27 +70,27 @@ impl<'a> Report<'a> {
     }
 
     /// The key without a first line that ends here, unless the project says it is a false alarm.
-    fn key<P>(
+    fn key(
         &mut self,
-        trail: &mut Trail<P>,
+        trail: &mut Trail,
         text: &str,
-        place: impl FnOnce() -> P,
-    ) -> Option<HeadlessKey<P>> {
+        place: impl Fn() -> String,
+    ) -> Option<HeadlessKey> {
         let key = self.patterns.end_of_key(trail, text, place)?;
         self.allowed += usize::from(key.is_allowed);
         (!key.is_allowed).then_some(key)
     }
 
-    fn add_key(&mut self, key: HeadlessKey<String>) {
+    fn add_key(&mut self, key: HeadlessKey) {
         self.places
-            .push(format!("{}: {}", key.place, HeadlessKey::<String>::NAME));
+            .push(format!("{}: {}", key.place, HeadlessKey::NAME));
     }
 }
 
 /// The added lines of a history as texts that hang together: a key goes on only from one line to the next.
 #[derive(Default)]
 struct Hunks {
-    trail: Trail<String>,
+    trail: Trail,
     commit: String,
     path: String,
     /// Of the last line.
@@ -99,7 +99,7 @@ struct Hunks {
 
 impl Hunks {
     /// The trail that this line goes on with.
-    fn at(&mut self, added: &Added) -> &mut Trail<String> {
+    fn at(&mut self, added: &Added) -> &mut Trail {
         let is_next = self.number + 1 == added.number;
         if !is_next || self.path != added.path || self.commit != added.commit {
             self.trail = Trail::default();

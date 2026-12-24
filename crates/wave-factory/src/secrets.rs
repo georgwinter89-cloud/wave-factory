@@ -115,29 +115,31 @@ pub struct Hit {
     pub name: String,
     /// The bytes of the text that hold the value; of a private key all of them, from its first line to its last.
     pub at: Range<usize>,
+    /// Whether it is a private key whose end is missing.
+    is_open: bool,
 }
 
 /// A private key without its first line, which stands in lines that were read one by one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HeadlessKey<P> {
+pub struct HeadlessKey {
     /// Where its first full line stands.
-    pub place: P,
+    pub place: String,
     /// Whether the project says that it is a false alarm, by that line or its last one.
     pub is_allowed: bool,
     /// The same for the same key at another place.
     pub id: u64,
 }
 
-impl<P> HeadlessKey<P> {
+impl HeadlessKey {
     /// The pattern's name.
     pub const NAME: &'static str = KEY;
 }
 
 impl Hit {
-    /// Whether it is a private key. When its end was not in the text, further lines of it may follow, which have no shape of
-    /// their own: so nothing behind it may be kept.
+    /// Whether it is a private key whose end was not in the text. Further lines of it may follow, which have no shape of their
+    /// own: so nothing behind it may be kept.
     pub fn opens_a_key(&self) -> bool {
-        self.name == KEY
+        self.is_open
     }
 }
 
@@ -156,7 +158,8 @@ impl Patterns {
             ))
         });
         Ok(Patterns {
-            // A key is more than the line that has its shape.
+            // A key is more than the line that has its shape. It stays in the list because Wellenblick's own test reads there
+            // what the scan knows (crates/wellenblick/src/tests/long.rs).
             shapes: SHAPES
                 .iter()
                 .filter(|(name, ..)| *name != KEY)
@@ -194,18 +197,18 @@ impl Patterns {
 
     /// The next line of a longer text whose lines go through [`Patterns::secrets`] one by one. `trail` stays the same from the
     /// first line to the last. Gives a private key that ends here and whose first line is missing, by its first full line.
-    pub fn end_of_key<P>(
+    pub fn end_of_key(
         &self,
-        trail: &mut Trail<P>,
+        trail: &mut Trail,
         line: &str,
-        place: impl FnOnce() -> P,
-    ) -> Option<HeadlessKey<P>> {
-        let (place, first) = trail.line(&self.keys, line, place)?;
+        place: impl Fn() -> String,
+    ) -> Option<HeadlessKey> {
+        let first = trail.line(&self.keys, line, place)?;
         let mut id = DefaultHasher::new();
-        first.hash(&mut id);
+        first.line.hash(&mut id);
         Some(HeadlessKey {
-            place,
-            is_allowed: self.is_allowed(&first) || self.is_allowed(line),
+            place: first.place,
+            is_allowed: self.is_allowed(&first.line) || self.is_allowed(line),
             id: id.finish(),
         })
     }
@@ -213,7 +216,15 @@ impl Patterns {
     /// Everything in the line that looks like a secret, from left to right. `kind` is [`writing`] of the file's name. A text of
     /// several lines may be given as well: then a private key is found as a whole.
     pub fn secrets(&self, line: &str, kind: Writing) -> Vec<Hit> {
-        let mut hits: Vec<Hit> = Vec::new();
+        // Before all others: what looks like a token inside a key must not make the key shorter.
+        let keys = self.keys.find(line).into_iter();
+        let mut hits: Vec<Hit> = keys
+            .map(|key| Hit {
+                name: KEY.into(),
+                at: key.at,
+                is_open: key.is_open,
+            })
+            .collect();
         let mut add = |name: &str, at: Range<usize>| {
             // One value can fit two patterns; the first, more exact one names it.
             if !hits
@@ -223,13 +234,10 @@ impl Patterns {
                 hits.push(Hit {
                     name: name.to_string(),
                     at,
+                    is_open: false,
                 });
             }
         };
-        // Before all others: what looks like a token inside a key must not make the key shorter.
-        for at in self.keys.find(line) {
-            add(KEY, at);
-        }
         for (name, shape, proof) in &self.shapes {
             for m in shape
                 .find_iter(line)
@@ -265,6 +273,7 @@ impl Patterns {
             Some(Hit {
                 name: name.clone(),
                 at: regex.find(line)?.range(),
+                is_open: false,
             })
         };
         self.forbidden.iter().filter_map(found).collect()

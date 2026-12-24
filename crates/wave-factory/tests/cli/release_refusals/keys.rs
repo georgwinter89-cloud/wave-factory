@@ -1,7 +1,10 @@
 //! A private key is one finding, at its first line, also when that is missing.
 
 use super::{Site, gated, refused};
+use crate::harness::write;
 use crate::release::RELEASE;
+use crate::stopped::{RUN, Stopped, WAVE, started};
+use serde_json::json;
 
 /// A line of the body, put together here so that this file itself is clean.
 fn full(n: usize) -> String {
@@ -92,6 +95,30 @@ fn lines_of_two_places_are_no_key() {
     gated(&s.w);
     s.w.run(&["release", "dry", "0.2.0"])
         .expect(0, &["nothing found"]);
+}
+
+/// `resume` commits what lies in the worktrees, and asks the same scan before.
+#[test]
+fn the_rest_of_a_key_in_the_uncommitted_work_is_not_committed() {
+    let s = Stopped::small();
+    let lane = s.w.worktree(WAVE, "PA");
+    s.launched(RUN, json!({ "args": s.args }));
+    s.journal(RUN, &[started("a1", "build PA")]);
+    let head = || s.w.git(&lane, &["rev-parse", "HEAD"]);
+    let before = head();
+    // In a file that git tracks, and in a new one.
+    let text = format!("pub fn parse() {{}}\n{}\n", key()[3..].join("\n"));
+    for (file, place) in [("src/lib.rs", "src/lib.rs:2: "), ("src/id", "src/id:2: ")] {
+        write(&lane.join(file), &text);
+        let words = ["must not get into the history", place, "private key"];
+        let said = s.resume(1, &words);
+        assert!(!said.contains(&key()[3][..12]), "{said}");
+        assert_eq!(head(), before);
+        s.w.git(&lane, &["checkout", "--quiet", "--", "src/lib.rs"]);
+    }
+    std::fs::remove_file(lane.join("src/id")).unwrap();
+    write(&lane.join("src/new.rs"), "// half\n");
+    s.resume(0, &["committed what build PA left"]);
 }
 
 /// The first line that is there decides, or the last one: nobody can write a comment into a key.
