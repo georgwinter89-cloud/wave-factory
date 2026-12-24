@@ -50,3 +50,7 @@ when a decision changes, replace its entry. Git keeps the old one.
   wave or later, what the owner tried works or does not, build rules proposed or in force, lanes of a planned wave in or out.
 - Only the owner switches. A click is their yes to exactly that change, so the desk commits it without another question.
 - There is no switch for starting a wave, a merge, a push or a release.
+
+## Tests and changes in Wellenblick (2026-12-24)
+- The lists of tests and of changed files can be sorted in another way.
+- Going to a test in the list shows the file it is in.
