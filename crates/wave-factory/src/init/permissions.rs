@@ -2,7 +2,8 @@
 //!
 //! How Claude Code reads a rule: `Bash(x:*)` fits `x` alone or followed by a space, and `*` elsewhere fits any text, spaces
 //! included; `\*` is a star. It takes a line apart at `&&`, `;` and `&` and holds every part against the rules; `ask`
-//! counts before `allow`. So what else fits an allowed rule than the commands it is for is asked about by a rule of its own.
+//! counts before `allow`, and before the mode the owner chose: it asks even where that allows everything. What no rule
+//! names is up to that mode.
 //! tests/cli/permissions.rs holds the commands that agents are told against what is printed here.
 //!
 //! It guards against mistakes. It is no sandbox: cargo runs what the agents write.
@@ -61,41 +62,6 @@ const GIT_IN_WORKTREES: [&str; 14] = [
     "checkout-index --force --stage=2",
 ];
 
-/// What else fits those rules, because one of their words can stand further back, as in `push origin status`: what
-/// sends or throws away work, what reaches every worktree, and what leads out of this one.
-const GIT_ASKED: [&str; 27] = [
-    "push *",
-    "reset -*",
-    "clean -*",
-    "checkout *",
-    "switch -*",
-    "restore *",
-    "stash *",
-    "rebase *",
-    "branch -*",
-    "tag -*",
-    "update-ref *",
-    "filter-branch *",
-    "worktree *",
-    // The settings are the owner's too. With the words behind them, or a search for `config` would be asked about.
-    "remote * *",
-    "config *.* *",
-    // `rm` alone refuses to delete what no commit holds.
-    "rm -f*",
-    "rm -rf*",
-    "rm * -f*",
-    "rm * -rf*",
-    "rm *--force*",
-    // A second folder, but not the lines around a hit, as in `grep -C 3`.
-    "-C /*",
-    "-C .*",
-    "-C ~*",
-    "-C '*",
-    "-C \"*",
-    "--git-dir*",
-    "--work-tree*",
-];
-
 /// What it reads in the desk's checkout.
 const GIT_IN_ROOT: [&str; 7] = [
     "status",
@@ -107,23 +73,15 @@ const GIT_IN_ROOT: [&str; 7] = [
     "grep",
 ];
 
-/// What stays a question each time, even where more is allowed: what the owner decides, and what runs any command.
-const ASK: [&str; 13] = [
+/// What stays a question each time, even where everything else is allowed: what the owner decides. Such a question stops
+/// a wave until somebody comes, so nothing an agent does all day may stand here.
+const ASK: [&str; 5] = [
     "wave-factory merge:*",
     "wave-factory release publish:*",
-    "wave-factory device hold:*",
-    "wave-factory reds rerun:*",
-    "setsid:*",
     "gh:*",
     "git push:*",
-    // Reading that writes over a file, or starts a program.
-    "git *diff *--output*",
-    "git *log *--output*",
-    "git *show *--output*",
-    "git *grep * -O*",
-    // Every process of the user, and a second group: for the day `kill` is allowed.
+    // Every process of the user: for the day `kill` is allowed.
     "kill -- -1:*",
-    "kill -- -* *",
 ];
 
 /// How cargo is started, and what of it reaches the public, also behind an option or a toolchain.
@@ -137,8 +95,8 @@ const CARGO_ASKED: [&str; 6] = [
     "release:*",
 ];
 
-/// More than the one folder of an agent, behind `<worktrees>/tmp.`: a second path, the way out, a pattern.
-const REMOVAL_ASKED: [&str; 6] = ["* *", "*..*", "*\\**", "*?*", "*[*", "*{*"];
+/// More than the one folder of an agent, behind `<worktrees>/tmp.`: a second path, and the way out.
+const REMOVAL_ASKED: [&str; 2] = ["* *", "*..*"];
 
 /// What an agent also needs now and then: a job longer than ten minutes, its end, a red looked at alone.
 const UNATTENDED: [&str; 3] = ["setsid:*", "kill -- -*", "wave-factory reds rerun:*"];
@@ -192,14 +150,10 @@ fn ask(p: &Project) -> Vec<String> {
     for cargo in CARGO {
         add(format!("{cargo} "), &CARGO_ASKED);
     }
-    add(format!("git -C {worktrees}"), &["*/..*"]);
-    add(format!("git -C {worktrees}/* "), &GIT_ASKED);
-    for removal in [
-        "rm -rf".into(),
-        format!("{} worktree remove --force", in_root(p)),
-    ] {
-        add(format!("{removal} {worktrees}/tmp."), &REMOVAL_ASKED);
-    }
+    // Also when the word of an allowed command stands behind it, as in `push origin status`.
+    add(format!("git -C {worktrees}/* "), &["push *"]);
+    add(format!("{} ", in_root(p)), &["push:*"]);
+    add(format!("rm -rf {worktrees}/tmp."), &REMOVAL_ASKED);
     all
 }
 
@@ -208,8 +162,8 @@ pub fn print(p: &Project) {
         "for .claude/settings.local.json in this project, if you want it: with this the agents work without asking at \
          every command. It names folders of this computer, so it is not committed. Nothing is changed for you; read it \
          and add it by hand, then start a new session. Know what you allow: cargo, the precheck and the gate run code of \
-         the project, which the agents write. What stands in `ask` is asked about each time. A `*` there fits any text, \
-         so now and then it asks about something harmless, such as a commit whose message has the word push",
+         the project, which the agents write. What stands in `ask` is asked about each time, whatever permission mode you \
+         choose; what stands nowhere is up to that mode",
     );
     let proposal = json!({
         "permissions": {
@@ -224,8 +178,8 @@ pub fn print(p: &Project) {
         more.push(rule(DEVICES));
     }
     out::say(format!(
-        "only when a wave shall run while nobody is there to answer, add to `allow`, and take out of `ask` where it \
-         stands: {}. All of them but the kill run any command, so allowing them allows everything, `git push` too",
+        "only when your permission mode asks about every command that no rule names, and a wave shall run while nobody \
+         is there to answer, add to `allow`: {}. All of them but the kill run any command, so allowing them allows everything, `git push` too",
         more.join(", ")
     ));
 }

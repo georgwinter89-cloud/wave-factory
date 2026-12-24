@@ -21,8 +21,6 @@ decide.
 
 - `wave-factory release` raises the version in `Cargo.toml` alone; the one of the plugin is raised by hand.
 - `wave-factory release` started by hand in a terminal builds outside the shared limit and the queue.
-- `init`'s permission proposal is more than a hundred lines long; a shorter one that still asks before every push and deletion
-  would be easier to read.
 - A program that is paused in the short moment in which it has `queue.lock` holds up everybody who waits (SPEC 3.5).
 - Compiler flags given with `cargo --config` are not seen when the queue asks which runner holds (SPEC 3.5).
 - Projects without protection leave no test records, so Wellenblick's list of tests stays empty for them.

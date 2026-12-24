@@ -336,9 +336,10 @@ start with exactly the args it prints.
 
 **Agents are lost, or wait for ever.** Mostly a permission: nobody is there to press the button. `wave-factory init` prints
 the settings a wave needs (it changes nothing that exists, so you can run it again). Add them yourself to
-`.claude/settings.local.json`, start a new session, and begin with a small wave. A few things stay a question on purpose:
-pushing, publishing, merging into the main branch, and git commands that throw work away. The other common reason is a used-up limit;
-then wait and let the wave go on, as below.
+`.claude/settings.local.json`, start a new session, and begin with a small wave. A few things stay a question on purpose,
+in every permission mode: pushing, publishing, and merging into the main branch. An `ask` list with more than these, as earlier
+versions proposed it, stops a wave at every long job: take the others out. The other common reason is a used-up limit; then
+wait and let the wave go on, as below.
 
 **The wave was interrupted.** Tell the desk to go on, in the same session or in a new one. It runs
 `wave-factory resume <wave>`, which reads from Claude Code's transcripts who had finished, commits what an agent left half
