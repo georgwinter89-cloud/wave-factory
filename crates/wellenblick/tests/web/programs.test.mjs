@@ -2,7 +2,8 @@
 // this wave.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { settle } from './browser.mjs'
+import { settings } from './answers.mjs'
+import { reply, settle } from './browser.mjs'
 import { canvas, computer, load, programs, project, wave } from './common.mjs'
 import { serve } from './served.mjs'
 
@@ -191,4 +192,29 @@ test('a server from before, which says nothing of programs, gets the board of be
   p.s.say('info', p.page.info)
   assert.deepEqual([...cards(p)], ['m:compiler', 'm:tests', 'm:precheck', 'm:dev-device0', 'm:web', 'm:files', 'm:git'])
   p.frames(3)
+})
+
+test('the settings change the programs like devices, and keep what the page does not show', async () => {
+  const opened = async (over) => {
+    const p = await serve({ live: true, say: { '/api/settings': (q, o) => (o ? reply(500) : settings(over)) } })
+    p.get("S.tab = 'project'")
+    await p.show({ view: 'settings' })
+    const [, main, foot] = p.$('large-body').children
+    return Object.assign(p, { main, button: (at) => p.find(p.$('large-body'), { at }), deltas: () => [...p.all(foot, { cls: 'delta' })].map((d) => d.textContent) })
+  }
+  const p = await opened()
+  assert.match(p.main.textContent, /Test devices.*Programs.*Blenderdraws pictures/)
+  await p.click(p.button('programs.0'))
+  await p.type(p.button('edit.text'), 'renders the pictures')
+  await p.click(p.find(p.main, { text: 'Take over' }))
+  await p.click(p.button('programs.add'))
+  await p.type(p.button('edit.name'), 'FFmpeg')
+  await p.click(p.find(p.main, { text: 'Take over' }))
+  assert.deepEqual(p.deltas(), ['Programs: Blender: draws pictures → Blender: renders the pictures', 'Programs: – → FFmpeg'])
+  await p.click(p.button('save'))
+  assert.deepEqual(p.asked.find((a) => a.body).body.project, { programs: [{ name: 'Blender', note: 'renders the pictures', command: 'blender' }, { name: 'jq', note: '' }, { name: 'FFmpeg', note: '' }] })
+  // A server from before has no such list.
+  const old = await opened({ project: { programs: undefined } })
+  assert.doesNotMatch(old.main.textContent, /Programs/)
+  assert.ok(!old.button('programs.add') && old.button('devices.add'))
 })

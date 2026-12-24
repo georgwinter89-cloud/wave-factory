@@ -29,7 +29,7 @@ const FAMILIES = {
   'notes.group.': ['next', 'later'],
   'notes.state.': ['new', 'works', 'fails'],
   'set.why.': ['agent', 'file', 'broken', 'other'],
-  'set.': ['machine', 'project', 'memory_gb', 'slots', 'reserve_gb', 'size', 'scout_model', 'jobs', 'min_free_gb', 'precheck', 'gate_a', 'gate_b', 'devices'],
+  'set.': ['machine', 'project', 'memory_gb', 'slots', 'reserve_gb', 'size', 'scout_model', 'jobs', 'min_free_gb', 'precheck', 'gate_a', 'gate_b', 'devices', 'programs'],
   'region.': ['knowledge', 'desk', 'lanes', 'machines', 'join', 'gate', 'main', 'back', 'loop'],
 }
 

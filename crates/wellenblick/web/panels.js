@@ -222,10 +222,20 @@ const PANELS = {
 const usedLine = (s) => WB.t('panel.used', { n: Math.max(1, s.count), t: WB.clock(s.t), what: WB.say(s.say) });
 
 // A panel is swapped in only when it changed: rebuilt several times a second, a long list would jump while it is
-// scrolled.
+// scrolled. What cannot be made says so: thrown on, the error would end the drawing of the board for good.
 WB.showPanel = function (name, ...args) {
-  const next = WB.el('div', {}, ...PANELS[name](...args));
   const panel = document.getElementById('panel');
+  let kids, error = null;
+  try {
+    kids = PANELS[name](...args);
+  } catch (e) {
+    error = String(e);
+    // It comes again with every look.
+    if (panel.wbError !== error) console.error(e);
+    kids = [WB.el('div', { class: 'card warn' }, WB.t('large.broken'))];
+  }
+  panel.wbError = error;
+  const next = WB.el('div', {}, ...kids);
   const same = panel.wbShown && panel.wbName === name && panel.wbShown.isEqualNode(next);
   if (same) return;
   panel.wbName = name;

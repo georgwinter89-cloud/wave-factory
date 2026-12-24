@@ -76,10 +76,10 @@ export const settings = ({ machine = {}, project = {}, ...over } = {}) => ({
     ],
   },
   project: {
-    name: 'notes', locked: [],
+    name: 'notes', locked: [], auto_jobs: 5,
     values: {
       size: 'lean', scout_model: '', jobs: 0, min_free_gb: 10, precheck: [{ name: 'format', run: 'cargo fmt --check' }, { name: 'clippy', run: 'cargo clippy' }],
-      gate_a: [{ name: 'tests', run: 'cargo test' }], gate_b: [], devices: [], ...project,
+      gate_a: [{ name: 'tests', run: 'cargo test' }], gate_b: [], devices: [], programs: [{ name: 'Blender', note: 'draws pictures', command: 'blender' }, { name: 'jq', note: '' }], ...project,
     },
   },
   seen: { machine: 'm1', project: 'p1' }, writable: true, why_not: null, ...over,

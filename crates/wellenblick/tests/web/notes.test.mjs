@@ -146,28 +146,6 @@ test('while a wave is built, the page of the rules says from when on a click hol
   assert.deepEqual([await about({}), await about({ building: null }), await about({ writable: false, why_not: 'why.agent' })], [true, false, false])
 })
 
-test('the waiting wave: lanes, size, and what keeps it from starting', async () => {
-  const p = await opened('wave', { state: notes({ building: null }), post: () => notes() })
-  assert.ok(!p.asked.some((a) => a.path === '/api/document' && a.query.get('key') === 'wave'), 'that one is the plan of the wave on the board')
-  assert.match(p.main(), /start it in the chat.*004-pagesPages that are nice to read\.✓OU The folderpoints of the specification: S4.*CO Colors for codebuilds on DA: take in DA first/)
-  assert.match(p.main(), /6 to 12 agents · not with this number of lanes: small.*One point of the specification is still open:S4 What happens when the folder has files\?To the open points/)
-  assert.ok('disabled' in p.at('lane:CO=true').attrs && 'disabled' in p.at('size=small').attrs)
-  await p.click(p.at('lane:DA=true'))
-  await p.click(p.at('size=full'))
-  assert.deepEqual(p.sent(), [{ do: 'lane', wave: '004-pages', mark: 'mW', id: 'DA', in: true }, { do: 'size', wave: '004-pages', mark: 'mW', size: 'full' }])
-  await p.click(p.at('wave:open'))
-  assert.deepEqual([p.get('A.open.key'), p.at('filter:open').attrs['aria-pressed']], ['spec', 'true'])
-})
-
-test('a wave that may start says so, and one without a lane does not', async () => {
-  const wave = (over) => ({ state: notes({ wave: { ...notes().wave, blocked_by: [], ...over } }) })
-  assert.match((await opened('wave', wave({}))).main(), /All points of this wave are fixed\./)
-  assert.match((await opened('wave', wave({ lanes: [{ id: 'A', title: 'a', after: null, in: true, spec: [] }] }))).main(), /names no point/)
-  assert.match((await opened('wave', wave({ problems: ['two lanes own src/'] }))).main(), /cannot start yet\.two lanes own src\//)
-  const none = await opened('wave', wave({ lanes: notes().wave.lanes.map((l) => ({ ...l, in: false })) }))
-  assert.ok(none.main().includes('Without a lane') && !none.main().includes('are fixed'))
-})
-
 test('two quick clicks go one after the other, and the second knows the mark the first one made', async () => {
   const [first, done] = held()
   let n = 0

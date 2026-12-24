@@ -300,15 +300,15 @@ test('a build that starts or ends does not touch the field somebody types in', a
   assert.equal(p.button('folder'), field, 'the same element, with its cursor')
 })
 
-test('automatic cores are a quarter of them, and at least two', async () => {
-  const about = async (cores) => {
-    const p = await opened({ get: () => { const s = settings(); s.machine.cores = cores; return s } })
+test('the automatic number of cores is the one the server names, and without one the page names none', async () => {
+  const about = async (auto) => {
+    const p = await opened({ get: () => { const s = settings(); s.project.auto_jobs = auto; return s } })
     await p.click(p.button('tab.project'))
     return p.main.textContent.match(/Automatic means a quarter of the cores[^.]*\./)[0]
   }
-  assert.match(await about(20), /, here 5\.$/)
-  assert.match(await about(4), /, here 2\.$/)
-  assert.match(await about(null), /cores\.$/)
+  assert.match(await about(5), /, here 5\.$/)
+  assert.match(await about(7), /, here 7\.$/)
+  assert.match(await about(undefined), /cores\.$/)
 })
 
 test('what somebody else has set to the same meanwhile is no change any more', async () => {

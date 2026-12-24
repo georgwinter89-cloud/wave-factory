@@ -17,8 +17,10 @@ function updateSettings(values) {
 }
 
 const listsOfSteps = ['precheck', 'gate_a', 'gate_b'];
-const FIELDS = { machine: ['memory_gb', 'slots', 'reserve_gb'], project: ['size', 'scout_model', 'jobs', 'min_free_gb', ...listsOfSteps, 'devices'] };
-const isList = (key) => key === 'devices' || listsOfSteps.includes(key);
+// What the project uses: each entry has a note where a step has its command.
+const listsOfThings = ['devices', 'programs'];
+const FIELDS = { machine: ['memory_gb', 'slots', 'reserve_gb'], project: ['size', 'scout_model', 'jobs', 'min_free_gb', ...listsOfSteps, ...listsOfThings] };
+const isList = (key) => listsOfThings.includes(key) || listsOfSteps.includes(key);
 const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // What holds today. The machine's file may leave a value out, or say 0 for "you choose": then the default holds. A
