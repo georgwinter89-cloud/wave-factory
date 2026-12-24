@@ -59,10 +59,12 @@ already answers. Ask with the question tool if you have it.
   others; its paths do not overlap another's. Give a port range to areas whose tests open ports. Set `size`, `language`,
   the steps of `[[precheck]]`, `[[gate.a]]` and `[[gate.b]]`, and `[[device]]`. Run each step once: a gate that is red
   before the first wave makes every wave red. Report what fails and ask how to go on.
-- `factory/DECISIONS.md`: what the owner decided just now, dated, in their words.
-- `factory/OPEN.md`: wishes and problems that came up.
+- `factory/DECISIONS.md`: what the owner decided just now, in their words. Each entry is a line `## <title> (<yyyy-mm-dd>)`,
+  nothing but the date in the brackets, and below it bullets `- <what was decided>`.
+- `factory/OPEN.md`: wishes and problems that came up, each one bullet `- <point>` below a line `## <group>`.
 
-Run `wave-factory doctor` again.
+Programs read these files, and no wave starts while an entry has another form. Run `wave-factory notes` until it is green, and
+`wave-factory doctor` again.
 
 ## 5. Permissions
 

@@ -9,6 +9,7 @@ use crate::fail::{OrBroken, Res, broken, refused};
 use crate::git;
 use crate::out;
 use crate::project::{Project, lane_of};
+use crate::shapes;
 use args::Args;
 use parse::WaveFile;
 use std::path::Path;
@@ -37,6 +38,9 @@ pub fn plan(p: &Project, file: &Path) -> Res<u8> {
     if let Err(why) = &ports {
         errors.push(why.clone());
     }
+    // Before a wave the desk can still put them right; its agents may not touch most of these files.
+    let notes = shapes::wrong(&p.root).unwrap_or_default();
+    errors.extend(shapes::some(notes));
     let (Ok(base), Ok(ports), true) = (base, ports, errors.is_empty()) else {
         let list: Vec<String> = errors.iter().map(|e| format!("\n{e}")).collect();
         return Err(refused(format!("the wave cannot start:{}", list.concat())));

@@ -84,6 +84,20 @@ test('decisions are cards, the newest first, those of this wave marked', async (
   assert.deepEqual(main(p).children.map((e) => e.tagName), ['H2', 'H3', 'P'])
 })
 
+test('one entry without a date is plain text below the cards', async () => {
+  const p = await serve({ say: doc(DECISIONS + '\n## Rules (2026-02-03, changed 2026-02-04)\n\n- d\n') })
+  await p.show({ view: 'doc', key: 'decisions' })
+  assert.deepEqual([...p.all(main(p), { cls: 'decision' })].map((c) => c.children[0].children[0].textContent), ['03/02/2026', '03/02/2026', '02/01/2026'])
+  assert.match(main(p).textContent, /aRules \(2026-02-03, changed 2026-02-04\)dIn short\.$/)
+  assert.deepEqual(main(p).children.map((e) => e.tagName), ['H2', 'SECTION', 'SECTION', 'SECTION', 'H3', 'UL', 'DIV'])
+})
+
+test('other text in a group does not count as a point', async () => {
+  const p = await serve({ say: doc('# Open\n\n## Next\n\nWords before.\n\n- a\n- b\n\n## Later\n\n- c\n') })
+  await p.show({ view: 'doc', key: 'open' })
+  assert.equal(main(p).textContent, 'Open pointsNext2Words before.abLater1c')
+})
+
 test('open points stand in their groups, with their number', async () => {
   const p = await serve({ say: doc('# Open\n\nIntro\n\n## Next\n\n- a\n- b\n\n## Later\n') })
   await p.show({ view: 'doc', key: 'open' })

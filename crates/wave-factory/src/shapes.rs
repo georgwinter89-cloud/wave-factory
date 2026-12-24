@@ -1,8 +1,13 @@
 //! Whether the entries of the Markdown files in `factory/` have the form that docs/formats.md describes. A program can then
-//! show them one by one. An entry of another form is a hint: older files keep working.
+//! show them one by one. `plan` refuses to start a wave beside an entry of another form, and the gate is red when the wave
+//! changed such a file. For `doctor` it is a hint.
 
 use crate::clock::is_date;
+use crate::fail::Res;
 use crate::files;
+use crate::git;
+use crate::out;
+use crate::project::Project;
 use crate::reds;
 use std::path::Path;
 
@@ -23,6 +28,12 @@ const CONTRACT: &str = "| Interface | Where | Owner (area) | Used by | The test 
 /// What does not have its form in that worktree, as `<file>:<line>: <what>`. A file that is not there has no wrong entry;
 /// None when there is none of them.
 pub fn wrong(folder: &Path) -> Option<Vec<String>> {
+    let found = wrong_by_file(folder)?;
+    Some(found.into_iter().map(|(_, hint)| hint).collect())
+}
+
+/// The same, each with the file it is about: an error in reading one does not begin with its name.
+fn wrong_by_file(folder: &Path) -> Option<Vec<(&'static str, String)>> {
     let mut found = Vec::new();
     let mut is_any = false;
     for (name, check) in FILES {
@@ -30,17 +41,75 @@ pub fn wrong(folder: &Path) -> Option<Vec<String>> {
             Ok(None) => continue,
             Ok(Some(text)) => {
                 let hints = check(&lines(&text));
-                found.extend(hints.iter().map(|(n, what)| format!("{name}:{n}: {what}")));
+                found.extend(
+                    hints
+                        .iter()
+                        .map(|(n, what)| (name, format!("{name}:{n}: {what}"))),
+                );
             }
-            Err(e) => found.push(e.to_string()),
+            Err(e) => found.push((name, e.to_string())),
         }
         is_any = true;
     }
     if folder.join(KNOWN_REDS).exists() {
         is_any = true;
-        found.extend(reds::check_file(folder));
+        let reds = reds::check_file(folder).into_iter();
+        found.extend(reds.map(|hint| (KNOWN_REDS, hint)));
     }
     is_any.then_some(found)
+}
+
+/// Entries that are named; an old project may have hundreds.
+const SHOWN: usize = 10;
+
+/// The first of those entries, and a line about the rest.
+pub fn some(wrong: Vec<String>) -> Vec<String> {
+    let more = wrong.len().saturating_sub(SHOWN);
+    let more = (more > 0).then(|| format!("{more} more entries in factory/ have another form"));
+    wrong.into_iter().take(SHOWN).chain(more).collect()
+}
+
+/// `notes`: every entry in this worktree that has another form.
+pub fn notes(p: &Project) -> Res<u8> {
+    let wrong = wrong(&p.here).unwrap_or_default();
+    for line in &wrong {
+        out::plain(format!("  {line}"));
+    }
+    let text = match wrong.len() {
+        0 => "the entries in factory/ have their form".to_string(),
+        n => format!("{} in factory/ of another form", out::count(n, "line")),
+    };
+    Ok(out::verdict(wrong.is_empty(), text))
+}
+
+/// What is wrong in the files that this branch changed since it left main, and how much in the others. Those stood so
+/// before the wave, whose agents may not touch most of them: they do not make its gate red.
+pub fn of_branch(p: &Project) -> Res<(Vec<String>, usize)> {
+    let main = &p.config.project.main;
+    let start = match git::commit(&p.here, main)? {
+        Some(main) => git::answer(&p.here, &["merge-base", &main, "HEAD"])?,
+        None => None,
+    };
+    let changed = match start {
+        Some(start) => Some(git::paths(
+            &p.here,
+            &["diff", "--name-only", "-z", &start, "HEAD", "--", "factory"],
+        )?),
+        None => None,
+    };
+    // Without a common commit everything is this branch's.
+    let is_own = |file: &str| {
+        let mut all = changed.iter().flatten();
+        changed.is_none() || all.any(|path| path == Path::new(file))
+    };
+    let found = wrong_by_file(&p.here).unwrap_or_default().into_iter();
+    // The step before looks at the known reds, in every worktree.
+    let found = found.filter(|(file, _)| *file != KNOWN_REDS);
+    let (own, others): (Vec<_>, Vec<_>) = found.partition(|(file, _)| is_own(file));
+    Ok((
+        own.into_iter().map(|(_, hint)| hint).collect(),
+        others.len(),
+    ))
 }
 
 /// The lines with their numbers, without comments, blocks of code and empty ones.

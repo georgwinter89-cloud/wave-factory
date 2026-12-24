@@ -10,6 +10,7 @@ use crate::machine;
 use crate::out;
 use crate::project::{Lane, Project};
 use crate::reds;
+use crate::shapes;
 use crate::signals;
 use crate::space;
 use crate::steps::record::{self, Record, StepRecord};
@@ -223,17 +224,17 @@ fn run_steps(
     let name = folder.join("run.log");
     let mut log = File::create(&name).or_broken(|| format!("cannot write {}", name.display()))?;
     if part == Part::A {
-        let red = reds::check_file(&p.here);
-        for line in &red {
-            out::plain(format!("  {line}"));
+        let reds = reds::check_file(&p.here);
+        let (notes, before) = shapes::of_branch(p)?;
+        if before > 0 {
+            out::say(format!(
+                "{} in factory/ of another form stood there before this branch; `wave-factory notes` names them, and \
+                 `plan` wants them right",
+                out::count(before, "line")
+            ));
         }
-        record.steps.push(StepRecord {
-            name: "known reds".into(),
-            run: "wave-factory reds check".into(),
-            exit: i32::from(!red.is_empty()),
-            seconds: 0.0,
-            warnings: 0,
-        });
+        own_step(record, "known reds", "wave-factory reds check", &reds);
+        own_step(record, "notes", "wave-factory notes", &notes);
         record.save(folder)?;
     }
     let wave = record.wave.clone();
@@ -254,6 +255,20 @@ fn run_steps(
         }
     }
     Ok(signals::caught())
+}
+
+/// A step of the factory's own: what it found wrong, one line each.
+fn own_step(record: &mut Record, name: &str, run: &str, wrong: &[String]) {
+    for line in wrong {
+        out::plain(format!("  {line}"));
+    }
+    record.steps.push(StepRecord {
+        name: name.into(),
+        run: run.into(),
+        exit: i32::from(!wrong.is_empty()),
+        seconds: 0.0,
+        warnings: 0,
+    });
 }
 
 /// Said beside the verdict, because the owner hears it before the yes: this branch has another gate than main.
