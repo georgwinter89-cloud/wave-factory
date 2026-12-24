@@ -16,6 +16,9 @@ These five groups have a meaning, and the owner can switch their points in Welle
 
 ## For the next wave
 
+- Wellenblick gets the name Wave Viewer, and its command `wave-viewer` (the owner's wish), since 2026-12-24: after wave 004 is
+  merged and before anything is public, by the desk on a branch, without a wave. Program, crate, area, documents, skills, pictures
+  and what the page keeps in the browser; the old command goes without a stand-in. Past waves and decisions keep the old name.
 - Cards for a project's own programs, such as Blender (the owner's wish, for the next wave), since 2026-12-24. Today only
   a `[[device]]` gets a card; such calls count as files (crates/wellenblick/src/shell.rs). Wellenblick notices an unknown
   program that runs repeatedly, small shell commands aside; the desk enters it in `wave-factory.toml` with name and note when it
