@@ -15,13 +15,13 @@ const lostCard = (l) => WB.el('div', { class: 'card warn' }, WB.t('notes.lost', 
 
 const aboutSwitches = (doc) => WB.el('p', { class: 'about' }, WB.t('notes.about.' + doc));
 
-// What stands above a page: `switches`, whether it has any.
+// What stands above a page: `switches`, its entry in NOTES, or nothing where it has none.
 function noteCards(doc, switches) {
   const wrong = wrongLines(doc), lost = N.status !== 200, { news } = N;
   if (news) news.seen = true;
   return [
-    // Beside a wave that runs it holds for one part of the page, and stands there.
-    switches && !(doc === 'wave' && runningWave()) ? aboutSwitches(doc) : null,
+    // Where it holds for one part of the page only, the page says it there.
+    switches && !(switches.aboutInside && switches.aboutInside()) ? aboutSwitches(doc) : null,
     news ? newsCard(news, 'said') : null,
     ...N.lost.filter((l) => l.doc === doc).map(lostCard),
     lost ? WB.el('div', { class: 'card warn' }, WB.el('p', {}, WB.t(N.data ? 'notes.old' : 'notes.not_read') + ' ' + notReached(N.status)), WB.button('ask.again', loadNotes, { 'data-k': 'read-again' })) : null,

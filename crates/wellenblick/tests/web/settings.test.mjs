@@ -144,6 +144,53 @@ test('when somebody else changed the files, it says what, and keeps the input', 
   assert.match(p.news(), /^Saved/)
 })
 
+// The page after a save that was refused because the file has changed: `old` stood in it, the owner did `act`, `now` stands there.
+async function meanwhile(old, act, now) {
+  const p = await opened({ get: () => settings({ project: { programs: old } }), post: () => reply(409, { error: 'changed' }) })
+  await p.click(p.button('tab.project'))
+  const edit = async (at, field, text) => { await p.click(p.button(at)); await p.type(p.button('edit.' + field), text) }
+  const take = () => p.click(p.find(p.main, { text: 'Take over' }))
+  await act({ ...p, edit, take })
+  p.says.get = () => settings({ project: { programs: now }, seen: { machine: 'm1', project: 'p2' } })
+  await p.click(p.button('save'))
+  return Object.assign(p, { take, again: async () => { await p.click(p.button('save')); return p.sent().at(-1).project.programs } })
+}
+
+test('a list that somebody else changed too keeps their changes: only what the owner changed is put on top', async () => {
+  const blender = { name: 'Blender', note: 'draws pictures', command: 'blender' }, jq = { name: 'jq', note: '' }
+  const five = { ...blender, command: 'blender-5' }, rg = { name: 'rg', note: 'searches' }
+  // Another entry was edited.
+  const p = await meanwhile([blender, jq], async ({ edit, take }) => { await edit('programs.1', 'text', 'reads JSON'); await take() }, [five, jq, rg])
+  assert.match(p.news(), /Programs: Blender: draws pictures \(command: blender\) → Blender: draws pictures \(command: blender-5\)/)
+  assert.deepEqual(p.deltas(), ['Programs: jq → jq: reads JSON'])
+  assert.deepEqual(await p.again(), [five, { name: 'jq', note: 'reads JSON' }, rg])
+  // The same entry, also under another name.
+  const same = await meanwhile([blender, jq], async ({ edit, take }) => { await edit('programs.0', 'text', 'renders'); await take(); await edit('programs.0', 'name', 'Blender 5'); await take() }, [five, jq])
+  assert.deepEqual(await same.again(), [{ name: 'Blender 5', note: 'renders', command: 'blender-5' }, jq])
+  // Both changed one field: the owner's words count, and the foot says what they replace.
+  const both = await meanwhile([blender], async ({ edit, take }) => { await edit('programs.0', 'text', 'mine'); await take() }, [{ ...five, note: 'theirs' }])
+  assert.deepEqual(both.deltas(), ['Programs: Blender: theirs → Blender: mine'])
+  // Taken out, by the owner and by somebody else.
+  const out = await meanwhile([blender, jq], async (page) => { await page.click(page.button('programs.0')); await page.click(page.find(page.main, { text: 'Remove' })) }, [five, jq, rg])
+  assert.deepEqual(await out.again(), [jq, rg])
+  const gone = await meanwhile([blender, jq], async ({ edit, take }) => { await edit('programs.1', 'text', 'reads JSON'); await take() }, [rg])
+  assert.deepEqual(await gone.again(), [rg, { name: 'jq', note: 'reads JSON' }], 'what the owner wrote is not lost, and Blender does not come back')
+  // Both entered the same program: what the owner left empty is no change.
+  const twice = await meanwhile([jq], async ({ edit, take }) => { await edit('programs.add', 'name', 'Blender'); await take(); await edit('programs.add', 'name', 'rg'); await take() }, [jq, five])
+  assert.deepEqual(await twice.again(), [jq, five, { name: 'rg', note: '' }])
+})
+
+test('an entry that is still being typed goes on from what the file holds by then', async () => {
+  const blender = { name: 'Blender', note: 'draws pictures', command: 'blender' }, now = { name: 'Blender', note: 'draws', command: 'blender-5' }
+  const p = await meanwhile([blender], async ({ edit, click, button }) => {
+    await click(button('jobs4'))
+    await edit('programs.0', 'name', 'Blender 5')
+  }, [now])
+  assert.deepEqual([p.button('edit.name').value, p.button('edit.text').value], ['Blender 5', 'draws'])
+  await p.take()
+  assert.deepEqual(await p.again(), [{ name: 'Blender 5', note: 'draws', command: 'blender-5' }])
+})
+
 test('a value the server refuses is named, and nothing is lost', async () => {
   const p = await opened({ post: () => reply(422, { errors: [{ key: 'memory_gb', text: 'at most 46' }, { key: 'precheck[0].run', text: '<b>empty</b>' }, { key: '/home/x/trial', text: 'no git folder' }] }) })
   await p.drag(45)

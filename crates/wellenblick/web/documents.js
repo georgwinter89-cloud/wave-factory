@@ -161,7 +161,7 @@ VIEWS.doc = {
     WB.fill(main, [text.rev, doc, some && some.rev, notes, !!run], () => {
       const heading = WB.el('h2', {}, docTitle(doc));
       if (waits) return [heading, WB.dim(WB.t('panel.loading'))];
-      const cards = NOTES[doc] ? noteCards(doc, !!switches) : [];
+      const cards = NOTES[doc] ? noteCards(doc, switches) : [];
       if (switches) return [heading, ...cards, ...switches.draw(known && !text.data.missing ? text.data.text : null)];
       if (!run) return [heading, ...cards, WB.el('div', { class: 'card' }, WB.t('large.no_wave'))];
       const body = !known ? [noAnswer('view:doc', text)]

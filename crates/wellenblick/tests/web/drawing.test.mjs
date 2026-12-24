@@ -51,7 +51,7 @@ test('every part of every board is drawn, in both languages, and its words stay 
 
 test('the demo is drawn at every moment', () => {
   const demo = fixture('demo.json')
-  const b = new WB.Board(demo.agents, demo.run, WB.withPrograms(demoProject(demo), demo.noticed, demo.events))
+  const b = new WB.Board(demo.agents, demo.run, WB.withPrograms(demoProject(), demo.noticed, demo.events))
   demo.events.forEach((e, i) => {
     b.apply(e, true)
     if (i % 25 === 0) drawAll(b, false)

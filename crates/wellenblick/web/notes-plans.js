@@ -118,13 +118,14 @@ NOTES.wave = {
   file: () => waitingWave().file,
   has: () => !!waitingWave(),
   waits: () => 0,
+  // What is said about the switches holds for the waiting wave alone.
+  aboutInside: () => !!runningWave(),
   draw() {
     const w = waitingWave(), runs = runningWave();
     return [
       ...(runs ? [...runningPart(runs), WB.el('hr', {})] : []),
       ...waveHead(w, w.name, runs ? { look: 't-mid', word: 'notes.wave.waits' } : null),
-      // Alone, it is said above the page.
-      runs ? aboutSwitches('wave') : null,
+      this.aboutInside() ? aboutSwitches('wave') : null,
       ...entries(w.lanes, 'lanes', (l) => laneRow(w, l)), sizeRow(w), waveState(w),
     ];
   },

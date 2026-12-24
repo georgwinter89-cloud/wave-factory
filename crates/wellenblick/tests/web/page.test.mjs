@@ -28,7 +28,7 @@ function server({ info = {}, replay } = {}) {
   }
 }
 // With one program more, so that there is a panel for one even when the demo runs none.
-const demoInfo = demoProject(demo)
+const demoInfo = demoProject()
 demoInfo.programs.push({ name: 'Blender', note: 'draws pictures' })
 const demoServer = (url) => {
   if (url.startsWith('/api/replay')) return demo

@@ -72,7 +72,14 @@ function inWords(key, v) {
   if (key === 'jobs') return v ? String(v) : WB.t('set.jobs.auto');
   return String(v);
 }
-const entryWords = (e) => (e ? [e.name, e.run === undefined ? e.note : e.run].filter(Boolean).join(': ') : '–');
+// An entry beside `other`, what it was or becomes. Of the fields that the page has no place for, those that differ are named
+// as the file calls them: else a change of such a one would look like none.
+const SHOWN = ['name', 'note', 'run'];
+function entryWords(e, other) {
+  if (!e) return '–';
+  const more = Object.keys({ ...e, ...other }).filter((k) => other && !SHOWN.includes(k) && !alike(e[k], other[k])).map((k) => `${k}: ${asText(e[k]) || '–'}`);
+  return [e.name, e.run === undefined ? e.note : e.run].filter(Boolean).join(': ') + (more.length ? ` (${more.join(', ')})` : '');
+}
 
 // The entries of a list that differ, as [old, new]. An entry is found again by its name, which each list has once.
 function changedEntries(old, now) {
@@ -90,7 +97,7 @@ function differences(from, to) {
     for (const key of keys) {
       const a = from(part, key), b = to(part, key), label = WB.t('set.' + key);
       if (alike(a, b)) continue;
-      if (isList(key)) for (const [x, y] of changedEntries(a || [], b || [])) out.push({ label, from: entryWords(x), to: entryWords(y) });
+      if (isList(key)) for (const [x, y] of changedEntries(a || [], b || [])) out.push({ label, from: entryWords(x, y), to: entryWords(y, x) });
       else out.push({ label, from: inWords(key, a), to: inWords(key, b) });
     }
   }
@@ -112,8 +119,9 @@ const changeLine = (c) => WB.t('set.change', c);
 
 // ---- the server ----
 
-// Takes a new state of the files; the caller draws it. Changes of the owner that hold by now are none any more; the others stay. Gives what
-// changed since the last state, for the case that the owner was not the one who changed it.
+// Takes a new state of the files; the caller draws it. Changes of the owner that hold by now are none any more; the others
+// stay, in a list each for itself. Gives what changed since the last state, for the case that the owner was not the one who
+// changed it.
 function takeState(data) {
   const old = S.data;
   const meanwhile = !old ? [] : [
@@ -125,6 +133,10 @@ function takeState(data) {
   ].map(changeLine);
   S.data = data;
   S.status = 200;
+  for (const key of [...listsOfSteps, ...listsOfThings]) {
+    if (old && key in S.draft.project) S.draft.project[key] = onTop(holds(old, 'project', key) || [], S.draft.project[key], holds(data, 'project', key) || []);
+  }
+  if (S.edit) editOnTop();
   for (const [part, keys] of Object.entries(FIELDS)) {
     for (const key of keys) if (key in S.draft[part] && alike(S.draft[part][key], holds(data, part, key))) delete S.draft[part][key];
   }

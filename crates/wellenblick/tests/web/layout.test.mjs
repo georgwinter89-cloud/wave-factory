@@ -91,7 +91,7 @@ test('the programs that ran least share the card, and the order of the others st
   const list = programs(20), often = [3, 17, 8]
   const events = often.flatMap((i) => Array.from({ length: 5 }, () => ({ kind: 'app', dir: 'out', target: 'm:app-program ' + i })))
   const L = WB.layout(agents, run, WB.withPrograms({ ...project(1), programs: list }, [], events), true)
-  const own = [...L.parts.values()].filter((p) => p.program).map((p) => p.name)
+  const own = [...L.parts.values()].filter((p) => p.program && !p.holds).map((p) => p.name)
   assert.ok(often.every((i) => own.includes('Program ' + i)), own.join())
   assert.deepEqual(own, list.map((p) => p.name).filter((n) => own.includes(n)))
   const shared = L.parts.get('m:apps')

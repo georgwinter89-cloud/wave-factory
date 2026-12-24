@@ -86,8 +86,20 @@ test('commits of the desk and ones nobody can be named for have words of their o
   assert.match(p.address(), /by=nobody/, 'the address keeps the choice')
   await p.choose('')
   assert.equal(p.rows().length, 3)
+  // Sorted by who, they stand where their words belong.
+  await p.type(p.find(p.$('large-body'), { at: 'sort' }), 'who')
+  assert.deepEqual(p.rows().map((r) => r.slice(0, 4)), ['a.md', 'c.md', 'b.md'])
   const de = await opened('de')
   assert.match(de.rows()[1], /Nicht bekannt, wer/)
+})
+
+test('an agent that changed nothing stands in the choice when its changes are asked for', async () => {
+  const p = await serve()
+  await p.show({ view: 'changes', file: '', by: 'a1' })
+  const by = p.find(p.$('large-body'), { at: 'by' })
+  assert.equal(by.value, 'a1')
+  assert.equal(by.children.find((o) => o.value === 'a1').textContent, 'Checker All-round PA')
+  assert.equal([...p.all(p.$('large-body'), { cls: 'f' })].length, 0)
 })
 
 test('a change without lines, a cut one, and a very long one', async () => {

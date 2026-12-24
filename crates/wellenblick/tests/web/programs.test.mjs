@@ -64,6 +64,18 @@ test('the card has a drawing and a colour of its own, its counts and the mark, a
   assert.deepEqual(draw('m:app-ffmpeg').slice(0, 3), ['ran 3× · failed 1', 'ffmpeg', 'new'])
   assert.ok(!draw('m:app-blender').includes('new') && draw('m:app-blender').includes('draws pictures'))
   assert.notEqual(WB.MACH.program, WB.MACH.device)
+  // Every colour that the card takes from the kinds of work, on the card of one program as on the shared one.
+  const colours = (board, id) => {
+    const asked = [], of = WB.kindColor
+    WB.kindColor = (kind) => { asked.push(of(kind)); return of(kind) }
+    WB.drawMachine(canvas().ctx, board.L.parts.get(id), board, 0, 0.016)
+    WB.kindColor = of
+    return [...new Set(asked)]
+  }
+  const many = new WB.Board(agents, run, WB.withPrograms({ ...project(1), programs: programs(20) }, [], []))
+  for (const [board, id] of [[b, 'm:app-blender'], [b, 'm:app-ffmpeg'], [many, 'm:apps']]) assert.deepEqual(colours(board, id), [WB.KINDS.app], id)
+  b.locks = () => []
+  assert.deepEqual(colours(b, 'm:dev-device0'), [WB.KINDS.device])
   assert.equal(new Set(Object.values(WB.KINDS)).size, Object.keys(WB.KINDS).length, 'every kind has its own colour')
   assert.ok(WB.KINDS.app && WB.words.en['kind.app'] && WB.words.de['kind.app'])
 })
@@ -138,6 +150,70 @@ test('what the config got while no stream was open is asked for when one opens',
   assert.deepEqual([...names(p)], ['ffmpeg'])
 })
 
+test('when the stream begins anew after the config got the program, its card stays where it is', async () => {
+  const p = await live({ list: [{ name: 'jq', note: '' }], seen: noticed('ffmpeg', 'rg'), events: calls('ffmpeg', 3) })
+  p.focus('m:app-ffmpeg')
+  p.get('zoomTo({ scale: 3, ox: 500, oy: 400 }, true)')
+  const before = [...cards(p)]
+  const kept = (when) => assert.deepEqual([[...cards(p)], p.get('A.focus.id'), p.get('WB.view.to.scale')], [before, 'm:app-ffmpeg', 3], when)
+  p.page.info = config([{ name: 'jq', note: '' }, { name: 'ffmpeg', note: 'cuts films' }])
+  const again = { run: p.run, agents: p.agents, events: calls('ffmpeg', 3), locks: [], skipped: 0, notes: [], machine: computer() }
+  p.s.say('snapshot', { ...again, noticed: noticed('rg') })
+  kept('before the project is known')
+  await settle()
+  await settle()
+  kept('afterwards')
+  assert.deepEqual([...names(p)], ['jq', 'ffmpeg', 'rg new'])
+  // Of another wave nothing is kept.
+  p.s.say('snapshot', { ...again, run: { ...p.run, id: 'wf_2' }, events: [], noticed: [] })
+  assert.deepEqual([...names(p)], ['jq', 'ffmpeg'])
+})
+
+test('a late answer about the project touches neither a replay nor what was told since', async () => {
+  const p = await live({ list: programs(1) })
+  const again = { run: p.run, agents: p.agents, events: [], locks: [], skipped: 0, notes: [], noticed: [], machine: computer() }
+  const answers = []
+  p.answers['/api/info'] = () => new Promise((done) => { answers.push(done) })
+  const old = config([], { project: 'old' })
+  // Something newer was told meanwhile.
+  p.s.say('snapshot', again)
+  p.s.say('info', config(programs(2), { project: 'newer' }))
+  answers.shift()(old)
+  await settle()
+  await settle()
+  assert.deepEqual([p.$('project').textContent, [...names(p)]], ['newer', ['Program 0', 'Program 1']])
+  // The page shows a replay by now, whose own question about the project was not answered.
+  p.s.say('snapshot', again)
+  const late = answers.shift()
+  p.answers['/api/info'] = () => reply(500)
+  p.$('mode-replay').onclick()
+  await settle()
+  await settle()
+  p.get('A.was = A.board')
+  late(old)
+  await settle()
+  await settle()
+  assert.ok(p.get('!!A.was && A.was === A.board'))
+  assert.equal(p.$('project').textContent, 'newer')
+})
+
+test('a view that was moved by hand stays on a board of the same wave, and another one is shown whole', async () => {
+  const p = await live()
+  const byHand = () => p.get('setFocus({ type: "board" }); zoomTo({ scale: 3, ox: 500, oy: 400 }, true)')
+  const say = (run, agents) => p.s.say('snapshot', { run, agents, events: [], locks: [], skipped: 0, notes: [], noticed: [], machine: computer() })
+  const scale = () => p.get('WB.view.to.scale')
+  byHand()
+  say(p.run, p.agents)
+  assert.equal(scale(), 3)
+  say({ ...p.run, id: 'wf_2' }, p.agents)
+  assert.notEqual(scale(), 3, 'another wave')
+  byHand()
+  const high = p.get('A.board.L.H'), more = wave({ size: 'full', lanes: 3, live: true })
+  say({ ...more.run, id: 'wf_2' }, more.agents)
+  assert.ok(p.get('A.board.L.H') !== high)
+  assert.notEqual(scale(), 3, 'another height')
+})
+
 test('a program that ran once or twice has no card, no trace and no ball, and does no harm', async () => {
   const p = await live()
   const balls = p.get(`A.board.apply(${JSON.stringify(call('jq', 1))}, true).length`)
@@ -158,6 +234,26 @@ test('in a replay the card of a noticed program is there from the beginning', as
   p.get('seek(5000)')
   assert.deepEqual([...cards(p)], before)
   assert.equal(p.get("A.board.machines['app-ffmpeg'].uses"), 3)
+})
+
+test('a replay that is opened again after the config got the program still has its card', async () => {
+  const { run, agents } = wave({ size: 'small', lanes: 1 })
+  const page = { info: config([]), noticed: noticed('ffmpeg') }
+  const p = await serve({ say: {
+    '/api/info': () => page.info,
+    '/api/replay': () => ({ run, agents, events: calls('ffmpeg', 3), from: 1000, to: 5000, skipped: 0, notes: [], noticed: page.noticed }),
+  } })
+  assert.deepEqual([...names(p)], ['ffmpeg new'])
+  Object.assign(page, { info: config([{ name: 'ffmpeg', note: 'cuts films' }], { project: 'other' }), noticed: [] })
+  const open = async () => { p.$('run-pick').onchange(); await settle(); await settle(); p.get('seek(5000)') }
+  await open()
+  assert.deepEqual([...names(p)], ['ffmpeg'])
+  assert.equal(p.get("A.board.machines['app-ffmpeg'].uses"), 3)
+  assert.equal(p.$('project').textContent, 'other')
+  // Without an answer about the project the known one stays.
+  page.info = reply(500)
+  await open()
+  assert.deepEqual([...names(p)], ['ffmpeg'])
 })
 
 test('with twenty, the programs that ran least share a card that names them', async () => {

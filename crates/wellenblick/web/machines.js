@@ -2,7 +2,7 @@
 'use strict';
 
 // The kind of work a machine is there for, which gives it its colour; every other machine is a program or a device.
-const WORK_OF = { compiler: 'build', tests: 'test', precheck: 'precheck', web: 'web', files: 'read', git: 'git', apps: 'app' };
+const WORK_OF = { compiler: 'build', tests: 'test', precheck: 'precheck', web: 'web', files: 'read', git: 'git' };
 
 WB.drawMachine = function (ctx, p, board, now, dt) {
   const m = board.counts(p), busy = board.busyAt(p);

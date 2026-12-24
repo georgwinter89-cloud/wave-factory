@@ -45,6 +45,9 @@ WB.machines = (info) => [
   { key: 'web', h: 70 }, { key: 'files', h: 84 }, { key: 'git', h: 92 },
 ];
 
+// What a card says of its device or program. A changed config can bring other words to a card that stays.
+WB.cardWords = (m) => ({ name: m.name, note: m.note, ...(m.program ? { fresh: m.fresh } : {}) });
+
 // A machine drawn smaller than this cannot be read.
 const SMALLEST = 0.5;
 const RACKS_X = 300, RACKS_W = 1400, RACKS_Y = 330, GAP = 16;
@@ -111,8 +114,8 @@ function machineHall(L, add) {
   L.cards = list.length;
   L.gathered = new Set();
   list.forEach((m, idx) => {
-    const own = m.name ? { name: m.name, note: m.note } : { word: 'machine.' + m.key };
-    if (m.program) Object.assign(own, { program: true, fresh: m.fresh });
+    const own = m.name ? WB.cardWords(m) : { word: 'machine.' + m.key };
+    if (m.program) own.program = true;
     if (m.holds) own.holds = m.holds;
     for (const p of m.holds || []) L.gathered.add(p.key);
     add({ id: 'm:' + m.key, type: 'machine', key: m.key, idx, x, y, w: 380, h: m.h * k, k, ...own });
@@ -129,7 +132,7 @@ function gatherPrograms(all, fits) {
   const byUse = programs.slice().sort((a, b) => b.uses - a.uses), last = programs[programs.length - 1];
   const cards = (own) => {
     const holds = programs.filter((p) => byUse.indexOf(p) >= own);
-    return all.flatMap((m) => [...(holds.includes(m) ? [] : [m]), ...(m === last ? [{ key: 'apps', h: 72, holds }] : [])]);
+    return all.flatMap((m) => [...(holds.includes(m) ? [] : [m]), ...(m === last ? [{ key: 'apps', h: 72, program: true, holds }] : [])]);
   };
   let own = programs.length - 2;
   while (own > 0 && !fits(cards(own))) own--;

@@ -233,7 +233,7 @@ WB.words.en = {
   'outcome.ignored': 'skipped', 'tests.reds': 'red {n}×', 'tests.runs': 'ran {n}×',
   'tests.ended_early': 'ended early with exit code {code}: crashed or stopped', 'tests.ran_through': 'ran to its end: {counts}',
   'tests.only_counted': 'only counted: {counts}', 'tests.exit_only': 'only counted: the names are not known',
-  'tests.ran_then': 'running then: {names}',
+  'tests.results_of': '{n} of {all} tests have a result', 'tests.ran_then': 'running then: {names}',
   'tests.unprotected': 'Only protected projects write down their tests, and this project is not protected.',
   'tests.protection': 'Protected means: its builds and tests share one memory limit and a number of places with those of the other projects, so that a build that grows too large is ended and not your desktop.',
   'tests.protect': 'To the protected projects',

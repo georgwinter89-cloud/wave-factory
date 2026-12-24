@@ -18,7 +18,10 @@ function connect() {
   };
   on('snapshot', (s) => {
     listRun(s.run);
-    A.live = { run: s.run, agents: s.agents, events: s.events, locks: s.locks, noticed: s.noticed || [] };
+    // The stream can begin anew under an open board: its cards stay until the project was asked for.
+    const same = !!A.board && !!A.live.run && !!s.run && A.live.run.id === s.run.id;
+    const noticed = same ? stillNoticed(s.noticed || []) : s.noticed || [];
+    A.live = { run: s.run, agents: s.agents, events: s.events, locks: s.locks, noticed };
     noteMachine(s.machine);
     setNotes(s.skipped, s.notes);
     buildLive();
@@ -69,20 +72,30 @@ async function askProject() {
   if (info && told === A.told && A.mode === 'live') setProject(info);
 }
 
-function setProject(info) {
+// Takes what the server says of the project, for the header, the notes and the next board.
+function takeProject(info) {
   A.told++;
   A.info = info;
-  A.live.noticed = A.live.noticed.filter((n) => !n.leaves);
   showProject();
   showNotes();
+}
+
+function setProject(info) {
+  takeProject(info);
+  A.live.noticed = A.live.noticed.filter((n) => !n.leaves);
   hallChanged();
 }
 
-function setNoticed(list) {
-  // Whatever leaves the list stands in the config now. When the page has not heard that yet, the card waits for it.
+// A new list of the noticed programs, with those that left it: they stand in the config now, and when the page has not heard
+// that yet, their cards wait for it.
+function stillNoticed(list) {
   const all = [...list, ...(A.info.programs || [])].map((p) => WB.programKey(p.name));
   const leaving = A.live.noticed.filter((n) => !all.includes(WB.programKey(n.name)));
-  A.live.noticed = [...list, ...leaving.map((n) => ({ ...n, leaves: true }))];
+  return [...list, ...leaving.map((n) => ({ ...n, leaves: true }))];
+}
+
+function setNoticed(list) {
+  A.live.noticed = stillNoticed(list);
   hallChanged();
 }
 
@@ -93,11 +106,13 @@ function projectNow() {
   return WB.withPrograms(A.info, noticed, events, live ? A.order : []);
 }
 
-// The board is laid out anew only when a card or a station comes or goes. Else the cards take their new words where they are.
+// The board is laid out anew only when a card or a station comes or goes: that ends the balls and the glows, and in a full
+// hall it chooses anew which programs share a card. Else the cards take their new words where they are.
 function hallChanged() {
   if (!A.board) return;
   const { L } = A.board, info = projectNow();
-  const parts = (i) => JSON.stringify([i.gate_b, i.release, i.devices.map((d) => d.name), i.programs.map((p) => p.key)]);
+  // Everything but the words, so that whatever the layout comes to read of the project is not forgotten here.
+  const parts = (i) => JSON.stringify({ ...i, project: '', notes: [], devices: i.devices.map((d) => d.name), programs: i.programs.map((p) => p.key) });
   if (parts(info) !== parts(L.info)) {
     // The balls run on the traces of the old board.
     A.balls.clear();
@@ -105,11 +120,9 @@ function hallChanged() {
   }
   L.info = info;
   const holds = [...L.parts.values()].flatMap((p) => p.holds || []);
-  for (const { key, name, note, fresh } of info.programs) {
-    const card = L.parts.get('m:' + key) || holds.find((p) => p.key === key);
-    Object.assign(card, { name, note, fresh });
+  for (const m of WB.machines(info).filter((x) => x.name)) {
+    Object.assign(L.parts.get('m:' + m.key) || holds.find((p) => p.key === m.key), WB.cardWords(m));
   }
-  for (const d of info.devices) L.parts.get('m:dev-' + d.name).note = d.note;
   showCrumbs();
 }
 

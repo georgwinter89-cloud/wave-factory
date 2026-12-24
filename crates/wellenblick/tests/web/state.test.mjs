@@ -171,7 +171,7 @@ test('an event nobody knows does no harm', () => {
 
 test('the demo plays through: every event finds its part, and its line is in words', () => {
   const demo = fixture('demo.json')
-  const info = WB.withPrograms(demoProject(demo), demo.noticed, demo.events)
+  const info = WB.withPrograms(demoProject(), demo.noticed, demo.events)
   for (const lang of Object.keys(WB.words)) {
     WB.lang = lang
     const b = new WB.Board(demo.agents, demo.run, info)

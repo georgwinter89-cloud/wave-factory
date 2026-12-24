@@ -76,8 +76,7 @@ function showPanel() {
   if (f.type === 'agent') return WB.showPanel('agent', b, b.agents.get(f.id), () => eventsOf(f.id, live), live);
   const p = b.L.parts.get(f.id);
   if (p.type === 'computer') return WB.showPanel('computer', p, b, machineNow(), A.killedAt);
-  if (p.type === 'locks') return WB.showPanel('locks', b, p, locksNow(), (id) => setFocus({ type: 'agent', id }));
-  const kind = p.program || p.holds ? 'program' : p.type in PANELS ? p.type : 'station';
+  const kind = p.program ? 'program' : p.type in PANELS ? p.type : 'station';
   WB.showPanel(kind, b, p);
 }
 

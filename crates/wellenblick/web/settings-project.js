@@ -6,6 +6,49 @@ const MOST_FREE_GB = 1000;
 
 const secondOf = (list) => (listsOfThings.includes(list) ? 'note' : 'run');
 
+// ---- a list that somebody else changed too ----
+
+// Which entry of the file one of the draft was made of, by its name there; null for a new one. An entry without a word here
+// is one of the file.
+const MADE_OF = new WeakMap();
+const madeOf = (e) => (MADE_OF.has(e) ? MADE_OF.get(e) : e.name);
+const madeFrom = (entry, name) => { MADE_OF.set(entry, name); return entry; };
+const entryNamed = (list, name) => list.find((e) => e.name === name);
+
+// The owner's list `mine`, made of `old`, on top of `now`, which the file holds by now: only what the owner changed is put
+// into it, field by field. A list is saved as a whole, and would else bring back what somebody else has changed since.
+function onTop(old, mine, now) {
+  const kept = new Map(), own = [];
+  for (const e of mine) if (madeOf(e) !== null && entryNamed(old, madeOf(e))) kept.set(madeOf(e), e); else own.push(e);
+  const out = now.flatMap((theirs) => {
+    const was = entryNamed(old, theirs.name), e = kept.get(theirs.name);
+    if (!was) return [theirs];
+    if (!e) return [];
+    const changed = Object.keys({ ...was, ...e }).filter((k) => !alike(e[k], was[k])).map((k) => [k, e[k]]);
+    return [changed.length ? madeFrom({ ...theirs, ...Object.fromEntries(changed) }, theirs.name) : theirs];
+  });
+  // What the owner changed stays also when it was taken out of the file: it is a new entry then.
+  for (const [name, e] of kept) if (!entryNamed(now, name) && !alike(e, entryNamed(old, name))) own.push(madeFrom({ ...e }, null));
+  for (const e of own) {
+    // Both may have entered the same thing: then what the owner left empty is no change of the other's words.
+    const at = entryNamed(old, e.name) ? -1 : out.findIndex((x) => x.name === e.name);
+    if (at < 0) out.push(e);
+    else out[at] = madeFrom({ ...out[at], ...Object.fromEntries(Object.entries(e).filter(([, v]) => v !== '')) }, e.name);
+  }
+  return out;
+}
+
+// The entry that is being typed belongs to the list as it is now; what was not typed yet follows the file.
+function editOnTop() {
+  const { list, old, name, text } = S.edit, field = secondOf(list), entries = chosen('project', list) || [];
+  const now = old && ((madeOf(old) !== null && entries.find((e) => madeOf(e) === madeOf(old))) || entryNamed(entries, old.name));
+  if (!now) return;
+  const typed = (value, k) => (value === (old[k] || '') ? now[k] || '' : value);
+  Object.assign(S.edit, { old: now, name: typed(name, 'name'), text: typed(text, field) });
+}
+
+// ---- the open entry ----
+
 // Whether something was typed into the open entry that is not in the draft yet.
 function isTyped() {
   if (!S.edit) return false;
@@ -27,7 +70,7 @@ function takeEntry(remove) {
   const { list, old, name, text } = S.edit, entries = (chosen('project', list) || []).slice();
   // Somebody may have changed the list meanwhile: then the entry stands elsewhere, or it is a new one.
   const at = entries.findIndex((e) => alike(e, old));
-  const entry = { ...old, name: name.trim(), [secondOf(list)]: text.trim() };
+  const entry = madeFrom({ ...old, name: name.trim(), [secondOf(list)]: text.trim() }, old ? madeOf(old) : null);
   if (!remove && (!entry.name || (listsOfSteps.includes(list) && !entry.run))) return false;
   if (at < 0) entries.push(...(remove ? [] : [entry])); else entries.splice(at, 1, ...(remove ? [] : [entry]));
   S.edit = null;

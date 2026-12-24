@@ -46,8 +46,9 @@
   named. The settings change the list. The desk and the locks open a panel of their own, and `factory/SPEC.md` is on the board.
 - Wellenblick shows the running wave beside the one that waits, each with its goal and the full task of its lanes. A rule of
   `BUILD-RULES.md` keeps its number, a proposal says which rule it replaces, and the rules say when they reach the agents.
-- Wellenblick says why a project without protection has no tests. A test program that crashed stays red until a complete run got
-  through, and names the test that ran, where that is known.
+- Wellenblick says why a project without protection has no tests. A test program that crashed, or that a test ended before the
+  others had run, stays red until a complete run got through, and names the test that ran, where that is known.
+- Wellenblick's settings keep what somebody else changed in the same list meanwhile, and put only the owner's own change on top.
 - Wellenblick lists the changes of one agent, of the desk, or of nobody known, and says so while a picture loads.
 
 ## 0.1.0

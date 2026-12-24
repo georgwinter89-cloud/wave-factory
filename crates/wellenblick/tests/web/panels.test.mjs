@@ -35,6 +35,19 @@ test('the desk’s panel tells what it does, how many steps it took, and the las
   assert.match(p.text('panel'), /Nowwaiting for the owner or the waveLast active–Tool calls0.*Nothing yet/)
 })
 
+test('a call of the desk that uses several parts is one step, and what has no words of its own is counted but not listed', async () => {
+  const reads = { kind: 'read', say: say('act.reads', { file: 'OPEN.md' }), detail: 'cat both' }
+  const p = await replay([
+    step(1, { ...reads, target: 'b:open' }), step(1, { ...reads, target: 'b:rules' }),
+    step(3, { kind: 'other', target: '', say: say('act.shell'), detail: 'sleep 1' }),
+  ])
+  p.get('seek(5000)')
+  const said = focus(p, 'desk')
+  assert.match(said, /Tool calls2/)
+  assert.equal(said.split('cat both').length, 2, 'listed once')
+  assert.doesNotMatch(said, /sleep 1/)
+})
+
 test('a desk that has done nothing for a while waits, in its panel as on the board', async () => {
   const p = await serve({ live: true })
   const now = Date.now()
@@ -87,7 +100,8 @@ test('the locks’ panel lists every lock, who holds it and since when, and lead
     lock('dev-phone', 'unknown'), lock('dev-watch', 'free'),
   ])
   const said = focus(p, 'locks')
-  assert.match(said, /Gate · held by Gate part Asince \d\d:00:00/)
+  // The clock is the one of the computer, whatever its zone.
+  assert.ok(said.includes('Gate · held by Gate part Asince ' + p.get('WB.clock(3600000)')), said)
   assert.match(said, /pi · held by Builder PAboard · held/)
   assert.match(said, /board · heldphone · unknownwatch · free/, 'nobody is made up for a lock that names nobody')
   assert.equal([...said.matchAll(/since/g)].length, 1)

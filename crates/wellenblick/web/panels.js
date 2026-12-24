@@ -173,12 +173,13 @@ const PANELS = {
     ];
   },
 
-  // `locks` as they are now, or nothing where nobody knows them.
-  locks(board, p, locks, open) {
+  locks(board, p) {
+    // As they are now, or nothing where nobody knows them.
+    const locks = board.heldLocks;
     const row = (l) => {
       // A lock file may name nobody: then only that it is held is known.
       const held = l.state === 'held', who = held && l.who ? WB.who(board, null, l.who) : null;
-      const state = who ? [WB.t('lock.by') + ' ', who.id ? WB.link(who.name, () => open(who.id), { style: 'color:' + who.color }) : who.name] : [WB.t('lock.' + l.state)];
+      const state = who ? [WB.t('lock.by') + ' ', WB.person(who)] : [WB.t('lock.' + l.state)];
       return WB.el('div', { class: 'place' },
         WB.el('i', { style: 'background:' + WB.PADLOCK[l.state] }),
         WB.el('div', {}, WB.el('b', {}, WB.lockName(l)), ' · ', ...state,

@@ -10,6 +10,7 @@ const plan = { '/api/document': (q) => ({ file: q.get('key') === 'wave' ? 'facto
 test('the wave that runs stands above the one that waits, each with its name, goal, size and lanes', async () => {
   const p = await opened('wave')
   assert.match(p.main(), /003-listsrunningLists that hold lists\.✓PA The parserpoints of the specification: S2.*✓HT The pagesbuilds on PA.*○CL The command.*Out.*Sizefull.*004-pageswaitingPages that are nice to read\.This wave has not started.*✓OU The folder/)
+  assert.equal(p.main().split('This wave has not started').length, 2, 'said once, of the waiting one')
   // Only the waiting one has switches.
   assert.ok(p.at('lane:OU=true') && p.at('size=full') && !p.at('lane:PA=true'))
   assert.equal([...p.all(p.$('large-body'), { cls: 'pick' })].length, 4, 'three lanes and the size')
