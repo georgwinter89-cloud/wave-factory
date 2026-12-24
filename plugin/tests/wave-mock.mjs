@@ -5,17 +5,13 @@ import './wave-args.mjs'
 import './wave-texts.mjs'
 import './wave-resume.mjs'
 import { isDeepStrictEqual as same } from 'node:util'
-import { HEAD, argsOf, branchAt, check, commit, deskFiles, equal, failures, found, limit, report, run, sample, verdicts } from './harness.mjs'
+import { HEAD, argsOf, branchAt, check, checks, commit, deskFiles, equal, failures, found, limit, report, run, sample, verdicts } from './harness.mjs'
 
 const sorted = xs => [...xs].sort()
 const SIZES = ['small', 'lean', 'full']
-const FOUR = ['correctness', 'safety', 'tests', 'upkeep']
-const LENSES = [...FOUR, 'commonmark']
-const lensesOf = id => id === 'IN' ? FOUR : LENSES
 const FIXED = label => more => report(label, { verdicts: verdicts([1, 'fixed']), ...more })
 
 // ---- Who runs, by size: nobody finds anything.
-const perLane = (id, lenses) => lenses.map(k => `check ${id} ${k}`)
 {
   const small = await run(argsOf('small'))
   equal('small: a builder and one checker', sorted(small.labels()), sorted(['build PA', 'check PA all']))
@@ -30,7 +26,7 @@ const perLane = (id, lenses) => lenses.map(k => `check ${id} ${k}`)
 
   const full = await run(argsOf('full'))
   equal('full: scouts, every lens, the project\'s own one too but not for the joining, and two post checkers', sorted(full.labels()), sorted([
-    ...['PA', 'FE', 'RE', 'IN'].flatMap(id => ['scout ' + id, 'build ' + id, ...perLane(id, lensesOf(id))]), 'scope IN', 'branch int/001-parser', 'check IN post wiring', 'check IN post integration']))
+    ...['PA', 'FE', 'RE', 'IN'].flatMap(id => ['scout ' + id, 'build ' + id]), ...checks('full'), 'scope IN', 'branch int/001-parser']))
   equal('the result has the fields of SPEC 4.3', Object.keys(full.out), ['wave', 'size', 'done', 'head', 'branch', 'lanes', 'integration', 'post', 'open', 'for_owner', 'unchecked'])
   equal('a clean wave leaves nothing open', [full.out.open, full.out.for_owner, full.out.unchecked], [[], [], []])
 
@@ -42,9 +38,6 @@ const perLane = (id, lenses) => lenses.map(k => `check ${id} ${k}`)
 {
   // Every checker finds something, and every agent that only reads is lost once.
   const everyone = (checkers, readers) => Object.fromEntries([...checkers.map(l => [l + ' retry', found('something')]), ...[...checkers, ...readers].map(l => [l, null])])
-  const checks = size => size === 'full'
-    ? [...['PA', 'FE', 'RE', 'IN'].flatMap(id => perLane(id, lensesOf(id))), 'check IN post wiring', 'check IN post integration']
-    : [...(size === 'small' ? ['PA'] : ['PA', 'FE', 'RE']).map(id => `check ${id} all`), ...(size === 'lean' ? ['check IN post post'] : [])]
   // n lanes, p project lenses: the table in SPEC 4.2, the numbers "wave-factory plan" prints.
   const least = { small: () => 2, lean: n => 2 * n + 4, full: (n, p) => (6 + p) * n + 10 }
   const most = { small: () => 4, lean: n => 4 * n + 8, full: (n, p) => (20 + 4 * p) * n + 33 }

@@ -123,6 +123,7 @@ const checkArgs = a => {
 const A = checkArgs(args)
 const P = A.project
 const FULL = A.size === 'full'
+const laneOf = id => A.lanes.find(l => l.id === id)
 // The integrator is an item like a lane, but owns no files of its own.
 const IN = A.integrator && { ...A.integrator, title: `the integration of wave ${A.wave}`, from: A.base, ports: A.lanes.flatMap(l => l.ports), lane: null, result: true }
 // What an earlier run of this wave left: its answers, what the agents that take over must know, and the agents that were
@@ -240,12 +241,18 @@ const HELPER = label => `You are a read-only helper for the repository ${P.root}
 
 // The points of the specification that these lanes build, each once; empty when there are none. A point's text stands as it is,
 // neither set in nor wrapped: it is what the owner decided. `whole`: for the joined work, with the lanes behind each number.
+// Several lanes can build one point: nobody shall take the part of a lane that is not theirs, or not finished, for a fault.
 const pointsOf = (lanes, whole) => {
-  const by = new Map()
-  for (const l of lanes) for (const p of l.points || []) by.set(p.id, { text: p.text, lanes: [...(by.has(p.id) ? by.get(p.id).lanes : []), l.id] })
-  if (!by.size) return ''
-  return `THE POINTS OF THE SPECIFICATION ${whole ? 'THAT THE FINISHED LANES BUILT' : 'THAT THIS ITEM BUILDS'}. The owner decided them: ${whole ? 'the joined work meets every one of them' : 'build exactly these, and no other point of the specification'}. If the item's text, a report or the code contradicts one, the point holds, and the contradiction goes into the report as a question for the owner. They stand here word for word as they were when the wave was planned, and that holds for this wave; if ${P.factory}/SPEC.md says something else by now, that is a question for the owner, too. An agent never changes a point.\n\n` +
-    [...by].map(([id, p]) => `${id}${whole ? ` (${p.lanes.join(', ')})` : ''}: ${p.text}`).join('\n\n')
+  const texts = new Map(lanes.flatMap(l => l.points || []).map(p => [p.id, p.text]))
+  if (!texts.size) return ''
+  const builders = (from, id) => from.filter(l => (l.points || []).some(p => p.id === id)).map(l => l.id)
+  const others = id => builders(A.lanes.filter(l => !lanes.includes(l)), id).join(', ')
+  const behind = id => whole ? ` (${builders(lanes, id).join(', ')}${others(id) && `; not finished: ${others(id)}`})` : others(id) && ` (also built by ${others(id)})`
+  const shared = ![...texts.keys()].some(others) ? '' : whole
+    ? ' A lane behind the words "not finished" is not in the joined work: that its part of the point is missing is known, no finding, and not yours to build.'
+    : ' Of a point that another lane builds as well, this item owes only its own part, as the item\'s text says: what the other lane\'s part still lacks is no finding, and not yours to build.'
+  return `THE POINTS OF THE SPECIFICATION ${whole ? 'THAT THE FINISHED LANES BUILT' : 'THAT THIS ITEM BUILDS'}. The owner decided them: ${whole ? 'the joined work meets every one of them' : 'build exactly these, and no other point of the specification'}.${shared} If the item's text, a report or the code contradicts one, the point holds, and the contradiction goes into the report as a question for the owner. They stand here word for word as they were when the wave was planned, and that holds for this wave; if ${P.factory}/SPEC.md says something else by now, that is a question for the owner, too. An agent never changes a point.\n\n` +
+    [...texts].map(([id, text]) => `${id}${behind(id)}: ${text}`).join('\n\n')
 }
 const withPoints = (text, points) => points ? `${text}\n\n${points}` : text
 
@@ -412,7 +419,7 @@ const lane = l => {
   return started.get(l.id)
 }
 const runLane = async l => {
-  const source = l.after ? await lane(A.lanes.find(o => o.id === l.after)) : null
+  const source = l.after ? await lane(laneOf(l.after)) : null
   const from = source ? source.head : A.base
   let r
   if (source && !source.done) r = withoutResult({ ...l, from: null }, `not started: ${source.id} is not done (${source.status})`)
@@ -435,7 +442,7 @@ const scopeTable = (good, answer) => {
   for (const l of answer.lanes) for (const f of l.files) by.set(f, [...(by.get(f) || []), l.id])
   const under = (file, path) => file === path || file.startsWith(path.endsWith('/') ? path : path + '/')
   // Any new crate changes Cargo.lock, whoever adds it.
-  const outside = (file, id) => { const l = A.lanes.find(o => o.id === id); return !!l && !/(^|\/)Cargo\.lock$/.test(file) && ![...l.owned, ...l.shared].some(p => under(file, p)) }
+  const outside = (file, id) => { const l = laneOf(id); return !!l && !/(^|\/)Cargo\.lock$/.test(file) && ![...l.owned, ...l.shared].some(p => under(file, p)) }
   const rows = [...by].map(([file, ids]) => ({ file, lanes: ids, outside: ids.filter(id => outside(file, id)), desk: isDeskFile(file) }))
     .filter(r => r.lanes.length > 1 || r.outside.length || r.desk)
   const notes = [
@@ -447,11 +454,10 @@ const scopeTable = (good, answer) => {
 const scopeText = ({ rows, notes }) => (rows.map(r => `${r.file} | changed by ${r.lanes.join(', ')}` + (r.outside.length ? ` | outside the paths of ${r.outside.join(', ')}` : '') +
   (r.desk ? ' | the desk\'s: take the change back and put it into for_owner' : '')).join('\n') || 'No file was changed by two lanes, and none outside its lane\'s paths.') + notes.map(n => '\n' + n).join('')
 
-const laneOf = handoff => A.lanes.find(l => l.id === handoff.id)
-const depth = l => l.after ? 1 + depth(A.lanes.find(o => o.id === l.after)) : 0
-const inOrder = lanes => [...lanes].sort((a, b) => depth(laneOf(a)) - depth(laneOf(b)))
+const depth = l => l.after ? 1 + depth(laneOf(l.after)) : 0
+const inOrder = lanes => [...lanes].sort((a, b) => depth(laneOf(a.id)) - depth(laneOf(b.id)))
 
-const integratorItem = (good, all, scope) => {
+const integratorItem = (good, all, points, scope) => {
   const missing = all.filter(h => !h.done)
   const unsure = good.filter(h => h.unchecked.length)
   return [
@@ -459,14 +465,14 @@ const integratorItem = (good, all, scope) => {
     missing.length ? `NOT finished, so leave out and name in your report: ${missing.map(h => `${h.id} (${h.status})`).join('; ')}. Never finish a lane yourself.` : '',
     unsure.length ? `A lens never answered for these lanes, so hold them to it yourself: ${unsure.map(h => `${h.id} (${h.unchecked.join(', ')})`).join('; ')}.` : '',
     `Then the joining work. Apply the lanes' change requests (for_lanes); the ones you refuse go into your own for_lanes with the reason. Join what two lanes built twice. Look at every second_look point and at every red. Bring factory/CONTRACTS.md and the rows of factory/KNOWN-REDS.md up to date in your worktree, each row with all the cells of its table: programs read them, and the gate is red for another form. Run the lanes' targeted tests on the joined code and commit.`,
-    pointsOf(good.map(laneOf), true),
+    points,
     `FILE SCOPE (made from git; a table to read, not a refusal)\n${scopeText(scope)}`,
     `HAND-OFF OF EVERY LANE\n${JSON.stringify(all)}`,
   ].filter(Boolean).join('\n\n')
 }
 
-const integrate = async all => {
-  const good = inOrder(all.filter(h => h.done))
+// `good`: the hand-offs of the lanes that are done, in the order they are joined; `points`: what those built of the specification.
+const integrate = async (good, all, points) => {
   if (!good.length) return withoutResult(IN, 'no lane is done')
 
   const label = 'scope IN'
@@ -474,13 +480,13 @@ const integrate = async all => {
   const answer = await twice(l => `${HELPER(l)}\n\nList the files each branch changed. Run exactly these commands and give the files of each as printed, with error empty; for a command that fails give no files and its message in error.\n${commands}`, { label, phase: 'Integrate', schema: SCOPE, ...HELPER_MODEL })
   const scope = scopeTable(good, answer)
   const one = { scout: 'Integrate', build: 'Integrate', check: 'Integrate', fix: 'Integrate' }
-  const r = await runItem(IN, 'integrator', integratorItem(good, all, scope), 'The lanes are not joined yet: read their branches in the worktrees the hand-off names.', FULL ? LENSES : {}, one)
+  const r = await runItem(IN, 'integrator', integratorItem(good, all, points, scope), 'The lanes are not joined yet: read their branches in the worktrees the hand-off names.', FULL ? LENSES : {}, one)
   log(`IN: ${r.done ? 'done at ' + r.head : 'NOT DONE'}, ${r.status}`)
   return { ...r, scope, unchecked: answer ? r.unchecked : ['unchecked: file scope', ...r.unchecked] }
 }
 
-// The last check, of the joined branch. It corrects the integration's head to what git says. `all`: the lanes' hand-offs.
-const checkWhole = async (integration, all) => {
+// The last check, of the joined branch. It corrects the integration's head to what git says.
+const checkWhole = async (integration, points) => {
   // An integrator can report a branch it never made: nobody reviews one that git does not know.
   const label = `branch ${IN.branch}`
   const ref = `refs/heads/${IN.branch}`
@@ -498,7 +504,6 @@ const checkWhole = async (integration, all) => {
     ...b.files.filter(isDeskFile).map(f => `IN: ${IN.branch} changes ${f} (${authors(f)}), which only the desk may change: read it before the gate runs`),
   ]
   integration.head = commit
-  const points = pointsOf(inOrder(all.filter(h => h.done)).map(laneOf), true)
   const whole = await review({ ctx: IN, tag: 'IN post', lenses: postLenses(), head: commit, phases: { check: 'Post', fix: 'Post' },
     subject: `${withPoints('THE CHECK OF THE WHOLE. The lanes were built one by one and joined by the integrator. Their checkers saw one lane each; you look at the joined work.', points)}\n\nTHE INTEGRATOR'S REPORT\n${JSON.stringify(integration)}` })
   const status = withUnchecked(whole.status, whole.unchecked)
@@ -521,10 +526,12 @@ let integration = null
 let post = null
 let trouble = []
 if (IN) {
+  const good = inOrder(lanes.filter(h => h.done))
+  const points = pointsOf(good.map(h => laneOf(h.id)), true)
   // The last resort again: the lanes' results must reach the desk whatever happens here.
-  try { integration = await integrate(lanes) } catch (e) { integration = withoutResult(IN, 'the integration broke off: ' + e.message) }
+  try { integration = await integrate(good, lanes, points) } catch (e) { integration = withoutResult(IN, 'the integration broke off: ' + e.message) }
   if (integration.done) {
-    try { ({ post, trouble } = await checkWhole(integration, lanes)) } catch (e) { trouble = ['IN: the check of the whole broke off: ' + e.message] }
+    try { ({ post, trouble } = await checkWhole(integration, points)) } catch (e) { trouble = ['IN: the check of the whole broke off: ' + e.message] }
   }
 }
 const result = integration || lanes[0]

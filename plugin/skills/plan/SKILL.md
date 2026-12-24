@@ -22,23 +22,30 @@ No `wave-factory.toml`? Use the skill `wave-factory:setup` first.
 A change of a few lines needs no wave. Say so and offer to do it yourself on a branch.
 
 **The owner's switches.** What the owner clicked in Wellenblick lies uncommitted in `factory/` of the main checkout. Look for it
-before you edit a file there yourself, because a commit takes the whole file:
+before you edit a file there yourself, because a commit takes the whole file. The second command shows what is staged as well:
 
-    git status --short -- factory/
-    git diff -- factory/
+    git status
+    git diff HEAD -- factory/
 
 These lines are switches, and no others:
 
-- `SPEC.md`: the word `fixed` or `open` in a point's brackets, and its line `Answer (<date>): ...`;
-- `OPEN.md`: a line `Answer (<date>): ...`; `[new]`, `[works <date>]` or `[fails <date>]` with the line `Says: ...`; a point that
-  moved between `For the next wave` and `Later`;
+- `SPEC.md`: the word `fixed` or `open` in a point's brackets, and its `Answer (<date>): ...`, which can be several lines;
+- `OPEN.md`: an `Answer (<date>): ...`; `[new]`, `[works <date>]` or `[fails <date>]` with its `Says: ...`; a point that moved
+  between `For the next wave` and `Later`; the heading of a group that a point or a rule moved into and that was missing, with
+  the empty lines around it;
 - `OPEN.md` and `BUILD-RULES.md` together: a rule that moved from the proposals to the numbered rules or back, with the new
   numbers behind it;
 - the file of a wave that has not started: `"off"` of a lane, and `size`.
 
-A click is the owner's yes to exactly this change. So commit these lines without another question, by themselves, and say so in
-one sentence. Anything else in the diff that you did not write in this session is not explained by a click: ask about it before
-you commit or remove it. A file that holds both waits for that answer.
+A click is the owner's yes to exactly this change. So commit these lines without another question and by themselves. Name the
+files behind `--`: then git commits these alone, and what else is staged stays as it is.
+
+    git commit -m 'Take over what the owner switched' -- <the files that hold nothing but switches>
+
+Do so only when `git status` shows the main branch and no merge or rebase under way; otherwise ask first. Then name each switch
+with its new state, for example "S2 is fixed now, and the rule 'Search before you write' is in force", because the owner must be
+able to object to one that they did not make. Anything else in the diff that you did not write in this session is not explained
+by a click: ask about it before you commit or remove it. A file that holds both waits for that answer.
 
 **What the owner did there is a part of this plan:**
 
@@ -116,9 +123,15 @@ exactly this form, because programs read it, and the date alone in the brackets:
     - <what was decided>
 
 Then read the wave file again, because the owner may have switched something since you showed it, and run `wave-factory plan` once
-more: it refuses any other form, and the args it prints now are the ones to start with. Say in a sentence what differs from what you
-showed: lanes that are out, another size, the number of agents. When the goal names what a lane that is out would have built,
-correct the goal first. If `plan` refuses now, because a point is open again for example, do not start: ask.
+more: it refuses any other form, and the args it prints now are the ones to start with. Say what differs from what you showed: lanes
+that are out or in, another size, the number of agents, and each point whose text or answer changed. Where the text of a lane or the
+goal no longer fits, because a point says something else or a lane is out, correct it first and run `plan` again.
 
-Commit the wave file, the decisions, `factory/SPEC.md` and `factory/OPEN.md` together, and use the skill `wave-factory:wave`. If the
-owner does not want the wave, what they decided about the points still holds: ask whether to commit that alone.
+- **The wave got bigger** than what they said go to, by its size, a lane that came back or more agents: the go does not cover
+  that. Ask once more, with the new number.
+- **`plan` refuses now,** because a point is open again for example: do not start, ask.
+
+Look at `git diff HEAD -- factory/` once more before you commit: hours can lie between section 1 and now. What you did not write
+yourself is a switch or a question, as section 1 says. Then commit the wave file, the decisions, `factory/SPEC.md` and
+`factory/OPEN.md` together, and use the skill `wave-factory:wave`. If the owner does not want the wave, what they decided about the
+points still holds: ask whether to commit that alone.

@@ -70,9 +70,9 @@ Then one question: "May I merge this into <main> and commit the notes about it?"
 ## 5. After the yes
 
 The merge needs the main checkout on the main branch and clean. What the owner switched in Wellenblick during the wave lies there
-uncommitted in `factory/`. Look with `git status` and `git diff -- factory/`: these clicks are the owner's yes to exactly that
-change, so commit them without another question, by themselves, as the skill `wave-factory:plan` says in section 1, and say so in
-one sentence. Ask about anything else that is not committed. Then:
+uncommitted in `factory/`. Look with `git status` and `git diff HEAD -- factory/`: these clicks are the owner's yes to exactly
+that change, so commit them without another question, by themselves, as the skill `wave-factory:plan` says in section 1, and name
+each of them to the owner. Ask about anything else that is not committed. Then:
 
     wave-factory merge <wave> --owner-said '<the owner'\''s own words>'
 
@@ -88,10 +88,16 @@ the two have not been tested together. If it names files of the desk's, the owne
 
 Then the notes. Look for new switches first, in the same way. Programs read these files, so each entry has exactly its form:
 
-- `factory/SPEC.md`: the points this wave has built become `[fixed, built]`. They stand in `spec` of the lanes in
-  `factory/waves/<wave>.json`, and count when the lane's `done` is true in the result and no line in `open` names the point. Compare
-  whole numbers: S1 is not S12. Read `for_owner` as well: a point that a question there is about waits for the answer. So does
-  one whose text or answer changed while the wave ran, because the earlier one was built.
+- `factory/SPEC.md`: a point this wave has built gets `, built` behind the word that stands there: `[fixed]` becomes
+  `[fixed, built]`, and `[open]`, when the owner opened it again meanwhile, `[open, built]`. Never change `fixed` or `open` here.
+  The points stand in `spec` of the lanes in `factory/waves/<wave>.json`. One counts as built when
+  - every lane of that file that names it has `done` true in the result: a lane that is not done or `off` leaves its part missing;
+  - no line in `open` names it (compare whole numbers: S1 is not S12), and no question in `for_owner` is about it;
+  - its text and its answer are still those the wave was planned with.
+
+  When the wave went on from the branch of an earlier wave that was not merged, this merge brings in that one's finished lanes
+  too: go through the points of its file and its result in the same way. A lane that was not done there counts when this wave has
+  finished it.
 - What the owner shall try by hand goes into `factory/OPEN.md` under `To try by hand`: `- [new] <what to try and what to see>`, below
   it `How: <what to type or click>`, set in. If they told you already how it went, it is `[works <yyyy-mm-dd>]`, or
   `[fails <yyyy-mm-dd>]` with their words in a line `Says: <...>`. An older `[fails ...]` that this wave repaired becomes `[new]`,

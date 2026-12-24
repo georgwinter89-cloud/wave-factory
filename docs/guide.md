@@ -122,8 +122,9 @@ What you would else have to type to the desk, you can switch in Wellenblick (`/w
 - the lanes of a wave that has not started, in or out, and its size.
 
 A click changes the file in your main checkout at once. It is your yes to exactly this change, so the desk commits it without
-asking again, and tells you. Starting a wave, a merge, a push and a release have no switch: for these you say yes in the chat. A
-wave that runs builds the points as they were at its start; a change holds from the next one on.
+asking again, and names each one to you. Starting a wave, a merge, a push and a release have no switch: for these you say yes in
+the chat, and when a click made a wave bigger than the one you said yes to, the desk asks again. A wave that runs builds the
+points as they were at its start; a change holds from the next one on.
 
 ## 3. Waves and their sizes
 

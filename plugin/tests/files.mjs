@@ -52,11 +52,14 @@ const ACCEPT_WRITES = ['Waiting for the owner', 'To try by hand', 'Proposed buil
 same('the groups that OPEN.md does not have', [...PLAN_READS, ...ACCEPT_WRITES].filter(g => !GROUPS.includes(g)), [])
 for (const [name, groups] of [['plan', PLAN_READS], ['accept', ACCEPT_WRITES]]) same(`the groups that the skill ${name} does not name`, groups.filter(g => !skill(name).includes('`' + g + '`')), [])
 // The owner's clicks lie uncommitted in the main checkout: whoever needs it clean must look for them, not throw them away.
-same('the skills that do not look for the owner\'s switches', ['plan', 'wave', 'accept'].filter(s => !skill(s).includes('git diff -- factory/')), [])
-// The example in the skill spec is what the desk copies.
-const points = skill('spec').match(/^    - S.*$/gm) || []
-same('points in the skill spec that no program could read', points.filter(p => !/^    - S[1-9]\d* \[(fixed|open)(, built)?\] \S/.test(p)), [])
-if (points.length < 3) wrong.push('the skill spec shows no example of its points')
+// Against HEAD, or a change that is staged already is committed unseen; and only the files named, or the rest of the index goes along.
+same('the skills that do not look for the owner\'s switches', ['plan', 'wave', 'accept'].filter(s => !skill(s).includes('git diff HEAD -- factory/')), [])
+if (!/^    git commit -m '.*' -- <the files that hold nothing but switches>$/m.test(skill('plan'))) wrong.push('the skill plan does not say how to commit the switches and nothing else')
+// The desk and the owner copy these forms. The program's own tests read the example in the template (shapes.rs).
+const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*\n/m)[0]
+same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
+same('the example of the points, the template\'s being expected, in the skill spec', skill('spec').includes('\n' + thePoints.replace(/^(?=.)/gm, '    ')), true)
+same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`'].filter(f => !skill('accept').includes(f)), [])
 const MARKS = ['{{name}}', '{{main}}', '{{areas}}', '{{worktrees}}', '{{cargo}}']
 const listed = read(TEMPLATES + 'files.txt').trim().split('\n').map(l => l.split(' -> '))
 same('the templates files.txt lists', listed.map(l => l[0]).sort(), fs.readdirSync(new URL(TEMPLATES, root)).filter(f => f !== 'files.txt').sort())

@@ -9,11 +9,12 @@ description: Start a planned Wave Factory wave after the owner's go, stay reacha
 
 - The owner said yes to **this** wave and its size, in this chat. A question, or a yes to something else, is not a go.
 - The owner's switches are committed. What they clicked in Wellenblick lies uncommitted in `factory/`: look with `git status` and
-  `git diff -- factory/`, and commit exactly these lines without another question, as the skill `wave-factory:plan` says in
-  section 1. Tell the owner in one sentence. Ask about anything else that is not committed.
+  `git diff HEAD -- factory/`, and commit exactly these lines without another question, as the skill `wave-factory:plan` says in
+  section 1. Name each of them to the owner. Ask about anything else that is not committed.
 - `wave-factory plan factory/waves/<wave>.json` ran for the file and the notes in `factory/` as they are now. It printed the
   args, which hold the points of `factory/SPEC.md` in their words. So it runs again after every such commit; say what differs from
-  the plan the owner saw, and if it refuses now, do not start: ask.
+  the plan the owner saw. If the wave is bigger now than what they said go to, or `plan` refuses, do not start: ask, as the
+  skill `wave-factory:plan` says in section 5.
 - The main checkout is clean: agents read the project's rules there.
 - The computer is not running a gate. Two of them side by side make tests red that are not.
 - `wave-factory machine` shows who builds on this computer. When lines with `holds:` or `waits:` name other projects, tell the
