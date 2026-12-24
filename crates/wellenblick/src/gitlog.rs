@@ -45,7 +45,7 @@ pub fn rails(repo: &Path, plan: &Plan) -> Result<Vec<(String, String)>, String> 
 }
 
 /// The commit the wave starts from, when its plan names one.
-fn base_of(plan: &Plan) -> Option<&str> {
+pub fn base_of(plan: &Plan) -> Option<&str> {
     let is_hash = plan.base.len() >= 7 && plan.base.chars().all(|c| c.is_ascii_hexdigit());
     is_hash.then_some(plan.base.as_str())
 }

@@ -1,7 +1,7 @@
 //! What a wave left behind: its agents' reports, its changes and tests, and the project's documents.
 
-use super::{AgentQ, S, json, on_run};
-use crate::changes::{Wave, writers};
+use super::{AgentQ, S, in_turn, json, on_run, with_run};
+use crate::changes::{self, Wave, writers};
 use crate::discover::valid_agent;
 use crate::documents;
 use crate::live::now_ms;
@@ -35,14 +35,17 @@ pub struct ChangesQ {
     id: Option<String>,
 }
 
-pub async fn changes(State(app): S, Query(q): Query<ChangesQ>) -> Response {
+pub async fn list(State(app): S, Query(q): Query<ChangesQ>) -> Response {
     on_run(app, q.run, move |ctx, src| {
         let red = &ctx.rules.red;
         let wave = Wave::read(&ctx.project, src, &runs::describe(red, src, now_ms()));
         if q.file.is_none() && q.id.is_none() {
             return json(&wave.files(red));
         }
-        json(&wave.patches(red, src, q.file.as_deref(), q.id.as_deref()))
+        let mut list = wave.patches(red, src, q.file.as_deref(), q.id.as_deref());
+        let addresses = std::mem::take(&mut list.addresses);
+        ctx.kept.remember_addresses(src.id(), addresses);
+        json(&list)
     })
     .await
 }
@@ -59,19 +62,26 @@ const PICTURE_CSP: &str =
     "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
 
 pub async fn picture(State(app): S, Query(q): Query<PictureQ>) -> Response {
-    on_run(app, q.run, move |ctx, src| {
-        let red = &ctx.rules.red;
-        let wave = Wave::read(&ctx.project, src, &runs::describe(red, src, now_ms()));
-        match wave.picture(red, src, &q.key) {
-            Some((kind, bytes)) => {
-                let headers = [
-                    (header::CONTENT_TYPE, kind),
-                    (header::CONTENT_SECURITY_POLICY, PICTURE_CSP),
-                ];
-                (headers, bytes).into_response()
-            }
-            None => StatusCode::NOT_FOUND.into_response(),
+    let answer = |picture| match picture {
+        Some((kind, bytes)) => {
+            let headers = [
+                (header::CONTENT_TYPE, kind),
+                (header::CONTENT_SECURITY_POLICY, PICTURE_CSP),
+            ];
+            (headers, bytes).into_response()
         }
+        None => StatusCode::NOT_FOUND.into_response(),
+    };
+    // One that is remembered need not wait behind an answer that reads a whole wave.
+    let (run, key, own) = (q.run.clone(), q.key.clone(), app.clone());
+    let quick = in_turn(&app.quick, move || {
+        with_run(&own, &run, |ctx, src| changes::remembered(ctx, src, &key))
+    });
+    if let Some(found) = quick.await.flatten().flatten() {
+        return answer(found);
+    }
+    on_run(app, q.run, move |ctx, src| {
+        answer(changes::picture(ctx, src, &q.key))
     })
     .await
 }
@@ -85,7 +95,11 @@ pub async fn tests(State(app): S, Query(q): Query<RunQ>) -> Response {
     on_run(app, q.run, |ctx, src| {
         let found = runs::describe(&ctx.rules.red, src, now_ms());
         let log = src.tests(&found.plan.wave);
-        json(&log.answer(&writers(src, &found.agents, found.run.live)))
+        // Settings that cannot be read say nothing about this project.
+        let settings = ctx.computer.settings().ok();
+        // The list of protected projects names their main checkouts.
+        let protected = settings.map(|s| s.protects(&ctx.project.checkout));
+        json(&log.answer(protected, &writers(src, &found.agents, found.run.live)))
     })
     .await
 }

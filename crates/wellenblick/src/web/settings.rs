@@ -1,6 +1,7 @@
 //! The settings page's side: what holds, and the request that changes it.
 
-use super::{App, S, json, off_thread};
+use super::{S, json, off_thread};
+use crate::ctx::Ctx;
 use crate::settings::{self, Desk, Refusal};
 use axum::body::Bytes;
 use axum::extract::State;
@@ -8,8 +9,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
-fn desk(app: &App) -> Desk<'_> {
-    let ctx = app.stage.ctx();
+fn desk(ctx: &Ctx) -> Desk<'_> {
     Desk {
         computer: ctx.computer.as_ref(),
         red: &ctx.rules.red,
@@ -19,13 +19,16 @@ fn desk(app: &App) -> Desk<'_> {
 }
 
 pub async fn read(State(app): S) -> Response {
-    off_thread(&app.clone(), move || json(&desk(&app).answer())).await
+    off_thread(&app.clone(), move || {
+        json(&desk(&app.standing.ctx()).answer())
+    })
+    .await
 }
 
 pub async fn save(State(app): S, body: Bytes) -> Response {
     // One at a time: two pages that save at once must see each other's changes.
     off_thread(&app.clone(), move || {
-        settings::save(&desk(&app), &body).map_or_else(refused, |saved| json(&saved))
+        settings::save(&desk(&app.standing.ctx()), &body).map_or_else(refused, |saved| json(&saved))
     })
     .await
 }

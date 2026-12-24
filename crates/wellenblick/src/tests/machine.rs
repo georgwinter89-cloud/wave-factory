@@ -112,7 +112,7 @@ fn only_news_of_the_computer_is_sent_and_another_run_does_not_forget_it() {
     let said = Test::saying(&d.root(), super::CONFIG, state.clone());
     let (tx, mut rx) = broadcast::channel(256);
     let shared = Mutex::new(Shared::default());
-    let mut watch = Watch::new(Arc::new(d.ctx_on(Arc::new(said))), None);
+    let mut watch = Watch::new(d.standing(d.ctx_on(Arc::new(said))), None);
     let mut look = |times: usize| {
         (0..times).for_each(|_| watch.step(&shared, &tx));
         std::iter::from_fn(|| rx.try_recv().ok())

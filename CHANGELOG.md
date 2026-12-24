@@ -73,6 +73,10 @@
   others had run, stays red until a complete run got through, and names the test that ran, where that is known.
 - Wellenblick's settings keep what somebody else changed in the same list meanwhile, and put only the owner's own change on top.
 - Wellenblick lists the changes of one agent, of the desk, or of nobody known, and says so while a picture loads.
+- Wellenblick has a machine for each program of the project and for one that a wave calls again and again, and `wellenblick --programs`
+  lists the latter. It takes a changed `wave-factory.toml` over without a new start. It shows the goal and the tasks of the wave that is
+  being built beside the next one, the desk's own commits among the changes, since when a lock is held, and how far a test
+  program got that crashed. Its settings have the programs and say how many jobs `0` means. Notes and pictures open faster.
 
 ## 0.1.0
 

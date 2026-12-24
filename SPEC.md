@@ -690,8 +690,8 @@ branch and worktrees.
 ## 7. The program `wellenblick`
 
 `wellenblick [--project DIR] [--port 8790] [--run wf_ID] [--lang en|de] [--claude-dir DIR]`, or
-`wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into the program. It
-writes in two places, the settings page and the switches of the project's notes, and the library remembers the project for
+`wellenblick --demo [--port N] [--lang en|de]`, or `wellenblick --programs [--project DIR] [--run wf_ID] [--claude-dir DIR]`, or
+`--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into the program. It writes in two places, the settings page and the switches of the project's notes, and the library remembers the project for
 the first of them. Everything else only reads. `--port 0` takes a free port; the address is the one line it prints. Exit
 2: wrong use, a port in use, a `--project` or `--claude-dir` that is no folder, a `--run` that is no wave of the project,
 or a relative `XDG_STATE_HOME`.
@@ -699,6 +699,9 @@ or a relative `XDG_STATE_HOME`.
 - Finds the project, its state folder and its locks, and asks git, with the library of `wave-factory`, so that both always
   mean the same. Only the config is read by code of its own, because it is forgiving: Wellenblick also works without
   `wave-factory.toml` or with a broken one (defaults, a note on the page; when `forbid` cannot be read, one that says so).
+  A change of it holds without a new start: for the next answer, for the live board and for every open page. When it can no
+  longer be read, what it said before goes on holding, and a note gives the reason. A new `forbid` hides at once; one that is
+  gone goes on hiding for some seconds, because the file may be half written.
   Git is asked about that folder, whatever `GIT_DIR` says. Transcripts: `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<path with
   every character except ASCII letters and digits as ->/` of the project root and of every parent up to the git root's parent
   that has a folder there; a name over 200 characters is cut there and found by its beginning.
@@ -711,33 +714,49 @@ or a relative `XDG_STATE_HOME`.
 - A run that goes on after a stop is shown as the same wave. The agents in its `have` that it did not start again stand on
   the board as done from the beginning, those in `lost` as lost, both marked as of an earlier run: they have no times, steps
   or phases here, because these are in the replay of that run.
-- Shows: owner, desk, the project's knowledge files as banks (section 6's files but `factory/SPEC.md`, which has none), the
+- Shows: owner, desk, the project's knowledge files as banks (section 6's files, `factory/SPEC.md` among them), the
   wave script, one rack per lane with the agents that size has (a small wave has no empty slots for missing ones), the
   integrator, the gate (from `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`,
-  web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run` lines.
+  each program, web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run`
+  lines. How many tests passed and failed is read from the result lines of cargo's test programs and from the summary of
+  cargo-nextest, so that a red run behind a pipe is red.
+- A program is each `[[program]]`, and any other that a wave called at least three times and that is neither an everyday
+  command of Linux or the shell, nor a script, nor something of the project itself. It is found behind `nice`, `timeout`,
+  `xvfb-run`, `flatpak run` and their like. What a build script or another script starts is not seen. `--programs` lists the
+  programs of the second kind in the newest wave, or in that of `--run`, as JSON with their calls, failures, agents and one
+  command as an example, and ends.
 - The locks of the gate and of every device are shown, the one of releases and merges is not. A lock is free, held or
-  unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. Tokens: the run's record once there is
+  unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. A held one says since when, if its file
+  does. Tokens: the run's record once there is
   one, before it the sum of the agents' answers, each answer counted once.
 - Live over Server-Sent Events: the newest wave, which stays on the board for 12 hours after its last change. Replay of any
   past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and the page
   says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the view has
   worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
 - An agent's report is its answer as the workflow's schema has it. One of an earlier run stands in the arguments (`have`); a
-  fixer's findings are the answers of its lane's checkers. An answer of another shape is shown as it is.
+  fixer's findings are the answers of its lane's checkers. An answer in whose shape a field is missing that has always been
+  there, or is of another type, is shown as it is; a field that came later is null where an answer lacks it.
 - An agent's context is what the model saw and wrote in its latest answer, cache reads included; how full a context can be
   is the median of what Claude Code wrote down when it summed one up (`compactMetadata.preTokens`).
 - Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself
   changed, and what a writer at work has not committed yet. A commit's trailer `Wave-Agent: <label>` names who made it;
-  without one it is the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB, and
+  without one it is the lane's writer whose time covers it, else nobody. The desk's own commits belong to them, too: those
+  on the main branch from the wave's start until its merge, or without one until its end. A patch is cut at 200 KB, an answer at 2 MB, and
   what git could not tell counts as cut too. A binary file and one that is taken for a file of secrets have no patch. Each
   file has the time of its latest change.
 - A changed picture (PNG, JPEG, GIF, WebP, AVIF, BMP, SVG) is shown before and after, at most 20 MB of each. Its first bytes
   say what it is, not its name. An SVG is searched for what is to stay hidden, so it has at most 1 MB, and all of one answer
   2 MB; one that holds something to hide is not sent, and every other with a policy under which it can run and load nothing.
-  Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched.
+  Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched. The server remembers which picture belongs
+  to an address of the list, for up to 4,000 of them, and answers one of these without reading the wave again. When more come,
+  the earlier ones are forgotten and looked up again.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
   has a row of its own when its tests are only counted, or when it ended early once, by a crash or a kill: it is red then until
-  a run that ends with exit code 0 tells of more tests than it did, or of as many without having been given arguments. A
+  a run that ends with exit code 0 tells of more tests than it did, or of as many without having been given arguments. Each run
+  says how many tests its program had announced, which ones ran when it was ended, and whether it got through: the outcomes add
+  up to the announced number, or it was started with `--bench` and ended with exit code 0 or 101, because no sum counts the
+  benchmarks. Without the announced number that is unknown. The answer also says whether the project is protected (3.5),
+  because only then there are records of every test program. A
   record of another format or a broken one is skipped and counted.
 - A test's file is shown as the commit of its newest run has it, with git alone; nothing is built or run. The crate comes from the
   manifests of that commit, the program from the manifest or from cargo's own places, the function from the modules that the
@@ -752,7 +771,8 @@ or a relative `XDG_STATE_HOME`.
   seconds and sent when something changed. Other projects are named by their name, on the settings page also by their folder.
 - The settings page changes the values of machine.toml, which projects are protected (3.5, with all that `machine protect`
   writes), and in `wave-factory.toml` the size, the scouts' model, jobs, the gate's free space, the steps of precheck and
-  gate, and the devices. Nothing there names the owner's yes to a merge or a release. Everything sent is checked before
+  gate, the devices and the programs. It says how many jobs `jobs = 0` means here. A program's `command` is not on the page:
+  one of the same name that is sent without it keeps it, and an empty one removes it. Nothing there names the owner's yes to a merge or a release. Everything sent is checked before
   anything is written; a step that fails takes back the ones before it. In `wave-factory.toml` every other byte stays, and
   `wave-factory`'s own reader must accept the result; the change is not committed, and the answer says so. What the library
   says about a change is passed on. A value that redaction would touch is locked: neither shown nor written.
@@ -766,9 +786,11 @@ or a relative `XDG_STATE_HOME`.
   started (no branch, no gate, not merged), always those of the main checkout: a point fixed or open, with the owner's answer to
   a question; a point for the next wave or for later; an answer to a point that waits for the owner; what the owner saw when
   trying something; a rule in force or proposed; a lane in or out, with those that build on it; the wave's size. What needs
-  the owner's yes has no switch: the start of a wave, a merge, a release, a push. Agents read the build rules when they start, so
-  the page of the rules says while a wave is being built that a click reaches its later agents only; and after a click that gave
-  rules new numbers it says which.
+  the owner's yes has no switch: the start of a wave, a merge, a release, a push. The rules of a wave are those of its base, so
+  the page of the rules says while a wave is being built that a click holds from the next one on. The page of plans has the
+  goal, the lanes and their texts of the wave that is being built and of the next one.
+- The answer about the notes is kept until one of its files, the checked out commit or a branch changes; a question without a
+  change starts no git. Where git keeps its branches in a way of which this program does not know the files, git is asked each time.
 - A click is applied to the file as it is at that moment. The entry is found by a hash of its own text, so that a change elsewhere
   in the file stays and does not refuse the click; an entry that was changed, or that is there twice, does (409). Right before
   the file is replaced it must still say what was read, else the click is applied anew, five times at most. A rule that moves
@@ -779,7 +801,8 @@ or a relative `XDG_STATE_HOME`.
 - "Your changes" is what differs from the last commit in the values that a switch can change, each with its way back; nothing
   is kept in Wellenblick, and the desk's commit empties it. Without a commit it is empty.
 - `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
-  tests, documents, notes with a wave that has not started, and a computer of its own. It reads no project and no transcripts;
+  tests, documents, notes with the wave of the replay and one that has not started, and a computer of its own. It has a program of
+  the config and one that the wave calls again and again, a device that is held, and a test program that crashed. It reads no project and no transcripts;
   what is saved or switched there changes the demo only, in memory.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
   events with a key and values; every visible word is in `web/lang/`, for each language in two files (`en.js` and

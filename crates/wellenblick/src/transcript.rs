@@ -96,7 +96,8 @@ struct Open {
 pub struct Parser {
     who: String,
     desk: bool,
-    rules: Arc<Rules>,
+    /// Those of now: they change while a wave is watched.
+    pub rules: Arc<Rules>,
     open: HashMap<String, Open>,
     scripts: Scripts,
     /// The newest background run not known to be over; waits are taken to be for it.

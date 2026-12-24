@@ -75,6 +75,7 @@ fn the_page_gets_what_holds_and_what_would_hold() {
         m["defaults"],
         json!({ "memory_gb": 22, "slots": 8, "reserve_gb": 2 })
     );
+    assert_eq!(v["project"]["auto_jobs"], 2, "of the invented computer");
     assert_eq!(
         (&m["cores"], &m["total"]),
         (&json!(8), &json!(32_u64 << 30))

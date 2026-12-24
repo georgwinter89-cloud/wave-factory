@@ -3,8 +3,8 @@
 use super::changes::{Made, at_work, commit, file, worker};
 use super::server::{Server, of_ctx, of_demo};
 use super::{RUN, T0, git};
-use crate::changes::Wave;
-use crate::runs::{self, Ctx};
+use crate::changes;
+use crate::ctx::Ctx;
 use crate::source::Files;
 use serde_json::{Value, json};
 use std::fs;
@@ -63,11 +63,9 @@ pub fn of<'a>(answer: &'a Value, path: &str) -> &'a Value {
 pub fn behind(ctx: &Ctx, url: &Value) -> Option<(&'static str, Vec<u8>)> {
     let rd = ctx.runs().remove(0);
     let src = Files { ctx, rd: &rd };
-    let red = &ctx.rules.red;
-    let found = runs::describe(red, &src, crate::live::now_ms());
     let start = format!("/api/picture?run={RUN}&key=");
     let key = url.as_str().unwrap().strip_prefix(&start).unwrap();
-    Wave::read(&ctx.project, &src, &found).picture(red, &src, key)
+    changes::picture(ctx, &src, key)
 }
 
 #[test]

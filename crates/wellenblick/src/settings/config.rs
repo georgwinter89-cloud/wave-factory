@@ -3,7 +3,7 @@
 use crate::redact::Redactor;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use wave_factory::config::{Config, Device, Step};
+use wave_factory::config::{Config, Device, Program, Step};
 
 /// What stands at a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,6 +12,7 @@ pub enum Kind {
     Number,
     Steps,
     Devices,
+    Programs,
 }
 
 /// A value that the page may change, and where the file has it.
@@ -41,7 +42,7 @@ const fn key(
 
 /// Every key, in the page's order. That an owner's yes comes before a merge and a release is no key: it cannot be named
 /// here.
-pub static KEYS: [Key; 8] = [
+pub static KEYS: [Key; 9] = [
     key("size", Some("wave"), "size", Kind::Word),
     key("scout_model", Some("wave"), "scout_model", Kind::Word),
     key("jobs", Some("wave"), "jobs", Kind::Number),
@@ -50,6 +51,7 @@ pub static KEYS: [Key; 8] = [
     key("gate_a", Some("gate"), "a", Kind::Steps),
     key("gate_b", Some("gate"), "b", Kind::Steps),
     key("devices", None, "device", Kind::Devices),
+    key("programs", None, "program", Kind::Programs),
 ];
 
 impl Key {
@@ -59,11 +61,14 @@ impl Key {
     }
 }
 
-/// A step of the quick checks or the gate, or a device with its note.
+/// A step of the quick checks or the gate, or a device or a program with its note.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub name: String,
     pub text: String,
+    /// How a program is called, where the file says so. The page does not show it: what it sends without one keeps the
+    /// file's, and an empty one takes that away.
+    pub command: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,6 +96,7 @@ impl Setting {
                 let entry = |e: Entry| Entry {
                     name: bare(e.name),
                     text: bare(e.text),
+                    command: e.command.map(bare),
                 };
                 Setting::List(second, all.into_iter().map(entry).collect())
             }
@@ -111,6 +117,7 @@ impl Setting {
                 let entry = |s: Step| Entry {
                     name: s.name,
                     text: s.run,
+                    command: None,
                 };
                 Setting::List("run", all.into_iter().map(entry).collect())
             }
@@ -119,6 +126,16 @@ impl Setting {
                 let entry = |d: Device| Entry {
                     name: d.name,
                     text: d.note,
+                    command: None,
+                };
+                Setting::List("note", all.into_iter().map(entry).collect())
+            }
+            Kind::Programs => {
+                let all: Vec<Program> = Vec::deserialize(v).map_err(no_list)?;
+                let entry = |p: Program| Entry {
+                    name: p.name,
+                    text: p.note,
+                    command: p.command,
                 };
                 Setting::List("note", all.into_iter().map(entry).collect())
             }
@@ -130,7 +147,13 @@ impl Setting {
             Setting::Word(s) => s.as_str().into(),
             Setting::Number(n) => (*n).into(),
             Setting::List(second, all) => {
-                let one = |e: &Entry| json!({ "name": e.name, *second: e.text });
+                let one = |e: &Entry| {
+                    let mut one = json!({ "name": e.name, *second: e.text });
+                    if let Some(command) = &e.command {
+                        one["command"] = command.as_str().into();
+                    }
+                    one
+                };
                 all.iter().map(one).collect()
             }
         }
@@ -142,7 +165,9 @@ impl Setting {
         match self {
             Setting::Word(s) => plain(s),
             Setting::Number(n) => plain(&n.to_string()),
-            Setting::List(_, all) => all.iter().all(|e| plain(&e.name) && plain(&e.text)),
+            Setting::List(_, all) => all.iter().all(|e| {
+                plain(&e.name) && plain(&e.text) && e.command.as_deref().is_none_or(plain)
+            }),
         }
     }
 }

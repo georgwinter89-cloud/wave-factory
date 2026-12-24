@@ -107,7 +107,9 @@ fn a_project_inside_the_checkout_has_its_own_paths() {
     d.launched(&inner, RUN, a);
     d.run(&inner, RUN, &[worker(1, "build PA", 0, 150)]);
     d.finished(&inner, RUN, 60);
-    let p = crate::project::Project::find(&inner, &d.base().join("state")).unwrap();
+    let p = crate::project::Project::find(&inner, &d.base().join("state"))
+        .unwrap()
+        .0;
     let (rules, _) = crate::setup(&p, &d.base());
     let computer = std::sync::Arc::new(crate::demo::Invented::new(&p.root, super::CONFIG));
     let ctx = Ctx::new(p, rules, d.claude(), d.base(), computer);

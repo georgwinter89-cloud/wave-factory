@@ -1,7 +1,7 @@
 //! What the board shows of this computer: the memory that all builds share, and who holds or waits for one of the slots.
 
+use crate::ctx::Ctx;
 use crate::redact::Redactor;
-use crate::runs::Ctx;
 use serde::Serialize;
 use wave_factory::machine::{State, Work};
 

@@ -2,9 +2,10 @@
 
 use super::{S, Stage};
 use crate::live::Shared;
+use crate::locks::Lock;
 use crate::machine::Machine;
-use crate::runs::Ctx;
 use crate::sse::{frame, ping};
+use crate::standing::Standing;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::header;
@@ -22,16 +23,15 @@ const LOOK: Duration = Duration::from_secs(2);
 
 pub async fn live(State(app): S) -> Response {
     let live = match &app.stage {
-        Stage::Project { live, .. } => live,
-        Stage::Demo { ctx, .. } => return events(of_demo(ctx.clone())),
+        Stage::Project(live) => live,
+        Stage::Demo(wave) => return events(of_demo(app.standing.clone(), wave.locks())),
     };
     // Subscribed under the lock: no event is both in the snapshot and in the stream.
+    let hides = app.standing.ctx().hides;
     let (snap, rx) = {
         let s = live.shared.lock().unwrap_or_else(PoisonError::into_inner);
-        (
-            serde_json::to_string(&*s).unwrap_or_default(),
-            live.tx.subscribe(),
-        )
+        let first = s.first(hides).unwrap_or_default();
+        (first, live.tx.subscribe())
     };
     let first = frame("snapshot", &snap);
     events(futures_util::stream::unfold(
@@ -52,10 +52,15 @@ pub async fn live(State(app): S) -> Response {
 }
 
 /// The demo's wave is over, but its computer is told live: what is saved in its settings shows there.
-fn of_demo(ctx: Arc<Ctx>) -> impl Stream<Item = String> + Send + 'static {
-    let machine = Machine::read(&ctx);
+fn of_demo(
+    standing: Arc<Standing>,
+    locks: Vec<Lock>,
+) -> impl Stream<Item = String> + Send + 'static {
+    let machine = Machine::read(&standing.ctx());
+    let told = standing.version();
     let first = Shared {
         machine: machine.clone(),
+        locks,
         ..Shared::default()
     };
     let first = frame(
@@ -63,20 +68,25 @@ fn of_demo(ctx: Arc<Ctx>) -> impl Stream<Item = String> + Send + 'static {
         &serde_json::to_string(&first).unwrap_or_default(),
     );
     futures_util::stream::unfold(
-        (Some(first), machine, ctx),
-        |(first, sent, ctx)| async move {
+        (Some(first), machine, told, standing),
+        |(first, sent, told, standing)| async move {
             if let Some(f) = first {
-                return Some((f, (None, sent, ctx)));
+                return Some((f, (None, sent, told, standing)));
             }
             for _ in 0..PING.as_secs() / LOOK.as_secs() {
                 tokio::time::sleep(LOOK).await;
-                let now = Machine::read(&ctx);
+                let now = Machine::read(&standing.look());
+                let version = standing.version();
+                if version != told {
+                    let text = serde_json::to_string(&standing.info()).unwrap_or_default();
+                    return Some((frame("info", &text), (None, sent, version, standing)));
+                }
                 if Machine::is_news(&now, &sent) {
                     let text = serde_json::to_string(&now).unwrap_or_default();
-                    return Some((frame("machine", &text), (None, now, ctx)));
+                    return Some((frame("machine", &text), (None, now, told, standing)));
                 }
             }
-            Some((ping(), (None, sent, ctx)))
+            Some((ping(), (None, sent, told, standing)))
         },
     )
 }

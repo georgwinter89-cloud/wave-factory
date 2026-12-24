@@ -3,12 +3,14 @@ use crate::live::{Msg, Shared, Watch, now_ms};
 use crate::locks::Hold;
 use crate::model::State;
 use crate::say::Key;
+use crate::standing::Standing;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 
 pub struct Page {
     pub watch: Watch,
+    pub standing: Arc<Standing>,
     pub shared: Mutex<Shared>,
     pub tx: broadcast::Sender<Msg>,
     rx: broadcast::Receiver<Msg>,
@@ -16,9 +18,14 @@ pub struct Page {
 
 impl Page {
     pub fn new(d: &Disk, follow: Option<&str>) -> Self {
+        Page::on(d.standing(d.ctx()), follow)
+    }
+
+    pub fn on(standing: Arc<Standing>, follow: Option<&str>) -> Self {
         let (tx, rx) = broadcast::channel(256);
         Page {
-            watch: Watch::new(Arc::new(d.ctx()), follow.map(String::from)),
+            watch: Watch::new(standing.clone(), follow.map(String::from)),
+            standing,
             shared: Mutex::default(),
             tx,
             rx,

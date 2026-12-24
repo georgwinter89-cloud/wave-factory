@@ -4,10 +4,9 @@ use super::{Looked, Note, Places, Stage, Unwritten, WAVES};
 use crate::changes;
 use crate::documents;
 use crate::project::plain_name;
-use crate::settings::file;
+use crate::settings::file::{self, is_gone};
 use std::cmp::Reverse;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::PathBuf;
 use wave_factory::config::{Config, FILE};
 use wave_factory::git;
@@ -98,7 +97,7 @@ impl Places {
 
     fn wave_names(&self) -> Result<Vec<String>, String> {
         let folder = match fs::read_dir(self.root.join(WAVES)) {
-            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Err(e) if is_gone(&e) => {
                 return Ok(Vec::new());
             }
             folder => folder.map_err(|e| format!("cannot read it: {e}"))?,

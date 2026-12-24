@@ -1,6 +1,9 @@
 //! Live mode: a thread looks at the wave's files every 500 ms, turns new lines into events and sends them to every
 //! open page.
 
+mod config;
+
+use crate::ctx::Ctx;
 use crate::discover::{self, RunDir};
 use crate::gates;
 use crate::gitlog;
@@ -8,9 +11,11 @@ use crate::locks::{self, Lock};
 use crate::machine::Machine;
 use crate::model::{Agent, Event, RunInfo};
 use crate::plan::Plan;
-use crate::runs::{self, Ctx};
+use crate::programs::{Calls, Seen};
+use crate::runs;
 use crate::say::{Key, Say};
 use crate::source::{Files, Source};
+use crate::standing::Standing;
 use crate::tail::Tail;
 use crate::transcript::Parser;
 use serde::Serialize;
@@ -46,8 +51,26 @@ pub struct Shared {
     pub locks: Vec<Lock>,
     pub machine: Option<Machine>,
     pub skipped: u32,
+    /// Programs that this wave called again and again and that the config does not name.
+    pub noticed: Vec<Seen>,
     /// What is missing on the board right now, and why.
     pub notes: Vec<Say>,
+    /// By which rules all this was hidden: see [`Ctx::hides`].
+    #[serde(skip)]
+    pub hides: u64,
+}
+
+impl Shared {
+    /// What a page gets first, when the rules with this number hold. What older ones have hidden is not enough any more: then it
+    /// gets an empty board, the watch begins anew with its next look and tells the page to load again. The watch may as well
+    /// have been faster than whoever asked for the number.
+    pub fn first(&self, hides: u64) -> serde_json::Result<String> {
+        if self.hides >= hides {
+            serde_json::to_string(self)
+        } else {
+            serde_json::to_string(&Shared::default())
+        }
+    }
 }
 
 pub struct Live {
@@ -61,14 +84,14 @@ pub fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-pub fn start(ctx: Arc<Ctx>, follow: Option<String>) -> Live {
+pub fn start(standing: Arc<Standing>, follow: Option<String>) -> Live {
     let live = Live {
         shared: Arc::new(Mutex::new(Shared::default())),
         tx: broadcast::channel(WAITING).0,
     };
     let (shared, tx) = (live.shared.clone(), live.tx.clone());
     std::thread::spawn(move || {
-        let mut w = Watch::new(ctx, follow);
+        let mut w = Watch::new(standing, follow);
         loop {
             std::thread::sleep(attend(&mut w, &shared, &tx, Watch::step));
         }
@@ -87,8 +110,7 @@ pub fn attend(
     if catch_unwind(AssertUnwindSafe(|| look(w, shared, tx))).is_ok() {
         return LOOK_EVERY;
     }
-    *w = Watch::new(w.ctx.clone(), w.follow.take());
-    w.broke = true;
+    w.anew(true);
     w.tell(shared, tx);
     AFTER_A_BREAK
 }
@@ -101,13 +123,18 @@ fn send<T: Serialize>(tx: &broadcast::Sender<Msg>, name: &str, v: &T) {
 }
 
 pub struct Watch {
+    standing: Arc<Standing>,
+    /// The project as this watch knows it.
     ctx: Arc<Ctx>,
-    devices: Vec<String>,
+    /// The version of the setup that the pages have.
+    told: u64,
     follow: Option<String>,
     run: Option<RunDir>,
     info: Option<(RunInfo, Plan)>,
     tails: HashMap<String, (Tail, Parser)>,
     desk: Option<(Tail, Parser)>,
+    /// The programs of the events already sent.
+    calls: Calls,
     /// Commits and gate steps already sent.
     seen: HashSet<String>,
     tick: u64,
@@ -120,21 +147,32 @@ pub struct Watch {
 }
 
 impl Watch {
-    pub fn new(ctx: Arc<Ctx>, follow: Option<String>) -> Self {
+    pub fn new(standing: Arc<Standing>, follow: Option<String>) -> Self {
         Watch {
-            devices: ctx.project.devices.iter().map(|d| d.name.clone()).collect(),
-            ctx,
+            ctx: standing.ctx(),
+            told: standing.version(),
+            standing,
             follow,
             run: None,
             info: None,
             tails: HashMap::new(),
             desk: None,
+            calls: Calls::default(),
             seen: HashSet::new(),
             tick: 0,
             broke: false,
             bad_tests: 0,
             no_git: None,
         }
+    }
+
+    /// Begins again. What the pages have been told of the setup they still have.
+    fn anew(&mut self, broke: bool) {
+        *self = Watch {
+            broke,
+            told: self.told,
+            ..Watch::new(self.standing.clone(), self.follow.take())
+        };
     }
 
     /// Sends the notes when they are not the ones the pages have. Another run takes away what they had.
@@ -155,6 +193,7 @@ impl Watch {
     /// One look: the run every 10 s, its agents, gate records and this computer every 2 s, commits every 10 s, new lines always.
     pub fn step(&mut self, shared: &Mutex<Shared>, tx: &broadcast::Sender<Msg>) {
         let now = now_ms();
+        self.setup(shared, tx);
         if self.tick.is_multiple_of(20) {
             self.pick(now, shared, tx);
         }
@@ -177,11 +216,9 @@ impl Watch {
             let since = runs::since(info.start);
             new.retain(|e| e.t >= since);
         }
-        let locks = locks::read(
-            &self.ctx.rules.red,
-            &self.ctx.project.locks(),
-            &self.devices,
-        );
+        let project = &self.ctx.project;
+        let devices: Vec<String> = project.devices.iter().map(|d| d.name.clone()).collect();
+        let locks = locks::read(&self.ctx.rules.red, &project.locks(), &devices);
         let parsers = self.tails.values().chain(&self.desk);
         let skipped = self.bad_tests + parsers.map(|(_, p)| p.skipped).sum::<u32>();
         let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -195,8 +232,10 @@ impl Watch {
         }
         if !new.is_empty() {
             new.sort_by_key(|e| e.t);
+            self.calls.add(&self.ctx.rules, &mut new);
             send(tx, "events", &new);
             s.events.extend(new);
+            self.notice(&mut s, tx);
         }
         drop(s);
         self.tick += 1;
@@ -247,6 +286,7 @@ impl Watch {
         self.bad_tests = 0;
         self.tails.clear();
         self.seen.clear();
+        self.calls = Calls::default();
         let rules = self.ctx.rules.clone();
         self.desk = session.map(|p| {
             (
@@ -258,6 +298,7 @@ impl Watch {
         *s = Shared {
             locks: std::mem::take(&mut s.locks),
             machine: s.machine.take(),
+            hides: self.ctx.hides,
             ..Shared::default()
         };
         drop(s);

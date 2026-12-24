@@ -1,10 +1,11 @@
 //! What the invented project's owner can switch: its specification, its open points, its rules and its next wave.
 
 /// Each file by its name from the project's folder on.
-pub const NOTES: [(&str, &str); 4] = [
+pub const NOTES: [(&str, &str); 5] = [
     ("factory/SPEC.md", SPEC),
     ("factory/OPEN.md", OPEN),
     ("factory/BUILD-RULES.md", RULES),
+    ("factory/waves/001-lists.json", LISTS),
     ("factory/waves/002-pages.json", PAGES),
 ];
 
@@ -21,14 +22,14 @@ How the finished program shall be. A fixed point is the owner's word; an open on
 ## A run
 
 - S3 [open, built] Without a folder to write to, the pages go into `site` beside the notes.
-- S4 [fixed, built] `--watch` builds again when a file changes.
+- S4 [fixed] `--watch` builds again when a file changes.
 - S5 [open] What happens when the folder for the pages holds files already?
 - S6 [fixed] The last line says how many pages are new.
 
 ## Pages
 
 - S7 [fixed, built] A page never holds a script.
-- S8 [fixed, built] Lists can have levels, numbered ones too.
+- S8 [fixed] Lists can have levels, numbered ones too.
 - S9 [open] Pictures stand beside the text.
 - S10 [fixed] What becomes of a link to a file that is not there?
   Answer (2026-01-05): The link stays, and the run warns with the file and the line.
@@ -79,6 +80,42 @@ const RULES: &str = "\
 2. **An error names its place:** the file and the line of the text that caused it.
 3. **What a user typed never ends the program.** It becomes text on the page.
 ";
+
+/// The wave that the demo replays.
+pub const LISTS: &str = r#"{
+  "wave": "001-lists",
+  "size": "full",
+  "goal": "Nested lists work from the parser to the page, and the program rebuilds when a file changes.",
+  "base": "main",
+  "lanes": [
+    {
+      "id": "PA",
+      "title": "Nested lists in the parser",
+      "areas": ["core"],
+      "owned": ["crates/inkwell-core/"],
+      "text": "An item that stands further in than the one above it belongs to a list inside that one. A text with too many levels must not end the program: beyond 32 the rest stays at the deepest one.",
+      "spec": ["S8"]
+    },
+    {
+      "id": "HT",
+      "title": "HTML for nested lists",
+      "areas": ["html"],
+      "owned": ["crates/inkwell-html/"],
+      "text": "Write the list of an item inside that item. Compare one page with what Pandoc makes of the same text.",
+      "after": "PA",
+      "spec": ["S8"]
+    },
+    {
+      "id": "CL",
+      "title": "Watch mode for the command line",
+      "areas": ["cli"],
+      "owned": ["crates/inkwell/"],
+      "text": "`inkwell --watch` stays and builds again when a file changes. Editors write a file twice when they save it: once is enough.",
+      "spec": ["S4"]
+    }
+  ]
+}
+"#;
 
 const PAGES: &str = r#"{
   "wave": "002-pages",

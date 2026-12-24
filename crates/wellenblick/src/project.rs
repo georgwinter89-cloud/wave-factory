@@ -14,6 +14,15 @@ pub struct Device {
     pub note: String,
 }
 
+/// A program of the project that agents use, and that is no shared device.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program {
+    pub name: String,
+    pub note: String,
+    /// How it is called; none when it is like its name.
+    pub command: Option<String>,
+}
+
 /// A named command of the config: a quick check or a step of the gate.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Step {
@@ -30,12 +39,16 @@ pub struct Project {
     pub name: String,
     /// The branch that finished waves go into.
     pub main: String,
-    pub worktrees: Option<PathBuf>,
+    /// Where the lanes' worktrees lie.
+    pub worktrees: PathBuf,
     pub state: PathBuf,
+    /// The folder that holds the state folders of all projects.
+    pub state_home: PathBuf,
     pub prechecks: Vec<Step>,
     pub gate_a: Vec<Step>,
     pub gate_b: Vec<Step>,
     pub devices: Vec<Device>,
+    pub programs: Vec<Program>,
     pub release: bool,
     /// The entries of `[release] forbid`, nothing for one that is no text.
     pub forbid: Vec<Option<String>>,
@@ -44,8 +57,9 @@ pub struct Project {
 }
 
 impl Project {
-    /// The project around `start`; without a config the git root (or `start`) with defaults and a note.
-    pub fn find(start: &Path, state_home: &Path) -> Result<Project, String> {
+    /// The project around `start`; without a config the git root (or `start`) with defaults and a note. Beside it the text of the
+    /// main checkout's config that all this comes from; none when it has none.
+    pub fn find(start: &Path, state_home: &Path) -> Result<(Project, Option<String>), String> {
         let start = start
             .canonicalize()
             .map_err(|e| format!("{}: {e}", start.display()))?;
@@ -65,28 +79,44 @@ impl Project {
             Some(_) => checkout.clone(),
             None => here.clone(),
         };
+        let mut read = None;
         let config = if configured.is_none() {
             notes.push(Key::NoConfig.into());
             Table::new()
         } else {
             // The main checkout's config counts: a lane may be changing its own.
             let main = root.join(CONFIG);
-            let file = if main.is_file() {
-                main
-            } else {
-                here.join(CONFIG)
-            };
+            let is_main = main.is_file();
+            let file = if is_main { main } else { here.join(CONFIG) };
             let text =
                 std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-            text.parse::<Table>().unwrap_or_else(|e| {
+            let config = text.parse::<Table>().unwrap_or_else(|e| {
                 notes.push(Say::new(Key::BadConfig).with("error", e.message()));
                 notes.push(Key::NoForbid.into());
                 Table::new()
-            })
+            });
+            read = Some(text).filter(|text| is_main && !text.is_empty());
+            config
         };
-        Ok(Project::from_config(
-            &config, root, checkout, state_home, notes,
-        ))
+        let project = Project::from_config(&config, root, checkout, state_home, notes);
+        Ok((project, read))
+    }
+
+    /// The same project as another text of its config makes it; the error says why the text is none. Git is not asked again.
+    pub fn again(&self, text: &str) -> Result<Project, String> {
+        let config: Table = text
+            .parse()
+            .map_err(|e: toml::de::Error| e.message().to_string())?;
+        let project = config.get("project").and_then(toml::Value::as_table);
+        // The start is lenient. Here the board has something better to show than the defaults.
+        if !project.is_some_and(|p| plain_name(&self::text(p, "name"))) {
+            return Err("[project] has no name".into());
+        }
+        let notes = self.notes.iter().filter(|n| n.key == Key::NoGit);
+        let (root, checkout) = (self.root.clone(), self.checkout.clone());
+        let notes = notes.cloned().collect();
+        let home = &self.state_home;
+        Ok(Project::from_config(&config, root, checkout, home, notes))
     }
 
     pub fn from_config(
@@ -105,6 +135,10 @@ impl Project {
             .or(folder)
             .unwrap_or_else(|| "project".into());
         let main = project.map(|p| text(p, "main"));
+        let worktrees = wave.map(|w| text(w, "worktrees"));
+        let worktrees = worktrees.filter(|w| !w.is_empty());
+        // The same folder as `wave-factory` takes then.
+        let worktrees = worktrees.unwrap_or_else(|| format!("../{name}-wt"));
         let gate = config.get("gate").and_then(toml::Value::as_table);
         let part = |k: &str| gate.map_or(Vec::new(), |g| steps(g, k));
         let release = config.get("release").and_then(toml::Value::as_table);
@@ -114,11 +148,9 @@ impl Project {
             notes.push(Key::NoForbid.into());
         }
         Project {
-            worktrees: wave
-                .map(|w| text(w, "worktrees"))
-                .filter(|w| !w.is_empty())
-                .map(|w| plain(&root.join(w))),
+            worktrees: plain(&root.join(worktrees)),
             state,
+            state_home: state_home.into(),
             name,
             main: main
                 .filter(|m| !m.is_empty())
@@ -132,6 +164,14 @@ impl Project {
                     note: text(d, "note"),
                 })
                 .filter(|d| plain_name(&d.name))
+                .collect(),
+            programs: tables(config, "program")
+                .map(|p| Program {
+                    name: text(p, "name"),
+                    note: text(p, "note"),
+                    command: Some(text(p, "command")).filter(|c| !c.is_empty()),
+                })
+                .filter(|p| plain_name(&p.name))
                 .collect(),
             release: release.is_some(),
             forbid: match release.and_then(|r| r.get("forbid")) {
@@ -148,6 +188,21 @@ impl Project {
             checkout,
             notes,
         }
+    }
+
+    /// Whether this is `old` with more devices or programs and nothing else. Their notes may have changed.
+    pub fn only_adds_to(&self, old: &Project) -> bool {
+        let same = Project {
+            devices: old.devices.clone(),
+            programs: old.programs.clone(),
+            ..self.clone()
+        };
+        let has_device = |d: &Device| self.devices.iter().any(|new| new.name == d.name);
+        let has_program = |p: &Program| {
+            let mut new = self.programs.iter();
+            new.any(|new| (&new.name, &new.command) == (&p.name, &p.command))
+        };
+        same == *old && old.devices.iter().all(has_device) && old.programs.iter().all(has_program)
     }
 
     pub fn results(&self) -> PathBuf {

@@ -3,6 +3,8 @@
 use crate::bash::simple_commands;
 use crate::project::{Project, Step};
 use crate::redact::Redactor;
+use std::path::{Path, PathBuf};
+use wave_factory::config::Program;
 
 /// Where a command of the config belongs on the board.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +24,10 @@ struct Known {
 pub struct Rules {
     pub red: Redactor,
     known: Vec<Known>,
+    /// The programs that the config names, in its order.
+    pub programs: Vec<Program>,
+    /// Folders in which the project makes programs itself, and those for passing files.
+    own: Vec<PathBuf>,
 }
 
 impl Rules {
@@ -34,7 +40,28 @@ impl Rules {
         ] {
             known.extend(steps.iter().filter_map(|s| known_step(s, place)));
         }
-        Rules { red, known }
+        let programs = p.programs.iter().map(|p| Program {
+            name: p.name.clone(),
+            note: p.note.clone(),
+            command: p.command.clone(),
+        });
+        let mut own = [&p.root, &p.checkout, &p.state, &p.worktrees]
+            .map(Clone::clone)
+            .to_vec();
+        own.extend(["/tmp", "/var/tmp", "/dev/shm"].map(PathBuf::from));
+        own.push(std::env::temp_dir());
+        Rules {
+            programs: programs.collect(),
+            red,
+            known,
+            own,
+        }
+    }
+
+    /// Whether a file is one of the project's own: in one of its folders, in a temporary one, or in a `target/`.
+    pub fn is_own(&self, file: &Path) -> bool {
+        self.own.iter().any(|folder| file.starts_with(folder))
+            || file.components().any(|part| part.as_os_str() == "target")
     }
 
     /// The configured step a simple command is. A quick check may have more words behind it; a gate step must be

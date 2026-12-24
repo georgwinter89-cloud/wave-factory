@@ -1,15 +1,17 @@
 //! The wave that has not started, and the one that is being built.
 
 use super::{Desk, Note, Now, Texts, mark};
+use crate::redact::Redactor;
 use serde::Serialize;
 use wave_factory::config::Size;
-use wave_factory::wavefile::{self, WaveFile};
+use wave_factory::wavefile::{self, LaneEntry, WaveFile};
 
 #[derive(Serialize)]
 pub struct Wave {
     name: String,
     file: String,
     mark: String,
+    goal: String,
     size: Size,
     lanes: Vec<Lane>,
     agents: Agents,
@@ -25,6 +27,21 @@ struct Lane {
     #[serde(rename = "in")]
     is_in: bool,
     spec: Vec<String>,
+    text: String,
+}
+
+impl Lane {
+    fn of(red: &Redactor, l: &LaneEntry) -> Lane {
+        let shown = |s: &String| red.redact(s);
+        Lane {
+            id: shown(&l.id),
+            title: shown(&l.title),
+            after: l.after.as_ref().map(shown),
+            is_in: !l.off,
+            spec: l.spec.iter().map(shown).collect(),
+            text: red.text(&l.text),
+        }
+    }
 }
 
 /// The least and the most agents that a wave of each size starts; null for a size that it cannot have.
@@ -38,7 +55,11 @@ struct Agents {
 #[derive(Serialize)]
 pub struct Building {
     wave: String,
+    file: String,
+    goal: String,
+    size: Size,
     points: Vec<String>,
+    lanes: Vec<Lane>,
 }
 
 /// Of the whole wave what the page can switch or shows beside a switch: a lane's long text may change without making a
@@ -65,19 +86,13 @@ pub fn wave(desk: &Desk, texts: &Texts, wrong: &mut Vec<String>) -> Option<(Wave
         Some([agents.least, agents.most])
     };
     let shown = |s: &String| desk.red.redact(s);
-    let lane = |l: &wavefile::LaneEntry| Lane {
-        id: shown(&l.id),
-        title: shown(&l.title),
-        after: l.after.as_ref().map(shown),
-        is_in: !l.off,
-        spec: l.spec.iter().map(shown).collect(),
-    };
     let wave = Wave {
         name: shown(&wave.wave),
         file: shown(&file),
         mark: wave_mark(&wave),
+        goal: desk.red.text(&wave.goal),
         size: looked.size,
-        lanes: wave.lanes.iter().map(lane).collect(),
+        lanes: wave.lanes.iter().map(|l| Lane::of(desk.red, l)).collect(),
         agents: Agents {
             small: agents(Size::Small),
             lean: agents(Size::Lean),
@@ -105,6 +120,10 @@ pub fn building(desk: &Desk, now: &Now, wrong: &mut Vec<String>) -> Option<Build
     }
     Some(Building {
         wave: desk.red.redact(&wave.wave),
+        file: desk.red.redact(&note.path()),
+        goal: desk.red.text(&wave.goal),
+        size: desk.computer.look(&wave).size,
         points,
+        lanes: wave.lanes.iter().map(|l| Lane::of(desk.red, l)).collect(),
     })
 }
