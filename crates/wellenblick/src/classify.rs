@@ -14,8 +14,8 @@ pub struct Call {
     pub kind: Kind,
     /// The main board part; empty for calls that talk to nothing (a tool search).
     pub target: String,
-    /// More parts the same call reads, writes or uses.
-    pub also: Vec<String>,
+    /// More parts the same call reads, writes or uses, each with what it does to that one.
+    pub also: Vec<(Kind, String)>,
     pub say: Say,
     pub detail: String,
     pub size: u64,

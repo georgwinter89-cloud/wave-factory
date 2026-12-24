@@ -60,15 +60,11 @@ fn folder(lane: String, path: PathBuf) -> Result<Folder, String> {
     cut |= more || new.len() > NEW;
     let mut files: Vec<Touched> = known.split(|b| *b == 0).filter_map(touched).collect();
     files.extend(new.iter().take(NEW).map(|p| Touched {
-        added: text_of(&path.join(p)).map(|(text, _)| text.lines().count() as u64),
+        added: text_of(&path, p).map(|(text, _)| text.lines().count() as u64),
         removed: Some(0),
         path: p.clone(),
     }));
-    let time = |f: &Touched| {
-        fs::symlink_metadata(path.join(&f.path))
-            .ok()
-            .and_then(|m| changed(&m))
-    };
+    let time = |f: &Touched| changed(&own(&path, &f.path)?);
     Ok(Folder {
         files: files
             .into_iter()
@@ -92,7 +88,7 @@ fn changed(m: &Metadata) -> Option<i64> {
 /// One file's change against the last commit.
 pub fn patch_in(f: &Folder, path: &OsStr) -> Option<Patch> {
     if f.new.iter().any(|p| p == path) {
-        let (text, cut) = text_of(&f.path.join(path))?;
+        let (text, cut) = text_of(&f.path, path)?;
         return Some((as_new(&path.to_string_lossy(), &text), cut));
     }
     let how = ["--literal-pathspecs", "diff", "HEAD", "--ignore-submodules"];
@@ -101,15 +97,27 @@ pub fn patch_in(f: &Folder, path: &OsStr) -> Option<Patch> {
     first_file(read_most(&f.path, &args, ONE).ok()?)
 }
 
-/// The beginning of a text file, and whether there is more. A link is not followed, because it can lead out of the
-/// project, and what is no file or no text has none.
-fn text_of(file: &Path) -> Option<Patch> {
-    let named = fs::symlink_metadata(file).ok().filter(Metadata::is_file)?;
-    let opened = File::open(file).ok()?;
+/// What a worktree itself has at a path. None behind a folder that is a link: it can lead out of the project, and git knows
+/// nothing of what lies there.
+fn own(folder: &Path, path: &OsStr) -> Option<Metadata> {
+    let real = folder.join(path).parent()?.canonicalize().ok()?;
+    let is_own = real == folder.canonicalize().ok()?.join(Path::new(path).parent()?);
+    is_own
+        .then(|| fs::symlink_metadata(folder.join(path)).ok())
+        .flatten()
+}
+
+/// A file of a worktree. No link is followed, and what is no file is not opened.
+pub fn opened(folder: &Path, path: &OsStr) -> Option<(File, Metadata)> {
+    let named = own(folder, path).filter(Metadata::is_file)?;
+    let opened = File::open(folder.join(path)).ok()?;
     let it = opened.metadata().ok()?;
-    if (it.dev(), it.ino()) != (named.dev(), named.ino()) {
-        return None;
-    }
+    ((it.dev(), it.ino()) == (named.dev(), named.ino())).then_some((opened, it))
+}
+
+/// The beginning of a text file, and whether there is more; what is no text has none.
+fn text_of(folder: &Path, path: &OsStr) -> Option<Patch> {
+    let (opened, _) = opened(folder, path)?;
     let mut bytes = Vec::new();
     opened.take(ONE as u64).read_to_end(&mut bytes).ok()?;
     if bytes.contains(&0) {

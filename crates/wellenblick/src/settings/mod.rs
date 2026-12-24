@@ -1,12 +1,12 @@
-//! The settings page: what holds on this computer and in this project, and the owner's changes to it. This is the only
-//! part of the program that writes.
+//! The settings page: what holds on this computer and in this project, and the owner's changes to it. Beside the
+//! switches of `notes` this is the only part of the program that writes.
 
 pub mod config;
 pub mod edit;
 pub mod file;
 mod save;
 
-pub use save::{Refusal, save};
+pub use save::{Refusal, Wrong, save};
 
 use crate::computer::{Computer, Defaults};
 use crate::redact::Redactor;
@@ -78,9 +78,10 @@ struct Seen {
     project: String,
 }
 
-fn mark(text: Result<Option<String>, String>) -> String {
+/// Some letters that stand for exactly this content.
+pub fn mark(content: impl Hash) -> String {
     let mut h = DefaultHasher::new();
-    text.hash(&mut h);
+    content.hash(&mut h);
     format!("{:016x}", h.finish())
 }
 

@@ -639,8 +639,8 @@ branch and worktrees.
 
 `wellenblick [--project DIR] [--port 8790] [--run wf_ID] [--lang en|de] [--claude-dir DIR]`, or
 `wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into
-the program. It only reads, but for the settings page and the entry with which the library remembers the project for that page. `--port 0` takes a free
-port; the address is the one line it prints. Exit 2: wrong use, a port in use, a `--project` or `--claude-dir` that is no
+the program. It writes in two places, the settings page and the switches of the project's notes, and the library remembers the
+project for the first of them. Everything else only reads. `--port 0` takes a free port; the address is the one line it prints. Exit 2: wrong use, a port in use, a `--project` or `--claude-dir` that is no
 folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`.
 
 - Finds the project, its state folder and its locks, and asks git, with the library of `wave-factory`, so that both always
@@ -676,12 +676,23 @@ folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`
 - Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself
   changed, and what a writer at work has not committed yet. A commit's trailer `Wave-Agent: <label>` names who made it;
   without one it is the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB, and
-  what git could not tell counts as cut too. A binary file and one that is taken for a file of secrets have no patch.
+  what git could not tell counts as cut too. A binary file and one that is taken for a file of secrets have no patch. Each
+  file has the time of its latest change.
+- A changed picture (PNG, JPEG, GIF, WebP, AVIF, BMP, SVG) is shown before and after, at most 20 MB of each. Its first bytes say what it is,
+  not its name. An SVG is searched for what is to stay hidden, so it has at most 1 MB, and all of one answer 2 MB; one that holds
+  something to hide is not sent, and every other with a policy under which it can run and load nothing. Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
   has a row of its own when its tests are only counted, or when it ended early once, by a crash or a kill: it is red then until
   a run that ends with exit code 0 tells of more tests than it did, or of as many without having been given arguments. A
   record of another format or a broken one is skipped and counted.
-- Documents are the banks' files and `SPEC.md` from the project's own checkout, at most 1 MB of each; the page says when the
+- A test's file is shown as the commit of its newest run has it, with git alone; nothing is built or run. The crate comes from the
+  manifests of that commit, the program from the manifest or from cargo's own places, the function from the modules that the
+  test's name goes through; rustdoc writes file and line into the name of a doc test. A test that a macro makes, or that is not
+  found, gives the program's own file without a line; where several places fit, each is shown, five at most. When the run had
+  uncommitted changes the page says so, and when its commit is gone the main branch answers. A name from the page only
+  chooses among the records.
+- Documents are the banks' files and the specification from the project's own checkout, at most 1 MB of each: `factory/SPEC.md`,
+  or the `SPEC.md` at the project's root when there is no such file; the page says when the
   rest is left out. The page names one by a key. No path from the page is opened: one that names a change is compared with
   those git gave.
 - This computer (3.5): the shared limit, what the projects use of it, who holds a slot and who waits, looked at every two
@@ -698,9 +709,22 @@ folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`
   be written, or one of the two or the list of known projects that cannot be read, it saves nothing and answers 403 with the
   reason. A project whose shown folder is also another's, because `forbid` hides both names, is protected and unprotected
   only by the command.
+- The switches change `factory/SPEC.md`, `factory/OPEN.md`, `factory/BUILD-RULES.md` and the file of the newest wave that has not
+  started (no branch, no gate, not merged), always those of the main checkout: a point fixed or open, with the owner's answer to
+  a question; a point for the next wave or for later; an answer to a point that waits for the owner; what the owner saw when
+  trying something; a rule in force or proposed; a lane in or out, with those that build on it; the wave's size. What needs
+  the owner's yes has no switch: the start of a wave, a merge, a release, a push.
+- A click is applied to the file as it is at that moment. The entry is found by a hash of its own text, so that a change elsewhere
+  in the file stays and does not refuse the click; an entry that was changed, or that is there twice, does (409). Right before
+  the file is replaced it must still say what was read, else the click is applied anew, five times at most. A rule that moves
+  changes two files, both or none. A link stays a link, the mode stays, and a link that leads out of the project is not followed.
+- A text of the owner that the secret scan or `forbid` knows is refused, because these files are committed. An entry with something
+  hidden can still be switched. The same refusals as for settings: another page or user, an agent, a file that cannot be written.
+- "Your changes" is what differs from the last commit in the values that a switch can change, each with its way back; nothing
+  is kept in Wellenblick, and the desk's commit empties it. Without a commit it is empty.
 - `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
-  tests, documents and a computer of its own. It reads no project and no transcripts; settings saved there change the demo
-  only.
+  tests, documents, notes with a wave that has not started, and a computer of its own. It reads no project and no transcripts;
+  what is saved or switched there changes the demo only, in memory.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
   events with a key and values; every visible word is in `web/lang/en.js` and `web/lang/de.js`; a test holds both to the
   same keys.

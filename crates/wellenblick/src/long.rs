@@ -32,6 +32,11 @@ impl Redactor {
         self.lines(s, Writing::Text, false)
     }
 
+    /// The text of a file that writes its values in this way.
+    pub fn source(&self, s: &str, writing: Writing) -> String {
+        self.lines(s, writing, false)
+    }
+
     /// A unified diff of a file that writes its values in this way. The sign before each line stays, and is no part of
     /// it: a pattern such as `^host` means the file's own line.
     pub fn patch(&self, s: &str, writing: Writing) -> String {

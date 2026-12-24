@@ -74,7 +74,8 @@ pub fn of_demo() -> Server {
         &ctx.rules,
         Vec::new(),
     );
-    let (ctx, wave) = (Arc::new(ctx), Box::new(demo::wave()));
+    let wave = Box::new(demo::wave(ctx.computer.clone()));
+    let ctx = Arc::new(ctx);
     serve(web::Stage::Demo { ctx, wave }, info)
 }
 

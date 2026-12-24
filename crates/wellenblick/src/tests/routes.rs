@@ -4,7 +4,7 @@
 use super::changes::commit;
 use super::server::{Server, of_demo, of_project};
 use super::testlog::record;
-use super::{Agent, CONFIG, Disk, RUN, agent, args, git};
+use super::{Agent, CONFIG, Disk, RUN, T0, agent, args, git};
 use crate::secrets::HIDDEN;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -86,7 +86,8 @@ fn a_whole_wave_tells_everything_and_hides_what_is_hidden() {
     let list = s.json(&format!("/api/changes?run={RUN}"));
     assert_eq!(
         list["files"],
-        json!([{ "path": NAMED, "added": 2, "removed": 0, "by": ["a0000001"], "open": false }])
+        json!([{ "path": NAMED, "added": 2, "removed": 0, "by": ["a0000001"], "open": false,
+            "time": T0 + 30_000 }])
     );
     let file = "src%2Fein%20Name%2Fgr%C3%B6%C3%9Fe.rs";
     for asked in [

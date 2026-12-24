@@ -79,6 +79,16 @@ impl Redactor {
         s
     }
 
+    /// Whether a text holds what the project forbids or the secret scan of `wave-factory` knows. That is what must not be
+    /// committed or shown as it is; [`Redactor::redact`] hides more, a word behind `key:` for example.
+    pub fn holds_hidden(&self, s: &str) -> bool {
+        let is_one = |line: &str| {
+            self.forbid.iter().any(|f| f.is_match(line))
+                || !self.scan.secrets(line, Writing::Text).is_empty()
+        };
+        s.lines().any(is_one)
+    }
+
     /// Paths as the page shows them: relative to the project, its worktrees or the home folder.
     pub fn short_path(&self, p: &str) -> String {
         let mut s = p.to_string();

@@ -175,7 +175,7 @@ fn a_file_that_changed_since_is_not_written_over() {
         json!({ "seen": { "machine": "", "project": "" } }),
     ] {
         let refused = p.post(body.to_string().as_bytes());
-        assert!(matches!(refused, Err(Refusal::Stale)), "{body}");
+        assert!(matches!(refused, Err(Refusal::Stale(_))), "{body}");
     }
     assert_eq!(p.c.files(), before);
 }

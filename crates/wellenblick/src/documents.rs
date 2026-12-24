@@ -1,14 +1,15 @@
 //! The project's knowledge files as the page reads them: a fixed list, so that no request can name another file.
 
 use crate::long;
+use crate::notes::Note;
 use crate::redact::Redactor;
 use crate::secrets;
 use crate::source::Source;
 use serde::Serialize;
 use serde_json::Value;
 use std::fs::{self, File};
-use std::io::Read;
-use std::path::Path;
+use std::io::{self, ErrorKind, Read};
+use std::path::{Path, PathBuf};
 
 /// The board's banks: the part's name on the board, and its file or folder. `web/layout.js` has the same list.
 pub const BANKS: [(&str, &str); 8] = [
@@ -52,6 +53,16 @@ pub fn file_of(key: &str, wave: &str) -> Option<String> {
     Some(bank.1.to_string())
 }
 
+/// The file that a key opens in this project: its specification is one the owner decides point by point, and an older
+/// project has only the text at its root.
+pub fn opened(src: &dyn Source, key: &str, wave: &str) -> Option<String> {
+    let points = Note::Spec.path();
+    if key == "spec" && src.document(&points).is_some() {
+        return Some(points);
+    }
+    file_of(key, wave)
+}
+
 pub fn read(red: &Redactor, src: &dyn Source, file: String) -> Document {
     let Some((bytes, changed)) = src.document(&file) else {
         return Document {
@@ -81,12 +92,30 @@ pub fn read(red: &Redactor, src: &dyn Source, file: String) -> Document {
     }
 }
 
-/// A file of the list below `root`. A link that leads out of the project, or to a file with secrets, is no document.
+/// The file behind a name below `root`, without links; None when there is none. A link may lead to another file of the
+/// project, but not out of it, and not to one with secrets.
+pub fn real(root: &Path, file: &str) -> Result<Option<PathBuf>, String> {
+    let failed = |e: io::Error| format!("cannot read it: {e}");
+    let real = match root.join(file).canonicalize() {
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Ok(None);
+        }
+        real => real.map_err(failed)?,
+    };
+    let root = root.canonicalize().map_err(failed)?;
+    let inside = real
+        .strip_prefix(&root)
+        .map_err(|_| "it is a link that leads out of the project")?;
+    if secrets::is_secret_file(&inside.to_string_lossy()) {
+        return Err("it is a link to a file with secrets".into());
+    }
+    Ok(Some(real))
+}
+
+/// A file of the list below `root`. What [`real`] refuses is no document.
 pub fn open(root: &Path, file: &str) -> Option<Text> {
-    let root = root.canonicalize().ok()?;
-    let real = root.join(file).canonicalize().ok()?;
-    let inside = real.strip_prefix(&root).ok()?;
-    if secrets::is_secret_file(&inside.to_string_lossy()) || !fs::metadata(&real).ok()?.is_file() {
+    let real = real(root, file).ok()??;
+    if !fs::metadata(&real).ok()?.is_file() {
         return None;
     }
     let mut bytes = Vec::new();

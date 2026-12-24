@@ -47,7 +47,10 @@ pub async fn guard(State(port): State<u16>, request: Request, next: Next) -> Res
         Some(status) => status.into_response(),
         None => next.run(request).await,
     };
-    response.headers_mut().extend(HEADERS);
+    for (name, value) in HEADERS {
+        // An answer may allow less than all others do.
+        response.headers_mut().entry(name).or_insert(value);
+    }
     response
 }
 

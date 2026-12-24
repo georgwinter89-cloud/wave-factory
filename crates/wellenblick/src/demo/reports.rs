@@ -1,6 +1,7 @@
 //! What the builders of the invented lanes report.
 
 use super::answers::work;
+use super::pictures;
 use super::story::{CL, HT, PA};
 use serde_json::{Value, json};
 
@@ -40,7 +41,7 @@ pub fn cl_report() -> Value {
 pub fn ht_report() -> Value {
     work(
         "A nested list is written inside its item. Quotes in a text are escaped, too.",
-        &[HT.file, "crates/inkwell-html/src/escape.rs"],
+        &[HT.file, "crates/inkwell-html/src/escape.rs", pictures::FILE],
         "cargo test -p inkwell-html",
         "29 before, 31 after",
         "71fd3c2",

@@ -1,7 +1,7 @@
 //! The knowledge files: a fixed list from the project's own checkout.
 
 use super::{Disk, RUN, agent};
-use crate::documents::{file_of, read};
+use crate::documents::{file_of, opened, read};
 use crate::secrets::HIDDEN;
 use crate::source::Files;
 use serde_json::{Value, json};
@@ -47,6 +47,22 @@ fn only_the_list_s_words_name_a_file() {
     }
     assert_eq!(file_of("wave", "../../x"), None);
     assert_eq!(file_of("wave", ""), None);
+}
+
+/// A project from before the switches has only the text at its root.
+#[test]
+fn the_specification_is_the_one_with_points_where_there_is_one() {
+    let d = disk();
+    let file = || {
+        let ctx = d.ctx();
+        let rd = ctx.runs().remove(0);
+        opened(&Files { ctx: &ctx, rd: &rd }, "spec", "002-search").unwrap()
+    };
+    assert_eq!(file(), "SPEC.md", "none is there");
+    d.write(&d.root().join("SPEC.md"), "# Spec\n");
+    assert_eq!(file(), "SPEC.md");
+    d.write(&d.root().join("factory/SPEC.md"), "# Points\n");
+    assert_eq!(file(), "factory/SPEC.md");
 }
 
 #[test]
