@@ -185,10 +185,13 @@ struct Found {
     is_beside: bool,
 }
 
-/// Whether whoever waits with this file will take its turn. One that has not signed yet has just come.
+/// Whether whoever waits with this file will take its turn. One that has not signed yet has just come. When the signer does
+/// not have the lock, it was killed, and somebody is about to remove the file; that one may have been paused over it.
 fn comes(turn: &Turn, file: &Path) -> bool {
-    locks::holder(file)
-        .is_none_or(|holder| !processes::is_paused(holder.pid) && !turn.is_left_behind(holder.pid))
+    locks::holder(file).is_none_or(|holder| {
+        let pid = holder.pid;
+        !processes::is_paused(pid) && locks::has_lock(pid, file) && !turn.is_left_behind(pid)
+    })
 }
 
 /// A place in the queue that others can see: the queue's own file belongs to the one that has its lock.
@@ -256,16 +259,20 @@ fn number_in(name: &str, begin: &str) -> Option<u64> {
 mod tests {
     use super::*;
 
+    fn task() -> Task {
+        Task {
+            project: "parser".into(),
+            root: "/home/alice/parser".into(),
+            what: "crate parser".into(),
+        }
+    }
+
     /// One that comes later waits, also when the queue's own lock is free for it and a slot as well.
     #[test]
     fn nobody_slips_in_before_one_that_came_earlier() {
         let dir = std::env::temp_dir().join(format!("wave-factory-queue-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let task = Task {
-            project: "parser".into(),
-            root: "/home/alice/parser".into(),
-            what: "crate parser".into(),
-        };
+        let task = task();
         let earlier = Waiter::new(&dir, &Holder::now("earlier", Some(task.clone()))).unwrap();
         let queue = Queue::new(dir.clone(), runtime::note_once);
         let later = std::thread::scope(|scope| {
@@ -278,5 +285,22 @@ mod tests {
         assert_eq!(line_in(&dir).unwrap().holding[0].who, "later");
         drop(later);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Whoever has the turn removes such a file, and may be paused at that very moment.
+    #[test]
+    fn the_place_of_a_killed_one_that_somebody_has_locked_holds_nobody_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut killed = std::process::Command::new("true").spawn().unwrap();
+        killed.wait().unwrap();
+        let mut place = Lock::wait(&dir.path().join("wait-1.lock")).unwrap();
+        let holder = Holder {
+            pid: killed.id(),
+            ..Holder::now("killed", None)
+        };
+        place.sign(&holder).unwrap();
+        let queue = Queue::new(dir.path().into(), runtime::note_once);
+        let slot = queue.take("later", &task(), |_| true).unwrap();
+        drop((slot, place));
     }
 }

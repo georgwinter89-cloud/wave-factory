@@ -331,7 +331,7 @@ fn holding(path: &Path) -> Vec<(u32, String)> {
 
 /// Whether that process has the file open and locked. One that only waits for the lock also has it open, so the
 /// kernel's own note about the descriptor decides.
-fn has_lock(pid: u32, path: &Path) -> bool {
+pub fn has_lock(pid: u32, path: &Path) -> bool {
     let Ok(path) = path.canonicalize() else {
         return false;
     };
