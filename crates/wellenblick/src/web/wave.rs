@@ -8,7 +8,7 @@ use crate::live::now_ms;
 use crate::report as reports;
 use crate::runs;
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
@@ -42,6 +42,35 @@ pub async fn changes(State(app): S, Query(q): Query<ChangesQ>) -> Response {
             return json(&wave.files(red));
         }
         json(&wave.patches(red, src, q.file.as_deref(), q.id.as_deref()))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+pub struct PictureQ {
+    run: String,
+    key: String,
+}
+
+/// A picture that a change gave the address of. A drawing can hold scripts: whoever opens the address by itself gets a page
+/// that may do nothing.
+const PICTURE_CSP: &str =
+    "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
+
+pub async fn picture(State(app): S, Query(q): Query<PictureQ>) -> Response {
+    on_run(app, q.run, move |ctx, src| {
+        let red = &ctx.rules.red;
+        let wave = Wave::read(&ctx.project, src, &runs::describe(red, src, now_ms()));
+        match wave.picture(red, src, &q.key) {
+            Some((kind, bytes)) => {
+                let headers = [
+                    (header::CONTENT_TYPE, kind),
+                    (header::CONTENT_SECURITY_POLICY, PICTURE_CSP),
+                ];
+                (headers, bytes).into_response()
+            }
+            None => StatusCode::NOT_FOUND.into_response(),
+        }
     })
     .await
 }

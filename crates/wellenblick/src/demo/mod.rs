@@ -8,13 +8,14 @@ mod commits;
 mod computer;
 mod documents;
 mod lanes;
+mod pictures;
 mod reports;
 mod story;
 mod tests;
 
 pub use computer::Invented;
 
-use crate::changes::{Commit, Commits, Folder, Patch};
+use crate::changes::{Blob, Commit, Commits, Folder, Patch, Side};
 use crate::documents::Text;
 use crate::gitlog::BranchLog;
 use crate::launch::Launch;
@@ -213,6 +214,14 @@ impl Source for Demo {
     }
 
     fn open_patch(&self, _: &Folder, _: &OsStr) -> Option<Patch> {
+        None
+    }
+
+    fn blob(&self, _: &Commit, side: Side, path: &OsStr, most: usize) -> Option<Blob> {
+        (path == pictures::FILE).then(|| pictures::blob(side, most))
+    }
+
+    fn open_blob(&self, _: &Folder, _: Side, _: &OsStr, _: usize) -> Option<Blob> {
         None
     }
 

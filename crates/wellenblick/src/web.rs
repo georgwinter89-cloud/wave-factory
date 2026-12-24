@@ -90,6 +90,7 @@ pub fn router(stage: Stage, info: Info, port: u16) -> Router {
         .route("/api/live", get(stream::live))
         .route("/api/report", get(wave::report))
         .route("/api/changes", get(wave::changes))
+        .route("/api/picture", get(wave::picture))
         .route("/api/tests", get(wave::tests))
         .route("/api/document", get(wave::document))
         .route("/api/settings", get(settings::read).post(settings::save))

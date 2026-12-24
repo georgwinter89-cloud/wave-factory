@@ -1,7 +1,7 @@
 //! Where a run's raw data comes from: files on disk or the invented wave of the demo. Everything after this point is
 //! the same for both.
 
-use crate::changes::{self, Commit, Commits, Folder, Patch};
+use crate::changes::{self, Blob, Commit, Commits, Folder, Patch, Side};
 use crate::discover::{self, RunDir};
 use crate::documents::{self, Text};
 use crate::gates;
@@ -48,6 +48,10 @@ pub trait Source {
     /// What these lanes' folders hold that is not committed yet.
     fn folders(&self, plan: &Plan, lanes: &[&str]) -> Vec<Folder>;
     fn open_patch(&self, folder: &Folder, path: &OsStr) -> Option<Patch>;
+    /// The first `most` bytes of a file as a commit has it, or as it was before; None where it is not there.
+    fn blob(&self, commit: &Commit, side: Side, path: &OsStr, most: usize) -> Option<Blob>;
+    /// The same for a file that is not committed yet.
+    fn open_blob(&self, folder: &Folder, side: Side, path: &OsStr, most: usize) -> Option<Blob>;
     /// One of the project's knowledge files, named from its folder on.
     fn document(&self, file: &str) -> Option<Text>;
 }
@@ -158,6 +162,14 @@ impl Source for Files<'_> {
 
     fn open_patch(&self, folder: &Folder, path: &OsStr) -> Option<Patch> {
         changes::patch_in(folder, path)
+    }
+
+    fn blob(&self, commit: &Commit, side: Side, path: &OsStr, most: usize) -> Option<Blob> {
+        changes::blob_of(&self.ctx.project.checkout, commit, side, path, most)
+    }
+
+    fn open_blob(&self, folder: &Folder, side: Side, path: &OsStr, most: usize) -> Option<Blob> {
+        changes::blob_in(folder, side, path, most)
     }
 
     fn document(&self, file: &str) -> Option<Text> {

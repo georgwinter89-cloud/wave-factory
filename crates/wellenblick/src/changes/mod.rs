@@ -3,12 +3,15 @@
 
 mod commits;
 mod folder;
+mod pictures;
 mod who;
 
 pub use commits::{Commit, Commits, commits, patch_of};
 pub use folder::{Folder, folders, patch_in};
+pub use pictures::{Blob, Side, blob_in, blob_of};
 pub use who::{Writer, writers};
 
+use self::pictures::{Picture, TooMany};
 use crate::long::{self, LONG};
 use crate::project::Project;
 use crate::redact::Redactor;
@@ -53,6 +56,8 @@ struct FileInfo {
     by: Vec<String>,
     /// Also changed and not committed yet.
     open: bool,
+    /// Its latest change (ms); nothing when nobody knows one.
+    time: Option<i64>,
 }
 
 #[derive(Serialize, Debug)]
@@ -71,6 +76,7 @@ struct ChangeInfo {
     path: String,
     patch: Option<String>,
     cut: bool,
+    picture: Option<Picture>,
 }
 
 /// Where a change can be read again.
@@ -194,6 +200,7 @@ impl Wave {
                 removed: None,
                 by: Vec::new(),
                 open: false,
+                time: None,
             });
             let add = |sum: &mut Option<u64>, n: Option<u64>| {
                 if let Some(n) = n {
@@ -203,6 +210,7 @@ impl Wave {
             add(&mut info.added, c.file.added);
             add(&mut info.removed, c.file.removed);
             info.open |= matches!(c.at, At::Folder(_));
+            info.time = info.time.max(c.time);
             info.by.extend(c.agent.filter(|a| !info.by.contains(a)));
         }
         FileList {
@@ -223,6 +231,7 @@ impl Wave {
             file.is_none_or(|f| c.path == f) && agent.is_none_or(|a| c.agent.as_deref() == Some(a))
         };
         let (mut out, mut size, mut cut) = (Vec::new(), 0, self.is_cut());
+        let mut drawn = 0;
         for c in self.changes(red).into_iter().filter(wanted) {
             if out.len() >= CHANGES || size >= ANSWER {
                 cut = true;
@@ -243,6 +252,10 @@ impl Wave {
                 }
                 None => (None, false),
             };
+            let picture = c.picture(red, src, &mut drawn).unwrap_or_else(|TooMany| {
+                cut = true;
+                None
+            });
             size += patch.as_ref().map_or(0, String::len);
             let (commit, subject) = match c.at {
                 At::Commit(commit) => (Some(red.line(&commit.short, 16)), &*commit.subject),
@@ -257,6 +270,7 @@ impl Wave {
                 path: c.path,
                 patch,
                 cut: short,
+                picture,
             });
         }
         ChangeList { changes: out, cut }

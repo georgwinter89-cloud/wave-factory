@@ -101,15 +101,17 @@ pub fn patch_in(f: &Folder, path: &OsStr) -> Option<Patch> {
     first_file(read_most(&f.path, &args, ONE).ok()?)
 }
 
-/// The beginning of a text file, and whether there is more. A link is not followed, because it can lead out of the
-/// project, and what is no file or no text has none.
-fn text_of(file: &Path) -> Option<Patch> {
+/// A file of a worktree. A link is not followed, because it can lead out of the project, and what is no file is not opened.
+pub fn opened(file: &Path) -> Option<(File, Metadata)> {
     let named = fs::symlink_metadata(file).ok().filter(Metadata::is_file)?;
     let opened = File::open(file).ok()?;
     let it = opened.metadata().ok()?;
-    if (it.dev(), it.ino()) != (named.dev(), named.ino()) {
-        return None;
-    }
+    ((it.dev(), it.ino()) == (named.dev(), named.ino())).then_some((opened, it))
+}
+
+/// The beginning of a text file, and whether there is more; what is no text has none.
+fn text_of(file: &Path) -> Option<Patch> {
+    let (opened, _) = opened(file)?;
     let mut bytes = Vec::new();
     opened.take(ONE as u64).read_to_end(&mut bytes).ok()?;
     if bytes.contains(&0) {

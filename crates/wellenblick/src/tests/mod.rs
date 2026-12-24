@@ -23,6 +23,7 @@ mod long;
 mod machine;
 mod page;
 mod peer;
+mod pictures;
 mod post;
 mod privacy;
 mod project;
