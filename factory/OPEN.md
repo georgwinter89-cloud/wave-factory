@@ -6,6 +6,13 @@ decide.
 
 ## For the next wave
 
+- Cards for a project's own programs, such as Blender (the owner's wish, for the next wave), since 2026-12-24. Today only
+  a `[[device]]` gets a card; such calls count as files (crates/wellenblick/src/shell.rs). Wellenblick notices an unknown
+  program that runs repeatedly, small shell commands aside; the desk enters it in `wave-factory.toml` with name and note when it
+  plans or accepts a wave, and tells the owner; the card with its wires appears without a restart and shows who uses the
+  program, how often it ran and what failed. The agents of the next wave are told of the program too.
+- The desk proposes what else would fit the project, since 2026-12-24: a checker of its own (`[[lens]]`), steps of the
+  quick checks and the gate, new areas. These change how work is done and checked, so each needs the owner's yes.
 - A click on the desk in Wellenblick shows "Not used in this time." although the desk works (reported by the owner), since
   2026-12-24: `showPanel` in crates/wellenblick/web/focus.js gives every part without a panel of its own to `station`, which
   counts only events that aim at the part, and the desk's events start there. It needs a panel with its last steps, as an
