@@ -18,12 +18,15 @@ function connect() {
   };
   on('snapshot', (s) => {
     listRun(s.run);
-    A.live = { run: s.run, agents: s.agents, events: s.events, locks: s.locks };
+    A.live = { run: s.run, agents: s.agents, events: s.events, locks: s.locks, noticed: s.noticed || [] };
     noteMachine(s.machine);
     setNotes(s.skipped, s.notes);
     buildLive();
     openWanted();
+    askProject();
   });
+  on('info', setProject);
+  on('noticed', setNoticed);
   on('machine', setMachine);
   on('events', liveEvents);
   on('agents', liveAgents);
@@ -34,17 +37,80 @@ function connect() {
     if (same && A.board) A.board.run = run;
     else buildLive();
   });
-  on('locks', (locks) => { A.live.locks = locks; if (A.board) A.board.heldLocks = locks; });
+  on('locks', setLocks);
   on('skipped', (n) => setNotes(n, A.notes));
   on('notes', (notes) => setNotes(A.skipped, notes));
   on('reload', () => again(300));
 }
 
-// The demo is a replay, but its computer is told live, as it would be of a real wave: that part of the stream alone.
+// The demo is a replay, but its computer and its locks are told live, as they would be of a real wave: those parts of the
+// stream alone.
 function connectDemo() {
   const es = new EventSource('/api/live');
-  es.addEventListener('snapshot', (m) => setMachine(JSON.parse(m.data).machine));
-  es.addEventListener('machine', (m) => setMachine(JSON.parse(m.data)));
+  const on = (name, act) => es.addEventListener(name, (m) => act(JSON.parse(m.data)));
+  on('snapshot', (s) => { setMachine(s.machine); setLocks(s.locks || []); });
+  on('machine', setMachine);
+  on('locks', setLocks);
+}
+
+// The locks as they are now; nothing where nobody knows them, as in a replay.
+const locksNow = () => (A.mode === 'live' || (A.info.demo && A.live.locks.length) ? A.live.locks : null);
+
+function setLocks(locks) {
+  A.live.locks = locks;
+  if (A.board) A.board.heldLocks = locksNow();
+}
+
+// The stream tells of wave-factory.toml only when it changes while the stream is open. An answer that something newer has
+// overtaken counts no more.
+async function askProject() {
+  const told = ++A.told;
+  const info = await getJson('/api/info');
+  if (info && told === A.told && A.mode === 'live') setProject(info);
+}
+
+function setProject(info) {
+  A.told++;
+  A.info = info;
+  A.live.noticed = A.live.noticed.filter((n) => !n.leaves);
+  showProject();
+  showNotes();
+  hallChanged();
+}
+
+function setNoticed(list) {
+  // Whatever leaves the list stands in the config now. When the page has not heard that yet, the card waits for it.
+  const all = [...list, ...(A.info.programs || [])].map((p) => WB.programKey(p.name));
+  const leaving = A.live.noticed.filter((n) => !all.includes(WB.programKey(n.name)));
+  A.live.noticed = [...list, ...leaving.map((n) => ({ ...n, leaves: true }))];
+  hallChanged();
+}
+
+// What the board is laid out of: the project, and each program that gets a card. A replay knows from its start what was
+// noticed later: a hall that moves while one watches is worse.
+function projectNow() {
+  const live = A.mode === 'live', { noticed, events } = live ? A.live : A.replay.data;
+  return WB.withPrograms(A.info, noticed, events, live ? A.order : []);
+}
+
+// The board is laid out anew only when a card or a station comes or goes. Else the cards take their new words where they are.
+function hallChanged() {
+  if (!A.board) return;
+  const { L } = A.board, info = projectNow();
+  const parts = (i) => JSON.stringify([i.gate_b, i.release, i.devices.map((d) => d.name), i.programs.map((p) => p.key)]);
+  if (parts(info) !== parts(L.info)) {
+    // The balls run on the traces of the old board.
+    A.balls.clear();
+    return buildLive();
+  }
+  L.info = info;
+  const holds = [...L.parts.values()].flatMap((p) => p.holds || []);
+  for (const { key, name, note, fresh } of info.programs) {
+    const card = L.parts.get('m:' + key) || holds.find((p) => p.key === key);
+    Object.assign(card, { name, note, fresh });
+  }
+  for (const d of info.devices) L.parts.get('m:dev-' + d.name).note = d.note;
+  showCrumbs();
 }
 
 // The computer as it is now. A replay of a real wave shows the past, of which nobody knows it.
@@ -98,14 +164,13 @@ function liveAgents(list) {
 }
 
 function buildLive() {
-  const old = A.board;
-  A.board = new WB.Board(A.live.agents, A.live.run, A.info, !!machineNow());
-  A.board.heldLocks = A.live.locks;
+  const old = A.board, info = projectNow();
+  A.order = info.programs.map((p) => p.key);
+  A.board = new WB.Board(A.live.agents, A.live.run, info, !!machineNow());
+  A.board.heldLocks = locksNow();
   for (const e of A.live.events) A.board.apply(e, false);
   A.board.t = Date.now();
-  // A new part must not throw the owner out of what they look at.
-  if (!old || A.focus.type === 'board' || !exists(A.focus)) setFocus({ type: 'board' });
-  else { WB.view.focus = A.focus.type === 'agent' ? A.board.L.slotOf.get(A.focus.id) : A.focus.id; showPanel(); }
+  keepFocus(old);
   showEmpty();
 }
 

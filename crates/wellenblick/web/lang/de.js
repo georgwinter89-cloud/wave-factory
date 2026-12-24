@@ -43,6 +43,7 @@ WB.words.de = {
   'region.loop': 'Die zweite Schleife: bessere Regeln',
 
   'bank.agents': 'Feste Regeln', 'bank.agents.about': 'Was jeder Agent zuerst liest: die Regeln, die Befehle und wie man berichtet.',
+  'bank.spec': 'Spezifikation', 'bank.spec.about': 'Wie das fertige Programm sein soll, Punkt für Punkt: fest oder offen, gebaut oder nicht.',
   'bank.decisions': 'Entscheidungen', 'bank.decisions.about': 'Was der Besitzer entschieden hat, mit Datum.',
   'bank.contracts': 'Absprachen', 'bank.contracts.about': 'Was sich die Bereiche des Projekts gegenseitig zusichern.',
   'bank.waves': 'Wellenpläne', 'bank.waves.about': 'Die geplanten Wellen: Ziel, Spuren und Aufträge.',
@@ -57,13 +58,17 @@ WB.words.de = {
   'machine.precheck': 'Vorprüfung', 'machine.precheck.sub': 'wave-factory precheck',
   'machine.web': 'Netz', 'machine.web.sub': 'Suche und Webseiten',
   'machine.files': 'Dateien', 'machine.files.sub': 'Lesen und Schreiben im Code',
+  'machine.apps': 'Weitere Programme', 'machine.apps.sub': 'die mit den wenigsten Läufen; ein Klick nennt sie',
   'machine.git': 'Git', 'machine.git.sub': 'Zweige · Commits · Arbeitsbäume',
   'machine.idle': 'ruht', 'machine.busy': '{n} im Einsatz: {who}',
   'machine.built': 'fertig {ok} · Fehler {bad}', 'machine.green': 'grün {n}', 'machine.red': 'rot {n}',
+  'program.new': 'neu', 'program.counts': '{n}× gelaufen · {bad}× gescheitert',
+  'program.fresh': 'In dieser Welle aufgefallen. Der Leitstand trägt es beim nächsten Planen oder Übernehmen in die wave-factory.toml ein.',
   'machine.runs': 'Läufe {n}', 'machine.commits': 'Commits {n}',
 
   'lock.gate': 'Tor', 'lock.free': 'frei', 'lock.held': 'belegt', 'lock.unknown': 'unbekannt', 'lock.held_by': 'belegt: {who}',
-  'lock.more': 'und {n} weitere',
+  'lock.more': 'und {n} weitere', 'lock.by': 'belegt von', 'lock.none': 'Noch sind keine Schlösser bekannt.',
+  'lock.replay': 'Welche Schlösser in dieser Welle belegt waren, hat niemand aufgeschrieben. Die von jetzt zeigt die Live-Ansicht.',
 
   'station.g.A': 'Tor Teil A', 'station.g.A.sub': 'schnelle Tests',
   'station.g.B': 'Tor Teil B', 'station.g.B.sub': 'langsame Tests, nur der Leitstand',
@@ -101,7 +106,7 @@ WB.words.de = {
 
   // What events are.
   'kind.build': 'Bauen', 'kind.test': 'Testen', 'kind.precheck': 'Vorprüfung', 'kind.device': 'Testgerät',
-  'kind.git': 'Git', 'kind.web': 'Netz', 'kind.read': 'Lesen', 'kind.write': 'Schreiben', 'kind.msg': 'Auftrag, Bericht',
+  'kind.app': 'Programm', 'kind.git': 'Git', 'kind.web': 'Netz', 'kind.read': 'Lesen', 'kind.write': 'Schreiben', 'kind.msg': 'Auftrag, Bericht',
   'kind.wait': 'Warten',
   'legend.title': 'Legende', 'legend.bad': 'Gescheitert', 'legend.light': 'Lämpchen: {state}',
   'legend.about': 'Jede Kugel ist ein echtes Ereignis: Ein Agent schickt einen Bau an den Compiler, liest eine Wissensdatei, macht einen Commit. Je größer die Kugel, desto mehr Daten. Leiterbahnen leuchten auf, sobald sie das erste Mal benutzt werden.',
@@ -114,6 +119,7 @@ WB.words.de = {
   'panel.began': 'Beginn', 'panel.state': 'Zustand', 'panel.size': 'Größe', 'panel.agents': 'Agenten', 'panel.lanes': 'Spuren',
   'panel.agent_counts': '{active} aktiv · {done} fertig · {lost} abgebrochen',
   'panel.model': 'Modell', 'panel.time': 'Dauer', 'panel.calls': 'Aufrufe', 'panel.phase': 'Abschnitt', 'panel.files': 'Dateien',
+  'panel.last_step': 'Zuletzt aktiv', 'panel.users': 'Benutzt von', 'panel.runs': 'Läufe', 'panel.programs': 'Programme',
   'panel.steps': 'Ablauf', 'panel.nothing_yet': 'Noch nichts.',
   'panel.steps_earlier': 'In der Wiedergabe des früheren Laufs.', 'panel.now': 'Gerade', 'panel.jobs': 'Aufträge',
   'panel.errors': 'Gescheitert', 'panel.tests': 'Tests', 'panel.last': 'Zuletzt', 'panel.counts': '{pass} grün, {fail} rot',
@@ -244,7 +250,7 @@ WB.words.de = {
   'tests.file.changes': 'Änderungen an dieser Datei', 'tests.file.cut': 'Die Datei ist länger, der Rest fehlt hier.',
 
   // The project's documents.
-  'docs.title': 'Projektwissen', 'docs.spec': 'Spezifikation', 'docs.last_changed': 'geändert {t}', 'docs.changed': 'geändert',
+  'docs.title': 'Projektwissen', 'docs.last_changed': 'geändert {t}', 'docs.changed': 'geändert',
   'docs.new': 'neu in dieser Welle', 'docs.missing': '{file} gibt es in diesem Projekt nicht.',
   'docs.more_columns': '{n} weitere Spalten fehlen hier.', 'docs.more_columns.one': 'Eine weitere Spalte fehlt hier.',
   'docs.cut': 'Das Dokument ist länger, der Rest fehlt hier.',

@@ -6,18 +6,47 @@ WB.W = 2200;
 
 // The project's knowledge: [key, file]. What each is for is in the language files.
 WB.BANKS = [
-  ['agents', 'AGENTS.md'], ['decisions', 'factory/DECISIONS.md'], ['contracts', 'factory/CONTRACTS.md'],
-  ['waves', 'factory/waves/'], ['open', 'factory/OPEN.md'], ['reds', 'factory/KNOWN-REDS.md'],
-  ['rules', 'factory/BUILD-RULES.md'], ['upkeep', 'factory/UPKEEP.md'],
+  ['agents', 'AGENTS.md'], ['spec', 'factory/SPEC.md'], ['decisions', 'factory/DECISIONS.md'],
+  ['contracts', 'factory/CONTRACTS.md'], ['waves', 'factory/waves/'], ['open', 'factory/OPEN.md'],
+  ['reds', 'factory/KNOWN-REDS.md'], ['rules', 'factory/BUILD-RULES.md'], ['upkeep', 'factory/UPKEEP.md'],
 ];
 
-// The machines and their heights at rest; the project's devices come after the quick checks.
+// A program is the same however its name is written: the config may say FFmpeg where the commands say ffmpeg.
+WB.programKey = (name) => 'app-' + name.toLowerCase();
+// What an event is aimed at, as the parts and the machines are called.
+WB.targetKey = (target) => (target.startsWith('m:app-') ? target.toLowerCase() : target);
+
+// The project with every program that gets a card: those its config names, in its order, then those `noticed` in this wave.
+// Where both know one, the config's words count. `uses` is how often each ran by then. A page that is already open hands in
+// the `order` of its cards, which stays.
+WB.withPrograms = function (info, noticed, events, order = []) {
+  const all = new Map(), uses = new Map();
+  const add = (p, fresh) => {
+    const key = WB.programKey(p.name);
+    if (!all.has(key)) all.set(key, { key, name: p.name, note: p.note || '', fresh });
+  };
+  for (const p of info.programs || []) add(p, false);
+  for (const p of noticed || []) add(p, true);
+  for (const e of events) {
+    if (e.kind !== 'app' || e.dir !== 'out') continue;
+    const key = WB.targetKey(e.target).slice(2);
+    uses.set(key, (uses.get(key) || 0) + 1);
+  }
+  const place = (p) => (order.includes(p.key) ? order.indexOf(p.key) : order.length);
+  const programs = [...all.values()].sort((a, b) => place(a) - place(b));
+  return { ...info, programs: programs.map((p) => ({ ...p, uses: uses.get(p.key) || 0 })) };
+};
+
+// The machines and their heights at rest; the project's devices and programs come after the quick checks.
 WB.machines = (info) => [
   { key: 'compiler', h: 150 }, { key: 'tests', h: 120 }, { key: 'precheck', h: 84 },
   ...info.devices.map((d) => ({ key: 'dev-' + d.name, h: 72, name: d.name, note: d.note })),
+  ...(info.programs || []).map((p) => ({ ...p, h: 72, program: true })),
   { key: 'web', h: 70 }, { key: 'files', h: 84 }, { key: 'git', h: 92 },
 ];
 
+// A machine drawn smaller than this cannot be read.
+const SMALLEST = 0.5;
 const RACKS_X = 300, RACKS_W = 1400, RACKS_Y = 330, GAP = 16;
 
 WB.layout = function (agents, run, info, computer) {
@@ -71,18 +100,40 @@ function heights(L) {
 }
 
 function machineHall(L, add) {
-  const list = WB.machines(L.info);
+  const all = WB.machines(L.info);
   const gap = 12, x = 1790, top = RACKS_Y, bottom = L.y.gate + (L.integrator ? 242 : 330);
-  const rest = list.reduce((sum, m) => sum + m.h, 0);
-  const k = WB.clamp((bottom - top - gap * (list.length - 1)) / rest, 0.5, 1.15);
+  const scale = (list) => (bottom - top - gap * (list.length - 1)) / list.reduce((sum, m) => sum + m.h, 0);
+  const list = gatherPrograms(all, (cards) => scale(cards) >= SMALLEST);
+  const k = WB.clamp(scale(list), SMALLEST, 1.15);
   let y = top;
-  L.machines = list.map((m) => m.key);
+  // Every machine is counted for itself, also a program that has no card of its own.
+  L.machines = all.map((m) => m.key);
+  L.cards = list.length;
+  L.gathered = new Set();
   list.forEach((m, idx) => {
     const own = m.name ? { name: m.name, note: m.note } : { word: 'machine.' + m.key };
+    if (m.program) Object.assign(own, { program: true, fresh: m.fresh });
+    if (m.holds) own.holds = m.holds;
+    for (const p of m.holds || []) L.gathered.add(p.key);
     add({ id: 'm:' + m.key, type: 'machine', key: m.key, idx, x, y, w: 380, h: m.h * k, k, ...own });
     y += m.h * k + gap;
   });
   L.y.hallEnd = y - gap;
+}
+
+// Where even half their height is too much for all machines, the programs that ran least share one card, as few of them as
+// it takes.
+function gatherPrograms(all, fits) {
+  const programs = all.filter((m) => m.program);
+  if (fits(all) || programs.length < 2) return all;
+  const byUse = programs.slice().sort((a, b) => b.uses - a.uses), last = programs[programs.length - 1];
+  const cards = (own) => {
+    const holds = programs.filter((p) => byUse.indexOf(p) >= own);
+    return all.flatMap((m) => [...(holds.includes(m) ? [] : [m]), ...(m === last ? [{ key: 'apps', h: 72, holds }] : [])]);
+  };
+  let own = programs.length - 2;
+  while (own > 0 && !fits(cards(own))) own--;
+  return cards(own);
 }
 
 function laneRacks(L, add, agents, run) {

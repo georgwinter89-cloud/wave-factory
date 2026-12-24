@@ -15,6 +15,7 @@ const FAMILIES = {
   'lens.': ['correctness', 'safety', 'tests', 'upkeep', 'all', 'wiring', 'integration', 'post'],
   'state.': Object.keys(WB.STATES),
   'lock.': ['held', 'free', 'unknown'],
+  'machine.': ['apps', 'apps.sub'],
   'kind.': Object.keys(WB.KINDS).filter((k) => k !== 'other'),
   'severity.': ['high', 'medium', 'low'],
   'verdict.': ['fixed', 'rejected', 'later', 'none'],

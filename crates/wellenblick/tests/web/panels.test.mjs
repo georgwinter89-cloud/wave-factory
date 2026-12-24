@@ -1,0 +1,133 @@
+// The panels of the parts that are no machine and no agent: the desk, the locks, the wave script, and those around the desk.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { settle } from './browser.mjs'
+import { canvas, load, project, wave } from './common.mjs'
+import { serve } from './served.mjs'
+
+const say = (key, args = {}) => ({ key, args })
+const step = (i, over) => ({ t: 1000 + i * 100, who: 'desk', kind: 'git', dir: 'out', target: 'm:git', say: say('act.commits'), detail: 'git commit', size: 5, call: 'c' + i, ...over })
+const DESK = [
+  step(1), step(1, { t: 1150, dir: 'back', ok: false, detail: 'nothing to commit' }),
+  step(5, { kind: 'read', target: 'b:open', say: say('act.reads', { file: 'OPEN.md' }), detail: 'factory/OPEN.md' }),
+  step(9, { kind: 'msg', target: 'owner', say: say('act.asks_owner'), detail: '' }),
+]
+const focus = (p, id) => { p.get(`setFocus({ type: 'part', id: '${id}' })`); return p.text('panel') }
+const replay = (events, options = {}) => {
+  const { run, agents } = wave({ size: 'small', lanes: 1 })
+  return serve({ ...options, say: { '/api/replay': () => ({ run, agents, events, from: 1000, to: 5000, skipped: 0, notes: [] }) } })
+}
+
+test('the desk’s panel tells what it does, how many steps it took, and the last ones, the newest first', async () => {
+  const p = await replay(DESK)
+  p.get('seek(1950)')
+  const said = focus(p, 'desk')
+  assert.match(said, /Nowasks the owner/)
+  assert.match(said, /Tool calls3/)
+  assert.ok(said.indexOf('asks the owner', 60) < said.indexOf('reads OPEN.md') && said.indexOf('reads OPEN.md') < said.indexOf('nothing to commit'), said)
+  assert.doesNotMatch(said, /Not used/)
+  // A replay knows only what was until then.
+  p.get('seek(1120)')
+  const early = p.text('panel')
+  assert.match(early, /Tool calls1/)
+  assert.doesNotMatch(early, /nothing to commit|OPEN|asks/)
+  p.get('seek(1000)')
+  assert.match(p.text('panel'), /Nowwaiting for the owner or the waveLast active–Tool calls0.*Nothing yet/)
+})
+
+test('a desk that has done nothing for a while waits, in its panel as on the board', async () => {
+  const p = await serve({ live: true })
+  const now = Date.now()
+  p.streams[0].say('events', [step(1, { t: now - 6 * 60000 })])
+  p.frames(1)
+  assert.match(focus(p, 'desk'), /Nowwaiting for the owner.*Last active\d.*Tool calls1/)
+  p.streams[0].say('events', [step(2, { t: now, kind: 'read', target: 'b:open', say: say('act.reads', { file: 'OPEN.md' }) })])
+  assert.match(focus(p, 'desk'), /Nowreads OPEN\.md/)
+  const drawn = () => { const c = canvas(); p.get('WB').drawDesk(c.ctx, p.get("A.board.L.parts.get('desk')"), p.get('A.board'), 0); return c.texts.map((x) => x.t) }
+  assert.ok(drawn().includes('reads OPEN.md'))
+})
+
+test('nothing that the board shows as used is said not to be used', async () => {
+  const task = { who: 'a0', dir: 'back', kind: 'msg', target: 'script', say: say('act.item'), call: 'prompt' }
+  const p = await replay([
+    ...DESK, step(10, { kind: 'msg', target: 'helper', say: say('act.starts_helper', { what: 'a look' }) }), step(11, task),
+    step(12, { dir: 'back', kind: 'msg', target: 'owner', say: say('act.owner_writes'), call: 'prompt' }),
+  ])
+  p.get('seek(5000)')
+  for (const lang of ['en', 'de']) {
+    p.$('lang-' + lang).onclick()
+    for (const id of ['desk', 'owner', 'quest', 'helper', 'script']) {
+      const said = focus(p, id)
+      assert.ok(!said.includes(p.get("WB.t('panel.unused')")), `${id}: ${said}`)
+    }
+  }
+  // Every part that lights up on the board has something to say for it.
+  const lit = p.get('[...A.board.stations].filter(([, s]) => s.t).map(([id, s]) => [id, !!s.say])')
+  assert.ok(lit.length >= 4)
+  for (const [id, says] of lit) assert.ok(says, id)
+})
+
+test('the wave script tells of its wave, and what is not used still says so', async () => {
+  const p = await replay([])
+  p.get('seek(1001)')
+  p.frames(1, 500)
+  const said = focus(p, 'script')
+  assert.match(said, /Wave001-listsPhaseBuild/)
+  assert.doesNotMatch(said, /Not used/)
+  assert.match(focus(p, 'helper'), /Not used in this time/)
+})
+
+const lock = (id, state, over) => ({ id, state, who: '', since: null, ...over })
+
+test('the locks’ panel lists every lock, who holds it and since when, and leads to that agent', async () => {
+  const p = await serve({ live: true })
+  assert.match(focus(p, 'locks'), /No locks are known yet/)
+  p.streams[0].say('locks', [
+    lock('gate', 'held', { who: 'gate a', since: 3600000 }), lock('dev-pi', 'held', { who: 'build' }), lock('dev-board', 'held'),
+    lock('dev-phone', 'unknown'), lock('dev-watch', 'free'),
+  ])
+  const said = focus(p, 'locks')
+  assert.match(said, /Gate · held by Gate part Asince \d\d:00:00/)
+  assert.match(said, /pi · held by Builder PAboard · held/)
+  assert.match(said, /board · heldphone · unknownwatch · free/, 'nobody is made up for a lock that names nobody')
+  assert.equal([...said.matchAll(/since/g)].length, 1)
+  await p.click(p.find(p.$('panel'), { text: 'Builder PA' }))
+  assert.deepEqual([p.get('A.focus.type'), p.get('A.focus.id')], ['agent', 'a0'])
+})
+
+test('a server from before tells no time, and the panel shows who holds a lock all the same', async () => {
+  const p = await serve({ live: true })
+  p.streams[0].say('locks', [{ id: 'gate', state: 'held', who: 'desk' }])
+  assert.match(focus(p, 'locks'), /Gate · held by Desk$/)
+})
+
+test('in a replay nobody knows the locks of that time, and those of today are not shown', async () => {
+  const p = await serve({ live: true })
+  p.streams[0].say('locks', [lock('gate', 'held', { who: 'desk' })])
+  p.$('mode-replay').onclick()
+  await settle()
+  await settle()
+  const said = focus(p, 'locks')
+  assert.match(said, /Nobody wrote down which locks were held/)
+  assert.doesNotMatch(said, /held by/)
+})
+
+test('the invented wave of the demo has locks of its own, when its server tells them', async () => {
+  const p = await serve({ demo: true, hash: '' })
+  assert.match(focus(p, 'locks'), /Nobody wrote down/)
+  p.streams[0].say('snapshot', { machine: null, locks: [lock('dev-device0', 'held', { who: 'build', since: 2000 })] })
+  assert.match(focus(p, 'locks'), /device0 · held by Builder PAsince/)
+  p.get('seek(A.replay.data.from)')
+  p.get('A.replay.t = 9e9; seek(1000)')
+  assert.match(focus(p, 'locks'), /device0 · held by/, 'also after the wave began again')
+})
+
+test('the specification is a bank of the board: it counts, and opens the document', async () => {
+  const p = await serve({ live: true })
+  p.streams[0].say('events', [step(1, { who: 'a0', kind: 'read', dir: 'back', target: 'b:spec', say: say('act.reads', { file: 'SPEC.md' }) })])
+  assert.match(focus(p, 'b:spec'), /^Specificationfactory\/SPEC\.md.*Read1Written0/)
+  await p.click(p.find(p.$('panel'), { text: 'Open' }))
+  assert.deepEqual([p.get('A.open.view'), p.get('A.open.key')], ['doc', 'spec'])
+  const WB = load(), { run, agents } = wave({ size: 'small', lanes: 1 })
+  assert.ok(new WB.Board(agents, run, project()).banks.spec)
+})

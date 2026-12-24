@@ -8,7 +8,7 @@ const DOCS = ['agents', 'spec', 'decisions', 'contracts', 'wave', 'open', 'try',
 // The bank `waves` is a folder; what it opens is this wave's plan.
 WB.docOf = (bank) => (bank === 'waves' ? 'wave' : bank);
 const bankOf = (doc) => ({ wave: 'waves', try: 'open' }[doc] || doc);
-const docTitle = (doc) => WB.t({ spec: 'docs.spec', try: 'docs.try' }[doc] || 'bank.' + bankOf(doc));
+const docTitle = (doc) => WB.t(doc === 'try' ? 'docs.try' : 'bank.' + bankOf(doc));
 function docFile(doc, run) {
   if (switchesOf(doc)) return NOTES[doc].file();
   // The server shows factory/SPEC.md as soon as there is one, with or without a point; else the project's own.
@@ -173,14 +173,15 @@ VIEWS.doc = {
     });
     toTop(main, switches ? [doc, N.filter] : [doc]);
     const readers = [...((A.board && A.board.banks[bankOf(doc)]) || { readers: [] }).readers];
-    WB.fill(side, [files.rev, some && some.rev, doc, readers, notes, !!run], () => [
+    // The board counts who reads what lies in its banks. A project from before has its specification at another place.
+    const counted = doc !== 'spec' || file === 'factory/SPEC.md';
+    WB.fill(side, [files.rev, some && some.rev, doc, counted, readers, notes, !!run], () => [
       ...(switches ? ownChanges() : []),
       ...(run ? [title('docs.who_changed'),
         ...(files.status !== 200 ? [noAnswer('view:files', files)]
           : !some ? [WB.dim(WB.t('docs.nobody'))]
             : some.status !== 200 ? [noAnswer('view:patches', some)] : changeCards(some.data, false)),
-        // The board counts who reads what lies in its banks; of other files nobody knows.
-        ...(doc === 'spec' ? [] : [title('docs.who_read'), readers.length
+        ...(!counted ? [] : [title('docs.who_read'), readers.length
           ? WB.el('div', { class: 'people' }, ...readers.map((id) => WB.person(WB.who(A.board, id)))) : WB.dim(WB.t('docs.nobody'))])] : []),
     ]);
     toTop(side, doc);

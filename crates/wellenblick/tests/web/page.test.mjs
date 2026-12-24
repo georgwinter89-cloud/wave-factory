@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { open, settle } from './browser.mjs'
-import { computer, fixture, project, scripts, wave } from './common.mjs'
+import { computer, demoProject, fixture, project, read, scripts, wave } from './common.mjs'
 
 const demo = fixture('demo.json')
 const events = (n, to = 5000) => Array.from({ length: n }, (_, i) => ({
@@ -27,11 +27,14 @@ function server({ info = {}, replay } = {}) {
     return url.startsWith('/api/agent') ? [] : undefined
   }
 }
+// With one program more, so that there is a panel for one even when the demo runs none.
+const demoInfo = demoProject(demo)
+demoInfo.programs.push({ name: 'Blender', note: 'draws pictures' })
 const demoServer = (url) => {
   if (url.startsWith('/api/replay')) return demo
   // Asked for when a finished agent's panel is opened.
   if (url.startsWith('/api/report')) return { kind: 'map', earlier: false, data: { map: 'The lists begin in lists.rs.' }, findings_for: null }
-  return { '/api/info': { ...project(), demo: true, devices: [{ name: 'pi', note: '' }] }, '/api/runs': [demo.run] }[url]
+  return { '/api/info': { ...project(), ...demoInfo, demo: true }, '/api/runs': [demo.run] }[url]
 }
 const notes = (p) => p.$('notes').children.map((n) => n.textContent)
 const applied = (p) => p.get('A.replay.next')
@@ -40,6 +43,11 @@ test('index.html loads every script there is', async () => {
   const p = await open(demoServer)
   assert.deepEqual([...p.scripts].filter((s) => !s.includes('/')).sort(), [...scripts].sort())
   assert.deepEqual(p.scripts.filter((s) => s.includes('/')), ['lang/en.js', 'lang/en-notes.js', 'lang/de.js', 'lang/de-notes.js'])
+})
+
+test('no two scripts have a function of the same name: the later one would take the place of the other', () => {
+  const names = scripts.flatMap((s) => [...read(s).matchAll(/^(?:async )?(?:function|const|let|class) (\w+)/gm)].map((m) => m[1]))
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [])
 })
 
 test('the demo plays by itself, and begins again after its end', async () => {

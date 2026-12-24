@@ -4,7 +4,7 @@ const WB = {};
 
 // What an event is decides its colour.
 WB.KINDS = {
-  build: '#ff9d3a', test: '#3dffa8', precheck: '#b18cff', device: '#ff5a8a', git: '#ffd84a', web: '#4ab8ff',
+  build: '#ff9d3a', test: '#3dffa8', precheck: '#b18cff', device: '#ff5a8a', app: '#b8f04a', git: '#ffd84a', web: '#4ab8ff',
   read: '#7fe3ff', write: '#ff7ad9', msg: '#ffffff', wait: '#8a9bb0', other: '#c0c8d0',
 };
 WB.kindColor = (k) => WB.KINDS[k] || WB.KINDS.other;

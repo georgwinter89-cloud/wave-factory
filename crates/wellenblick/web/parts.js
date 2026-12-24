@@ -44,11 +44,11 @@ WB.drawDesk = function (ctx, p, board, now) {
   WB.shine(ctx, p.cx, p.cy, 190, '#4dffb0', 0.08 + 0.2 * lit);
   WB.text(ctx, WB.caps(WB.label(p)), p.x + 22, p.y + 24, 18, '#fff', { bold: true, max: p.w - 60 });
   WB.text(ctx, WB.sub(p), p.x + 22, p.y + 44, 11, WB.SILK, { max: p.w - 40 });
-  const busy = board.deskNow && board.t - board.deskT < 5 * 60 * 1000;
+  const busy = board.deskWorks(), { last, now: does } = board.desk;
   WB.led(ctx, p.x + p.w - 22, p.y + 22, 6, busy ? '#4dffb0' : '#5fb8ff', busy ? 0.6 + 0.4 * Math.sin(now / 200) : 0.4);
-  const line = busy ? WB.say(board.deskNow) : WB.t('desk.waits');
+  const line = busy ? WB.say(does.say) : WB.t('desk.waits');
   WB.text(ctx, line, p.x + 22, p.y + 78, 12.5, busy ? '#bfffe0' : WB.SILK, { max: p.w - 40 });
-  if (board.deskT) WB.text(ctx, WB.t('time.last', { t: WB.clock(board.deskT) }), p.x + 22, p.y + 100, 10.5, WB.SILK);
+  if (last) WB.text(ctx, WB.t('time.last', { t: WB.clock(last.t) }), p.x + 22, p.y + 100, 10.5, WB.SILK);
 };
 
 WB.drawLocks = function (ctx, p, board) {
@@ -61,21 +61,22 @@ WB.drawLocks = function (ctx, p, board) {
   const [k, top, pitch] = locks.length > 2 ? [1, 38, 25] : [1.3, 48, 42];
   locks.slice(0, room).forEach((l, i) => {
     const y = p.y + top + i * pitch;
-    const name = l.id === 'gate' ? WB.t('lock.gate') : l.id.slice(4);
     const held = l.state === 'held';
     const state = held && l.who ? WB.t('lock.held_by', { who: l.who }) : WB.t('lock.' + l.state);
     WB.padlock(ctx, p.x + 18, y, l.state);
-    WB.text(ctx, name, p.x + 34, y - 4 * k, 11 * k, held ? '#ffd0d6' : '#cfe8dc', { max: p.w - 40 });
+    WB.text(ctx, WB.lockName(l), p.x + 34, y - 4 * k, 11 * k, held ? '#ffd0d6' : '#cfe8dc', { max: p.w - 40 });
     WB.text(ctx, state, p.x + 34, y + 8 * k, 9.5 * k, LOCK_COLOR[l.state], { max: p.w - 40 });
   });
   if (locks.length > room) WB.text(ctx, WB.t('lock.more', { n: locks.length - room }), p.x + 34, p.y + 113, 9.5, WB.SILK);
 };
 
 const LOCK_COLOR = { held: '#ff8a9a', unknown: '#ffcf8a', free: WB.SILK };
-const PADLOCK = { held: '#ff5a6e', unknown: '#8a9bb0', free: '#4dffb0', kept: '#4dffb0' };
+// The gate's lock, else a device's: `dev-<name>`.
+WB.lockName = (l) => (l.id === 'gate' ? WB.t('lock.gate') : l.id.slice(4));
+WB.PADLOCK = { held: '#ff5a6e', unknown: '#8a9bb0', free: '#4dffb0', kept: '#4dffb0' };
 
 WB.padlock = function (ctx, x, y, state) {
-  const c = PADLOCK[state], closed = state !== 'free';
+  const c = WB.PADLOCK[state], closed = state !== 'free';
   ctx.strokeStyle = c;
   ctx.lineWidth = 2;
   ctx.beginPath();

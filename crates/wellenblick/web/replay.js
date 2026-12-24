@@ -50,12 +50,13 @@ function phaseButtons() {
 }
 
 function rebuildReplay() {
-  const d = A.replay.data;
-  A.board = new WB.Board(d.agents, d.run, A.info, !!machineNow());
+  const d = A.replay.data, old = A.board;
+  A.board = new WB.Board(d.agents, d.run, projectNow(), !!machineNow());
+  A.board.heldLocks = locksNow();
   A.board.t = d.from;
   A.replay.next = 0;
   A.balls.clear();
-  if (A.focus.type === 'board' || !exists(A.focus)) setFocus({ type: 'board' });
+  keepFocus(old);
 }
 
 // Applies every event up to the play head; `each` gets the balls when they should run.

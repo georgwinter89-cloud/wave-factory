@@ -1,7 +1,7 @@
 // Draws every part onto a canvas that only writes down what it is told.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canvas, computer, fixture, load, project, wave } from './common.mjs'
+import { canvas, computer, demoProject, fixture, load, project, wave } from './common.mjs'
 
 const WB = load()
 
@@ -51,7 +51,7 @@ test('every part of every board is drawn, in both languages, and its words stay 
 
 test('the demo is drawn at every moment', () => {
   const demo = fixture('demo.json')
-  const b = new WB.Board(demo.agents, demo.run, { ...project(0), devices: [{ name: 'pi', note: '' }] })
+  const b = new WB.Board(demo.agents, demo.run, WB.withPrograms(demoProject(demo), demo.noticed, demo.events))
   demo.events.forEach((e, i) => {
     b.apply(e, true)
     if (i % 25 === 0) drawAll(b, false)

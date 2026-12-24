@@ -42,6 +42,7 @@ WB.words.en = {
   'region.loop': 'The second loop: better rules',
 
   'bank.agents': 'Hard rules', 'bank.agents.about': 'What every agent reads first: the rules, the commands and how to report.',
+  'bank.spec': 'Specification', 'bank.spec.about': 'How the finished program shall be, point by point: fixed or open, built or not.',
   'bank.decisions': 'Decisions', 'bank.decisions.about': 'What the owner decided, with the date.',
   'bank.contracts': 'Contracts', 'bank.contracts.about': 'What the areas of the project promise each other.',
   'bank.waves': 'Wave plans', 'bank.waves.about': 'The planned waves: goal, lanes and tasks.',
@@ -56,12 +57,17 @@ WB.words.en = {
   'machine.precheck': 'Quick checks', 'machine.precheck.sub': 'wave-factory precheck',
   'machine.web': 'Web', 'machine.web.sub': 'searches and pages',
   'machine.files': 'Files', 'machine.files.sub': 'reading and writing code',
+  'machine.apps': 'More programs', 'machine.apps.sub': 'those that ran least; a click names them',
   'machine.git': 'Git', 'machine.git.sub': 'branches · commits · worktrees',
   'machine.idle': 'idle', 'machine.busy': '{n} at work: {who}',
   'machine.built': 'built {ok} · failed {bad}', 'machine.green': 'green {n}', 'machine.red': 'red {n}',
+  'program.new': 'new', 'program.counts': 'ran {n}× · failed {bad}',
+  'program.fresh': 'Noticed in this wave. The desk enters it in wave-factory.toml when it plans or merges the next time.',
   'machine.runs': 'runs {n}', 'machine.commits': 'commits {n}',
 
   'lock.gate': 'Gate', 'lock.free': 'free', 'lock.held': 'held', 'lock.unknown': 'unknown', 'lock.held_by': 'held: {who}', 'lock.more': 'and {n} more',
+  'lock.by': 'held by', 'lock.none': 'No locks are known yet.',
+  'lock.replay': 'Nobody wrote down which locks were held in that wave. The ones of now are shown with the live board.',
 
   'station.g.A': 'Gate part A', 'station.g.A.sub': 'fast tests',
   'station.g.B': 'Gate part B', 'station.g.B.sub': 'slow tests, the desk alone',
@@ -98,7 +104,7 @@ WB.words.en = {
 
   // What events are.
   'kind.build': 'Compiling', 'kind.test': 'Testing', 'kind.precheck': 'Quick checks', 'kind.device': 'Test device',
-  'kind.git': 'Git', 'kind.web': 'Web', 'kind.read': 'Reading', 'kind.write': 'Writing', 'kind.msg': 'Task or report',
+  'kind.app': 'Program', 'kind.git': 'Git', 'kind.web': 'Web', 'kind.read': 'Reading', 'kind.write': 'Writing', 'kind.msg': 'Task or report',
   'kind.wait': 'Waiting',
   'legend.title': 'Legend', 'legend.bad': 'Failed', 'legend.light': 'Light: {state}',
   'legend.about': 'Every ball is a real event: an agent sends a build to the compiler, reads a knowledge file, makes a commit. The bigger the ball, the more data. Traces light up when they are first used.',
@@ -111,6 +117,7 @@ WB.words.en = {
   'panel.began': 'Began', 'panel.state': 'State', 'panel.size': 'Size', 'panel.agents': 'Agents', 'panel.lanes': 'Lanes',
   'panel.agent_counts': '{active} working · {done} done · {lost} cut off',
   'panel.model': 'Model', 'panel.time': 'Time', 'panel.calls': 'Tool calls', 'panel.phase': 'Phase', 'panel.files': 'Files',
+  'panel.last_step': 'Last active', 'panel.users': 'Used by', 'panel.runs': 'Runs', 'panel.programs': 'Programs',
   'panel.steps': 'Steps', 'panel.nothing_yet': 'Nothing yet.',
   'panel.steps_earlier': 'In the replay of the earlier run.', 'panel.now': 'Now', 'panel.jobs': 'Jobs', 'panel.errors': 'Failed',
   'panel.tests': 'Tests', 'panel.last': 'Last jobs', 'panel.counts': '{pass} green, {fail} red', 'panel.reads': 'Read',
@@ -232,7 +239,7 @@ WB.words.en = {
   'tests.file.changes': 'Changes of this file', 'tests.file.cut': 'The file is longer; the rest is left out.',
 
   // The project's documents.
-  'docs.title': 'Project knowledge', 'docs.spec': 'Specification', 'docs.last_changed': 'changed {t}',
+  'docs.title': 'Project knowledge', 'docs.last_changed': 'changed {t}',
   'docs.changed': 'changed', 'docs.new': 'new in this wave', 'docs.missing': '{file} does not exist in this project.',
   'docs.more_columns': '{n} more columns are left out.', 'docs.more_columns.one': 'One more column is left out.',
   'docs.cut': 'The document is longer; the rest is left out.',
