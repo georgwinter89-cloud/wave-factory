@@ -2,10 +2,10 @@
 'use strict';
 
 const gb = (bytes) => bytes / WB.GB;
-WB.size = (bytes) => {
-  const x = gb(bytes);
-  return WB.t('number.gb', { x: x.toLocaleString(WB.LOCALES[WB.lang], { maximumFractionDigits: x < 10 ? 1 : 0 }) });
-};
+const inUnit = (key, x) => WB.t(key, { x: x.toLocaleString(WB.LOCALES[WB.lang], { maximumFractionDigits: x < 10 ? 1 : 0 }) });
+WB.size = (bytes) => inUnit('number.gb', gb(bytes));
+// The size of a file: small ones are the rule.
+WB.fileSize = (bytes) => (bytes < 2 ** 20 ? inUnit('number.kb', bytes / 2 ** 10) : inUnit('number.mb', bytes / 2 ** 20));
 
 // From this part of the limit on the memory counts as full: the next build may be the one that is ended.
 const NEARLY_FULL = 0.95;

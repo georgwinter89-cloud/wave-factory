@@ -1,11 +1,11 @@
 // The page with a whole wave behind it, and a server whose answers a test can change.
 import { open, reply, settle } from './browser.mjs'
-import { change, files, reports, runOf, settings, testOf } from './answers.mjs'
+import { change, files, noNotes, reports, runOf, settings, testOf } from './answers.mjs'
 import { computer, project, wave } from './common.mjs'
 
 // `live` opens the live board, on a computer whose limit ended `killed` builds; everything else a replay of the same wave
 // at its end. `say` maps a path to its answer; `asked` holds every request.
-export async function serve({ live = false, say = {}, over = {}, hash = '#replay=wf_1', lang = 'en', demo = false, open_ = '', killed = 0 } = {}) {
+export async function serve({ live = false, say = {}, over = {}, hash = '#replay=wf_1', lang = 'en', demo = false, open_ = '', killed = 0, kept = {} } = {}) {
   const { run, agents } = wave({ size: 'small', lanes: 1, live })
   Object.assign(run, over.run)
   Object.assign(agents[0], over.agent)
@@ -21,14 +21,15 @@ export async function serve({ live = false, say = {}, over = {}, hash = '#replay
     '/api/tests': () => ({ runs: [runOf()], tests: [testOf(1)] }),
     '/api/document': (q) => ({ file: 'factory/DECISIONS.md', text: '# Decisions\n', changed: 1767600540000, missing: false, key: q.get('key') }),
     '/api/settings': () => settings(),
+    '/api/notes': () => noNotes(),
     ...say,
   }
   const answer = (url, options) => {
     const [path, query] = url.split('?')
-    asked.push({ url, path, query: new URLSearchParams(query), body: options && JSON.parse(options.body) })
+    asked.push({ url, path, query: new URLSearchParams(query), body: options && options.body && JSON.parse(options.body) })
     return answers[path] ? answers[path](new URLSearchParams(query), options) : reply(404)
   }
-  const p = await open(answer, { hash: live ? open_ : hash + open_ })
+  const p = await open(answer, { hash: live ? open_ : hash + open_, kept })
   if (live) {
     p.streams[0].onopen()
     p.streams[0].say('snapshot', { run, agents, events: [], locks: [], skipped: 0, notes: [], machine: computer({ killed }) })

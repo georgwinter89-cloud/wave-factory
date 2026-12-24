@@ -27,6 +27,12 @@
   `wave-factory notes` names them.
 - Wellenblick has a settings page for the shared memory, the protected projects and the project's `wave-factory.toml`. It is
   the first thing that Wellenblick writes.
+- Wellenblick has switches for what the owner decides: points of the specification fixed or open, open points for the next wave
+  or later, questions with their answers, what works when they try it, build rules in force, the lanes and the size of a wave
+  that has not started. A click is written into the file at once and can be taken back.
+- Wellenblick sorts the tests by every column and the changed files by folder, name, lines, time and who changed them, shows the
+  file of a test beside the list, changed pictures before and after, and at a finding who answered it. The large view fits a
+  narrow window.
 
 ## 0.1.0
 

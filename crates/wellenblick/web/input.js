@@ -75,7 +75,8 @@ cv.addEventListener('wheel', (e) => {
 }, { passive: false });
 window.addEventListener('keydown', (e) => {
   // The large view keeps the keys to itself, and closes before anything goes back a step.
-  if (A.open) { if (e.key === 'Escape') closeLarge(); } else if (e.key === 'Escape') stepBack();
+  // A picture in full size closes before the view it lies on.
+  if (pictureIsOpen()) { if (e.key === 'Escape') closePicture(); } else if (A.open) { if (e.key === 'Escape') closeLarge(); } else if (e.key === 'Escape') stepBack();
   else if (e.key === ' ' && A.mode === 'replay' && !['BUTTON', 'SELECT'].includes(e.target.tagName)) {
     e.preventDefault();
     setPlaying(!A.replay.playing);

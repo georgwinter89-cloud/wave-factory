@@ -16,7 +16,8 @@ const VERDICT = { fixed: 't-ok', rejected: 't-no', later: 't-mid', none: 't-no' 
 // `c`: { id: the agent's, whole: in the large view nothing is folded, key: for what is unfolded }.
 const longText = (v, c, key) => WB.long(asText(v), c.key + key, c.whole);
 
-function findingCard(f, v, c, key) {
+// `v`: the verdict on the finding, if there is one; `by`: the fixer that gave it, where that is not clear from the page.
+function findingCard(f, v, c, key, by = null) {
   const known = f && typeof f.problem === 'string';
   return WB.el('div', { class: 'card' },
     WB.el('div', { class: 'q' },
@@ -24,7 +25,7 @@ function findingCard(f, v, c, key) {
       f && f.file ? placeLink(f.file) : null),
     longText(known ? f.problem : f, c, key),
     known && f.fix ? WB.el('div', { class: 'fix' }, WB.el('b', {}, WB.t('report.fix')), longText(f.fix, c, key + '.fix')) : null,
-    v ? WB.el('div', { class: 'ans' }, WB.tag(VERDICT[v.verdict] || 't-no', WB.word('verdict', asText(v.verdict))), longText(v.reason, c, key + '.why')) : null);
+    v ? WB.el('div', { class: 'ans' }, WB.tag(VERDICT[v.verdict] || 't-no', WB.word('verdict', asText(v.verdict))), by ? WB.person(by) : null, longText(v.reason, c, key + '.why')) : null);
 }
 
 const section = (key, list) => (list.length ? [title(key), ...list] : []);
@@ -79,7 +80,7 @@ const REPORTS = {
   build: work,
   fix: (d, c, given) => [...verdicts(d, given, c), ...work(d, c)],
   find: (d, c, given, verdictOn) => (d.findings.length
-    ? section('report.findings', d.findings.map((f, i) => findingCard(f, verdictOn(f), c, '.f' + i)))
+    ? section('report.findings', d.findings.map((f, i) => { const { v, by } = verdictOn(f); return findingCard(f, v, c, '.f' + i, by); }))
     : [WB.el('div', { class: 'card' }, WB.t('out.no_findings'))]),
   scope: (d, c) => section('report.lanes', d.lanes.map((l, i) => WB.el('div', { class: 'card' },
     WB.el('b', {}, asText(l && l.id)), longText(items(l && l.files).map(asText).join('\n'), c, '.l' + i),
@@ -91,8 +92,11 @@ const REPORTS = {
   ],
 };
 
-// The report's elements. `answer` is the server's; `verdictOn(finding)` what a fixer said to it, if there is one.
-WB.report = function (answer, c, verdictOn = () => null) {
+const UNANSWERED = { v: null, by: null };
+
+// The report's elements. `answer` is the server's; `verdictOn(finding)` what a fixer said to it, as { v: the verdict, by: the
+// fixer }.
+WB.report = function (answer, c, verdictOn = () => UNANSWERED) {
   const d = answer.data, need = NEEDS[answer.kind];
   const known = need && d && isA[need[1]](d[need[0]]);
   const body = known ? REPORTS[answer.kind](d, c, answer.findings_for, verdictOn) : [title('report.other'), WB.el('pre', {}, longText(d, c, '.other'))];
@@ -106,22 +110,24 @@ function fixerOf(board, a, live) {
   return all.filter((x) => board.agentState(x, live) === 'done').sort((x, y) => x.start - y.start).pop() || null;
 }
 
-// What that fixer said to a finding. Its list goes over all lenses, so the finding is found again by what it says.
-const verdictsOf = (answer, lens) => (f) => {
+// What that fixer, `by`, said to a finding. Its list goes over all lenses, so the finding is found again by what it says. For
+// one that it left without an answer nobody is named.
+const verdictsOf = (answer, lens, by) => (f) => {
   const given = items(answer.findings_for);
   const at = given.findIndex((g) => g && (g.lens === undefined || g.lens === lens) && f && g.file === f.file && g.problem === f.problem);
-  if (at < 0) return null;
-  return items(answer.data && answer.data.verdicts).find((v) => v && v.n === numberOf(given[at], at)) || NO_VERDICT;
+  if (at < 0) return UNANSWERED;
+  const v = items(answer.data && answer.data.verdicts).find((x) => x && x.n === numberOf(given[at], at));
+  return v ? { v, by } : { v: NO_VERDICT, by: null };
 };
 
 // Asks for an agent's report for one place of the page, once it is there, and for the fixer's that answered it.
 WB.askReport = function (place, board, a, live) {
-  const r = { place, state: board.agentState(a, live), answer: null, fixed: null };
+  const r = { place, state: board.agentState(a, live), answer: null, fixed: null, fixer: null };
   if (r.state !== 'done') return r;
   const get = (part, agent) => want(place + part, ofRun('/api/report', board.run.id, { id: agent.id }), stampOf([agent]));
   r.answer = get(':report', a);
   const fixer = r.answer.status === 200 && r.answer.data.kind === 'find' ? fixerOf(board, a, live) : null;
-  if (fixer) r.fixed = get(':verdicts', fixer);
+  if (fixer) Object.assign(r, { fixed: get(':verdicts', fixer), fixer: WB.who(board, fixer.id) });
   return r;
 };
 
@@ -132,7 +138,7 @@ WB.reportPage = function (r, a, whole) {
   const no = noAnswer(r.place + ':report', r.answer, 'report.nothing');
   if (no) return [no];
   const { fixed } = r;
-  const verdictOn = fixed && fixed.status === 200 ? verdictsOf(fixed.data, a.lens) : undefined;
+  const verdictOn = fixed && fixed.status === 200 ? verdictsOf(fixed.data, a.lens, r.fixer) : undefined;
   return [
     ...WB.report(r.answer.data, { id: a.id, whole, key: 'report.' + a.id }, verdictOn),
     // That the verdicts cannot be read is said; that a fixer has none is not worth a line.

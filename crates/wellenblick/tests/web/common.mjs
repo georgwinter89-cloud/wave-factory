@@ -11,7 +11,7 @@ export const scripts = readdirSync(WEB).filter((f) => f.endsWith('.js'))
 
 // The scripts that need no page.
 const PARTS = [
-  'util.js', 'lang/en.js', 'lang/de.js', 'words.js', 'layout.js', 'racks.js', 'stations.js', 'routes.js', 'skeleton.js',
+  'util.js', 'lang/en.js', 'lang/en-notes.js', 'lang/de.js', 'lang/de-notes.js', 'words.js', 'layout.js', 'racks.js', 'stations.js', 'routes.js', 'skeleton.js',
   'draw.js', 'people.js', 'context.js', 'computer.js', 'parts.js', 'slots.js', 'machines.js', 'balls.js', 'state.js', 'ticker.js',
   'diff.js',
 ]

@@ -3,17 +3,21 @@
 'use strict';
 
 // The documents in their order: a bank of the board, or a file that has none.
-const DOCS = ['agents', 'spec', 'decisions', 'contracts', 'wave', 'open', 'reds', 'rules', 'upkeep'];
+const DOCS = ['agents', 'spec', 'decisions', 'contracts', 'wave', 'open', 'try', 'reds', 'rules', 'upkeep'];
 
 // The bank `waves` is a folder; what it opens is this wave's plan.
 WB.docOf = (bank) => (bank === 'waves' ? 'wave' : bank);
-const bankOf = (doc) => (doc === 'wave' ? 'waves' : doc);
-const docTitle = (doc) => WB.t(doc === 'spec' ? 'docs.spec' : 'bank.' + bankOf(doc));
+const bankOf = (doc) => ({ wave: 'waves', try: 'open' }[doc] || doc);
+const docTitle = (doc) => WB.t({ spec: 'docs.spec', try: 'docs.try' }[doc] || 'bank.' + bankOf(doc));
 function docFile(doc, run) {
+  if (switchesOf(doc)) return NOTES[doc].file();
   if (doc === 'spec') return 'SPEC.md';
   const [, file] = WB.BANKS.find(([k]) => k === bankOf(doc));
-  return doc === 'wave' ? file + (run.wave || '…') + '.json' : file;
+  return doc === 'wave' ? file + ((run && run.wave) || '…') + '.json' : file;
 }
+
+// The page with switches of a document, or nothing: many have none, and the notes may hold nothing for it.
+const switchesOf = (doc) => (N.data && NOTES[doc] && NOTES[doc].has() ? NOTES[doc] : null);
 
 // What stands above the first `## ` and the parts below them: { title, blocks }.
 function chapters(blocks) {
@@ -63,17 +67,14 @@ function decisions(blocks, key, fresh) {
   ];
 }
 
-// Open points by group, each with the number of its points. Other text in a group stands between them.
+// Groups of points, each with their number. Other text in a group stands between them.
+const groupsOfPoints = (list, key) => someChapters(list, key, (c, body) => [
+  WB.el('h3', {}, WB.inline(c.title), WB.el('small', {}, String(c.blocks.filter((b) => b.type === 'item').length))),
+  ...(c.blocks.length ? body : [WB.dim(WB.t('docs.no_points'))])]);
+
 function points(blocks, key) {
   const [intro, list] = chapters(blocks);
-  if (!list.length) return null;
-  const count = (c) => c.blocks.filter((b) => b.type === 'item').length;
-  return [
-    ...someChapters(list, key, (c, body) => [
-      WB.el('h3', {}, WB.inline(c.title), WB.el('small', {}, String(count(c)))),
-      ...(c.blocks.length ? body : [WB.dim(WB.t('docs.no_points'))])]),
-    introOf(intro, key),
-  ];
+  return list.length ? [...groupsOfPoints(list, key), introOf(intro, key)] : null;
 }
 
 // A wave's plan: its goal and its lanes.
@@ -102,60 +103,77 @@ function plan(text, key) {
 WB.document = function (doc, text, added) {
   const key = 'doc.' + doc;
   if (doc === 'wave') return plan(text, key);
-  const own = { decisions: (b) => decisions(b, key, (name) => added.has('## ' + name)), open: (b) => points(b, key) }[doc];
+  const open = (b) => points(b, key), own = { decisions: (b) => decisions(b, key, (name) => added.has('## ' + name)), open, try: open }[doc];
   return (own && own(WB.blocks(text))) || WB.markdown(text, key);
 };
 
 const addedLines = (changes) => new Set(changes.flatMap((c) => (c.patch ? WB.readDiff(c.patch) : [])).filter((r) => r.look === 'add').map((r) => r.text.trim()));
 
 function docRow(doc, o, run, changed) {
-  const file = docFile(doc, run);
+  const n = switchesOf(doc) ? NOTES[doc].waits() : 0, says = WB.t('notes.waits', { n });
   return WB.el('div', { class: 'f' + (doc === o.key ? ' on' : '') },
-    WB.el('button', { class: 'n', 'data-k': doc, onclick: () => openLarge({ view: 'doc', key: doc }) },
-      WB.el('b', {}, docTitle(doc)), changed ? WB.tag('t-ok', WB.t('docs.changed')) : null),
-    WB.el('div', { class: 'at' }, file));
+    WB.el('button', { class: 'n', 'data-k': doc, 'aria-current': doc === o.key ? 'page' : null, onclick: () => openLarge({ view: 'doc', key: doc }) },
+      WB.el('b', {}, docTitle(doc)), changed ? WB.tag('t-ok', WB.t('docs.changed')) : null,
+      n ? WB.el('span', { class: 'waiting', role: 'img', title: says, 'aria-label': says }, String(n)) : null),
+    WB.el('div', { class: 'at' }, docFile(doc, run)));
 }
 
 VIEWS.doc = {
   params: ['key'],
+  opened: openNotes,
   build: () => [WB.el('div', { class: 'lst' }), WB.el('div', { class: 'main md' }), WB.el('div', { class: 'side' })],
-  draw(o, [list, main, side], info) {
-    // Without a wave on the board, the documents are read through the newest one there was: they are the project's own.
-    const run = (A.board && A.board.run) || A.runs[0], name = WB.t('docs.title');
+  draw(o, columns, info) {
+    // Without a wave on the board, the documents are read through the newest one there was: they are the project's own. The
+    // switches need none.
+    const run = (A.board && A.board.run) || A.runs[0] || null, name = WB.t('docs.title'), [, main] = columns;
     const doc = DOCS.includes(o.key) ? o.key : DOCS[0];
-    if (!run) {
-      onlyCard([list, main, side, info], main, 'no wave', WB.el('div', { class: 'card' }, WB.t('large.no_wave')));
+    if (!run && !DOCS.some(switchesOf)) {
+      onlyCard([...columns, info], main, 'no wave', WB.el('div', { class: 'card' }, WB.t('large.no_wave')));
       return name;
     }
-    const get = (place, url, args) => want(place, ofRun(url, run.id, args), stampOfAll());
-    const text = get('view:doc', '/api/document', { key: doc });
+    this.fill(doc, run, columns, info);
+    return name;
+  },
+  fill(doc, run, [list, main, side], info) {
+    const switches = switchesOf(doc), waits = !!NOTES[doc] && N.status === null;
+    // Without a run nothing but the notes can be asked for. A click changes the files, so all of it is asked for again then.
+    const get = (place, url, args) => (run ? want(place, ofRun(url, run.id, args), stampOfAll() + '|' + N.version) : NOT_ASKED);
+    // The plan of a wave that has not started is not the one of the wave on the board, which the document would be.
+    const planned = doc === 'wave' && (waits || !!switches);
+    const text = planned ? NOT_ASKED : get('view:doc', '/api/document', { key: doc === 'try' ? 'open' : doc });
     const files = get('view:files', '/api/changes');
     const paths = files.status === 200 ? files.data.files.map((f) => f.path) : [];
-    WB.fill(info, [text.rev, doc], () => (text.status === 200 && text.data.changed ? [WB.el('span', {}, WB.t('docs.last_changed', { t: WB.day(text.data.changed) }))] : []));
-    WB.fill(list, [files.rev, doc, run.wave], () => DOCS.map((d) => docRow(d, { key: doc }, run, paths.includes(docFile(d, run)))));
-    const file = text.status === 200 ? text.data.file : null;
+    const known = text.status === 200, notes = NOTES[doc] ? N.rev : 0;
+    WB.fill(info, [text.rev, doc], () => (known && text.data.changed ? [WB.el('span', {}, WB.t('docs.last_changed', { t: WB.day(text.data.changed) }))] : []));
+    WB.fill(list, [files.rev, doc, run && run.wave, N.rev], () => DOCS.map((d) => docRow(d, { key: doc }, run, paths.includes(docFile(d, run)))));
+    const file = known ? text.data.file : switches ? switches.file() : null;
     const some = file && paths.includes(file) ? get('view:patches', '/api/changes', { file }) : null;
     const changes = some && some.status === 200 ? some.data.changes : [];
-    WB.fill(main, [text.rev, doc, some && some.rev], () => {
-      const body = text.status !== 200 ? [noAnswer('view:doc', text)]
+    WB.fill(main, [text.rev, doc, some && some.rev, notes, !!run], () => {
+      const heading = WB.el('h2', {}, docTitle(doc));
+      if (waits) return [heading, WB.dim(WB.t('panel.loading'))];
+      const cards = NOTES[doc] ? noteCards(doc, !!switches) : [];
+      if (switches) return [heading, ...cards, ...switches.draw(known && !text.data.missing ? text.data.text : null)];
+      if (!run) return [heading, ...cards, WB.el('div', { class: 'card' }, WB.t('large.no_wave'))];
+      const body = !known ? [noAnswer('view:doc', text)]
         : text.data.missing ? [WB.el('div', { class: 'card' }, WB.t('docs.missing', { file: text.data.file }))]
           : WB.document(doc, text.data.text, addedLines(changes));
       // Most documents begin with a heading of their own.
-      const whole = body[0] && body[0].tagName === 'H2' ? body : [WB.el('h2', {}, docTitle(doc)), ...body];
-      return [...whole, text.status === 200 && text.data.cut ? WB.el('div', { class: 'card warn' }, WB.t('docs.cut')) : null];
+      const [first, ...rest] = body[0] && body[0].tagName === 'H2' ? body : [heading, ...body];
+      return [first, ...cards, ...rest, known && text.data.cut ? WB.el('div', { class: 'card warn' }, WB.t('docs.cut')) : null];
     });
-    toTop(main, doc);
+    toTop(main, switches ? [doc, N.filter] : [doc]);
     const readers = [...((A.board && A.board.banks[bankOf(doc)]) || { readers: [] }).readers];
-    WB.fill(side, [files.rev, some && some.rev, doc, readers], () => [
-      title('docs.who_changed'),
-      ...(files.status !== 200 ? [noAnswer('view:files', files)]
-        : !some ? [WB.dim(WB.t('docs.nobody'))]
-          : some.status !== 200 ? [noAnswer('view:patches', some)] : changeCards(some.data, false)),
-      // The board counts who reads what lies in its banks; of other files nobody knows.
-      ...(doc === 'spec' ? [] : [title('docs.who_read'), readers.length
-        ? WB.el('div', { class: 'people' }, ...readers.map((id) => WB.person(WB.who(A.board, id)))) : WB.dim(WB.t('docs.nobody'))]),
+    WB.fill(side, [files.rev, some && some.rev, doc, readers, notes, !!run], () => [
+      ...(switches ? ownChanges() : []),
+      ...(run ? [title('docs.who_changed'),
+        ...(files.status !== 200 ? [noAnswer('view:files', files)]
+          : !some ? [WB.dim(WB.t('docs.nobody'))]
+            : some.status !== 200 ? [noAnswer('view:patches', some)] : changeCards(some.data, false)),
+        // The board counts who reads what lies in its banks; of other files nobody knows.
+        ...(doc === 'spec' ? [] : [title('docs.who_read'), readers.length
+          ? WB.el('div', { class: 'people' }, ...readers.map((id) => WB.person(WB.who(A.board, id)))) : WB.dim(WB.t('docs.nobody'))])] : []),
     ]);
     toTop(side, doc);
-    return name;
   },
 };
