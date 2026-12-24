@@ -2,28 +2,28 @@
 //! (agents, the desk in the same window, commits, gate records).
 
 use crate::agents;
-use crate::computer::Computer;
 use crate::context::median;
-use crate::discover::{self, Folder, RunDir};
+use crate::discover;
 use crate::gates;
 use crate::gitlog;
 use crate::json::{number, text};
 use crate::labels;
-use crate::launch::{self, Launch, Launches};
+use crate::launch::{self, Launch};
 use crate::lines::line_time;
 use crate::model::{Agent, Event, LaneInfo, RunInfo, State};
 use crate::plan::Plan;
-use crate::project::{Project, plain_name};
+use crate::programs::{Calls, Seen};
+use crate::project::plain_name;
 use crate::redact::Redactor;
 use crate::rules::Rules;
 use crate::say::{Key, Say};
-use crate::source::{Files, Source};
-use crate::testlog::Logs;
+use crate::source::Source;
 use crate::transcript::Parser;
 use serde::Serialize;
 use serde_json::Value;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
+
+pub use crate::ctx::Ctx;
 
 const MINUTE: i64 = 60 * 1000;
 
@@ -35,84 +35,6 @@ const AGENT_QUIET: i64 = 15 * MINUTE;
 const LEAD: i64 = 10 * MINUTE;
 /// A replay goes on this long after the last thing that happened.
 const TAIL: i64 = MINUTE;
-
-/// The project and where its transcripts are.
-pub struct Ctx {
-    pub project: Project,
-    pub rules: Arc<Rules>,
-    /// Claude Code's folder, usually ~/.claude.
-    pub claude: PathBuf,
-    pub launches: Mutex<Launches>,
-    pub tests: Mutex<Logs>,
-    pub home: PathBuf,
-    pub computer: Arc<dyn Computer>,
-}
-
-impl Ctx {
-    pub fn new(
-        project: Project,
-        rules: Rules,
-        claude: PathBuf,
-        home: PathBuf,
-        computer: Arc<dyn Computer>,
-    ) -> Self {
-        Ctx {
-            project,
-            rules: Arc::new(rules),
-            claude,
-            launches: Mutex::default(),
-            tests: Mutex::default(),
-            home,
-            computer,
-        }
-    }
-
-    pub fn folders(&self) -> Vec<Folder> {
-        discover::folders(&self.claude, &self.project.root, &self.project.checkout)
-    }
-
-    pub fn runs(&self) -> Vec<RunDir> {
-        discover::run_dirs(&self.folders())
-    }
-
-    pub fn launch(&self, rd: &RunDir) -> Option<Launch> {
-        let mut l = self.launches.lock().unwrap_or_else(PoisonError::into_inner);
-        l.find(&rd.session_file, &rd.id)
-    }
-
-    /// Whether a run is a wave of this project. A run started from a parent folder must name the project.
-    pub fn is_ours(&self, rd: &RunDir) -> bool {
-        let src = Files { ctx: self, rd };
-        let args = launch::args_of(src.record().as_ref(), self.launch(rd).as_ref());
-        if !discover::is_wave(&src.journal(), args.as_ref()) {
-            return false;
-        }
-        let named = args.and_then(|a| Plan::read(&a)?.root);
-        match named {
-            Some(root) => root.canonicalize().unwrap_or(root) == self.project.root,
-            None => rd.own || self.mentioned(&src),
-        }
-    }
-
-    /// Whether an agent's task speaks of a path in this project.
-    fn mentioned(&self, src: &Files) -> bool {
-        let root = self.project.root.to_string_lossy();
-        let names_root = |l: &str| {
-            l.match_indices(root.as_ref()).any(|(i, _)| {
-                let next = l[i + root.len()..].chars().next();
-                !next.is_some_and(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
-            })
-        };
-        src.metas().iter().any(|(id, _)| {
-            let (mut n, mut hit) = (0, false);
-            src.transcript(id, &mut |l| {
-                n += 1;
-                hit |= n <= 5 && l.contains("\"user\"") && names_root(l);
-            });
-            hit
-        })
-    }
-}
 
 /// A run without its events.
 pub struct Found {
@@ -309,6 +231,8 @@ pub struct Snapshot {
     pub to: i64,
     /// Transcript lines and records of test runs that could not be read.
     pub skipped: u32,
+    /// Programs that this wave called again and again and that the config does not name.
+    pub noticed: Vec<Seen>,
     /// What is missing in this replay, and why.
     pub notes: Vec<Say>,
 }
@@ -363,6 +287,8 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
     }
     events.retain(|e| (from..=to).contains(&e.t));
     events.sort_by_key(|e| e.t);
+    let mut calls = Calls::default();
+    calls.add(rules, &mut events);
     // Hours in which nothing happened would leave the time slider little room for the wave.
     let quiet = events
         .last()
@@ -377,8 +303,15 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
         from,
         to,
         skipped,
+        noticed: calls.noticed(rules),
         notes,
     }
+}
+
+/// When a run began, to order runs by. One without a record whose start the desk's transcript does not tell has only its last
+/// change.
+pub fn began(run: &RunInfo) -> i64 {
+    if run.start > 0 { run.start } else { run.end }
 }
 
 /// The note that git has no commits to show, with its own reason.

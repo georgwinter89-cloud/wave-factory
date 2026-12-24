@@ -45,14 +45,16 @@ pub struct Info {
     /// The language named on the command line, or empty.
     pub lang: String,
     pub project: String,
-    pub devices: Vec<DeviceInfo>,
+    pub devices: Vec<NamedInfo>,
+    pub programs: Vec<NamedInfo>,
     pub gate_b: bool,
     pub release: bool,
     pub notes: Vec<crate::say::Say>,
 }
 
+/// A device or a program of the config.
 #[derive(Serialize)]
-pub struct DeviceInfo {
+pub struct NamedInfo {
     pub name: String,
     pub note: String,
 }
@@ -163,8 +165,7 @@ fn runs_of(app: &App, ctx: &Ctx) -> Vec<RunInfo> {
         }
         out.extend(info);
     }
-    // A run without a record whose start the desk's transcript does not tell has only its last change.
-    out.sort_by_key(|r| std::cmp::Reverse(if r.start > 0 { r.start } else { r.end }));
+    out.sort_by_key(|r| std::cmp::Reverse(runs::began(r)));
     out
 }
 

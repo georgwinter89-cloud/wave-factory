@@ -6,6 +6,7 @@ mod changes;
 mod classify;
 mod computer;
 mod context;
+mod ctx;
 mod demo;
 mod documents;
 mod factory;
@@ -23,6 +24,7 @@ mod notes;
 mod page;
 mod peer;
 mod plan;
+mod programs;
 mod project;
 mod python;
 mod redact;
@@ -42,11 +44,11 @@ mod tokens;
 mod transcript;
 mod waits;
 mod web;
+mod wrappers;
 
 #[cfg(test)]
 mod tests;
 
-use computer::Computer;
 use notes::Places;
 use project::Project;
 use redact::Redactor;
@@ -56,13 +58,14 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use wave_factory::transcripts::{discover, json, labels, launch, lines, tail};
-use web::{DeviceInfo, Info, Stage};
+use web::{Info, NamedInfo, Stage};
 
 const USAGE: &str = "\
 Shows a wave of parallel agents live as a circuit board, and replays past ones.
 
 usage: wellenblick [--project DIR] [--port N] [--run wf_ID] [--lang en|de] [--claude-dir DIR]
        wellenblick --demo [--port N] [--lang en|de]
+       wellenblick --programs [--project DIR] [--run wf_ID] [--claude-dir DIR]
        wellenblick --help | --version
 
   --project DIR     the project to show (default: the current folder)
@@ -70,7 +73,9 @@ usage: wellenblick [--project DIR] [--port N] [--run wf_ID] [--lang en|de] [--cl
   --run wf_ID       follow this run instead of the newest wave
   --lang en|de      the page's language (default: the browser's)
   --claude-dir DIR  Claude Code's folder (default: $CLAUDE_CONFIG_DIR or ~/.claude)
-  --demo            play an invented wave; needs no project";
+  --demo            play an invented wave; needs no project
+  --programs        list as JSON which programs the newest wave (or --run) called again and again that
+                    wave-factory.toml does not name, and end";
 
 struct Args {
     project: PathBuf,
@@ -79,6 +84,8 @@ struct Args {
     lang: String,
     claude: Option<PathBuf>,
     demo: bool,
+    /// Only print which programs a wave used.
+    programs: bool,
 }
 
 fn main() {
@@ -93,6 +100,13 @@ fn main() {
         }
         Stop::Wrong(e) => fail(&format!("{e}\nwellenblick --help lists the options")),
     });
+    if args.programs {
+        match context(&args).and_then(|(ctx, _)| programs::report(&ctx, args.run.as_deref())) {
+            Ok(list) => println!("{list}"),
+            Err(e) => fail(&e),
+        }
+        return;
+    }
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -124,9 +138,10 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, Stop> {
         lang: String::new(),
         claude: None,
         demo: false,
+        programs: false,
     };
     let mut args = args;
-    let mut of_project = None;
+    let mut given = Vec::new();
     while let Some(name) = args.next() {
         let wrong = |what: &str| Stop::Wrong(format!("{name} {what}"));
         match name.as_str() {
@@ -134,6 +149,10 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, Stop> {
             "-V" | "--version" => return Err(Stop::Version),
             "--demo" => {
                 a.demo = true;
+                continue;
+            }
+            "--programs" => {
+                a.programs = true;
                 continue;
             }
             "--project" | "--port" | "--run" | "--lang" | "--claude-dir" => {}
@@ -149,14 +168,26 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, Stop> {
             _ if matches!(v.as_str(), "en" | "de") => a.lang = v,
             _ => return Err(wrong("knows en and de")),
         }
-        if matches!(name.as_str(), "--project" | "--run" | "--claude-dir") {
-            of_project = Some(name);
-        }
+        given.push(name);
     }
-    if let Some(name) = of_project.filter(|_| a.demo) {
-        return Err(Stop::Wrong(format!(
+    let is_given = |names: &[&str]| given.iter().find(|g| names.contains(&g.as_str()));
+    let wrong = |why: String| Err(Stop::Wrong(why));
+    if a.programs && a.demo {
+        return wrong("--demo shows no project, so --programs does not go with it".into());
+    }
+    if a.demo
+        && let Some(name) = is_given(&["--project", "--run", "--claude-dir"])
+    {
+        return wrong(format!(
             "--demo shows no project, so {name} does not go with it"
-        )));
+        ));
+    }
+    if a.programs
+        && let Some(name) = is_given(&["--port", "--lang"])
+    {
+        return wrong(format!(
+            "--programs opens no page, so {name} does not go with it"
+        ));
     }
     Ok(a)
 }
@@ -184,15 +215,16 @@ async fn serve(args: &Args) -> Result<(), String> {
 }
 
 fn info(args: &Args, p: &Project, rules: &Rules, notes: Vec<say::Say>) -> Info {
-    let device = |d: &project::Device| DeviceInfo {
-        name: d.name.clone(),
-        note: rules.red.line(&d.note, 80),
+    let named = |name: &str, note: &str| NamedInfo {
+        name: name.into(),
+        note: rules.red.line(note, 80),
     };
     Info {
         demo: args.demo,
         lang: args.lang.clone(),
         project: rules.red.line(&p.name, 60),
-        devices: p.devices.iter().map(device).collect(),
+        devices: p.devices.iter().map(|d| named(&d.name, &d.note)).collect(),
+        programs: p.programs.iter().map(|p| named(&p.name, &p.note)).collect(),
         gate_b: !p.gate_b.is_empty(),
         release: p.release,
         notes,
@@ -207,7 +239,8 @@ fn demo_stage(args: &Args) -> (Stage, Info) {
     (Stage::Demo { ctx, wave }, info)
 }
 
-fn project_stage(args: &Args) -> Result<(Stage, Info), String> {
+/// The project that the arguments name, and what the page says about its setup. It writes nothing.
+fn context(args: &Args) -> Result<(runs::Ctx, Vec<say::Say>), String> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .ok_or("HOME is not set")?;
@@ -215,26 +248,27 @@ fn project_stage(args: &Args) -> Result<(Stage, Info), String> {
     let claude = discover::claude_dir(args.claude.as_deref())?;
     let project = Project::find(&args.project, &state_home)?;
     let (rules, notes) = setup(&project, &home);
-    let info = info(args, &project, &rules, notes);
     let here = Arc::new(computer::Here {
         places: Places::of(&project),
     });
+    Ok((runs::Ctx::new(project, rules, claude, home, here), notes))
+}
+
+fn project_stage(args: &Args) -> Result<(Stage, Info), String> {
+    let (ctx, notes) = context(args)?;
+    let project = &ctx.project;
+    let info = info(args, project, &ctx.rules, notes);
     // The settings page offers every project that was shown once. An agent leaves no trace of it.
-    if !here.is_an_agents()
+    if !ctx.computer.is_an_agents()
         && project.checkout.join(".git").exists()
         && let Err(e) = wave_factory::machine::remember(&project.checkout)
     {
         eprintln!("wellenblick: cannot remember this project for the settings page: {e}");
     }
-    let ctx = Arc::new(runs::Ctx::new(project, rules, claude, home, here));
-    if let Some(id) = &args.run
-        && !ctx.runs().iter().any(|r| &r.id == id && ctx.is_ours(r))
-    {
-        return Err(format!(
-            "{id} is no wave of the project in {}",
-            ctx.project.root.display()
-        ));
+    if let Some(id) = &args.run {
+        ctx.wave(id)?;
     }
+    let ctx = Arc::new(ctx);
     let live = live::start(ctx.clone(), args.run.clone());
     Ok((Stage::Project { ctx, live }, info))
 }

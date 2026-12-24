@@ -130,7 +130,7 @@ WB.words.de = {
   'act.reads': 'liest {file}', 'act.reads_files': 'liest Dateien', 'act.edits': 'ändert {file}', 'act.writes': 'schreibt {file}',
   'act.stores': 'kopiert oder verschiebt Dateien ({file})', 'act.lists': 'schaut in Ordner', 'act.searches': 'sucht im Code',
   'act.knowledge': 'ergänzt das Wissen', 'act.shell': 'arbeitet in der Shell', 'act.python': 'rechnet mit Python',
-  'act.own_script': 'eigenes Skript: {work}', 'act.tool': 'benutzt {name}',
+  'act.own_script': 'eigenes Skript: {work}', 'act.tool': 'benutzt {name}', 'act.program': 'benutzt {name}',
   'act.web_search': 'sucht im Netz', 'act.web_page': 'liest eine Seite auf {host}', 'act.browser': 'schaut im Browser nach',
   'act.fetches': 'holt etwas aus dem Netz', 'act.github': 'fragt GitHub',
   'act.starts_helper': 'startet einen Helfer: {what}', 'act.starts_wave': 'startet die Welle', 'act.to_helper': 'schreibt einem Helfer',

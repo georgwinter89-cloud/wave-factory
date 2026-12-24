@@ -8,6 +8,7 @@ use crate::locks::{self, Lock};
 use crate::machine::Machine;
 use crate::model::{Agent, Event, RunInfo};
 use crate::plan::Plan;
+use crate::programs::{Calls, Seen};
 use crate::runs::{self, Ctx};
 use crate::say::{Key, Say};
 use crate::source::{Files, Source};
@@ -46,6 +47,8 @@ pub struct Shared {
     pub locks: Vec<Lock>,
     pub machine: Option<Machine>,
     pub skipped: u32,
+    /// Programs that this wave called again and again and that the config does not name.
+    pub noticed: Vec<Seen>,
     /// What is missing on the board right now, and why.
     pub notes: Vec<Say>,
 }
@@ -108,6 +111,8 @@ pub struct Watch {
     info: Option<(RunInfo, Plan)>,
     tails: HashMap<String, (Tail, Parser)>,
     desk: Option<(Tail, Parser)>,
+    /// The programs of the events already sent.
+    calls: Calls,
     /// Commits and gate steps already sent.
     seen: HashSet<String>,
     tick: u64,
@@ -129,6 +134,7 @@ impl Watch {
             info: None,
             tails: HashMap::new(),
             desk: None,
+            calls: Calls::default(),
             seen: HashSet::new(),
             tick: 0,
             broke: false,
@@ -195,8 +201,14 @@ impl Watch {
         }
         if !new.is_empty() {
             new.sort_by_key(|e| e.t);
+            self.calls.add(&self.ctx.rules, &mut new);
             send(tx, "events", &new);
             s.events.extend(new);
+            let noticed = self.calls.noticed(&self.ctx.rules);
+            if s.noticed != noticed {
+                send(tx, "noticed", &noticed);
+                s.noticed = noticed;
+            }
         }
         drop(s);
         self.tick += 1;
@@ -247,6 +259,7 @@ impl Watch {
         self.bad_tests = 0;
         self.tails.clear();
         self.seen.clear();
+        self.calls = Calls::default();
         let rules = self.ctx.rules.clone();
         self.desk = session.map(|p| {
             (

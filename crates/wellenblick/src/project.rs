@@ -14,6 +14,15 @@ pub struct Device {
     pub note: String,
 }
 
+/// A program of the project that agents use, and that is no shared device.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program {
+    pub name: String,
+    pub note: String,
+    /// How it is called; none when it is like its name.
+    pub command: Option<String>,
+}
+
 /// A named command of the config: a quick check or a step of the gate.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Step {
@@ -36,6 +45,7 @@ pub struct Project {
     pub gate_a: Vec<Step>,
     pub gate_b: Vec<Step>,
     pub devices: Vec<Device>,
+    pub programs: Vec<Program>,
     pub release: bool,
     /// The entries of `[release] forbid`, nothing for one that is no text.
     pub forbid: Vec<Option<String>>,
@@ -132,6 +142,14 @@ impl Project {
                     note: text(d, "note"),
                 })
                 .filter(|d| plain_name(&d.name))
+                .collect(),
+            programs: tables(config, "program")
+                .map(|p| Program {
+                    name: text(p, "name"),
+                    note: text(p, "note"),
+                    command: Some(text(p, "command")).filter(|c| !c.is_empty()),
+                })
+                .filter(|p| plain_name(&p.name))
                 .collect(),
             release: release.is_some(),
             forbid: match release.and_then(|r| r.get("forbid")) {

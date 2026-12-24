@@ -98,6 +98,15 @@ impl Redactor {
         scratch(&s)
     }
 
+    /// The whole path of one that a command writes as `~/bin/x`.
+    pub fn whole_path(&self, p: &str) -> String {
+        let home = self.paths.iter().find(|(_, short)| short == "~/");
+        match (p.strip_prefix("~/"), home) {
+            (Some(rest), Some((home, _))) => format!("{home}{rest}"),
+            _ => p.to_string(),
+        }
+    }
+
     /// One line for the page: shortened, redacted, single-line, at most `n` characters.
     pub fn line(&self, s: &str, n: usize) -> String {
         let one = s.split_whitespace().collect::<Vec<_>>().join(" ");

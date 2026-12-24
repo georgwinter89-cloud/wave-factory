@@ -126,7 +126,7 @@ WB.words.en = {
   'act.reads': 'reads {file}', 'act.reads_files': 'reads files', 'act.edits': 'edits {file}', 'act.writes': 'writes {file}',
   'act.stores': 'copies or moves files ({file})', 'act.lists': 'looks into folders', 'act.searches': 'searches the code',
   'act.knowledge': 'updates the knowledge', 'act.shell': 'works in the shell', 'act.python': 'computes with Python',
-  'act.own_script': 'own script: {work}', 'act.tool': 'uses {name}',
+  'act.own_script': 'own script: {work}', 'act.tool': 'uses {name}', 'act.program': 'uses {name}',
   'act.web_search': 'searches the web', 'act.web_page': 'reads a page on {host}', 'act.browser': 'looks in the browser',
   'act.fetches': 'fetches something from the web', 'act.github': 'asks GitHub',
   'act.starts_helper': 'starts a helper: {what}', 'act.starts_wave': 'starts the wave', 'act.to_helper': 'writes to a helper',

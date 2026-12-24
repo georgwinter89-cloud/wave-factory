@@ -11,6 +11,8 @@ pub enum Kind {
     Test,
     Precheck,
     Device,
+    /// A program of its own, such as Blender.
+    App,
     Git,
     Web,
     Read,

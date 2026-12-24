@@ -28,6 +28,7 @@ mod pictures;
 mod pictures_limits;
 mod post;
 mod privacy;
+mod programs;
 mod project;
 mod redact;
 mod report;

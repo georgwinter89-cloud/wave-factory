@@ -34,6 +34,7 @@ keys! {
     Python = "act.python",
     OwnScript = "act.own_script",
     Tool = "act.tool",
+    Program = "act.program",
     WebSearch = "act.web_search",
     WebPage = "act.web_page",
     Browser = "act.browser",

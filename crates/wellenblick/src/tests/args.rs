@@ -37,6 +37,17 @@ fn the_defaults_and_every_option() {
     assert_eq!(a.claude.unwrap().to_str(), Some("/c"));
     let a = read(&["--lang", "en", "--demo", "--port", "9000"]).unwrap();
     assert_eq!((a.port, a.demo, &*a.lang), (9000, true, "en"));
+    assert!(!a.programs);
+    let a = read(&[
+        "--programs",
+        "--project",
+        "/p",
+        "--run",
+        "wf_0a",
+        "--claude-dir",
+        "/c",
+    ]);
+    assert!(a.unwrap().programs);
 }
 
 #[test]
@@ -49,6 +60,12 @@ fn a_wrong_option_says_what_is_wrong() {
         (&["--lang", "fr"], "--lang knows en and de"),
         (&["--demo", "--run", "wf_0a"], "--run does not go with it"),
         (&["--project", "/p", "--demo"], "--project does not go with"),
+        (&["--programs", "--demo"], "--programs does not go with it"),
+        (&["--programs", "--port", "0"], "--port does not go with it"),
+        (
+            &["--lang", "de", "--programs"],
+            "--lang does not go with it",
+        ),
         (&["--help"], "help"),
         (&["-V"], "version"),
     ] {
