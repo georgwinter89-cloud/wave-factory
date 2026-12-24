@@ -27,6 +27,14 @@
   `wave-factory notes` names them.
 - Wellenblick has a settings page for the shared memory, the protected projects and the project's `wave-factory.toml`. It is
   the first thing that Wellenblick writes.
+- Wellenblick has switches for what the owner decides: points of `factory/SPEC.md` fixed or open, open points for the next wave or
+  later, answers, what was tried, proposed build rules, and the lanes and size of a wave that has not started. Each click
+  changes one entry, is listed until the desk commits it, and can be taken back. The start of a wave, a merge, a release and a
+  push still need the owner's word in the chat.
+- Wellenblick shows the file of a test as it was when the test ran, a changed picture before and after, and when each file was
+  last changed.
+- Wellenblick no longer counts whoever only reads a knowledge file as a writer of it when the reading is done by a Python script or
+  when the file is copied.
 
 ## 0.1.0
 
