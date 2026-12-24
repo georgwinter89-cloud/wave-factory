@@ -2,7 +2,7 @@
 
 The file lies at the root of the project and is committed. `wave-factory init` writes a first version. Every command
 reads it; an unknown key is an error that names the key. `wave-factory config --json` prints the whole config with every
-default filled in and absolute paths, and `wave-factory doctor` says whether it can be read.
+default filled in and absolute paths (`ports` and `command` are `null` where there are none), and `wave-factory doctor` says whether it can be read.
 
 Only `[project] name` is required. A gate step is not required to start, but without one nothing can be merged or
 released, because nothing says that the result works.
@@ -83,6 +83,17 @@ connection and not the program at the other end, so give that one a limit of its
 |---|---|---|
 | `name` | required | Letters, digits, `-`, `_`, `.`. |
 | `note` | `""` | What an agent has to know before it uses the device. Never a password: this file is committed. |
+
+### `[[program]]`
+
+Programs that agents use for this project and that are no shared test devices, such as Blender. Nobody has to wait for one.
+Wellenblick shows each as a card with a wire to the agents that use it.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `name` | required | Letters, digits, `-`, `_`, `.`. Each name once. |
+| `note` | `""` | What it is for. |
+| `command` | none | The program as it is called, without arguments. Only the last part of a path counts: `/opt/blender/blender` is `blender`. Without this key it is called like its `name`, in capitals or not. Two programs never have the same one. |
 
 ### `[release]`
 
@@ -222,6 +233,10 @@ run = "wave-factory device hold pi --who gate --minutes 15 -- ./e2e/on-board.sh"
 [[device]]
 name = "pi"
 note = "ssh pi; the sensor board is on its first USB port. Reset it with ./e2e/reset.sh afterwards."
+
+[[program]]
+name = "OpenSCAD"
+note = "makes the models of the case in case/"
 ```
 
 The tests with `#[ignore]` take minutes and fail beside other work, so they are part B: the desk runs them alone, before it

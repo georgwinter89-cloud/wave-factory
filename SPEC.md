@@ -107,6 +107,11 @@ text = "Compare with RFC 9110 ..."
 name = "pi"
 note = "ssh pi, read AGENTS.md first"
 
+[[program]]                       # optional programs that agents use and nobody has to wait for
+name = "Blender"
+note = "renders the models"
+command = "blender"               # as it is called, by the last part of its path; missing = like `name`, in capitals or not
+
 [release]
 version_file = "Cargo.toml"       # [workspace.package] or [package] version
 notes = "CHANGELOG.md"            # the section "## <version>" becomes the release's text

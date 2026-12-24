@@ -1,6 +1,6 @@
 //! Finding the project: its config, its main checkout and the state folder that all its worktrees share.
 
-use crate::config::{self, Config, Device, Lens, Step};
+use crate::config::{self, Config, Device, Lens, Program, Step};
 use crate::fail::{OrBroken, Res, broken};
 use crate::files::{self, value_of};
 use crate::git;
@@ -191,6 +191,7 @@ impl Project {
             gate: &c.gate,
             lens: &c.lens,
             device: &c.device,
+            program: &c.program,
             release: c.release.as_ref().map(|r| config::ReleaseKeys {
                 version_file: self.absolute(&r.version_file),
                 notes: self.absolute(&r.notes),
@@ -245,6 +246,7 @@ pub struct FullConfig<'a> {
     gate: &'a config::Gate,
     lens: &'a [Lens],
     device: &'a [Device],
+    program: &'a [Program],
     release: Option<config::ReleaseKeys>,
 }
 
