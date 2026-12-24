@@ -181,7 +181,7 @@ fn change(
         let mode = files::mode(&file).unwrap_or(0o600);
         if files::text(&file)? == old {
             files::replace_as(&file, &text, mode)?;
-            undo.changed(&file, old, text, Ours::Entry(root.into()));
+            undo.changed(&file, old, Some(text), Ours::Entry(root.into()));
             return Ok(true);
         }
     }

@@ -68,6 +68,30 @@ fn whatever_was_there_before_is_there_again() {
     }
 }
 
+/// The list may be a link into a folder that the owner keeps for such files, also one that leads to no file yet.
+#[test]
+fn a_list_that_is_a_link_stays_one_and_its_file_is_as_before() {
+    for text in [Some("# mine\n"), None] {
+        let w = World::new(PLAIN);
+        let list = w.root.join(".git/info/exclude");
+        let real = w.dir.path().join("dot/exclude");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        if let Some(text) = text {
+            write(&real, text);
+        }
+        std::fs::remove_file(&list).unwrap();
+        std::os::unix::fs::symlink(&real, &list).unwrap();
+        let config = settings_file(&w).parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(&config).unwrap();
+        fails_with(&w, &config);
+        assert_eq!(std::fs::read_link(&list).unwrap(), real);
+        assert_eq!(std::fs::read_to_string(&real).ok().as_deref(), text);
+        protect(&w).expect(0, &["is protected from the next start"]);
+        let now = std::fs::read_to_string(&real).unwrap();
+        assert!(now.ends_with(&format!("/{SETTINGS}\n")), "{now}");
+    }
+}
+
 /// The line for git is written first, and the script and the entry can fail after it.
 #[test]
 fn a_failure_before_the_entry_takes_the_line_back() {

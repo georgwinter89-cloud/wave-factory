@@ -24,7 +24,8 @@ struct Changed {
     file: PathBuf,
     /// None when the file was not there.
     before: Option<String>,
-    after: String,
+    /// None when somebody else has changed it at the same time.
+    after: Option<String>,
     ours: Ours,
 }
 
@@ -42,7 +43,15 @@ impl Undo {
         self.done.push(Done::Folder(folder.into()));
     }
 
-    pub fn changed(&mut self, file: &Path, before: Option<String>, after: String, ours: Ours) {
+    /// `file` is the path without links: another file is put in its place. `after` is None when more has changed since `before`
+    /// than `ours`.
+    pub fn changed(
+        &mut self,
+        file: &Path,
+        before: Option<String>,
+        after: Option<String>,
+        ours: Ours,
+    ) {
         self.done.push(Done::File(Changed {
             file: file.into(),
             before,
@@ -91,7 +100,7 @@ impl Changed {
         let Some(now) = files::text(&self.file)? else {
             return Ok(());
         };
-        let is_untouched = now == self.after;
+        let is_untouched = self.after.as_ref() == Some(&now);
         match (&self.before, &self.ours) {
             (None, _) if is_untouched => files::remove(&self.file),
             (Some(before), _) if is_untouched => self.write(before),
@@ -132,13 +141,30 @@ mod tests {
         std::fs::write(&exclude, "/ours\n/theirs\n").unwrap();
         let mut undo = Undo::default();
         undo.made(&folder);
-        undo.changed(&exclude, None, "/ours\n".into(), Ours::Line("/ours".into()));
+        undo.changed(
+            &exclude,
+            None,
+            Some("/ours\n".into()),
+            Ours::Line("/ours".into()),
+        );
         let after = format!("{{\"env\": {{\"{KEY}\": \"x\"}}}}\n");
-        undo.changed(&settings, None, after, Ours::Entry(root.clone()));
+        undo.changed(&settings, None, Some(after), Ours::Entry(root.clone()));
         assert_eq!(undo.back(), Vec::<String>::new());
         let text = |path: &Path| std::fs::read_to_string(path).unwrap();
         assert_eq!(text(&settings), "{\"theirs\": 1}\n");
         assert_eq!(text(&exclude), "/theirs\n");
+    }
+
+    /// Between the look before the change and the one after it somebody else may have written as well.
+    #[test]
+    fn what_came_at_the_same_time_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let exclude = dir.path().join("exclude");
+        std::fs::write(&exclude, "/theirs\n/ours\n").unwrap();
+        let mut undo = Undo::default();
+        undo.changed(&exclude, None, None, Ours::Line("/ours".into()));
+        assert_eq!(undo.back(), Vec::<String>::new());
+        assert_eq!(std::fs::read_to_string(&exclude).unwrap(), "/theirs\n");
     }
 
     /// A file that is gone by itself is as good as taken back, and one that cannot be is named.
@@ -149,7 +175,7 @@ mod tests {
         std::fs::create_dir(&folder).unwrap();
         let mut undo = Undo::default();
         for file in [&gone, &folder] {
-            undo.changed(file, None, String::new(), Ours::Line("/ours".into()));
+            undo.changed(file, None, Some(String::new()), Ours::Line("/ours".into()));
         }
         let stays = undo.back();
         assert_eq!(stays.len(), 1, "{stays:?}");

@@ -201,6 +201,11 @@ fn exclude(root: &Path, undo: &mut Undo) -> Res<()> {
     let folder = git::common_dir(root)?.join("info");
     let file = folder.join("exclude");
     let before = files::text(&file)?;
+    let mut lines = before.iter().flat_map(|text| text.lines());
+    if lines.any(|there| there.trim() == line) {
+        // It is not ours to take out again.
+        return Ok(());
+    }
     let is_new = !folder.exists();
     let done = git::exclude(root, &line);
     if is_new && folder.exists() {
@@ -209,7 +214,17 @@ fn exclude(root: &Path, undo: &mut Undo) -> Res<()> {
     // Also when it failed: the file may have been made by then.
     let after = files::text(&file)?;
     if let Some(after) = after.filter(|after| before.as_ref() != Some(after)) {
-        undo.changed(&file, before, after, Ours::Line(line));
+        // Somebody else may have written between the two looks. Then the text from before is not what was there.
+        let added = after.strip_prefix(before.as_deref().unwrap_or_default());
+        let is_ours_alone = added.is_some_and(|added| line.starts_with(added.trim()));
+        // The owner's file may be a link, and is there by now. The link itself stays as it is.
+        let file = files::real(&file);
+        undo.changed(
+            &file,
+            before,
+            is_ours_alone.then_some(after),
+            Ours::Line(line),
+        );
     }
     done
 }
