@@ -121,11 +121,14 @@ struct TestInfo<'a> {
     name: &'a str,
     outcome: Outcome,
     message: Option<&'a str>,
+    /// Of the latest run, as in [`Run`].
+    agent: Option<&'a str>,
     who: &'a str,
     time: i64,
     runs: u32,
     reds: u32,
-    last: Vec<(i64, Outcome, &'a str)>,
+    /// The newest first: when, how it went, the label and the agent.
+    last: Vec<(i64, Outcome, &'a str, Option<&'a str>)>,
 }
 
 impl Log {
@@ -214,11 +217,19 @@ impl Log {
     }
 
     /// What the page gets: the runs in their order, and each test once.
-    pub fn answer(&self, writers: &[Writer]) -> Answer<'_> {
+    pub fn answer<'a>(&'a self, writers: &'a [Writer]) -> Answer<'a> {
+        // Looked up once for each run: it has thousands of tests.
+        let agents: HashMap<(i64, &str), &str> = (self.runs.iter())
+            .filter_map(|r| {
+                let writer = Writer::named(writers, &r.who, r.start / 1000)?;
+                Some(((r.start, &*r.who), &*writer.id))
+            })
+            .collect();
+        let agent = |time: i64, who: &'a str| agents.get(&(time, who)).copied();
         let mut runs = self.runs.clone();
         runs.sort_by_key(|r| r.start);
         for r in &mut runs {
-            r.agent = Writer::named(writers, &r.who, r.start / 1000).map(|w| w.id.clone());
+            r.agent = agents.get(&(r.start, &*r.who)).map(|&id| id.into());
         }
         let tests = self.tests.values().filter_map(|t| {
             let (time, outcome, who) = t.last.first()?;
@@ -228,11 +239,14 @@ impl Log {
                 name: &t.name,
                 outcome: *outcome,
                 message: t.message.as_deref(),
+                agent: agent(*time, who),
                 who,
                 time: *time,
                 runs: t.runs,
                 reds: t.reds,
-                last: t.last.iter().map(|(t, o, who)| (*t, *o, &**who)).collect(),
+                last: (t.last.iter())
+                    .map(|(t, o, who)| (*t, *o, &**who, agent(*t, who)))
+                    .collect(),
             })
         });
         Answer {

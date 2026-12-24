@@ -225,20 +225,36 @@ fn nor_does_it_with_free_slots_and_too_little_memory() {
     }
 }
 
-/// A queue that cannot be used stops no build. The next command says so, once: a compiler's own words cargo repeats.
+/// A queue that cannot be used stops no build. The next command says so, once: a compiler's own words cargo repeats. When it
+/// had worked in between it is said again.
 #[test]
 fn builds_go_on_without_the_queue_and_that_is_said() {
     let w = protected("slots = 1\nreserve_gb = 0");
     package(&w.root, &[("src/lib.rs", "")]);
     std::fs::create_dir_all(runtime(&w).join("queue.lock")).unwrap();
     let note = "compilers and tests do not wait for each other here: ";
-    let built = finish(spawn(&mut cargo(&w, "cargo build"))).expect(0, &["Finished"]);
-    assert!(!built.err.contains(note), "{}", built.err);
+    let build = || {
+        let built = finish(spawn(&mut cargo(&w, "cargo build"))).expect(0, &["Finished"]);
+        assert!(!built.err.contains(note), "{}", built.err);
+    };
+    build();
     let said = || w.run(&["machine"]).expect(0, &[]).err;
     let first = said();
     assert_eq!(first.matches(note).count(), 1, "{first}");
     assert!(first.contains("queue.lock"), "{first}");
     assert!(!said().contains(note));
+    // It works for one build, and breaks again.
+    let line = runtime(&w).join("queue.lock");
+    std::fs::remove_dir(&line).unwrap();
+    write(&w.root.join("src/lib.rs"), "pub fn a() {}\n");
+    build();
+    assert!(!said().contains(note));
+    std::fs::remove_file(&line).unwrap();
+    std::fs::create_dir(&line).unwrap();
+    write(&w.root.join("src/lib.rs"), "pub fn a() {}\npub fn b() {}\n");
+    build();
+    let second = said();
+    assert_eq!(second.matches(note).count(), 1, "{second}");
 }
 
 /// The owner's change reaches also those that wait already.

@@ -10,12 +10,12 @@ const many = () => ({
   runs: [runOf(), runOf({ names: false, crate: 'cli', target: 'pages', exit: 101, passed: 7, failed: 2, start: 1900 }), runOf({ names: false, crate: 'cli', target: 'pages', start: 1800 })],
   tests: [
     ...Array.from({ length: 5000 }, (_, i) => testOf(i)),
-    testOf(9000, { name: 'watch::waits', outcome: 'failed', message: 'left <script>1</script>', who: 'fix', reds: 2, runs: 6, last: [[2900, 'failed', 'fix'], [2800, 'ok', 'build']] }),
+    testOf(9000, { name: 'watch::waits', outcome: 'failed', message: 'left <script>1</script>', agent: 'a2', who: 'fix', reds: 2, runs: 6, last: [[2900, 'failed', 'fix', 'a2'], [2800, 'ok', 'build', 'a0']] }),
     testOf(9001, { name: 'was::red', reds: 1 }), testOf(9002, { name: 'not::run', outcome: 'ignored' }),
   ],
 })
-const opened = async (data = many()) => {
-  const p = await serve({ say: { '/api/tests': () => data } })
+const opened = async (data = many(), over = {}) => {
+  const p = await serve({ over, say: { '/api/tests': () => data } })
   await p.show({ view: 'tests' })
   const [bar, list, side] = p.$('large-body').children
   const [, rows] = list.children
@@ -132,13 +132,27 @@ test('another selection begins at its top', async () => {
 })
 
 test('an agent’s tests are also those it ran before somebody else did', async () => {
-  const tests = [testOf(1), testOf(2, { name: 'both', who: 'fix', last: [[2900, 'ok', 'fix'], [2800, 'failed', 'check']] })]
-  const p = await opened({ runs: [runOf({ who: 'check' })], tests })
+  const tests = [testOf(1), testOf(2, { name: 'both', agent: 'a2', who: 'fix', last: [[2900, 'ok', 'fix', 'a2'], [2800, 'failed', 'check', 'a1']] })]
+  const p = await opened({ runs: [runOf({ agent: 'a1', who: 'check' })], tests })
   await p.type(p.find(p.bar, { at: 'who' }), 'check')
   assert.deepEqual(p.names(), ['both'])
 })
 
-test('a program that crashed is red although none of its tests is, until a run comes to its end', async () => {
+test('of two agents with one label the one that ran the test is named', async () => {
+  // As when an agent is started again: a0 and a2 share the label, and the last one of a label is a2.
+  const run = { agent: 'a0', who: 'fix' }
+  const tests = [testOf(1, { ...run, last: [[2900, 'ok', 'fix', 'a0'], [2800, 'ok', 'fix', 'a2']] })]
+  const p = await opened({ runs: [runOf({ ...run, names: false, target: 'pages', exit: 101, failed: 1 })], tests }, { agent: { label: 'fix' } })
+  for (const [row, latest] of [[0, ['Builder PA']], [1, ['Builder PA', 'Fixer PA']]]) {
+    assert.match(p.rows.children[row].textContent, /Builder PA/)
+    await p.click(p.rows.children[row])
+    assert.deepEqual([...p.all(p.side, { cls: 'run' })].map((r) => r.textContent.match(/(Builder|Fixer) PA/)[0]), latest)
+  }
+  await p.click(p.find(p.side, { text: 'See this agent’s changes' }))
+  assert.equal(p.address(), '#replay=wf_1&open=changes&by=a0')
+})
+
+test('a program that crashed is red although none of its tests is, until a run gets further', async () => {
   // As a stack overflow or the memory limit ends it: libtest has no result for the test that ran.
   const crashed = runOf({ exit: 134, passed: 1, failed: 0, ignored: 0 })
   const good = runOf({ start: 1700, passed: 2, ignored: 0 })
@@ -162,6 +176,16 @@ test('a program that crashed is red although none of its tests is, until a run c
   assert.match(later.rows.textContent, /No test fits this selection/)
   await later.click(later.find(later.bar, { text: 'Was red once' }))
   assert.match(later.rows.textContent, /^greennested.*2 · red 1×$/)
+  // A run of single tests starts the program too, and finds none of them in it, or one that never was the trouble.
+  const [five, none, one, six] = [{ exit: 134, passed: 5 }, { start: 1700, passed: 0 }, { start: 1800, passed: 1 }, { start: 1900, passed: 6 }]
+    .map((over) => runOf({ ignored: 0, ...over }))
+  const still = await opened({ runs: [five, none, one], tests })
+  assert.deepEqual(still.names(), ['nested ended early with exit code 134: crashed or stopped', 'a_good'])
+  assert.match(still.text('large-info'), /^1 red1 green/)
+  await still.click(still.find(still.bar, { text: 'Only red' }))
+  assert.equal(still.names().length, 1)
+  const whole = await opened({ runs: [five, none, six, runOf({ start: 2000, passed: 0, ignored: 0 })], tests })
+  assert.deepEqual(whole.names(), ['nested ran to its end: 6 green, 0 red', 'a_good'])
   // Tests that failed one by one say all there is to say.
   const failed = await opened({ runs: [runOf({ exit: 101, passed: 1, failed: 1 })], tests: [testOf(1, { outcome: 'failed' })] })
   assert.equal(failed.names().length, 1)

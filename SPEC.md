@@ -643,8 +643,10 @@ folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`
   changed, and what a writer at work has not committed yet. A commit's trailer `Wave-Agent: <label>` names who made it;
   without one it is the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB, and
   what git could not tell counts as cut too. A binary file and one that is taken for a file of secrets have no patch.
-- Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A record of another
-  format or a broken one is skipped and counted.
+- Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
+  has a row of its own when its tests are only counted, or when it ended early once, by a crash or a kill: it is red then until
+  a run that ends with exit code 0 tells of more tests than it did. A record of another format or a broken one is skipped and
+  counted.
 - Documents are the banks' files and `SPEC.md` from the project's own checkout, at most 1 MB of each; the page says when the
   rest is left out. The page names one by a key. No path from the page is opened: one that names a change is compared with
   those git gave.

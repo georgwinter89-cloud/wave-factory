@@ -25,6 +25,11 @@ async function opened({ get = () => settings(), post = () => reply(500), machine
     drag: async (gb) => { const s = [...p.all(main, {})].find((e) => e.attrs.type === 'range'); s.value = String(gb); s.heard.input({ target: s }); await settle() },
   })
 }
+// The answer to a save that did all of it.
+const done = (body, over) => ({
+  ...settings(over), said: [], uncommitted: Object.keys(body.project).length > 0,
+  done: [...Object.keys(body.machine), ...Object.keys(body.project), ...body.protect, ...body.unprotect],
+})
 const off = (e) => 'disabled' in e.attrs || e.disabled === true
 
 test('the memory limit: what it means, and both warnings', async () => {
@@ -78,7 +83,7 @@ test('nothing is written before Save, and every change stands in the foot', asyn
     'new: without protection → protected', 'paper boat: protected → without protection',
   ])
   assert.deepEqual(p.sent(), [])
-  p.says.post = (body) => ({ ...settings({ machine: body.machine, project: body.project }), done: [] })
+  p.says.post = (body) => done(body, { machine: body.machine, project: body.project })
   await p.click(p.button('save'))
   assert.deepEqual(p.sent(), [{
     seen: { machine: 'm1', project: 'p1' }, machine: { memory_gb: 24, slots: 19, reserve_gb: 3 }, project: { size: 'full', jobs: 4, scout_model: 'haiku', min_free_gb: 15 },
@@ -133,7 +138,7 @@ test('when somebody else changed the files, it says what, and keeps the input', 
   assert.deepEqual(p.deltas(), ['Memory: 32 GB → 24 GB'])
   await p.click(p.find(p.main, { text: 'Take over' }))
   assert.deepEqual(p.deltas().at(-1), 'Quick checks: clippy: cargo clippy → clippy: mine', 'the entry is found again where it stands now')
-  p.says.post = (body) => ({ ...settings({ machine: { slots: 8, ...body.machine }, project: body.project }), done: [] })
+  p.says.post = (body) => done(body, { machine: { slots: 8, ...body.machine }, project: body.project })
   await p.click(p.button('save'))
   assert.deepEqual(p.sent()[1].seen, { machine: 'm2', project: 'p2' })
   assert.match(p.news(), /^Saved/)
@@ -357,6 +362,21 @@ test('why nothing was saved is said, and what the owner should hear about what w
   p.says.post = () => ({ ...settings({ machine: { memory_gb: 24 } }), done: ['memory_gb'], said: ['the builds that run keep the old limit'], uncommitted: false })
   await p.click(p.button('save'))
   assert.equal(p.news(), 'Saved.the builds that run keep the old limit')
+})
+
+test('what was saved is what the server says, not what was asked for', async () => {
+  const p = await opened()
+  const save = async (over) => {
+    await p.click(p.button('tab.project'))
+    await p.click(p.button('jobs4'))
+    await p.click(p.button('tab.machine'))
+    await p.click(p.button('project./home/x/trial'))
+    p.says.post = (body) => ({ ...done(body), ...over })
+    await p.click(p.button('save'))
+    return p.news()
+  }
+  assert.match(await save({}), /^Saved\..*from the next wave on.*next start/)
+  assert.equal(await save({ done: [], uncommitted: false }), 'Saved.')
 })
 
 test('a value above the page’s end can be lowered step by step and raised again', async () => {

@@ -174,15 +174,16 @@ async function saveSettings() {
   // An answer to a question from before this save would bring the old state back.
   S.turn++;
   updateSettings({ saving: true, news: null });
-  const project = Object.keys(S.draft.project).length > 0, guard = S.draft.protect.length > 0;
   const { status, data } = await ask('/api/settings', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: S.data.seen, ...S.draft }),
   });
   S.saving = false;
   if (status === 200) {
+    // What was saved is what the server says, not what was asked for.
+    const guard = S.draft.protect.some((folder) => data.done.includes(folder));
     S.draft = nothingChanged();
     takeState(data);
-    S.news = { look: 'good', lines: [WB.t('set.saved'), ...(project ? [WB.t('set.saved.project')] : []), ...(guard ? [WB.t('set.saved.protect')] : []), ...(data.said || []).map(String)] };
+    S.news = { look: 'good', lines: [WB.t('set.saved'), ...(data.uncommitted ? [WB.t('set.saved.project')] : []), ...(guard ? [WB.t('set.saved.protect')] : []), ...(data.said || []).map(String)] };
   } else if (status === 409) {
     S.news = { look: 'warn', lines: [WB.t('set.meanwhile'), WB.t('set.kept')] };
     await loadSettings();

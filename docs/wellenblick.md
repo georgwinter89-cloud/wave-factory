@@ -64,10 +64,11 @@ step. The wheel zooms, dragging moves the board, Esc goes one step back.
 fixer's verdict on each of them. Its panel also shows how full its context is, and when Claude Code summed it up.
 
 **Changes, tests, documents.** The wave's changed files, each with who changed it and the change itself; also what an agent has
-not committed yet. Every test by name, with its latest result and how often it was red; a test program that crashed or was stopped is red
-there too, with its exit code, although none of its tests may be. The project's knowledge files and
-`SPEC.md`, as they are in your checkout now. A wave from before these records existed opens as before, with less to show:
-the tests come from what `wave-factory slot` wrote down, and who made a commit is then told by the time it was made.
+not committed yet. Every test by name, with its latest result and how often it was red; a test program that crashed or was
+stopped is red there too, with its exit code, although none of its tests may be. It stays red until a good run gets further
+than it did: a run of a few other tests does not show that anything was repaired. The project's knowledge files and `SPEC.md`, as they
+are in your checkout now. A wave from before these records existed opens as before, with less to show: the tests come from what
+`wave-factory slot` wrote down, and who made a commit is then told by the time it was made.
 
 **Replay.** Switch to "Replay" and choose a wave. The slider and the phase buttons jump, the space bar plays and stops,
 and the speed goes from 1x to 1000x. "Then" adds hours after the wave's end, in which the gate, the merge and the

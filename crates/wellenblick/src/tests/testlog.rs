@@ -99,9 +99,9 @@ fn each_test_is_there_once_with_its_latest_outcome() {
     assert_eq!(tests.len(), 3);
     assert_eq!(
         tests[0],
-        json!({ "crate": "store", "target": "lib", "name": "finds", "outcome": "ok", "message": null, "who": "fix PA",
+        json!({ "crate": "store", "target": "lib", "name": "finds", "outcome": "ok", "message": null, "agent": null, "who": "fix PA",
                 "time": T0 + 30_000, "runs": 3, "reds": 1,
-                "last": [[T0 + 30_000, "ok", "fix PA"], [T0 + 20_000, "ok", ""], [T0 + 10_000, "failed", "build PA"]] })
+                "last": [[T0 + 30_000, "ok", "fix PA", null], [T0 + 20_000, "ok", "", null], [T0 + 10_000, "failed", "build PA", null]] })
     );
     assert_eq!(
         (&tests[1]["name"], &tests[1]["message"]),
@@ -184,7 +184,10 @@ fn a_run_belongs_to_the_agent_that_worked_then() {
         (32, "gate a"),
         (33, ""),
     ] {
-        f.write(&format!("{n}.json"), &record(n, who, &[]).to_string());
+        f.write(
+            &format!("{n}.json"),
+            &record(n, who, &[("finds", "ok", "")]).to_string(),
+        );
     }
     let (v, _) = f.look(&r.red, &all);
     let ids: Vec<&Value> = v["runs"]
@@ -204,6 +207,11 @@ fn a_run_belongs_to_the_agent_that_worked_then() {
             &Value::Null
         ]
     );
+    // The same for each run of a test, the newest first.
+    let test = &v["tests"][0];
+    let last = test["last"].as_array().unwrap().iter();
+    let of_test: Vec<&Value> = last.map(|l| &l[3]).rev().collect();
+    assert_eq!((&test["agent"], of_test), (&Value::Null, ids));
 }
 
 #[test]

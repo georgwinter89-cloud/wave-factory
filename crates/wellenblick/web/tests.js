@@ -17,8 +17,20 @@ const testKey = (t) => [t.crate, t.target, t.name].join('|');
 // the exit code tells. A test program that comes to its end has 0, or 101 when tests failed.
 const endedEarly = (r) => r.names && r.exit !== 0 && !(r.exit === 101 && r.failed);
 
-// The test programs whose runs say more than their tests by name do, one row for each: those whose output held no names, so
-// that the tests are only counted, and those that ended early once. Of the latter every run counts: a good one makes up for it.
+// How many tests a run told of.
+const ranOf = (r) => (r.passed || 0) + (r.failed || 0) + (r.ignored || 0);
+
+// The runs of one program that say more than their tests by name do: those whose output held no names, so that the tests are
+// only counted, and all of a program that ended early once, but for the good ones that got no further than it did then. They
+// make up for nothing: a run of a single test starts every program of the crate, and most of them have no test to run.
+function tellingRuns(all) {
+  const early = all.filter(endedEarly);
+  if (!early.length) return all.filter((r) => !r.names);
+  const got = Math.max(...early.map(ranOf));
+  return all.filter((r) => r.exit !== 0 || ranOf(r) > got);
+}
+
+// One row for each test program that has such runs.
 function programRows(runs) {
   const programs = new Map();
   for (const r of runs) {
@@ -26,13 +38,13 @@ function programRows(runs) {
     if (!programs.has(key)) programs.set(key, []);
     programs.get(key).push(r);
   }
-  const telling = [...programs].map(([key, all]) => [key, all.some(endedEarly) ? all : all.filter((r) => !r.names)]);
+  const telling = [...programs].map(([key, all]) => [key, tellingRuns(all)]);
   return telling.filter(([, all]) => all.length).map(([key, all]) => {
     all.sort((a, b) => b.start - a.start);
-    const last = all.map((r) => [r.start, r.exit === 0 ? 'ok' : 'failed', r.who]);
-    const [{ crate, target, who, start, passed, failed, names, exit }] = all;
+    const last = all.map((r) => [r.start, r.exit === 0 ? 'ok' : 'failed', r.who, r.agent]);
+    const [{ crate, target, agent, who, start, passed, failed, names, exit }] = all;
     return {
-      key, crate, target, name: '', outcome: last[0][1], message: '', who, time: start, passed, failed, names, exit, early: endedEarly(all[0]),
+      key, crate, target, name: '', outcome: last[0][1], message: '', agent, who, time: start, passed, failed, names, exit, early: endedEarly(all[0]),
       runs: all.length, reds: last.filter((l) => l[1] === 'failed').length, last: last.slice(0, 10),
     };
   });
@@ -73,7 +85,7 @@ function testRow(t, i) {
     WB.el('span', { class: 'st' }, light(t.outcome), outcomeWord(t.outcome)),
     WB.el('span', { class: 'nm', title: nameOf(t) }, nameOf(t), t.name ? null : WB.el('em', {}, ' ' + wentOf(t))),
     WB.el('span', {}, t.crate),
-    WB.el('span', {}, WB.who(A.board, null, t.who).name + ', ' + WB.clock(t.time)),
+    WB.el('span', {}, WB.who(A.board, t.agent, t.who).name + ', ' + WB.clock(t.time)),
     WB.el('span', {}, String(t.runs), t.reds ? WB.el('span', { class: 'm' }, ' · ' + WB.t('tests.reds', { n: t.reds })) : null));
 }
 
@@ -118,14 +130,14 @@ function filterBar(data) {
 }
 
 function testDetail(t) {
-  const agent = WB.who(A.board, null, t.who);
+  const agent = WB.who(A.board, t.agent, t.who);
   return [
     WB.el('div', { class: 'nm big' }, nameOf(t)), WB.dim([t.crate, t.target].filter(Boolean).join(' · ')),
     t.name ? null : WB.el('div', { class: 'card' }, wentOf(t)),
     ...(t.message ? [title('tests.why'), WB.el('pre', { class: 'bad' }, t.message)] : []),
     title('tests.last'),
-    ...t.last.map(([time, outcome, who]) => WB.el('div', { class: 'run' }, light(outcome), WB.el('span', {}, WB.clock(time)), WB.el('span', {}, outcomeWord(outcome)),
-      WB.person(WB.who(A.board, null, who)))),
+    ...t.last.map(([time, outcome, who, id]) => WB.el('div', { class: 'run' }, light(outcome), WB.el('span', {}, WB.clock(time)), WB.el('span', {}, outcomeWord(outcome)),
+      WB.person(WB.who(A.board, id, who)))),
     WB.dim(WB.t('tests.runs', { n: t.runs }) + (t.reds ? ' · ' + WB.t('tests.reds', { n: t.reds }) : '')),
     agent.id ? WB.link(WB.t('tests.changes'), () => openLarge({ view: 'changes', file: '', by: agent.id })) : null,
   ];

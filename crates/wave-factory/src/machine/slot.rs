@@ -196,7 +196,10 @@ fn in_slot(words: &[OsString], what: String, tests: Option<Program>) -> Res<u8> 
         note_later
     };
     match wait(&what, note) {
-        Ok(lock) => run_in(words, &what, tests, lock),
+        Ok(lock) => {
+            runtime::forget(NO_QUEUE);
+            run_in(words, &what, tests, lock)
+        }
         // The queue is there to spare memory, not to stop work.
         Err(e) => {
             note(

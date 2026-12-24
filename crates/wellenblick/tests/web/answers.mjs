@@ -58,8 +58,8 @@ export const change = (over) => ({
 })
 
 export const testOf = (i, over = {}) => ({
-  crate: i % 3 ? 'core' : 'html', target: 'nested', name: `lists::case_${String(i).padStart(4, '0')}`, outcome: 'ok', message: '', who: 'build', time: 2000 + i,
-  runs: 3, reds: 0, last: [[2000 + i, 'ok', 'build']], ...over,
+  crate: i % 3 ? 'core' : 'html', target: 'nested', name: `lists::case_${String(i).padStart(4, '0')}`, outcome: 'ok', message: '', agent: 'a0', who: 'build', time: 2000 + i,
+  runs: 3, reds: 0, last: [[2000 + i, 'ok', 'build', 'a0']], ...over,
 })
 export const runOf = (over) => ({
   agent: 'a0', who: 'build', start: 1500, end: 1600, commit: 'a81c3f0', dirty: false, crate: 'core', target: 'nested', exit: 0, passed: 12, failed: 0, ignored: 1, names: true, ...over,
