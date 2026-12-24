@@ -40,7 +40,6 @@ They protect the owner's code, data and computer. Nobody but the owner can lift 
 
 | File | What it holds | Who writes it |
 |---|---|---|
-| `factory/SPEC.md` | how the finished program shall be, point by point | the desk, after the owner's yes |
 | `factory/DECISIONS.md` | what the owner decided, with the date | the desk |
 | `factory/OPEN.md` | what is still to do | the desk |
 | `factory/CONTRACTS.md` | the interfaces between areas | the integrator, the desk |
@@ -49,10 +48,8 @@ They protect the owner's code, data and computer. Nobody but the owner can lift 
 | `factory/KNOWN-REDS.md` | tests known to be red, and why | the integrator, the desk |
 | `factory/waves/` | one file per wave | the desk |
 
-What the program does today, the code says; a document that says otherwise is out of date. What it should do, `factory/SPEC.md`
-says first, then `DECISIONS.md` and `CONTRACTS.md`; code that does otherwise has a bug. A point that is `fixed` is binding:
-build exactly that. One that is `open` is not decided: do not build it, it is a question for the owner. Where two of these
-files contradict each other, or your task contradicts one, name it in your report.
+What the program does today, the code says; a document that says otherwise is out of date. What it should do,
+`DECISIONS.md` and `CONTRACTS.md` say; code that does otherwise has a bug. Either way, name it in your report.
 
 ## How to report
 
