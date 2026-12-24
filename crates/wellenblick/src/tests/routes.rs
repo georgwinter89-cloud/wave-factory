@@ -158,7 +158,10 @@ fn a_wave_from_before_opens_as_it_did() {
     let nothing =
         |path: &str, want: Value| assert_eq!(s.json(&format!("/api/{path}?run={RUN}")), want);
     nothing("changes", json!({ "files": [], "cut": false }));
-    nothing("tests", json!({ "runs": [], "tests": [] }));
+    nothing(
+        "tests",
+        json!({ "protected": true, "runs": [], "tests": [] }),
+    );
     let doc = s.json(&format!("/api/document?run={RUN}&key=decisions"));
     assert_eq!((&doc["missing"], &doc["text"]), (&json!(true), &json!("")));
     assert_eq!(s.get(&format!("/api/report?run={RUN}&id=a0000001")).0, 404);

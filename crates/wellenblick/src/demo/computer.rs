@@ -25,6 +25,8 @@ pub struct Invented {
     /// The texts of the project's notes by their paths, and what the last commit has.
     notes: Mutex<BTreeMap<String, String>>,
     committed: BTreeMap<String, String>,
+    /// The file of the wave that is being built.
+    building: Option<&'static str>,
     /// The other projects this computer knows, with whether one builds outside of the shared memory.
     known: Vec<(&'static str, bool)>,
     /// When it was invented, in Unix seconds: its builds began a little before.
@@ -56,6 +58,7 @@ impl Invented {
             config: Mutex::new(config.into()),
             notes: Mutex::default(),
             committed: BTreeMap::new(),
+            building: None,
             known: vec![("tidepool", false), ("lantern", false), ("old-atlas", true)],
         }
     }
@@ -66,6 +69,14 @@ impl Invented {
         self.committed = notes.map(|(p, t)| (p.to_string(), t.to_string())).collect();
         self.notes = Mutex::new(self.committed.clone());
         self
+    }
+
+    /// The same where the wave of this name has begun.
+    pub fn building(self, wave: &'static str) -> Invented {
+        Invented {
+            building: Some(wave),
+            ..self
+        }
     }
 
     fn sibling(&self, name: &str) -> PathBuf {
@@ -220,12 +231,13 @@ impl Computer for Invented {
         self.committed.get(&note.path()).cloned()
     }
 
-    /// The wave of the demo is no file here; none of the others has started.
     fn waves(&self) -> Result<Vec<(String, Stage)>, String> {
         let notes = held(&self.notes);
         let names = notes.keys().rev().filter_map(|path| {
             let name = path.strip_prefix(WAVES)?.strip_suffix(".json")?;
-            Some((name.to_string(), Stage::New))
+            let is_begun = self.building == Some(name);
+            let stage = if is_begun { Stage::Begun } else { Stage::New };
+            Some((name.to_string(), stage))
         });
         Ok(names.collect())
     }

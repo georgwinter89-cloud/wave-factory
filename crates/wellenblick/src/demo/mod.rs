@@ -22,6 +22,7 @@ use crate::documents::Text;
 use crate::gitlog::BranchLog;
 use crate::launch::Launch;
 use crate::lines::line_time;
+use crate::locks::{Hold, Lock};
 use crate::notes::Note;
 use crate::plan::Plan;
 use crate::project::Project;
@@ -65,6 +66,9 @@ run = "./tests/end-to-end.sh"
 [[device]]
 name = "pi"
 note = "the small computer on the shelf"
+[[program]]
+name = "Pandoc"
+note = "makes the pages that ours are compared with"
 [release]
 "#;
 
@@ -89,7 +93,11 @@ fn in_state(file: &str) -> String {
 /// The invented project with its computer. Its folders are nowhere: what it needs comes from [`Demo`].
 pub fn ctx() -> Ctx {
     let (p, rules) = project();
-    let computer = Arc::new(Invented::new(&p.root, CONFIG).with_notes(&notes::NOTES));
+    let computer = Arc::new(
+        Invented::new(&p.root, CONFIG)
+            .with_notes(&notes::NOTES)
+            .building(story::WAVE),
+    );
     Ctx::new(
         p,
         rules,
@@ -108,6 +116,21 @@ impl Demo {
     pub fn snapshot(&self, rules: &Arc<Rules>) -> Snapshot {
         runs::snapshot(rules, self, self.after, i64::MAX / 2)
     }
+
+    /// The locks at this moment: beside the wave of the replay somebody works with the device.
+    pub fn locks(&self) -> Vec<Lock> {
+        let lock = |id: &str, who: &str| Lock {
+            id: id.into(),
+            state: if who.is_empty() {
+                Hold::Free
+            } else {
+                Hold::Held
+            },
+            who: who.into(),
+            since: (!who.is_empty()).then_some(self.taken),
+        };
+        vec![lock("gate", ""), lock("dev-pi", "alice")]
+    }
 }
 
 /// The whole wave in memory, in the shapes the files have.
@@ -122,6 +145,8 @@ pub struct Demo {
     end: i64,
     /// How long the desk goes on after the wave (ms).
     after: i64,
+    /// When somebody took the device (ms): a little before the demo was opened.
+    taken: i64,
 }
 
 impl Source for Demo {
@@ -191,9 +216,7 @@ impl Source for Demo {
         let of_the_owner = [Note::Spec, Note::Open, Note::Rules];
         let text = match of_the_owner.iter().find(|note| note.path() == file) {
             Some(note) => self.computer.note(note).ok()??,
-            None if file == Note::Wave(story::WAVE.into()).path() => {
-                serde_json::to_string_pretty(&self.plan).ok()?
-            }
+            None if file == Note::Wave(story::WAVE.into()).path() => notes::LISTS.to_string(),
             None => documents::text(file)?.to_string(),
         };
         Some((text.into_bytes(), self.start))

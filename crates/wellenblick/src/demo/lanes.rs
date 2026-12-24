@@ -3,6 +3,7 @@
 use super::actor::Actor;
 use super::answers::{Finding, map, verdicts, work};
 use super::in_state;
+use super::story::{CHECK_PAGE, HT};
 use crate::labels::LENSES;
 use serde_json::{Value, json};
 
@@ -151,6 +152,9 @@ impl Lane<'_> {
                 a.test(0.8, &self.cargo("test"), self.tests, 0)
                     .think(0.9)
                     .search("fn close", dir);
+                if self.id == HT.id {
+                    a.sh(0.1, CHECK_PAGE, "");
+                }
             }
             "safety" => {
                 a.search("unwrap()", dir)
