@@ -78,7 +78,9 @@ One thing belongs to every walk: what is left out on purpose. "It has no search"
 - What the owner says in passing is written down as they meant it: an idea is an open point, not a decision. If you cannot tell,
   ask, or leave it open.
 - Take their words where you can. What you add to make a point complete, you show them.
-- A point that contradicts `factory/DECISIONS.md` or another point: ask which one holds, and correct the other.
+- The specification is the overview, and a decision holds against it: a point that contradicts `factory/DECISIONS.md` is brought in
+  line with it. When the owner says something else in the walk than they decided earlier, that is a new decision: write it there
+  with today's date as well. Of two points that contradict each other, ask which one holds.
 - What is to be done, and not how the program shall be, belongs into `factory/OPEN.md`; how the code is built belongs into
   `factory/BUILD-RULES.md`, after a yes of its own.
 

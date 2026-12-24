@@ -486,12 +486,14 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 - Checkers never run on a lane whose builder is not done. A finding always gets a verdict by number: fixed, rejected
   (with a reason) or later. A finding the fixer passed over, rejected without a reason, or called fixed without a new
   commit counts as later and stands in `open`.
-- Everybody who works on a lane, its scout too, gets the lane's `points` word for word: the owner decided them, the point holds
-  against the item's text and the code, and a contradiction is a question for the owner. The lens `correctness` (and `all`) checks
-  each by its number, and one that is not met is a finding. The integrator, its checkers and everybody in the post check get those
-  of all finished lanes, each once, with the lanes behind its number. When several lanes build one point, a lane owes only its own
-  part, and a part whose lane is not finished is named as known to be missing. The lens `wiring` (and `post`) follows each from an
-  entry point. A lane without points, or args without the field, says nothing about them.
+- Everybody who works on a lane, its scout too, gets the lane's `points` word for word: the owner decided them, the point
+  holds against the item's text and the code, and a contradiction is a question for the owner. Only `factory/DECISIONS.md`
+  holds against a point: what the owner decided on the way is the newer word, and the desk brings the point in line
+  afterwards. The lens `correctness` (and `all`) checks each by its number, and one that is not met is a finding. The
+  integrator, its checkers and everybody in the post check get those of all finished lanes, each once, with the lanes behind
+  its number. When several lanes build one point, a lane owes only its own part, and a part whose lane is not finished is
+  named as known to be missing. The lens `wiring` (and `post`) follows each from an entry point. A lane without points, or
+  args without the field, says nothing about them.
 - `done` counts only with a `head` that is a commit (7 to 40 hex digits; white space around it is cut).
 - An agent that breaks off with an error (a limit, for example) counts as lost. The status holds the message of a builder,
   integrator or fixer, the log that of every agent. It costs neither the reports and findings of others on the same item nor the other lanes.

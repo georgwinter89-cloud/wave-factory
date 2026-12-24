@@ -107,7 +107,9 @@ Then the notes. Look for new switches first, in the same way. Programs read thes
   `Waiting for the owner`; when there are answers to choose from, add a line `Options: <a> | <b>`.
 - The owner's answers go into `factory/DECISIONS.md`: a line `## <title> (<yyyy-mm-dd>)`, nothing but the date in the
   brackets, and below it bullets `- <what was decided>`. One that says how the program shall be goes into `factory/SPEC.md`
-  instead, as a `fixed` point or as the `Answer` of an open question.
+  as well, as a `fixed` point or as the `Answer` of an open question. A decision holds against the specification: where a point
+  says something else, or a report names such a contradiction, bring the point in line, without `, built` when the new words are
+  not built yet, and tell the owner which point says what now.
 - A rule that a report proposes, in `later`, `for_owner` or a summary, or that would have prevented what went wrong in this wave,
   goes into `factory/OPEN.md` under `Proposed build rules`: `- **<core>.** <more>. *Why: ...*`. Tell the owner. Nobody follows it
   before their yes, which they give here or in Wellenblick; then it moves to the end of `factory/BUILD-RULES.md` as

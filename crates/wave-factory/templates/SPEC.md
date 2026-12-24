@@ -3,6 +3,9 @@
 What a user of the finished program sees and can do, point by point. The desk writes it with the owner, with the skill
 `wave-factory:spec`, and the owner can switch the points in Wellenblick too. How the code is built does not belong here.
 
+This is the overview. What the owner decides on the way stands in `DECISIONS.md` and holds against a point here; the desk then
+brings the point in line.
+
 An entry is one bullet below its area, a line `## <area>`: `- S<number> [<state>] <text>`, its further lines set in.
 
 * `[fixed]`: the owner decided it, and agents build exactly that. `[open]`: it is not decided, and no wave builds it before the

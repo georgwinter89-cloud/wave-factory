@@ -259,7 +259,8 @@ A wave is JSON: `factory/waves/<wave>.json`. Its fields stand in `factory/waves/
 
 ### The specification, `SPEC.md`
 
-It says how the finished program shall be, as its user meets it. A project's own `SPEC.md` at its root is another file, and
+It is the overview: how the finished program shall be, as its user meets it. What the owner decided in `DECISIONS.md` holds against
+a point, and the desk brings the point in line. A project's own `SPEC.md` at its root is another file, and
 nothing here looks at it.
 
 ```markdown

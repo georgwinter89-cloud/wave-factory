@@ -49,8 +49,8 @@ by a click: ask about it before you commit or remove it. A file that holds both 
 
 **What the owner did there is a part of this plan:**
 
-- An answer under `Waiting for the owner` goes into `factory/SPEC.md` when it says how the program shall be, else into
-  `factory/DECISIONS.md`, and the point leaves `factory/OPEN.md`.
+- An answer under `Waiting for the owner` goes into `factory/DECISIONS.md`, and the point leaves `factory/OPEN.md`. When it says how
+  the program shall be, bring `factory/SPEC.md` in line as well, as section 2 says.
 - The points under `For the next wave` are your suggestion for this wave.
 - `[fails <date>]` under `To try by hand` is an open point like those, in the owner's words behind `Says:`. It stays there until a
   wave has repaired it. `[works <date>]` is done: take the entry out.
@@ -64,8 +64,13 @@ for one wave, say what would go into the next one and let them choose.
 **Every open point of `factory/SPEC.md` that the wave would build is asked about now,** before you cut the lanes. Write the answer
 into the file at once, because the check in section 4 reads it there: the point becomes `fixed`, a question with the owner's words
 in a line `Answer (<yyyy-mm-dd>): <text>`, a proposal in the wording they agreed to. A wish that is in no point becomes one, with
-the highest number plus one. An idea that they do not want built now stays `open`. When `factory/DECISIONS.md` and
-`factory/SPEC.md` contradict each other, or a wish contradicts a fixed point, ask which one holds and correct the other.
+the highest number plus one. An idea that they do not want built now stays `open`.
+
+**A decision holds against the specification.** `factory/SPEC.md` is the overview; what the owner decides on the way, in
+`factory/DECISIONS.md` or as a wish now, is the newer word. So do not ask which one holds: write the wish into
+`factory/DECISIONS.md`, bring the point in line in the same commit, and tell the owner which point says what now. A point whose
+words changed loses `, built` until a wave has built the new ones. Ask only when the `Answer` of the point is younger than the
+decision, or when you cannot tell what the decision means for the point.
 
 Ask for the **size**, every time, with your suggestion:
 

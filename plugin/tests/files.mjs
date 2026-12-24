@@ -64,6 +64,9 @@ const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*
 same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
 same('the example of the points, the template\'s being expected, in the skill spec', skill('spec').includes('\n' + thePoints.replace(/^(?=.)/gm, '    ')), true)
 same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`'].filter(f => !skill('accept').includes(f)), [])
+// What the owner decides on the way holds against the overview, wherever somebody reads which of the two counts.
+const ORDER = /holds?\s+against\s+(the\s+specification|a\s+point|it:)/
+same('the texts that do not say that a decision holds against the specification', [TEMPLATES + 'AGENTS.md', TEMPLATES + 'SPEC.md', ...['plan', 'accept', 'spec'].map(s => `plugin/skills/${s}/SKILL.md`), 'plugin/workflows/wave.js', 'docs/guide.md', 'docs/formats.md', 'SPEC.md'].filter(f => !ORDER.test(read(f))), [])
 const MARKS = ['{{name}}', '{{main}}', '{{areas}}', '{{worktrees}}', '{{cargo}}']
 const listed = read(TEMPLATES + 'files.txt').trim().split('\n').map(l => l.split(' -> '))
 same('the templates files.txt lists', listed.map(l => l[0]).sort(), fs.readdirSync(new URL(TEMPLATES, root)).filter(f => f !== 'files.txt').sort())

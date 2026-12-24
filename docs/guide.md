@@ -71,7 +71,7 @@ and open points instead of smoothing them over.
 
 | File | What it holds |
 |---|---|
-| `SPEC.md` | how the finished program shall be, point by point: decided or not, built or not |
+| `SPEC.md` | the overview: how the finished program shall be, point by point, decided or not, built or not |
 | `DECISIONS.md` | what you decided, with the date. What is not there gets asked, not assumed |
 | `OPEN.md` | what is still to do; fed by waves and by you, and done things leave it |
 | `CONTRACTS.md` | the interfaces between areas, so that lanes can build against them at the same time |
@@ -101,6 +101,10 @@ An agent that does not know what you want guesses, and a guess looks like a deci
   and `wave-factory plan` starts no wave that would build an open point.
 - **built:** the main branch has it. The desk sets this after a merge. It says nothing about the other two: what is built can be
   open again when you change your mind.
+
+The specification is the overview, not a contract with yourself. Much is decided only on the way, and that goes into
+`factory/DECISIONS.md`. **What you decide on the way holds against the specification:** agents follow the decision, and the desk
+brings the point in line and tells you which one says what now.
 
 **The walk.** `/wave-factory:spec` goes through the finished program with you, in the order in which a user meets it: starting
 it, the first thing they see, the main thing they do, when something goes wrong, settings, ending it, coming back the next day.
@@ -347,7 +351,7 @@ It names the behaviour, the forms others rely on, the edge cases, the limit, wha
 say how to write the code.
 
 - **Name the points.** A lane's `spec` lists the points of `factory/SPEC.md` it builds. Its agents get them word for word, with the
-  order that a point holds where the text says something else.
+  order that a point holds where the text says something else. Only a decision of yours holds against a point.
 - **Cut by files, not by layers of a feature.** If two lanes have to edit the same file, they are one lane, or the shared
   part comes first and the other lane starts `after` it.
 - **Name shared parts beforehand.** If two lanes need the same helper, say which one builds it, where, and what it looks
