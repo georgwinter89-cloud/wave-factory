@@ -25,6 +25,7 @@ mod machine;
 mod notes;
 mod page;
 mod peer;
+mod picture_addresses;
 mod pictures;
 mod pictures_limits;
 mod post;

@@ -1,6 +1,7 @@
 //! What was worked out once and is given out again. It belongs to one [`Ctx`](crate::ctx::Ctx): when the project's config
 //! changes there is a new one, and nothing that was hidden or sorted by the old rules is given out any more.
 
+use crate::changes::{Address, Addresses};
 use crate::model::RunInfo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -16,6 +17,8 @@ pub struct Kept {
     replays: Mutex<HashMap<String, Arc<String>>>,
     /// The answer about the notes, and the stamp from before it was made.
     notes: Mutex<Option<(String, Arc<String>)>>,
+    /// Where the pictures are that the page got addresses of.
+    addresses: Mutex<Addresses>,
 }
 
 fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -44,6 +47,14 @@ impl Kept {
             replays.clear();
         }
         replays.insert(key, Arc::new(body));
+    }
+
+    pub fn remember_addresses(&self, run: &str, new: Vec<(String, Address)>) {
+        held(&self.addresses).remember(run, new);
+    }
+
+    pub fn address(&self, run: &str, key: &str) -> Option<Address> {
+        held(&self.addresses).find(run, key)
     }
 
     pub fn notes(&self, stamp: &str) -> Option<Arc<String>> {

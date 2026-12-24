@@ -1,17 +1,19 @@
 //! Who changed which file: the commits of a wave's branches, and what its working agents have not committed yet. Every
 //! word of it comes from git.
 
+mod addresses;
 mod commits;
 mod folder;
 mod pictures;
 mod who;
 
+pub use addresses::{Address, Addresses, picture, remembered};
 pub use commits::{Commit, Commits, commits, patch_of};
 pub use folder::{Folder, folders, patch_in};
 pub use pictures::{Blob, Side, blob, blob_in, blob_of};
 pub use who::{Writer, writers};
 
-use self::pictures::{Picture, TooMany};
+use self::pictures::{Given, Picture, TooMany};
 use crate::long::{self, LONG};
 use crate::project::Project;
 use crate::redact::Redactor;
@@ -64,6 +66,9 @@ struct FileInfo {
 pub struct ChangeList {
     changes: Vec<ChangeInfo>,
     cut: bool,
+    /// Where the addresses of its pictures lead. No word of that goes to the page.
+    #[serde(skip)]
+    pub addresses: Vec<(String, Address)>,
 }
 
 #[derive(Serialize, Debug)]
@@ -233,7 +238,7 @@ impl Wave {
             file.is_none_or(|f| c.path == f) && agent.is_none_or(|a| c.agent.as_deref() == Some(a))
         };
         let (mut out, mut size, mut cut) = (Vec::new(), 0, self.is_cut());
-        let mut drawn = 0;
+        let mut given = Given::default();
         for c in self.changes(red).into_iter().filter(wanted) {
             if out.len() >= CHANGES || size >= ANSWER {
                 cut = true;
@@ -254,7 +259,7 @@ impl Wave {
                 }
                 None => (None, false),
             };
-            let picture = c.picture(red, src, &mut drawn).unwrap_or_else(|TooMany| {
+            let picture = c.picture(red, src, &mut given).unwrap_or_else(|TooMany| {
                 cut = true;
                 None
             });
@@ -275,6 +280,10 @@ impl Wave {
                 picture,
             });
         }
-        ChangeList { changes: out, cut }
+        ChangeList {
+            changes: out,
+            cut,
+            addresses: given.addresses,
+        }
     }
 }

@@ -60,7 +60,7 @@ pub fn router(stage: Stage, standing: Arc<Standing>, port: u16) -> Router {
         .route("/api/agent", get(agent))
         .route("/api/live", get(stream::live))
         .route("/api/report", get(wave::report))
-        .route("/api/changes", get(wave::changes))
+        .route("/api/changes", get(wave::list))
         .route("/api/picture", get(wave::picture))
         .route("/api/tests", get(wave::tests))
         .route("/api/testfile", get(wave::testfile))
@@ -210,15 +210,20 @@ async fn on_run(
     answer: impl FnOnce(&Ctx, &dyn Source) -> Response + Send + 'static,
 ) -> Response {
     off_thread(&app.clone(), move || {
-        let ctx = app.standing.ctx();
-        match &app.stage {
-            Stage::Demo(wave) if wave.id() == run => answer(&ctx, &**wave),
-            Stage::Demo(_) => StatusCode::NOT_FOUND.into_response(),
-            Stage::Project(_) => match find(&ctx, &run) {
-                Some(rd) => answer(&ctx, &Files { ctx: &ctx, rd: &rd }),
-                None => StatusCode::NOT_FOUND.into_response(),
-            },
-        }
+        let answer = with_run(&app, &run, answer);
+        answer.unwrap_or_else(|| StatusCode::NOT_FOUND.into_response())
     })
     .await
+}
+
+/// None when there is no such run.
+fn with_run<T>(app: &App, run: &str, work: impl FnOnce(&Ctx, &dyn Source) -> T) -> Option<T> {
+    let ctx = app.standing.ctx();
+    match &app.stage {
+        Stage::Demo(wave) => (wave.id() == run).then(|| work(&ctx, &**wave)),
+        Stage::Project(_) => {
+            let rd = find(&ctx, run)?;
+            Some(work(&ctx, &Files { ctx: &ctx, rd: &rd }))
+        }
+    }
 }
