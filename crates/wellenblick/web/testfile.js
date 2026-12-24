@@ -10,7 +10,7 @@ const LINES_AT_ONCE = 600, LINES_BEFORE = 200;
 // How many lines above the test stay in view.
 const LINES_ABOVE = 3;
 
-function askTestFile(key) {
+function fetchTestFile(key) {
   T.asks = key;
   drawLarge();
 }

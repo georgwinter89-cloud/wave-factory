@@ -129,7 +129,7 @@ function testHeads(list) {
 // Shows a test and its file. `wait`: only once the keyboard stops at it.
 function choose(key, wait) {
   Object.assign(T, { chosen: key, file: true, place: 0 });
-  if (wait) setTimeout(() => { if (T.chosen === key) askTestFile(key); }, KEYS_REST);
+  if (wait) setTimeout(() => { if (T.chosen === key) fetchTestFile(key); }, KEYS_REST);
   else T.asks = key;
   drawLarge();
   if (!wait) toTestFile(large.columns);
