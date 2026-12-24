@@ -20,7 +20,6 @@ pub use lines::Wrong;
 pub use moving::{Exchanged, Target, move_point, put_back, take_up};
 pub use read::{open, spec};
 pub use rules::rules;
-pub use words::LONGEST;
 
 pub(crate) use read::number;
 

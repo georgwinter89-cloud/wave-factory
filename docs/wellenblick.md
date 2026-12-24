@@ -111,6 +111,7 @@ Some documents are yours to decide on. Wellenblick shows them entry by entry, wi
   before. The page says so while a wave has started and is not merged; better wait until the wave has ended. When a rule goes, the
   ones behind it get new numbers, and the page names them.
 - Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
+  Once it has started, its plan still lists a lane that you took out, as "Out" and without its task.
 - **No switch says yes for you.** You start a wave, and allow a merge, a release or a push, in the chat.
 - What you type is committed later. A text that looks like a secret, or that `forbid` matches, is refused.
 - An entry of another form than docs/formats.md describes is named with its line. It cannot be switched; the others can.

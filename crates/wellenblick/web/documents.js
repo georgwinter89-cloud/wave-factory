@@ -78,7 +78,15 @@ function points(blocks, key) {
   return list.length ? [...groupsOfPoints(list, key), introOf(intro, key)] : null;
 }
 
-// A wave's plan: its goal and its lanes.
+// The cells of a lane in a wave's plan. A lane that the owner took out stays in the file, and begins never.
+function laneCells(l) {
+  if (!l) return ['', '', ''];
+  const spec = items(l.spec).map(asText).join(', ');
+  return [asText(l.id), [asText(l.title), spec ? small(WB.t('notes.lane.spec', { ids: spec })) : null],
+    l.off === true ? WB.t('notes.lane.out') : l.after ? WB.t('rack.after', { id: asText(l.after) }) : WB.t('docs.at_once')];
+}
+
+// A wave's plan: its goal and its lanes, and the tasks of those that are in it.
 function plan(text, key) {
   let w;
   try {
@@ -94,9 +102,9 @@ function plan(text, key) {
     title('panel.lanes'),
     WB.el('div', { class: 'wide' }, WB.el('table', {},
       WB.el('thead', {}, row('th', ['docs.lane', 'docs.task', 'docs.begins'].map((k) => WB.t(k)))),
-      WB.el('tbody', {}, lanes.map((l) => row('td', [asText(l && l.id), asText(l && l.title), l && l.after ? WB.t('rack.after', { id: asText(l.after) }) : WB.t('docs.at_once')]))))),
+      WB.el('tbody', {}, lanes.map((l) => row('td', laneCells(l)))))),
     rest,
-    ...lanes.filter((l) => l && l.text).map((l) => WB.el('details', {}, WB.el('summary', {}, WB.t('rack.lane', { id: asText(l.id) })), WB.el('div', { class: 'long' }, asText(l.text)))),
+    ...lanes.filter((l) => l && l.text && l.off !== true).map((l) => WB.el('details', {}, WB.el('summary', {}, WB.t('rack.lane', { id: asText(l.id) })), WB.el('div', { class: 'long' }, asText(l.text)))),
   ];
 }
 

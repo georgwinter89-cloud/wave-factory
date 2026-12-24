@@ -53,6 +53,16 @@ test('a refusal because the question was reworded keeps the text, too', async ()
   assert.match(p.warns()[0], /Not saved.*another wording/)
 })
 
+test('what is being typed over an answer stays when something else changes', async () => {
+  const p = await opened('spec')
+  await p.click(p.at('spec:1:S5:change'))
+  await p.type(p.at('spec:1:S5:text'), 'only its own')
+  p.says.get = () => spec('S3', { fixed: true, mark: 'other' })
+  await p.pass(6000)
+  assert.ok(p.on('spec:1:S3=true'))
+  assert.equal(p.at('spec:1:S5:text').value, 'only its own')
+})
+
 test('what was typed for an entry that is gone stands by itself until it is thrown away', async () => {
   const p = await opened('open')
   await p.type(p.at('ask:1:Which font?:text'), 'A round one')

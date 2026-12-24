@@ -1,5 +1,6 @@
 //! Words of the owner that would break out of their entry.
 
+use super::super::words::LONGEST;
 use super::*;
 
 const LURES: [&str; 22] = [
