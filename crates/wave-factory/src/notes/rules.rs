@@ -1,7 +1,7 @@
 //! The rules of BUILD-RULES.md, read out of their lines. UPKEEP.md has the same form.
 
 use super::body::body;
-use super::lines::{Line, Span, scan, wrong};
+use super::lines::{Line, Span, Wrong, scan, unclosed, wrong};
 use super::read::place;
 use super::{Rule, Rules};
 
@@ -15,12 +15,17 @@ pub fn core(lines: &[Line], span: Span, rest: &str) -> Option<String> {
     Some(core.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
-/// The number that a rule's first line begins with, and what stands behind it. There is always a next number.
-pub fn ruled<'a>(line: &Line<'a>) -> Option<(usize, &'a str)> {
-    let (number, rest) = line.text().split_once(". ")?;
-    let is_number = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
-    let number = is_number.then(|| number.parse().ok())??;
-    (number < usize::MAX).then_some((number, rest))
+/// A number that is small enough that there is always a next one.
+pub fn countable(digits: &str) -> Option<usize> {
+    let is_number = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    let number = is_number.then(|| digits.parse().ok())??;
+    (number < usize::MAX).then_some(number)
+}
+
+/// The mark that a rule's first line begins with, such as `7. `, as long as it is there, and its number.
+pub fn ruled<'a>(line: &Line<'a>) -> Option<(&'a str, usize)> {
+    let (digits, _) = line.text().split_once(". ")?;
+    Some((&line.raw[..digits.len() + 2], countable(digits)?))
 }
 
 /// A line in bold and nothing else: the rules below it are a group.
@@ -29,16 +34,66 @@ fn group(line: &str) -> Option<&str> {
     (!name.is_empty() && !name.contains("**")).then_some(name)
 }
 
-/// Every numbered line with its entry, whether the rest of its form is right or not, and the group it stands in.
-pub fn numbered<'a>(lines: &[Line<'a>]) -> Vec<(Span, Option<&'a str>)> {
+/// The index of a group's line, and its name.
+pub type GroupLine<'a> = (usize, &'a str);
+
+/// Every line that begins a group.
+pub fn groups<'a>(lines: &[Line<'a>]) -> Vec<GroupLine<'a>> {
+    let all = lines.iter().enumerate();
+    let own = all.filter(|(_, line)| line.is_shown() && !line.is_set_in);
+    own.filter_map(|(i, line)| Some((i, group(line.text())?)))
+        .collect()
+}
+
+/// A line with a number at its beginning, and its entry.
+#[derive(Debug, Clone, Copy)]
+pub struct Numbered<'a> {
+    pub span: Span,
+    pub number: usize,
+    /// The group it stands in.
+    pub group: Option<GroupLine<'a>>,
+}
+
+/// Every numbered line, whether the rest of its form is right or not.
+pub fn numbered<'a>(lines: &[Line<'a>]) -> Vec<Numbered<'a>> {
+    let groups = groups(lines);
+    let shown = lines.iter().enumerate().filter(|(_, line)| line.is_shown());
+    let found = shown.filter_map(|(i, line)| {
+        Some(Numbered {
+            span: rule_span(lines, i),
+            number: ruled(line)?.1,
+            group: groups.iter().rfind(|(of, _)| *of < i).copied(),
+        })
+    });
+    found.collect()
+}
+
+/// The rules whose number does not go up. A gap is right: the number of a rule that went back to the proposals stays free.
+pub fn out_of_order(lines: &[Line], all: &[Numbered]) -> Vec<Wrong> {
     let mut found = Vec::new();
-    let mut of = None;
-    for (i, line) in lines.iter().enumerate().filter(|(_, line)| line.is_shown()) {
-        if ruled(line).is_some() {
-            found.push((rule_span(lines, i), of));
-        } else if !line.is_set_in {
-            of = group(line.text()).or(of);
-        }
+    let mut highest: Option<&Numbered> = None;
+    for (i, rule) in all.iter().enumerate() {
+        let line = |rule: &Numbered| lines[rule.span.first].n;
+        let number = rule.number;
+        let what = match (
+            all[..i].iter().find(|other| other.number == number),
+            highest,
+        ) {
+            (Some(first), _) => format!(
+                "the number {number} is there twice, first in line {}: a new rule gets the highest plus one",
+                line(first)
+            ),
+            (None, Some(above)) if above.number > number => format!(
+                "the number {number} stands below {}, but the numbers of rules only go up",
+                above.number
+            ),
+            (None, None) if number == 0 => "the numbers of rules begin with 1".into(),
+            _ => {
+                highest = Some(rule);
+                continue;
+            }
+        };
+        found.push(wrong(line(rule), what));
     }
     found
 }
@@ -68,19 +123,18 @@ pub fn rules(text: &str) -> Rules {
             found.push(wrong(line.n, "want a numbered rule: `<n>. **<core>** ...`"));
         }
     }
+    let all = numbered(&lines);
+    let odd = out_of_order(&lines, &all);
     let mut rules = Vec::new();
-    let mut last = 0;
-    for (span, group) in numbered(&lines) {
+    for Numbered {
+        span,
+        number,
+        group,
+    } in all
+    {
         let line = &lines[span.first];
-        let Some((number, rest)) = ruled(line) else {
-            continue;
-        };
-        let is_next = number == last + 1;
-        if !is_next {
-            let what = format!("want the number {}, not {number}", last + 1);
-            found.push(wrong(line.n, what));
-        }
-        last = number;
+        let (mark, _) = ruled(line).expect("it was read as a rule");
+        let rest = line.text().get(mark.len()..).unwrap_or_default();
         let Some(core) = core(&lines, span, rest) else {
             found.push(wrong(
                 line.n,
@@ -88,16 +142,18 @@ pub fn rules(text: &str) -> Rules {
             ));
             continue;
         };
-        if is_next {
+        if odd.iter().all(|wrong| wrong.line != line.n) {
             rules.push(Rule {
                 place: place(&lines, span),
                 number,
-                group: group.map(Into::into),
+                group: group.map(|(_, name)| name.into()),
                 core,
                 text: body(&lines, span, rest, &[]).text,
             });
         }
     }
+    found.extend(odd);
+    found.extend(unclosed(text));
     found.sort();
     Rules {
         rules,

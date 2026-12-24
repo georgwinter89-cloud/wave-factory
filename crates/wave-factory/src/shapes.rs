@@ -226,7 +226,7 @@ mod tests {
             ("DECISIONS.md", "# D\n\n## No date\n- x\n".into(), 3),
             ("OPEN.md", "# O\n\n\n- Nowhere\n".into(), 4),
             ("SPEC.md", "# S\n## A\n- S1 [maybe] x\n".into(), 3),
-            ("UPKEEP.md", "2. **Not the first.**\n".into(), 1),
+            ("UPKEEP.md", "2. **Two.**\n1. **Too late.**\n".into(), 2),
             (
                 "KNOWN-REDS.md",
                 format!("{head}\n|---|---|---|---|---|---|---|---|\n| a |\n"),
@@ -277,7 +277,7 @@ mod tests {
     #[test]
     fn a_rule_has_its_number_and_its_core_in_bold() {
         let text = "# Rules\n\n**Code**\n\n1. **Search.** Look first.\n2. **Share, do\n   not copy.** Why.\n3. No bold.\n\
-                    5. **Too far.**\n- **No number.**\n6. **Never closed\n   at all.\n";
-        assert_eq!(at(notes::rules(text).wrong), [8, 9, 10, 11]);
+                    5. **After a gap.**\n- **No number.**\n6. **Never closed\n   at all.\n5. **Twice.**\n2. **Down.**\n";
+        assert_eq!(at(notes::rules(text).wrong), [8, 10, 11, 13, 14]);
     }
 }

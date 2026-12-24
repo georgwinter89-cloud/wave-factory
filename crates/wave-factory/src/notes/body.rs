@@ -11,10 +11,17 @@ pub enum Word {
     Options,
     How,
     Says,
+    Was,
 }
 
 impl Word {
-    const ALL: [Word; 4] = [Word::Answer, Word::Options, Word::How, Word::Says];
+    const ALL: [Word; 5] = [
+        Word::Answer,
+        Word::Options,
+        Word::How,
+        Word::Says,
+        Word::Was,
+    ];
 
     pub fn text(self) -> &'static str {
         match self {
@@ -22,6 +29,7 @@ impl Word {
             Word::Options => "Options",
             Word::How => "How",
             Word::Says => "Says",
+            Word::Was => "Was",
         }
     }
 }

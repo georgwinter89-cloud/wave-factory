@@ -1,0 +1,178 @@
+//! Where an entry goes among the others of its file, and which empty lines it stands between. A rule that comes back stands
+//! where it stood before.
+
+use super::lines::{Kind, Line, ending, scan};
+use super::rules::{Numbered, groups, numbered};
+use super::was::{Was, spaced};
+use std::ops::Range;
+
+pub fn is_blank(line: &Line) -> bool {
+    line.kind == Kind::Blank
+}
+
+fn blanks<'a>(lines: impl Iterator<Item = &'a Line<'a>>) -> usize {
+    lines.take_while(|line| is_blank(line)).count()
+}
+
+/// Puts an entry below the line `after`. An entry that was taken out left two empty lines there, or one at the end of the
+/// file, when entries have one between them (`has_gap`): it goes between the two, so that the way back gives the same file.
+pub fn below(lines: &[Line], after: usize, piece: &str, has_gap: bool) -> (Range<usize>, String) {
+    let blank = blanks(lines[after + 1..].iter());
+    let is_at_end = after + 1 + blank == lines.len();
+    let has_room = blank >= 2 || (blank == 1 && is_at_end);
+    let after = if has_gap && has_room {
+        after + 1
+    } else {
+        after
+    };
+    let line = &lines[after];
+    let ending = ending(&lines[..=after]);
+    let new = if line.ending.is_empty() {
+        format!("{ending}{piece}")
+    } else {
+        format!("{piece}{ending}")
+    };
+    (line.end()..line.end(), new)
+}
+
+/// What goes when the rule at this place goes, and whether an empty line above it goes along: behind the last rule of a file
+/// nobody would see that one stood there. `rule_below` brings it again.
+pub fn rule_taken_out(lines: &[Line], all: &[Numbered], at: usize) -> Range<usize> {
+    let span = all[at].span;
+    let last = &lines[span.last];
+    let above = lines[..span.first].iter().rposition(|l| !is_blank(l));
+    let Some(above) = above.filter(|_| span.last + 1 == lines.len()) else {
+        return lines[span.first].start..last.end();
+    };
+    if last.ending.is_empty() {
+        return lines[above].content_end()..last.end();
+    }
+    let is_below_a_rule = at > 0 && all[at - 1].span.last == above;
+    // The place that it leaves lies between it and the one above.
+    let is_loose = is_below_a_rule && gap_between_rules(lines, all, at) == Some(true);
+    let first = if is_loose { above + 1 } else { span.first };
+    lines[first].start..last.end()
+}
+
+/// `below` for a rule: at the end of a file it brings its empty line itself.
+fn rule_below(
+    lines: &[Line],
+    after: usize,
+    piece: &str,
+    gap: Option<bool>,
+) -> (Range<usize>, String) {
+    let (at, mut new) = below(lines, after, piece, gap.unwrap_or(true));
+    if after + 1 == lines.len() && gap == Some(true) {
+        new.insert_str(0, ending(&lines[..=after]));
+    }
+    (at, new)
+}
+
+/// Puts a rule above the one that begins on the line `first`, with nothing but empty lines between them.
+fn rule_above(
+    lines: &[Line],
+    first: usize,
+    piece: &str,
+    gap: Option<bool>,
+) -> (Range<usize>, String) {
+    let blank = blanks(lines[..first].iter().rev());
+    // One empty line is what stood above the rule, unless rules have one between them: then nothing stood above it.
+    let skipped = match blank {
+        0 => 0,
+        1 => usize::from(gap != Some(true)),
+        _ => 1,
+    };
+    let at = first - blank + skipped;
+    let above = if at == 0 { lines } else { &lines[..at] };
+    let start = lines[at].start;
+    (start..start, format!("{piece}{}", ending(above)))
+}
+
+/// Whether an empty line stands between rules that follow each other. What stands above the rule `seam` does not count: that
+/// is what is asked.
+fn gap_between_rules(lines: &[Line], all: &[Numbered], seam: usize) -> Option<bool> {
+    let pairs = all.windows(2).enumerate().filter(|(i, _)| i + 1 != seam);
+    let gaps = pairs.filter_map(|(_, pair)| {
+        let between = &lines[pair[0].span.last + 1..pair[1].span.first];
+        between.iter().all(is_blank).then_some(!between.is_empty())
+    });
+    gaps.last()
+}
+
+/// Whether an empty line stands above the first rule of a group.
+fn gap_below_groups(lines: &[Line], all: &[Numbered]) -> bool {
+    let is_first = |i: usize| i == 0 || all[i - 1].group != all[i].group;
+    let firsts = (0..all.len()).filter(|&i| all[i].group.is_some() && is_first(i));
+    let gaps = firsts.map(|i| is_blank(&lines[all[i].span.first - 1]));
+    gaps.last().unwrap_or(true)
+}
+
+/// Puts a rule into the text of BUILD-RULES.md: behind all others, or where it stood before. Also tells the group it stands in
+/// then. The numbers in the text must go up when it comes back.
+pub fn with_rule(
+    text: &str,
+    piece: &str,
+    was: Option<&Was>,
+) -> (Range<usize>, String, Option<String>) {
+    let lines = scan(text);
+    let all = numbered(&lines);
+    let at = was.map_or(all.len(), |was| {
+        all.partition_point(|rule| rule.number < was.number)
+    });
+    let (lower, higher) = (all[..at].last(), all.get(at));
+    let gap = gap_between_rules(&lines, &all, at);
+    let from = lower.map_or(0, |rule| rule.span.last + 1);
+    let to = higher.map_or(lines.len(), |rule| rule.span.first);
+    let groups = groups(&lines);
+    let its_own = was
+        .and_then(|was| was.first_of.as_deref())
+        .and_then(|name| {
+            let mut between = groups.iter().filter(|(i, _)| (from..to).contains(i));
+            between.rfind(|(_, group)| spaced(group) == name)
+        });
+    let ((range, new), group) = match (its_own, lower, higher) {
+        (Some(own), _, Some(higher)) if higher.group == Some(*own) => {
+            let edit = rule_above(&lines, higher.span.first, piece, gap);
+            (edit, Some(own.1))
+        }
+        (Some(own), ..) => {
+            let next = groups.iter().map(|(i, _)| *i).find(|i| *i > own.0);
+            let its_lines = &lines[own.0..next.map_or(to, |next| next.min(to))];
+            let last = its_lines.iter().rposition(|line| !is_blank(line));
+            let after = own.0 + last.expect("the group's own line");
+            let has_gap = gap_below_groups(&lines, &all);
+            // With a line end behind it, the end of the file still shows whether an empty line stood there.
+            let is_seen = !lines[after].ending.is_empty();
+            let edit = match is_seen {
+                true => below(&lines, after, piece, has_gap),
+                false => rule_below(&lines, after, piece, Some(has_gap)),
+            };
+            (edit, Some(own.1))
+        }
+        (None, Some(lower), _) => (
+            rule_below(&lines, lower.span.last, piece, gap),
+            lower.group.map(|(_, name)| name),
+        ),
+        (None, None, Some(higher)) => (
+            rule_above(&lines, higher.span.first, piece, gap),
+            higher.group.map(|(_, name)| name),
+        ),
+        (None, None, None) => (
+            the_first_rule(text, &lines, piece),
+            groups.last().map(|(_, name)| *name),
+        ),
+    };
+    (range, new, group.map(Into::into))
+}
+
+/// Puts a rule behind everything in a file that has none.
+fn the_first_rule(text: &str, lines: &[Line], piece: &str) -> (Range<usize>, String) {
+    match lines.iter().rposition(|line| !is_blank(line)) {
+        None => (text.len()..text.len(), format!("{piece}{}", ending(lines))),
+        Some(last) if last + 1 == lines.len() => {
+            let piece = format!("{}{piece}", ending(lines));
+            below(lines, last, &piece, true)
+        }
+        Some(last) => below(lines, last, piece, true),
+    }
+}

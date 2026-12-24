@@ -3,6 +3,7 @@
 use super::body::{Word, body, options, value_in};
 use super::lines::{Line, Outline, Span, Wrong, outline, scan, unclosed, wrong};
 use super::rules::core;
+use super::was::{self, Was};
 use super::{Group, GroupKind, Open, OpenPoint, Place, Point, Spec, Tried};
 
 pub fn place(lines: &[Line], span: Span) -> Place {
@@ -173,6 +174,7 @@ pub fn open(text: &str) -> Open {
             points,
         });
     }
+    found.extend(unclosed(text));
     found.sort();
     Open {
         groups,
@@ -185,7 +187,8 @@ pub fn words(kind: GroupKind) -> &'static [Word] {
     match kind {
         GroupKind::Waiting => &[Word::Options, Word::Answer],
         GroupKind::Try => &[Word::How, Word::Says],
-        GroupKind::Next | GroupKind::Later | GroupKind::Rules | GroupKind::Other => &[],
+        GroupKind::Rules => &[Word::Was],
+        GroupKind::Next | GroupKind::Later | GroupKind::Other => &[],
     }
 }
 
@@ -215,6 +218,13 @@ fn open_point(lines: &[Line], span: Span, kind: GroupKind) -> Result<OpenPoint, 
         ))?),
         _ => None,
     };
+    let was = match body.field(Word::Was) {
+        Some(field) => {
+            let was = Was::read(&field.text);
+            Some(was.ok_or(wrong(lines[field.first].n, was::FORM))?.number)
+        }
+        None => None,
+    };
     let choices = body.field(Word::Options);
     Ok(OpenPoint {
         place: place(lines, span),
@@ -225,5 +235,6 @@ fn open_point(lines: &[Line], span: Span, kind: GroupKind) -> Result<OpenPoint, 
         text: body.text,
         tried,
         core,
+        was,
     })
 }

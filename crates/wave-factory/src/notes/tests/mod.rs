@@ -1,4 +1,5 @@
 mod change;
+mod exchange;
 mod hostile;
 mod moving;
 mod read;
@@ -59,4 +60,18 @@ fn changed<'a>(old: &'a str, new: &'a str) -> (Vec<&'a str>, Vec<&'a str>) {
         }
     }
     (went, came)
+}
+
+/// Whether the file has both kinds of line ends.
+fn is_mixed(text: &str) -> bool {
+    text.contains("\r\n") && text.replace("\r\n", "").contains('\n')
+}
+
+/// The points of the groups with these names, by their text.
+fn texts(text: &str, name: &str) -> Vec<String> {
+    let read = open(text);
+    let group = read.groups.into_iter().find(|g| g.name == name);
+    group.map_or(Vec::new(), |g| {
+        g.points.into_iter().map(|p| p.text).collect()
+    })
 }

@@ -157,7 +157,7 @@ fn marked(line: &Line) -> Range<usize> {
 }
 
 /// Writes one value of an entry, or takes it out: in its place when there is one already, else at the entry's end.
-fn valued(
+pub fn valued(
     lines: &[Line],
     span: Span,
     body: &Body,

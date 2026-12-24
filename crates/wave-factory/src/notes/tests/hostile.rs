@@ -3,7 +3,7 @@
 use super::super::words::LONGEST;
 use super::*;
 
-const LURES: [&str; 22] = [
+const LURES: [&str; 23] = [
     "## Later",
     "# x",
     "- x",
@@ -24,6 +24,7 @@ const LURES: [&str; 22] = [
     "Options: a | b",
     "How: x",
     "Says: x",
+    "Was: rule 7",
     "**x** y",
     "_ _ _",
 ];
