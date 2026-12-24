@@ -1,5 +1,7 @@
 //! `slot`, and cargo sent through it by `shell`.
 
+mod given;
+
 use super::{
     PROGRAM, cargo, holds, link, list, most, notes, package, protected, protected_in, ran,
     settings_file, shell,

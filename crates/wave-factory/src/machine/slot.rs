@@ -58,7 +58,7 @@ fn compiler(words: &[OsString]) -> Res<u8> {
 
 /// cargo calls `<wrapper> <rustc> <args>`, and for clippy `<wrapper> <clippy-driver> <rustc> <args>`.
 fn compile(words: &[OsString]) -> Res<u8> {
-    let kept: Vec<OsString> = kept::wrapper().into_iter().collect();
+    let kept: Vec<OsString> = kept::wrapper()?.into_iter().collect();
     compiler(&[&kept, words].concat())
 }
 
@@ -66,8 +66,9 @@ fn compile(words: &[OsString]) -> Res<u8> {
 /// be a server that runs for hours, so it takes no slot.
 fn run(words: &[OsString]) -> Res<u8> {
     let started = words.first().map(Path::new).unwrap_or(Path::new(""));
-    let all = [kept::runner(started)?, words.to_vec()].concat();
-    if is_built_to_run(started) {
+    let is_cargo_run = is_built_to_run(started);
+    let all = [kept::runner(started, is_cargo_run)?, words.to_vec()].concat();
+    if is_cargo_run {
         become_program(&all)
     } else {
         in_slot(&all, test_of(words), Some(tests(words)))

@@ -387,15 +387,20 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
 - Compilers wait, also clippy's and those of build scripts that use `RUSTC_WRAPPER`; questions such as `rustc -vV` do not. Test
   programs, benchmarks and doc tests wait; what `cargo run` starts does not. A program that runs in a slot takes no second one,
   whatever it starts (`WAVE_FACTORY_SLOT`).
-- A wrapper or a runner that was set, in the environment or in cargo's `config.toml` and what that includes, gets its call
-  inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the flags that cargo gives it
-  (but for those of `cargo --config`); when it does not answer, the program does not start, because the runner may be there to
-  lock it in.
+- A wrapper or a runner that was set, in the environment, in cargo's `config.toml` and what that includes, or with
+  `cargo --config`, gets its call inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the
+  flags that cargo gives it; when it does not answer, the program does not start, because the runner may be there to lock it in.
+- What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
+  cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
+  understood, the program does not start either. Not covered: `cargo run`, whose program takes cargo's place, so that the line is
+  gone (its compilers are covered); the `--config` of a subcommand of its own such as `cargo nextest`; an alias that `--config`
+  itself sets.
 - The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
   while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
   the shared limit when the slice was at it, else the memory of the whole computer.
 - Outside the queue: compilers that nobody calls through cargo's wrapper, such as a C compiler or the ones inside `rustdoc`,
-  and commands that set the two variables themselves. The memory limit holds for them all the same.
+  commands that set the two variables themselves, and tests when `cargo --config` names a runner for exactly this target,
+  because cargo then calls that and not ours. The memory limit holds for them all the same.
 
 **`machine protect <folder>`** wants the main checkout of a git project. It writes the script `claude-shell` into the project's
 state folder (3.2), sets `env.CLAUDE_CODE_SHELL_PREFIX` in the project's `.claude/settings.local.json` to its path, and puts

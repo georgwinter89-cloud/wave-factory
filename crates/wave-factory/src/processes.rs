@@ -1,6 +1,8 @@
 //! The processes of this computer. Those of other users cannot be read and are left out.
 
 use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -12,6 +14,20 @@ pub fn all() -> impl Iterator<Item = u32> {
 pub fn name(pid: u32) -> String {
     let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
     name.trim().to_string()
+}
+
+/// The words it was started with, its own name first. None when they cannot be read, or when it has ended.
+pub fn words(pid: u32) -> Option<Vec<OsString>> {
+    let all = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let all = all.strip_suffix(b"\0")?;
+    let words = all.split(|b| *b == 0);
+    Some(words.map(|word| OsStr::from_bytes(word).into()).collect())
+}
+
+/// The process that started it, or that took it over when that one ended.
+pub fn parent(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    fields(&stat)?.get(1)?.parse().ok()
 }
 
 /// The value a process has for a variable of its environment, None when it is not set or empty.

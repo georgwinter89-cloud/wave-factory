@@ -45,6 +45,7 @@
 - `wave-factory release dry` and `release publish` build within the shared memory limit and the queue, as the gate does.
 - `wave-factory machine protect` that fails leaves the project as it was: no empty settings file, no folder `.claude`, no line for
   git.
+- In a protected project a runner, a wrapper or compiler flags given with `cargo --config` count as they do for cargo alone.
 
 ## 0.1.0
 
