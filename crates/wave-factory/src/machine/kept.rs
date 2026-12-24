@@ -11,10 +11,14 @@ use crate::fail::{OrBroken, Res, broken};
 use crate::processes;
 use cfg::Facts;
 use std::ffi::OsString;
+use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 pub const RUSTC_WRAPPER: &str = "RUSTC_WRAPPER";
+
+/// What rustdoc calls every program it makes of a doc test.
+pub const DOC_TEST: &str = "rust_out";
 
 /// The variable that keeps the value which `key` had.
 pub fn name(key: &str) -> String {
@@ -61,7 +65,7 @@ pub fn wrapper() -> Res<Option<OsString>> {
 /// lock the program in, so it is never left out by a guess. For `cargo run` this process itself was cargo, and what that was
 /// given is gone: a cargo above is another one.
 pub fn runner(started: &Path, is_cargo_run: bool) -> Res<Vec<OsString>> {
-    let target = target_of(started);
+    let target = target_of(started, is_cargo_run)?;
     let cargo = given::cargo().filter(|_| !is_cargo_run);
     let configs = Configs::of_cargo(cargo)?;
     let set = || {
@@ -69,7 +73,7 @@ pub fn runner(started: &Path, is_cargo_run: bool) -> Res<Vec<OsString>> {
         let set = set.to_string_lossy();
         Some(set.split_whitespace().map(OsString::from).collect())
     };
-    let words = match exact_runner(&target, &configs.given).or_else(set) {
+    let words = match set() {
         Some(words) => words,
         None => {
             configured_runner(&target, &configs, || cfg::of(&target, &configs))?.unwrap_or_default()
@@ -81,15 +85,40 @@ pub fn runner(started: &Path, is_cargo_run: bool) -> Res<Vec<OsString>> {
     })
 }
 
-/// With `--target` its name is a folder in the program's path; without, the program is for this computer.
-fn target_of(started: &Path) -> String {
+/// The target that the program was built for. When cargo was told one, its name is a folder in the program's path; without,
+/// the program is for this computer. A doc test lies in a folder of rustdoc's own, and rustdoc, which starts it, was told.
+fn target_of(started: &Path, is_cargo_run: bool) -> Res<String> {
     let [gnu, musl] = host_targets();
-    let named = |target: &str| started.iter().any(|part| part == target);
-    if named(&musl) || (cfg!(target_env = "musl") && !named(&gnu)) {
-        musl
-    } else {
-        gnu
+    if started.ends_with(DOC_TEST) && !is_cargo_run {
+        let rustdoc = parent_id();
+        let words = processes::words(rustdoc).ok_or_else(|| {
+            broken(format!(
+                "cannot read for which target rustdoc (pid {rustdoc}) made this doc test, and a runner may be meant for that, \
+                 so the program does not start"
+            ))
+        })?;
+        if let Some(target) = target_in(words) {
+            return Ok(target);
+        }
     }
+    let named = |target: &str| started.iter().any(|part| part == target);
+    let is_musl = named(&musl) || (cfg!(target_env = "musl") && !named(&gnu));
+    Ok(if is_musl { musl } else { gnu })
+}
+
+/// The target in a command line of rustdoc, as cargo writes it.
+fn target_in(words: Vec<OsString>) -> Option<String> {
+    let mut words = words.into_iter();
+    while let Some(word) = words.next() {
+        if word == "--target" {
+            return Some(words.next()?.to_string_lossy().into_owned());
+        }
+        // The next word is for the test or the runner, whatever it looks like.
+        if word == "--test-args" || word == "--test-runtool-arg" {
+            words.next();
+        }
+    }
+    None
 }
 
 /// Every runner in these configs, with the name of its table.
@@ -106,11 +135,6 @@ fn runners(configs: &[Config]) -> impl Iterator<Item = (&String, Vec<OsString>)>
     tables.filter_map(|(folder, name, table)| Some((name, words(folder, table.get("runner")?)?)))
 }
 
-/// The runner in the table of the target itself.
-fn exact_runner(target: &str, configs: &[Config]) -> Option<Vec<OsString>> {
-    runners(configs).find_map(|(name, words)| (name == target).then_some(words))
-}
-
 /// The table of the target itself counts before one with `cfg(...)`. `facts` asks the compiler, which takes a moment, so
 /// it is only called when there is such a table with a runner.
 fn configured_runner(
@@ -118,8 +142,10 @@ fn configured_runner(
     configs: &Configs,
     facts: impl FnOnce() -> Res<Facts>,
 ) -> Res<Option<Vec<OsString>>> {
-    if let Some(words) = exact_runner(target, &configs.files) {
-        return Ok(Some(words));
+    // Not looked for in what cargo was given: that one cargo calls itself, in place of ours.
+    let exact = runners(&configs.files).find_map(|(name, words)| (name == target).then_some(words));
+    if exact.is_some() {
+        return Ok(exact);
     }
     let both = runners(&configs.given).chain(runners(&configs.files));
     let mut runners = both.filter(|(name, _)| cfg::is_condition(name)).peekable();
@@ -235,10 +261,14 @@ const DEEPEST: usize = 16;
 /// Adds the file and what it includes.
 fn read(file: &Path, depth: usize, all: &mut Vec<Config>) {
     let text = std::fs::read_to_string(file).ok();
-    let table = text.and_then(|text| text.parse::<Table>().ok());
-    let (Some(table), Some(folder)) = (table, file.parent()) else {
-        return;
-    };
+    if let Some(table) = text.and_then(|text| text.parse().ok()) {
+        add_file(file, table, depth, all);
+    }
+}
+
+/// Adds what stands in the file, and what it includes.
+fn add_file(file: &Path, table: Table, depth: usize, all: &mut Vec<Config>) {
+    let folder = file.parent().unwrap_or(file);
     // Paths in a config begin at the folder that holds the file's own folder, which is usually `.cargo`.
     add(table, folder.parent().unwrap_or(folder), folder, depth, all);
 }
@@ -304,6 +334,28 @@ mod tests {
         let cfg = Some(vec!["sudo-less".into(), "a b".into()]);
         assert_eq!(runner_in(&[other, list]), cfg);
         assert_eq!(runner_in(&[other, "[target.x]\nlinker = \"cc\"\n"]), None);
+    }
+
+    #[test]
+    fn a_target_is_only_what_rustdoc_itself_was_told() {
+        for (line, target) in [
+            (
+                "rustdoc --test a.rs --target one --test-args x",
+                Some("one"),
+            ),
+            (
+                "rustdoc --test a.rs --test-args --target --test-args one",
+                None,
+            ),
+            (
+                "rustdoc --test-runtool-arg --target --target one",
+                Some("one"),
+            ),
+            ("rustdoc --test a.rs", None),
+        ] {
+            let words = line.split(' ').map(OsString::from).collect();
+            assert_eq!(target_in(words).as_deref(), target, "{line}");
+        }
     }
 
     #[test]

@@ -47,6 +47,11 @@ pub fn group(pid: u32) -> Option<i32> {
     (group > 0).then_some(group)
 }
 
+/// The file it runs, without links.
+pub fn program(pid: u32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
 /// Its current folder. The kernel names it without links.
 pub fn folder(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).ok()

@@ -403,9 +403,12 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
   flags that cargo gives it; when it does not answer, the program does not start, because the runner may be there to lock it in.
 - What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
   cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
-  understood, the program does not start either. Not covered: `cargo run`, whose program takes cargo's place, so that the line is
-  gone (its compilers are covered); the `--config` of a subcommand of its own such as `cargo nextest`; an alias that `--config`
-  itself sets.
+  understood, the program does not start either; nor does it with a config from a pipe, which only cargo could read. A cargo
+  whose file has another name, such as `cargo-1.99`, is known by the variable `CARGO` that it sets. Not covered: `cargo run`,
+  whose program takes cargo's place, so that the line is gone (its compilers are covered); the `--config` of a subcommand of its
+  own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name when
+  `CARGO` was set before to yet another one.
+- The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it.
 - The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
   while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
   the shared limit when the slice was at it, else the memory of the whole computer.

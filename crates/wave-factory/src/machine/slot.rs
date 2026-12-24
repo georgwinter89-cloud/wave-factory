@@ -134,7 +134,7 @@ fn tests(words: &[OsString]) -> Program {
 fn target(words: &[OsString]) -> Option<String> {
     let stem = stem(words);
     let name = without_hash(&stem).unwrap_or(&stem);
-    (name != "rust_out").then(|| name.into())
+    (name != kept::DOC_TEST).then(|| name.into())
 }
 
 fn stem(words: &[OsString]) -> String {

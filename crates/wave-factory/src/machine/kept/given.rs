@@ -2,7 +2,7 @@
 //! it. cargo has refused whatever it did not understand before it called anybody: what is not understood here is a gap of
 //! this program, and an error, because a runner may stand there that locks the program in.
 
-use super::{Config, DEEPEST, add, read, split};
+use super::{Config, DEEPEST, add, add_file, split};
 use crate::fail::{OrBroken, Res, broken};
 use crate::machine::runtime::{RUN_LINK, RUSTC_LINK};
 use crate::processes;
@@ -45,13 +45,17 @@ const WITH_VALUE: [&str; 18] = [
 ];
 
 /// The cargo that this process works for: the nearest one above. One behind another program in a slot is not meant: it has
-/// started a test, and whatever runs in there does not know its options.
+/// started a test, and whatever runs in there does not know its options. None is no error: a subcommand such as
+/// `cargo nextest` takes cargo's place and starts the tests itself.
 pub fn cargo() -> Option<u32> {
+    // Its file may have another name, such as `cargo-1.99`. It tells whatever it starts where that is.
+    let told = std::env::var_os("CARGO").and_then(|file| Path::new(&file).canonicalize().ok());
     let mut pid = parent_id();
     for _ in 0..FARTHEST {
         match processes::name(pid).as_str() {
             "cargo" => return Some(pid),
             RUSTC_LINK | RUN_LINK => return None,
+            _ if told.is_some() && processes::program(pid) == told => return Some(pid),
             _ => pid = processes::parent(pid)?,
         }
     }
@@ -156,9 +160,14 @@ fn config(value: &OsStr, folder: &Path, all: &mut Vec<Config>) -> Res<()> {
     let file = folder.join(value);
     if !value.is_empty() && file.exists() {
         let doing = || format!("cannot read {}", file.display());
+        if !file.is_file() {
+            return Err(broken(format!(
+                "{} is no file that can be read a second time",
+                file.display()
+            )));
+        }
         let text = std::fs::read_to_string(&file).or_broken(doing)?;
-        text.parse::<Table>().or_broken(doing)?;
-        read(&file, 0, all);
+        add_file(&file, text.parse().or_broken(doing)?, 0, all);
         return Ok(());
     }
     let shown = value.to_string_lossy();
