@@ -1,7 +1,7 @@
 //! One that is paused while it has the queue's own lock holds nobody up, takes nothing that is not its own when it goes on,
 //! and has its place again.
 
-use super::{holds, protected, runtime, started, waiting};
+use super::{computes, protected, runtime, started, waiting, works};
 use crate::harness::{World, finish, pid_in, runs, send, spawn, wait_for, write};
 use std::fs::File;
 use std::os::fd::AsRawFd;
@@ -35,6 +35,25 @@ impl Drop for Paused {
     }
 }
 
+/// Waits until so many have a place in the queue: whoever comes now is behind them. Cheaper than to ask the program, which
+/// takes a second for thirty of them, and far more on a busy computer.
+#[track_caller]
+fn have_a_place(w: &World, n: usize) {
+    wait_for(&format!("place {n}"), || {
+        let files = std::fs::read_dir(runtime(w)).ok()?.flatten();
+        let places = files.filter(|f| f.file_name().to_string_lossy().starts_with("wait-"));
+        // One that has not signed yet is only on its way.
+        let texts = places.filter_map(|f| std::fs::read_to_string(f.path()).ok());
+        (texts.filter(|text| text.contains("\nwhat=")).count() >= n).then_some(())
+    });
+}
+
+/// The number of the queue's own file.
+fn file_of_queue(w: &World) -> Option<u64> {
+    let meta = runtime(w).join("queue.lock").metadata().ok()?;
+    Some(meta.ino())
+}
+
 fn begins(w: &World, name: &str) {
     pid_in(&w.dir.path().join(format!("{name}.pid")));
 }
@@ -52,11 +71,11 @@ fn a_while() {
 #[test]
 fn the_others_go_on_without_the_first_and_it_has_its_place_again() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    let (holder, holder_go) = holds(&w, "holder");
+    let (holder, holder_go) = works(&w, "holder");
     begins(&w, "holder");
     let mut line: Vec<(Child, PathBuf)> = Vec::new();
     for name in ["one", "two", "three", "four", "five"] {
-        line.push(holds(&w, name));
+        line.push(works(&w, name));
         waiting(&w, line.len());
     }
     let mut line = line.into_iter();
@@ -102,17 +121,18 @@ fn the_others_go_on_without_the_first_and_it_has_its_place_again() {
 #[test]
 fn thirty_are_served_in_the_order_they_came_but_for_the_paused_ones() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    let (holder, holder_go) = holds(&w, "holder");
+    let (holder, holder_go) = works(&w, "holder");
     begins(&w, "holder");
     let log = w.dir.path().join("log");
     let children: Vec<Child> = (1..=30)
         .map(|n| {
             let script = format!("echo {n} >> '{}'", log.display());
             let child = spawn(&mut w.program(&w.root, &["slot", "sh", "-c", &script]));
-            waiting(&w, n);
+            have_a_place(&w, n);
             child
         })
         .collect();
+    waiting(&w, 30);
     let mut paused = Paused::new(&[&children[0], &children[6]]);
     ends(holder, &holder_go);
     let served = || -> Vec<usize> {
@@ -141,15 +161,39 @@ fn thirty_are_served_in_the_order_they_came_but_for_the_paused_ones() {
 #[test]
 fn pauses_at_any_moment_never_give_more_than_the_slots() {
     let w = protected("slots = 2\nreserve_gb = 0");
-    let log = w.dir.path().join("log");
+    let (log, go) = (w.dir.path().join("log"), w.dir.path().join("go"));
     let script = format!(
-        "echo start >> '{0}'; sleep 0.03; echo end >> '{0}'",
-        log.display()
+        "echo start >> '{0}'; {1}; sleep 0.03; echo end >> '{0}'",
+        log.display(),
+        computes(&w, &go)
     );
     write(&log, "");
     let mut children: Vec<Child> = (0..40)
         .map(|_| spawn(&mut w.program(&w.root, &["slot", "sh", "-c", &script])))
         .collect();
+    // Two have a slot, and one of the others looks for one. It is paused until they have a new file: so at least once
+    // somebody goes on whose turn is over.
+    have_a_place(&w, 38);
+    waiting(&w, 38);
+    let pid_in = |name: &str| {
+        let text = std::fs::read_to_string(runtime(&w).join(name)).ok()?;
+        let pid = text.lines().find_map(|l| l.strip_prefix("pid="))?;
+        pid.parse::<u32>().ok()
+    };
+    let first = wait_for("the one that came first, with the turn", || {
+        let files = std::fs::read_dir(runtime(&w)).ok()?.flatten();
+        let names = files.map(|f| f.file_name().into_string().unwrap());
+        let first = pid_in(&names.filter(|name| name.starts_with("wait-")).min()?)?;
+        (pid_in("queue.lock")? == first).then_some(first)
+    });
+    let first = children.iter().find(|child| child.id() == first).unwrap();
+    let before = file_of_queue(&w).unwrap();
+    let mut paused = Paused::new(&[first]);
+    wait_for("another file for the queue", || {
+        file_of_queue(&w).filter(|now| *now != before)
+    });
+    std::fs::write(go, "").unwrap();
+    paused.go_on();
     for round in 0..60 {
         let still: Vec<&Child> = {
             let ended = |child: &mut Child| child.try_wait().unwrap().is_some();
@@ -160,7 +204,9 @@ fn pauses_at_any_moment_never_give_more_than_the_slots() {
         };
         let chosen: Vec<&Child> = still.into_iter().skip(round % 3).step_by(2).collect();
         let _paused = Paused::new(&chosen);
-        std::thread::sleep(Duration::from_millis(5 + 37 * (round as u64 % 5)));
+        // Now and then longer than the others need to notice it.
+        let long = if round % 6 == 1 { 700 } else { 0 };
+        std::thread::sleep(Duration::from_millis(5 + 37 * (round as u64 % 5) + long));
     }
     for child in children {
         finish(child).expect(0, &[]);
@@ -181,7 +227,7 @@ fn queue_lock(w: &World) -> File {
 #[test]
 fn one_that_does_not_sign_counts_as_not_paused() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    let (last, last_go) = holds(&w, "last");
+    let (last, last_go) = works(&w, "last");
     begins(&w, "last");
     let old = queue_lock(&w);
     old.lock().unwrap();
@@ -191,13 +237,12 @@ fn one_that_does_not_sign_counts_as_not_paused() {
         "{text}"
     );
     let mut paused = Paused::new(&[&last]);
-    let (next, next_go) = holds(&w, "next");
+    let (next, next_go) = works(&w, "next");
     super::shows(&w, &[", 1 waiting"]);
     a_while();
-    let now = runtime(&w).join("queue.lock").metadata().unwrap().ino();
     assert_eq!(
-        now,
-        old.metadata().unwrap().ino(),
+        file_of_queue(&w),
+        Some(old.metadata().unwrap().ino()),
         "its file is still there"
     );
     old.unlock().unwrap();
@@ -211,9 +256,9 @@ fn one_that_does_not_sign_counts_as_not_paused() {
 #[test]
 fn one_from_before_that_hangs_behind_a_paused_one_does_not_stop_the_others() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    let (holder, holder_go) = holds(&w, "holder");
+    let (holder, holder_go) = works(&w, "holder");
     begins(&w, "holder");
-    let (one, one_go) = holds(&w, "one");
+    let (one, one_go) = works(&w, "one");
     waiting(&w, 1);
     // Its place in the queue, and the open file it blocks on.
     let hangs = queue_lock(&w);
@@ -225,7 +270,7 @@ fn one_from_before_that_hangs_behind_a_paused_one_does_not_stop_the_others() {
     let mut lock = File::create(&place).unwrap();
     lock.lock().unwrap();
     std::io::Write::write_all(&mut lock, text.as_bytes()).unwrap();
-    let (two, two_go) = holds(&w, "two");
+    let (two, two_go) = works(&w, "two");
     super::shows(&w, &[", 3 waiting"]);
     let mut paused = Paused::new(&[&one]);
     ends(holder, &holder_go);

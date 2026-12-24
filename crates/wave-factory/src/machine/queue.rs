@@ -287,6 +287,34 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// The one with the lowest number goes on after a pause: nobody is before it, and yet the turn is somebody else's by now.
+    /// It may be paused before it looks for a slot, or with one already in its hands.
+    #[test]
+    fn whoever_has_lost_the_turn_takes_no_slot() {
+        for has_room in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let me = || Holder::now("paused", Some(task()));
+            let mut held = Lock::wait(&dir.path().join("slot-1.lock")).unwrap();
+            held.sign(&me()).unwrap();
+            let queue = Queue::new(dir.path().into(), runtime::note_once);
+            let turn = Turn::new(dir.path()).unwrap();
+            let waiter = Waiter::new(dir.path(), &me()).unwrap();
+            let first = turn.wait(&me()).unwrap();
+            let mut asked = 0;
+            let mut may_start = |_| {
+                asked += 1;
+                assert_eq!(asked, 1, "it looks again without the turn");
+                std::fs::remove_file(dir.path().join("queue.lock")).unwrap();
+                has_room
+            };
+            let served = queue.serve(&turn, &first, waiter.number, me, &mut may_start);
+            assert!(served.unwrap().is_none());
+            assert_eq!(asked, 1);
+            let holding = line_in(dir.path()).unwrap().holding;
+            assert_eq!(holding.len(), 1, "{holding:?}");
+        }
+    }
+
     /// Whoever has the turn removes such a file, and may be paused at that very moment.
     #[test]
     fn the_place_of_a_killed_one_that_somebody_has_locked_holds_nobody_up() {

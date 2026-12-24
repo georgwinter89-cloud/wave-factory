@@ -152,9 +152,12 @@ impl Board {
         let mut open = OpenOptions::new();
         let open = open.read(true).write(true).create(true).truncate(false);
         let file: File = open.open(path).or_broken(doing)?;
-        // It only grows: memory behind the end of a file would end the program that touches it.
-        if file.metadata().or_broken(doing)?.len() < SIZE as u64 {
-            file.set_len(SIZE as u64).or_broken(doing)?;
+        // Memory that the file has no room for would end the program that touches it. So it only grows, and the room is taken
+        // now: on a full disk that is an error like any other.
+        // SAFETY: it takes numbers alone, and the descriptor is open.
+        let done = unsafe { libc::posix_fallocate(file.as_raw_fd(), 0, SIZE as libc::off_t) };
+        if done != 0 {
+            return Err(io::Error::from_raw_os_error(done)).or_broken(doing);
         }
         // SAFETY: a new mapping at a place that the kernel chooses; it outlives the descriptor.
         let at = unsafe {
@@ -215,6 +218,17 @@ impl Board {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Else whoever touches it first is killed when the disk is full by then.
+    #[test]
+    fn the_room_for_the_numbers_is_taken_when_the_file_is_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("queue.seen");
+        // One that somebody has made without it, too.
+        File::create(&path).unwrap().set_len(SIZE as u64).unwrap();
+        drop(Board::open(&path).unwrap());
+        assert!(std::os::unix::fs::MetadataExt::blocks(&path.metadata().unwrap()) > 0);
+    }
 
     /// However many wait, there is one look in each period, and nobody has to be there for the next one.
     #[test]
