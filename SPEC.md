@@ -321,6 +321,12 @@ the names of their files and every line they add, merges included; so do the nam
 address git is set to here, because the release's own commit gets them. Lines that `allow` matches are skipped and counted;
 `forbid` is not applied to `wave-factory.toml`, which holds it.
 
+A private key is one finding as a whole, from its first line to the `-----END ...-----` that fits. Without an end the lines below
+that look like its body belong to it: headers, base64 of 40 characters or more, a shorter last line. Without a first line it is a
+finding when at least three lines on end have exactly 64 or 70 characters of base64 and only the shorter last line and PGP's
+checksum stand between them and an END line of a private key; the scan then names the first of the full lines, and `allow` counts
+for that line and for the last one. Certificates, public keys, lists of hashes and embedded pictures are none.
+
 ### 3.4 Known reds
 
 `factory/KNOWN-REDS.md` holds a table: `| test | message | class | owner | first | last | due | state |`; class load, race,

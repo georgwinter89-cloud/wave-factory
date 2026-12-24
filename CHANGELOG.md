@@ -47,6 +47,7 @@
   git.
 - In a protected project a runner, a wrapper or compiler flags given with `cargo --config` count as they do for cargo alone.
 - A build that is paused (Ctrl-Z) while it is the first in the queue no longer holds up everybody behind it.
+- The secret scan knows a private key as a whole and no longer only its first line, and finds one whose first line is missing.
 
 ## 0.1.0
 
