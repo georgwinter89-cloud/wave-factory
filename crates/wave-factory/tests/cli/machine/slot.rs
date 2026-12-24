@@ -1,7 +1,8 @@
 //! `slot`, and cargo sent through it by `shell`.
 
 use super::{
-    PROGRAM, cargo, holds, link, most, notes, package, protected, protected_in, ran, shell,
+    PROGRAM, cargo, holds, link, list, most, notes, package, protected, protected_in, ran,
+    settings_file, shell,
 };
 use crate::harness::{Ran, finish, pid_in, send, spawn, write};
 use std::process::Command;
@@ -123,6 +124,71 @@ fn what_was_set_for_cargo_is_found_wherever_cargo_finds_it() {
 }
 
 /// Usual for an agent of a protected session: it runs `wave-factory precheck`, and that sends cargo to the queue again.
+/// Whether a runner under a condition holds depends on the compiler's flags, and cargo takes those from many places. Each
+/// case runs without the queue as well: what cargo does is the measure.
+#[test]
+fn a_runner_whose_condition_hangs_on_the_flags_is_found() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    let (runner, log) = notes(&w, "runner");
+    package(&w.root, &[("src/lib.rs", "#[test]\nfn t() {}\n")]);
+    let host = format!("{}-unknown-linux-gnu", std::env::consts::ARCH);
+    let of_host = host.to_uppercase().replace('-', "_");
+    let of_host = format!("CARGO_TARGET_{of_host}_RUSTFLAGS");
+    let mine = "rustflags = [\"--cfg\", \"mine\"]\n";
+    let target = format!("[target.{host}]\n{mine}");
+    let build = format!("[build]\n{mine}");
+    let other = "[build]\nrustflags = [\"--cfg\", \"other\"]\n";
+    let condition = format!("[target.'cfg(unix)']\n{mine}");
+    let none = ("NOTHING", "");
+    let mut before = 0;
+    for (case, own, home, (key, value), uses) in [
+        (
+            "the target's variable",
+            "",
+            "",
+            (&*of_host, "--cfg mine"),
+            true,
+        ),
+        ("two files", other, &*build, none, true),
+        (
+            "the target before the build's variable",
+            &target,
+            "",
+            ("CARGO_BUILD_RUSTFLAGS", "--cfg other"),
+            true,
+        ),
+        ("a table with a condition", &condition, "", none, true),
+        (
+            "RUSTFLAGS before all",
+            &target,
+            "",
+            ("RUSTFLAGS", ""),
+            false,
+        ),
+        ("no such flag", other, "", none, false),
+    ] {
+        let runs = format!("[target.'cfg(mine)']\nrunner = \"{}\"\n", runner.display());
+        write(&w.root.join(".cargo/config.toml"), &format!("{own}{runs}"));
+        write(&w.dir.path().join("cargo/config.toml"), home);
+        for protected in [false, true] {
+            if protected {
+                list(&w, "slots = 1\nreserve_gb = 0");
+            } else {
+                write(&settings_file(&w), "");
+            }
+            let mut command = cargo(&w, "cargo test -q --lib");
+            finish(spawn(command.env(key, value))).expect(0, &["1 passed"]);
+            let now = if log.exists() { most(&log).1 } else { 0 };
+            assert_eq!(
+                now - before,
+                usize::from(uses),
+                "{case}, protected: {protected}"
+            );
+            before = now;
+        }
+    }
+}
+
 #[test]
 fn a_command_of_the_program_inside_a_line_builds_once_through_the_queue() {
     let w = protected("slots = 1\nreserve_gb = 0");

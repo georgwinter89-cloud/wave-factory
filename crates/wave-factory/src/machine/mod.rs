@@ -25,7 +25,7 @@ mod systemd;
 mod tmp;
 
 pub use owner::Owner;
-pub use projects::{Listed, projects, protect, remember, unprotect};
+pub use projects::{Listed, may_protect, projects, protect, remember, unprotect};
 pub use settings::{Change, InForce, Protected, Settings, check, set};
 pub use slice::Share;
 pub use state::{State, Work, state};

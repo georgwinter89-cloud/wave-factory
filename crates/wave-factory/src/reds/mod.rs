@@ -4,6 +4,7 @@ mod rerun;
 mod table;
 
 pub use rerun::rerun;
+pub(crate) use table::cells;
 
 use crate::clock;
 use crate::fail::{Res, refused};

@@ -35,14 +35,11 @@ pub fn asks_for_dots(args: &[OsString]) -> bool {
     is_quiet
 }
 
-/// `running 3 tests`
-pub fn is_header(line: &str) -> bool {
-    let words = line
-        .strip_prefix("running ")
-        .and_then(|l| l.split_once(' '));
-    words.is_some_and(|(count, noun)| {
-        count.parse::<usize>().is_ok() && (noun == "test" || noun == "tests")
-    })
+/// How many tests a line like `running 3 tests` announces.
+pub fn header(line: &str) -> Option<usize> {
+    let (count, noun) = line.strip_prefix("running ")?.split_once(' ')?;
+    let count = count.parse().ok()?;
+    (noun == "test" || noun == "tests").then_some(count)
 }
 
 /// `test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.01s`

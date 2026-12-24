@@ -197,6 +197,24 @@ fn a_line_that_only_looks_like_a_result_is_no_test() {
     );
     let found = read(&text, 0);
     assert!(!found.names && found.tests.is_empty());
+    // The inner program announced one test, and two results stand in its part: one of them is a real one.
+    let text = format!(
+        "\nrunning 3 tests\ntest other ... ok\nrunning 1 test\ntest x ... ok\ntest real ... ok\n{}\
+         test fake ... ok\ntest runs_a ... ok\n{}",
+        end(1, 0, 0),
+        end(3, 0, 0)
+    );
+    let found = read(&text, 0);
+    assert!(!found.names && found.tests.is_empty(), "{:?}", told(&found));
+    // The false one fits together with the inner program's, and a real one stands in the middle of a line.
+    let text = format!(
+        "\nrunning 4 tests\nrunning 1 test\ntest other ... ok\nhalftest fake ... ok\ntest plain ... ok\n\
+         test inner ... ok\n{}test runs_a ... ok\n{}",
+        end(1, 0, 0),
+        end(4, 0, 0)
+    );
+    let found = read(&text, 0);
+    assert!(!found.names && found.tests.is_empty(), "{:?}", told(&found));
     // A false list of failures does no harm, because the last one counts, and neither does the name of a real test.
     let text = format!(
         "\nrunning 2 tests\ntest a ... ok\ntest b ... FAILED\nfailures:\n    a\n{failures}{}",

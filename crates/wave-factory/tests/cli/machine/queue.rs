@@ -126,6 +126,35 @@ fn who_came_first_is_served_first_and_a_killed_one_gives_its_slot_back() {
     assert_eq!(left.count(), 0, "nobody's place in the queue stays");
 }
 
+/// Whoever is paused, with Ctrl-Z perhaps, waits for nobody's place but its own.
+#[test]
+fn one_that_is_paused_holds_nobody_up() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    let (first, first_go) = holds(&w, "first");
+    pid_in(&w.dir.path().join("first.pid"));
+    let (second, second_go) = holds(&w, "second");
+    waiting(&w, 1);
+    let (paused, paused_go) = holds(&w, "paused");
+    waiting(&w, 2);
+    let (last, last_go) = holds(&w, "last");
+    waiting(&w, 3);
+    send(paused.id(), "STOP");
+    let done = std::panic::catch_unwind(|| {
+        for (child, go, next) in [(first, first_go, "second"), (second, second_go, "last")] {
+            std::fs::write(go, "").unwrap();
+            finish(child).expect(0, &[]);
+            pid_in(&w.dir.path().join(format!("{next}.pid")));
+        }
+        assert!(!started(&w, "paused"));
+    });
+    send(paused.id(), "CONT");
+    done.unwrap();
+    for (child, go) in [(last, last_go), (paused, paused_go)] {
+        std::fs::write(go, "").unwrap();
+        finish(child).expect(0, &[]);
+    }
+}
+
 /// Settings that ask for as much free memory as may be asked for: a computer that runs these tests has less.
 fn no_room() -> Option<String> {
     let kb = |name: &str| -> u64 {
@@ -170,13 +199,14 @@ fn gets_out_of_a_standstill(settings: &str) {
     let start = std::time::Instant::now();
     let second = finish_within(second, 60).expect(0, &["Finished"]);
     finish_within(first, 60).expect(0, &["1 passed"]);
-    assert_eq!(
-        second.err.matches("does not get on").count(),
-        1,
-        "{}",
-        second.err
-    );
     let took = start.elapsed().as_secs();
+    // cargo would keep a compiler's words and show them again at every later build. So the next command says them, once.
+    let note = "did not get on";
+    assert!(!second.err.contains(note), "{}", second.err);
+    let again = ran(&mut cargo(&w, "cargo build --release -j 1")).expect(0, &["Finished"]);
+    assert_eq!(again.err.matches(note).count(), 1, "{}", again.err);
+    let again = ran(&mut cargo(&w, "cargo build --release -j 1")).expect(0, &["Finished"]);
+    assert!(!again.err.contains(note), "{}", again.err);
     assert!(
         (5..30).contains(&took),
         "one wait of ten seconds and not three: {took} s"

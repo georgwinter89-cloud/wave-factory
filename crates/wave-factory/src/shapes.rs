@@ -124,36 +124,23 @@ fn open(lines: &[(usize, &str)]) -> Vec<(usize, String)> {
 }
 
 fn contracts(lines: &[(usize, &str)]) -> Vec<(usize, String)> {
+    let lower = |cells: Vec<String>| cells.iter().map(|c| c.to_lowercase()).collect::<Vec<_>>();
+    let head = reds::cells(CONTRACT).map(lower);
+    // However wide its cells are.
+    let is_head = |line: &str| reds::cells(line).map(lower) == head;
     let mut table = lines.iter().skip_while(|(_, line)| !is_head(line));
     let Some(_) = table.next() else {
         return vec![(1, format!("no table with the head {CONTRACT}"))];
     };
-    let wanted = bars(CONTRACT);
+    let wanted = head.as_ref().map_or(0, Vec::len);
     let rows = table.skip(1).filter(|(_, line)| line.starts_with('|'));
-    let wrong = rows.filter(|(_, line)| bars(line) != wanted || !line.ends_with('|'));
+    let wrong = rows.filter(|(_, line)| reds::cells(line).is_none_or(|c| c.len() != wanted));
     wrong
         .map(|(n, _)| {
-            let what = format!(
-                "want {} cells (a | inside a cell is written \\|)",
-                wanted - 1
-            );
+            let what = format!("want {wanted} cells (a | inside a cell is written \\|)");
             (*n, what)
         })
         .collect()
-}
-
-/// Whether it is the head of the contracts, however wide its cells are.
-fn is_head(line: &str) -> bool {
-    let cells = |line: &str| -> Vec<String> {
-        let cells = line.split('|').map(|cell| cell.trim().to_lowercase());
-        cells.collect()
-    };
-    cells(line) == cells(CONTRACT)
-}
-
-/// The bars that divide cells.
-fn bars(line: &str) -> usize {
-    line.replace("\\|", "").matches('|').count()
 }
 
 fn rules(lines: &[(usize, &str)]) -> Vec<(usize, String)> {

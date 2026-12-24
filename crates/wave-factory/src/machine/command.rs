@@ -4,6 +4,7 @@ use super::claude;
 use super::memory::shown;
 use super::owner::Owner;
 use super::projects::projects;
+use super::runtime;
 use super::settings::Settings;
 use super::state::{State, Work, state};
 use crate::clock;
@@ -12,6 +13,7 @@ use crate::out;
 use crate::shell::quote;
 
 pub fn print() -> Res<u8> {
+    runtime::say_left();
     // A broken file is an error here, and not silently the defaults.
     let settings = Settings::load()?;
     let State {

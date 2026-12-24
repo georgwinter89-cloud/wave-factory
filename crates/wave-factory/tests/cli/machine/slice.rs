@@ -1,7 +1,7 @@
 //! The slice and its limit. These tests need the user's systemd. Each has a slice of its own and takes it away again;
 //! where there is no systemd, in a container perhaps, they say so and pass.
 
-use super::{PROGRAM, list, protected, ran, shell, shows, waits};
+use super::{PROGRAM, list, protected, ran, settings_file, shell, shows, waits};
 use crate::harness::{World, finish, pid_in, spawn, wait_for};
 use std::io::Write;
 use std::os::unix::fs::symlink;
@@ -156,6 +156,12 @@ fn the_first_command_sets_the_limit_and_the_next_ones_ask_nobody() {
     s.run(&["machine", "set", "--memory-gb", "2"])
         .expect(0, &["the limit is 2.0 GB now"]);
     assert_eq!(limit("memory.max"), (2u64 << 30).to_string());
+    // A slip of the finger does not lift it for everything that runs.
+    let good = std::fs::read_to_string(settings_file(&s.w)).unwrap();
+    std::fs::write(settings_file(&s.w), format!("slot = 3\n{good}")).unwrap();
+    ran(&mut s.shell("true")).expect(0, &["until that is repaired the defaults hold"]);
+    assert_eq!(limit("memory.max"), (2u64 << 30).to_string());
+    std::fs::write(settings_file(&s.w), good).unwrap();
 
     // With the limit there, a command asks systemd once, to be moved. One inside a command asks nothing.
     let calls = s.w.dir.path().join("calls");

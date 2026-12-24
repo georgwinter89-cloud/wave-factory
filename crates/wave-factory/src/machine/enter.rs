@@ -4,7 +4,7 @@
 
 use super::kept::{self, RUSTC_WRAPPER};
 use super::owner::{Owner, PROJECT};
-use super::runtime::{self, RUN_LINK, RUSTC_LINK, forget, note_once};
+use super::runtime::{self, RUN_LINK, RUSTC_LINK, forget, note_once, say_left};
 use super::settings::Settings;
 use super::slice::Slice;
 use crate::fail::{OrBroken, Res};
@@ -42,6 +42,7 @@ fn protect(owner: &Owner) -> Variables {
     if !settings.protects(&owner.root) {
         return Vec::new();
     }
+    say_left();
     match &settings.wrong {
         Some(wrong) => note_once("settings", wrong),
         None => forget("settings"),
@@ -50,7 +51,11 @@ fn protect(owner: &Owner) -> Variables {
         if slice.holds_me() {
             return Ok(());
         }
-        slice.join(&owner.id(), settings.settings.limit())
+        slice.join(
+            &owner.id(),
+            settings.settings.limit(),
+            settings.wrong.is_none(),
+        )
     });
     match joined {
         Ok(()) => forget("slice"),

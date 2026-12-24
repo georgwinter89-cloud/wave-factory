@@ -21,8 +21,13 @@ pub fn name(key: &str) -> String {
 
 /// cargo's variable for the runner of a target.
 pub fn runner_key(target: &str) -> String {
+    target_key(target, "RUNNER")
+}
+
+/// cargo's variable for what a config has as `[target.<target>]`.
+fn target_key(target: &str, key: &str) -> String {
     let target = target.to_uppercase().replace('-', "_");
-    format!("CARGO_TARGET_{target}_RUNNER")
+    format!("CARGO_TARGET_{target}_{key}")
 }
 
 /// The names cargo may have for programs of this computer. To ask rustc would cost time at every command.
@@ -39,12 +44,7 @@ pub fn host_targets() -> [String; 2] {
 pub fn wrapper() -> Option<OsString> {
     let set = std::env::var_os(name(RUSTC_WRAPPER))
         .or_else(|| std::env::var_os("CARGO_BUILD_RUSTC_WRAPPER"));
-    let found = set.or_else(|| {
-        configs().iter().find_map(|(folder, config)| {
-            let value = config.get("build")?.get("rustc-wrapper")?.as_str()?;
-            Some(program(folder, value))
-        })
-    });
+    let found = set.or_else(|| build_program(&configs(), "rustc-wrapper"));
     found.filter(|w| !w.is_empty() && !runtime::is_own(w))
 }
 
@@ -111,13 +111,26 @@ fn configured_runner(
     Ok(runners.find_map(|(name, words)| cfg::holds(name, &facts).then_some(words)))
 }
 
-/// A runner is one text with spaces or a list of words.
-fn words(folder: &Path, runner: &Value) -> Option<Vec<OsString>> {
-    let words: Vec<&str> = match runner {
+/// The program that `[build]` names in the nearest config that has the key.
+fn build_program(configs: &[Config], key: &str) -> Option<OsString> {
+    configs.iter().find_map(|(folder, config)| {
+        let value = config.get("build")?.get(key)?.as_str()?;
+        Some(program(folder, value))
+    })
+}
+
+/// The words of a value that is one text with spaces or a list. cargo has refused any other.
+fn split(value: &Value) -> Vec<&str> {
+    match value {
         Value::String(text) => text.split_whitespace().collect(),
         Value::Array(list) => list.iter().filter_map(Value::as_str).collect(),
-        _ => return None,
-    };
+        _ => Vec::new(),
+    }
+}
+
+/// The words of a runner.
+fn words(folder: &Path, runner: &Value) -> Option<Vec<OsString>> {
+    let words = split(runner);
     let (first, rest) = words.split_first()?;
     let rest = rest.iter().map(OsString::from);
     Some(

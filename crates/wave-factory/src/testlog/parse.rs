@@ -3,14 +3,15 @@
 //! A test can print anything, also a line that looks like a result. So the form of a line only proposes a name; at the end
 //! libtest's own list of failures and its sums decide, and names that do not add up to the sums are not kept.
 
+mod decide;
 mod lines;
 
 use super::hide::{hide, kept_name};
 use crate::steps::warnings::plain;
 pub use lines::asks_for_dots;
-use lines::{Said, is_header, output_of, result, test_line};
+use lines::{Said, header, output_of, result, test_line};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Kept of a line. What is longer is no line of libtest.
 const LINE: usize = 64 * 1024;
@@ -99,8 +100,11 @@ pub struct Parser {
     line: Vec<u8>,
     is_libtest: bool,
     part: Part,
-    /// Between `running n tests` and `test result: ..` of a program that a test ran.
-    is_inner: bool,
+    /// Between `running n tests` and `test result: ..` of a program that a test ran: how many of its tests have not named
+    /// themselves yet.
+    inner: Option<usize>,
+    /// More tests than that did: one of them is the program's own.
+    has_stray: bool,
     seen: Vec<Seen>,
     by_name: HashMap<String, usize>,
     has_too_many: bool,
@@ -147,7 +151,7 @@ impl Parser {
                 sums,
                 failed,
             });
-            if std::mem::take(&mut self.is_inner) {
+            if self.inner.take().is_some() {
                 self.part = Part::Results;
             }
         }
@@ -159,13 +163,22 @@ impl Parser {
     }
 
     fn result_line(&mut self, line: &str) {
-        if is_header(line) {
+        if let Some(count) = header(line) {
             // The first one is the program's own.
-            self.is_inner = std::mem::replace(&mut self.is_libtest, true);
+            if std::mem::replace(&mut self.is_libtest, true) {
+                self.inner = Some(self.inner.unwrap_or(0).saturating_add(count));
+            }
         } else if line == "successes:" || line == "failures:" {
             self.outputs(line == "failures:");
         } else if let Some((name, said)) = test_line(line) {
-            let at = if self.is_inner { At::Inner } else { At::Start };
+            let at = match &mut self.inner {
+                Some(left) => {
+                    self.has_stray |= *left == 0;
+                    *left = left.saturating_sub(1);
+                    At::Inner
+                }
+                None => At::Start,
+            };
             if at == At::Start {
                 self.end_running();
             }
@@ -302,91 +315,6 @@ impl Parser {
             Some(result) if exit == if result.is_ok { 0 } else { 101 } => self.ended(result),
             _ => self.cut_off(),
         }
-    }
-
-    fn ended(&self, result: Result) -> Found {
-        let failed: HashSet<&str> = result.failed.iter().map(String::as_str).collect();
-        let outcome = |seen: &Seen| match seen.said {
-            Some(Said::Measured) => None,
-            _ if failed.contains(&*seen.name) => Some(Outcome::Failed),
-            Some(Said::Outcome(Outcome::Ignored)) => Some(Outcome::Ignored),
-            _ => Some(Outcome::Ok),
-        };
-        let fitting = |places: &[At]| {
-            let tests = self.tests(places, outcome);
-            (sums(&tests) == result.sums).then_some(tests)
-        };
-        let whole = if self.is_quiet || self.has_too_many {
-            None
-        } else if let Some(tests) = fitting(&[At::Start]) {
-            // A name in the middle of a line may be a real one whose place a printed line has taken.
-            let is_only_one = self.tests(&[At::Middle], outcome).is_empty();
-            is_only_one.then_some(tests)
-        } else {
-            let middle = fitting(&[At::Start, At::Middle]);
-            let inner = fitting(&[At::Start, At::Inner]);
-            // Both fit with different names: nobody can tell which ones are real.
-            middle.xor(inner)
-        };
-        Found {
-            is_libtest: true,
-            sums: Some(result.sums),
-            names: whole.is_some(),
-            tests: whole.unwrap_or_else(|| self.failures(&result.failed)),
-        }
-    }
-
-    /// It was killed, or a test ended it. What was seen until then counts.
-    fn cut_off(&self) -> Found {
-        let said = |seen: &Seen| match seen.said {
-            Some(Said::Outcome(outcome)) => Some(outcome),
-            Some(Said::Measured) | None => None,
-        };
-        // The arguments do not always tell: rustdoc writes them into a bundle of doc tests.
-        let is_quiet = self.is_quiet || self.seen.is_empty();
-        let tests = if is_quiet {
-            self.failures(&self.quiet_failures)
-        } else {
-            self.tests(&[At::Start], said)
-        };
-        Found {
-            is_libtest: true,
-            sums: (!is_quiet).then(|| sums(&tests)),
-            names: !is_quiet && !self.has_too_many,
-            tests,
-        }
-    }
-
-    fn tests(&self, places: &[At], outcome: impl Fn(&Seen) -> Option<Outcome>) -> Vec<Test> {
-        let seen = self.seen.iter().filter(|seen| places.contains(&seen.at));
-        seen.filter_map(|seen| Some(self.test(&seen.name, outcome(seen)?)))
-            .collect()
-    }
-
-    fn failures(&self, names: &[String]) -> Vec<Test> {
-        let test = |name: &String| self.test(name, Outcome::Failed);
-        names.iter().map(test).collect()
-    }
-
-    fn test(&self, name: &str, outcome: Outcome) -> Test {
-        let message = match outcome {
-            Outcome::Failed => self.messages.get(name).map(|m| m.trim_end()),
-            Outcome::Ok | Outcome::Ignored => None,
-        };
-        Test {
-            name: name.into(),
-            outcome,
-            message: message.unwrap_or_default().into(),
-        }
-    }
-}
-
-fn sums(tests: &[Test]) -> Sums {
-    let count = |outcome| tests.iter().filter(|test| test.outcome == outcome).count();
-    Sums {
-        passed: count(Outcome::Ok),
-        failed: count(Outcome::Failed),
-        ignored: count(Outcome::Ignored),
     }
 }
 

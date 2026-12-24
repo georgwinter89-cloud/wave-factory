@@ -64,6 +64,28 @@ fn a_held_lock_is_seen_while_others_come_and_go() {
     assert_eq!(missed, 0);
 }
 
+/// Whoever looks for a free slot has the file's lock for a moment, and the last holder's name still stands in it.
+#[test]
+fn a_lock_that_its_signer_has_no_more_is_not_listed() {
+    let dir = std::env::temp_dir().join(format!("wave-factory-signed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("slot-1.lock");
+    let mut last = std::process::Command::new("true").spawn().unwrap();
+    let gone = Holder {
+        pid: last.id(),
+        ..Holder::now("build PA", None)
+    };
+    last.wait().unwrap();
+    let mut lock = Lock::wait(&path).unwrap();
+    lock.sign(&gone).unwrap();
+    assert!(is_held(&path).unwrap());
+    assert_eq!(held_in(&dir).unwrap(), []);
+    let own = Holder::now("fix PA", None);
+    lock.sign(&own).unwrap();
+    assert_eq!(held_in(&dir).unwrap(), [("slot-1.lock".to_string(), own)]);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn the_deepest_and_latest_mount_gives_the_device() {
     let mounts = "20 1 8:1 / / rw - ext4 /dev/sda1 rw\n\

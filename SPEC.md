@@ -248,6 +248,8 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
   `precheck` and `reds rerun`. Part B is for a quiet computer: when somebody holds a slot at its start it says who, and goes on.
 - It waits for the gate's lock and says for whom. It refuses a dirty worktree, and too little space on the disk of the
   worktree or of the state folder.
+- Its steps are told where they run, in variables: `WAVE_FACTORY_GATE` (the state folder), `WAVE_FACTORY_WAVE` and
+  `WAVE_FACTORY_GATE_PART` (`a` or `b`). `reds rerun` sets the first alone: its command belongs to whoever called it.
 - All steps run even after a red one. Red are also a warning and a worktree the run has changed. What a step leaves
   running is stopped.
 - Steps of main's config that this worktree's config has changed, dropped or not yet got (compared by their `run` line) run
@@ -324,7 +326,8 @@ there is no daemon. Only what is on the owner's list is protected; everything el
 memory), `slots` (0 or missing: the number of cores), `reserve_gb` (missing: 2, or a quarter of the computer's memory when that
 is less), and a `[[project]]` with `path`, the main checkout, for each protected project. Unknown keys and values that cannot
 work are errors, such as a reserve that is not below the limit. `machine set`, `protect` and `unprotect` write the file anew; a
-link to it stays one. `shell` and `slot` take a broken file for the defaults, and every project for a protected one.
+link to it stays one, and a link to something that is not there counts as a broken file. `shell` and `slot` take a broken file
+for the defaults, and every project for a protected one; a slice that has a limit then keeps it.
 
 **`shell <line>`** is what `CLAUDE_CODE_SHELL_PREFIX` leads to. It becomes `bash -c <line>` by exec, with the same process
 number, streams, descriptors and folder, and so with the same end. Before that, when the project is on the list:
@@ -342,7 +345,8 @@ number, streams, descriptors and folder, and so with the same end. Before that, 
   `WAVE_FACTORY_KEPT_<name>`.
 - It never stops the line. Without systemd, in a container, with a broken file, the line runs with what is left of the
   protection, and one note on standard error says what is missing: once for each reason, and again when it had worked in
-  between. systemd gets 2 seconds for an answer; when none comes, no command asks it for the next 30.
+  between. What a compiler has to say, the next `shell` or `machine` says: cargo would keep the compiler's own words and
+  repeat them at every later build. systemd gets 2 seconds for an answer; when none comes, no command asks it for the next 30.
 
 The project is the one that `WAVE_FACTORY_PROJECT` names, else the one of the current folder. The list is read at every call,
 because a session keeps the prefix it began with.
@@ -355,7 +359,7 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
   and `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along; what a program leaves
   running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
   lock while an older `wait-` file is held gives it back. So who came first is served first, across projects. One whose cargo is
-  gone gives up.
+  gone gives up, and one that is paused (Ctrl-Z) holds up nobody behind it, unless it has the queue's lock already.
 - A slot is given when one is free and the computer and the slice each have `reserve_gb` of memory free. Without room nothing
   new starts, except when no slot is held. Files that the kernel only keeps in memory count as free. Changed settings count
   within a second, also for those that wait.
@@ -367,8 +371,9 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
   programs, benchmarks and doc tests wait; what `cargo run` starts does not. A program that runs in a slot takes no second one,
   whatever it starts (`WAVE_FACTORY_SLOT`).
 - A wrapper or a runner that was set, in the environment or in cargo's `config.toml` and what that includes, gets its call
-  inside the slot. For a runner under `cfg(...)` the compiler is asked what holds; when it does not answer, the program does
-  not start, because the runner may be there to lock it in.
+  inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the flags that cargo gives it
+  (but for those of `cargo --config`); when it does not answer, the program does not start, because the runner may be there to
+  lock it in.
 - The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
   while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
   the shared limit when the slice was at it, else the memory of the whole computer.
@@ -393,7 +398,8 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
 **In the library**, for Wellenblick: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
 waiters without a lock and without starting a program; what cannot be read is None and never 0. `machine::projects()` gives the
 protected and the known projects, each with whether cargo or rustc runs for it outside the slice. `machine::protect`,
-`unprotect`, `set`, `check` (a change that is only tried) and `remember` do what the commands do, and refuse for an agent.
+`unprotect` and `set` do what the commands do, and refuse for an agent; `check` and `may_protect` only try, and write nothing;
+`remember` adds a project to the known ones.
 
 For tests: every place follows the XDG variables, and `WAVE_FACTORY_SLICE` gives the slice another name. Not built, on purpose:
 other systems than Linux, a daemon, cargo's jobserver (a killed process would lose its token), limits for each project, and
@@ -551,12 +557,12 @@ as in section 7), or from the one `--run` names:
   has ended, or when a process with `WAVE_FACTORY_AGENT` runs in one of the wave's worktrees; it lists these by process
   group, which `kill -- -<group>` stops as a whole. It also refuses a merged wave, a run whose result is done or that ended
   with nobody to start again, and a worktree on another branch.
-- What a builder, fixer or integrator without an answer left uncommitted in its worktree becomes one commit,
-  `WIP: <label> of wave <wave> was cut off`, without hooks and signature; its successor's note names it: read it first, an
-  edit may be half done, do not start over. When the work went on without that agent, nobody takes over: the commit is named
-  instead. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of nobody known is
-  named and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the whole command
-  before anything is changed.
+- What a builder, fixer or integrator without an answer left uncommitted in its worktree becomes one commit, `WIP: <label> of
+  wave <wave> was cut off` with the label as its `Wave-Agent`, without hooks and signature; its successor's note names it:
+  read it first, an edit may be half done, do not start over. When the work went on without that agent, nobody takes over:
+  the commit is named instead. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of
+  nobody known is named and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the
+  whole command before anything is changed.
 - The script is `factory/waves/<wave>.<run>.resume.js`, named after the run it goes on from and readable by its owner alone.
   So a script is only ever written again with the answers of the same run, and it stays the source for the run that began
   with it. It is the plugin's `wave.js`, which the program holds, with the args inside in place of the tool's.

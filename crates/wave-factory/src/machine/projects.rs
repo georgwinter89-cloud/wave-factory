@@ -122,15 +122,21 @@ fn builders_outside() -> Res<Vec<PathBuf>> {
     Ok(outside.filter_map(processes::folder).collect())
 }
 
+/// Whether [`protect`] would take this folder; writes nothing. The answer is the main checkout without links.
+pub fn may_protect(folder: &Path) -> Res<PathBuf> {
+    let root = main_checkout(folder)?;
+    claude::may_add(&Owner::named(&root)?)?;
+    Ok(root)
+}
+
 /// Puts the project on the list and the entry into its settings for Claude Code. What it says is for the owner.
 pub fn protect(folder: &Path) -> Res<Vec<String>> {
     desk::not_an_agent("wave-factory machine protect")?;
-    let root = main_checkout(folder)?;
+    // Everything that can be wrong is asked before anything is written.
+    let root = may_protect(folder)?;
     let owner = Owner::named(&root)?;
     let _lock = changing()?;
-    // Everything that can be wrong is asked before anything is written.
     let mut settings = Settings::load()?;
-    claude::may_add(&owner)?;
     let tracked = git::tracks(&root, claude::SETTINGS)?;
     // It stays known when the protection ends, and can be offered again.
     add_known(&root)?;

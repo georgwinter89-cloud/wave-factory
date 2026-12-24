@@ -6,6 +6,7 @@ use super::runtime;
 use super::systemd::{No, PATIENCE, ask};
 use crate::clock;
 use crate::fail::{OrBroken, Res, broken};
+use crate::files;
 use crate::processes;
 use std::ffi::OsStr;
 use std::fmt::Write;
@@ -152,20 +153,28 @@ impl Slice {
     }
 
     /// Moves this process, with the number it has, into a scope of its own in the project's slice. `limit` is given to
-    /// the slice when it has another one or none: the owner may have changed the settings by hand.
-    pub fn join(&self, project: &str, limit: Option<u64>) -> Res<()> {
+    /// the slice when it has none, and when `is_owners` also when it has another one: the owner may have changed the settings
+    /// by hand. The default that stands in for a broken file changes no limit that is there.
+    pub fn join(&self, project: &str, limit: Option<u64>, is_owners: bool) -> Res<()> {
         if !Path::new(CGROUPS).join("cgroup.controllers").exists() {
             return Err(broken("this system has no cgroups of version 2"));
         }
         let limit = limit.ok_or_else(|| broken("cannot read how much memory there is"))?;
         // Where no mark can be left, each command asks.
         let mark = runtime::folder().ok().map(|f| f.join("systemd-silent"));
-        if mark.as_deref().is_some_and(is_fresh) {
-            return Err(broken(
-                "systemd did not answer a moment ago, and is asked again in half a minute",
-            ));
+        if mark
+            .as_deref()
+            .is_some_and(|mark| files::is_younger(mark, SILENCE))
+        {
+            return Err(broken(format!(
+                "systemd did not answer a moment ago, and is asked again within {} seconds",
+                SILENCE.as_secs()
+            )));
         }
-        let done = self.ask_to_join(project, limit);
+        let now = self.limit();
+        let is_other = |now: u64| is_owners && now.abs_diff(limit) >= PAGE;
+        let new = now.is_none_or(is_other).then_some(limit);
+        let done = self.ask_to_join(project, new);
         if let (Err(No::Silent(_)), Some(mark)) = (&done, mark) {
             std::fs::write(&mark, "asked\n")
                 .or_broken(|| format!("cannot write {}", mark.display()))?;
@@ -173,8 +182,9 @@ impl Slice {
         Ok(done?)
     }
 
-    fn ask_to_join(&self, project: &str, limit: u64) -> Result<(), No> {
-        if self.limit().is_none_or(|now| now.abs_diff(limit) >= PAGE) {
+    /// `limit` is None when the one that is there stays.
+    fn ask_to_join(&self, project: &str, limit: Option<u64>) -> Result<(), No> {
+        if let Some(limit) = limit {
             self.ask_for_limit(limit)?;
         }
         let pid = std::process::id().to_string();
@@ -208,12 +218,6 @@ impl Slice {
         }
         Ok(())
     }
-}
-
-/// Whether the mark was made within the last [`SILENCE`].
-fn is_fresh(mark: &Path) -> bool {
-    let made = mark.metadata().and_then(|meta| meta.modified());
-    made.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < SILENCE))
 }
 
 /// The user's systemd in the kernel's tree, below its root.

@@ -4,6 +4,7 @@
 use super::Config;
 use crate::fail::{OrBroken, Res, broken};
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::process::{Command, Stdio};
 use toml::Value;
 
@@ -15,49 +16,70 @@ pub type Facts = HashSet<String>;
 
 /// Asks the compiler that cargo uses, with the flags that cargo gives it.
 pub fn of(target: &str, configs: &[Config]) -> Res<Facts> {
-    let set = |key: &str| std::env::var(key).ok().filter(|v| !v.is_empty());
-    let build = |key: &str| configs.iter().find_map(|(_, c)| c.get("build")?.get(key));
-    let compiler = set("RUSTC").or_else(|| set("CARGO_BUILD_RUSTC"));
-    let compiler = compiler.or_else(|| {
-        configs.iter().find_map(|(folder, config)| {
-            let value = config.get("build")?.get("rustc")?.as_str()?;
-            super::program(folder, value).into_string().ok()
-        })
-    });
-    let own = || {
-        let table = |(_, c): &'_ Config| c.get("target")?.get(target)?.get("rustflags").cloned();
-        configs
-            .iter()
-            .find_map(table)
-            .or_else(|| build("rustflags").cloned())
-    };
-    let flags: Vec<String> = if let Some(set) = set("CARGO_ENCODED_RUSTFLAGS") {
-        set.split('\x1f').map(String::from).collect()
-    } else if let Some(set) = set("RUSTFLAGS").or_else(|| set("CARGO_BUILD_RUSTFLAGS")) {
-        set.split_whitespace().map(String::from).collect()
+    let set = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty());
+    let compiler = set("RUSTC")
+        .or_else(|| set("CARGO_BUILD_RUSTC"))
+        .or_else(|| super::build_program(configs, "rustc"))
+        .unwrap_or_else(|| "rustc".into());
+    let some = flags(target, configs, None);
+    let facts = ask(&compiler, target, &some)?;
+    // A table with a condition may have flags as well. As cargo does, those that hold are added, and it is asked once more.
+    let all = flags(target, configs, Some(&facts));
+    if all == some {
+        Ok(facts)
     } else {
-        match own() {
-            Some(Value::String(text)) => text.split_whitespace().map(String::from).collect(),
-            Some(Value::Array(list)) => {
-                let words = list.iter().filter_map(Value::as_str);
-                words.map(String::from).collect()
-            }
-            _ => Vec::new(),
-        }
-    };
-    let compiler = compiler.unwrap_or_else(|| "rustc".into());
-    let done = Command::new(&compiler)
+        ask(&compiler, target, &all)
+    }
+}
+
+fn ask(compiler: &OsStr, target: &str, flags: &[String]) -> Res<Facts> {
+    let shown = compiler.to_string_lossy();
+    let done = Command::new(compiler)
         .args(["--print", "cfg", "--target", target])
         .args(flags)
         .stdin(Stdio::null())
         .output()
-        .or_broken(|| format!("cannot run {compiler}"))?;
+        .or_broken(|| format!("cannot run {shown}"))?;
     if !done.status.success() {
         let said = String::from_utf8_lossy(&done.stderr);
-        return Err(broken(format!("{compiler} --print cfg: {}", said.trim())));
+        return Err(broken(format!("{shown} --print cfg: {}", said.trim())));
     }
     let text = String::from_utf8_lossy(&done.stdout);
     Ok(text.lines().map(String::from).collect())
+}
+
+/// The compiler's flags, from the first of cargo's four places that has some. What the files and the variable of one place
+/// say is joined. Without `facts` no table with a condition counts.
+fn flags(target: &str, configs: &[Config], facts: Option<&Facts>) -> Vec<String> {
+    let set = |key: &str| std::env::var(key).ok();
+    let words =
+        |text: String| -> Vec<String> { text.split_whitespace().map(String::from).collect() };
+    // Set and empty, the first two still count before the others.
+    if let Some(all) = set("CARGO_ENCODED_RUSTFLAGS") {
+        let all = all.split('\x1f').filter(|flag| !flag.is_empty());
+        return all.map(String::from).collect();
+    }
+    if let Some(all) = set("RUSTFLAGS") {
+        return words(all);
+    }
+    let of = |table: &Value| -> Vec<String> {
+        let flags = table.get("rustflags").map(super::split).unwrap_or_default();
+        flags.into_iter().map(String::from).collect()
+    };
+    let is_meant = |name: &str| name == target || facts.is_some_and(|facts| holds(name, facts));
+    let targets = configs
+        .iter()
+        .filter_map(|(_, c)| c.get("target")?.as_table());
+    let targets = targets.flatten().filter(|(name, _)| is_meant(name));
+    let mut own: Vec<String> = targets.flat_map(|(_, table)| of(table)).collect();
+    own.extend(set(&super::target_key(target, "RUSTFLAGS")).map_or(Vec::new(), words));
+    if !own.is_empty() {
+        return own;
+    }
+    let build = configs.iter().filter_map(|(_, c)| c.get("build"));
+    let mut own: Vec<String> = build.flat_map(of).collect();
+    own.extend(set("CARGO_BUILD_RUSTFLAGS").map_or(Vec::new(), words));
+    own
 }
 
 /// Whether the name is a condition and no target.

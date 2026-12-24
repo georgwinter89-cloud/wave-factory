@@ -131,9 +131,14 @@ fn a_terminal_is_left_alone() {
     );
     let ended = command.stdout(own).status().unwrap();
     assert!(ended.success(), "the program sees no terminal");
-    let mut text = [0; 100];
-    let n = seen.read(&mut text).unwrap();
-    let text = String::from_utf8_lossy(&text[..n]);
+    // The kernel hands the text over in pieces. The command holds the program's side; without it the last read ends with an
+    // error, as Linux tells it.
+    drop(command);
+    let (mut text, mut piece) = (Vec::new(), [0; 100]);
+    while let Ok(n @ 1..) = seen.read(&mut piece) {
+        text.extend(&piece[..n]);
+    }
+    let text = String::from_utf8_lossy(&text);
     assert!(text.contains("running 1 test"), "{text:?}");
     assert_eq!(sums(&only(&w)), json!([null, null, null, false, 0]));
 }

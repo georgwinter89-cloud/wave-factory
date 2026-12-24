@@ -2,7 +2,7 @@
 
 use super::record::StepRecord;
 use super::transcript::Transcript;
-use crate::config::Step;
+use crate::config::{Part, Step};
 use crate::fail::{OrBroken, Res};
 use crate::locks::Lock;
 use crate::out;
@@ -15,6 +15,17 @@ use std::time::Instant;
 /// Set for everything that runs with the gate's lock, with the project's state folder: a gate inside it would wait for
 /// itself.
 pub const INSIDE: &str = "WAVE_FACTORY_GATE";
+/// The wave that a command belongs to. The workflow sets it for its agents, the gate for its steps.
+pub const WAVE: &str = "WAVE_FACTORY_WAVE";
+/// The gate's part that a step belongs to, `a` or `b`.
+pub const PART: &str = "WAVE_FACTORY_GATE_PART";
+
+/// The gate that a step runs in. The step and all it starts are told.
+pub struct Gate<'a> {
+    pub state: &'a Path,
+    pub wave: &'a str,
+    pub part: Part,
+}
 
 pub struct Done {
     pub record: StepRecord,
@@ -31,7 +42,7 @@ impl Done {
 pub fn step(
     step: &Step,
     folder: &Path,
-    inside: Option<&Path>,
+    gate: Option<&Gate>,
     lock: Option<&Lock>,
     log: &mut dyn Write,
 ) -> Res<Done> {
@@ -43,8 +54,11 @@ pub fn step(
         .args(["-c", &step.run])
         .current_dir(folder)
         .env("CARGO_TERM_COLOR", "never");
-    if let Some(state) = inside {
-        shell.env(INSIDE, state);
+    if let Some(gate) = gate {
+        shell
+            .env(INSIDE, gate.state)
+            .env(WAVE, gate.wave)
+            .env(PART, gate.part.word());
     }
     let started = Instant::now();
     let mut transcript = Transcript::new(log);

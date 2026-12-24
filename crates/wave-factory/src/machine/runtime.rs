@@ -63,6 +63,40 @@ pub fn note_once(key: &str, text: &str) {
     }
 }
 
+/// The notes that [`note_later`] may leave.
+pub const STANDSTILL: &str = "standstill";
+pub const NO_QUEUE: &str = "queue";
+
+/// The same for a compiler that cargo has called: cargo keeps what a compiler writes and shows it again at each later build,
+/// when nothing waits any more. So the text is left here, and [`say_left`] says it.
+pub fn note_later(key: &str, text: &str) {
+    if let Ok(folder) = folder()
+        && !said(&folder, key).exists()
+    {
+        // Where nothing can be left nothing is said, as in `note_once`.
+        let _ = files::replace_private(&left(&folder, key), text);
+    }
+}
+
+/// Says what compilers have left to say since the last command.
+pub fn say_left() {
+    let Ok(folder) = path() else {
+        return;
+    };
+    for key in [STANDSTILL, NO_QUEUE] {
+        let left = left(&folder, key);
+        if let Ok(Some(text)) = files::text(&left) {
+            note_once(key, &text);
+            // One that cannot be removed is not said twice: the mark is there.
+            let _ = files::remove(&left);
+        }
+    }
+}
+
+fn left(folder: &Path, key: &str) -> PathBuf {
+    folder.join(format!("later-{key}"))
+}
+
 fn said(folder: &Path, key: &str) -> PathBuf {
     folder.join(format!("said-{key}"))
 }

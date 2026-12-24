@@ -110,13 +110,4 @@ fn in_a_gate_the_record_names_the_gate() {
     };
     let agents: Vec<Value> = files.iter().map(agent).collect();
     assert_eq!(agents, ["gate a", "build PA", "build PA", "build PA"]);
-
-    // A lock that names no gate: a record would pass for one of a person.
-    write(
-        &w.state().join("locks/gate.lock"),
-        "pid=1\nwho=somebody\nsince=1\n",
-    );
-    ran(slot(&w, "echo x").env("WAVE_FACTORY_GATE", w.state()))
-        .expect(0, &["x\n", "gate.lock does not say which gate runs"]);
-    assert!(records(&w).is_empty());
 }

@@ -3,7 +3,7 @@
 use super::memory;
 use super::slice::Slice;
 use crate::desk;
-use crate::fail::{OrBroken, Res, refused};
+use crate::fail::{OrBroken, Res, broken, refused};
 use crate::files;
 use crate::locks::Lock;
 use crate::project;
@@ -88,7 +88,13 @@ impl Settings {
     /// The settings that hold now; without a file the defaults, and no project is protected.
     pub fn load() -> Res<Settings> {
         let file = Settings::file()?;
-        let text = files::text(&file)?.unwrap_or_default();
+        let text = match files::text(&file)? {
+            Some(text) => text,
+            None => {
+                leads_nowhere(&file)?;
+                String::new()
+            }
+        };
         Settings::parse(&text).or_broken(|| file.display().to_string())
     }
 
@@ -137,12 +143,30 @@ impl Settings {
         Ok(())
     }
 
+    /// These settings with the change, on a computer with `total` bytes of memory; the error says which value cannot be.
+    pub fn with(&self, change: &Change, total: Option<u64>) -> Res<Settings> {
+        let Change {
+            memory_gb,
+            slots,
+            reserve_gb,
+        } = *change;
+        let settings = Settings {
+            memory_gb: memory_gb.unwrap_or(self.memory_gb),
+            slots: slots.unwrap_or(self.slots),
+            reserve_gb: reserve_gb.or(self.reserve_gb),
+            projects: self.projects.clone(),
+        };
+        settings.check(total).map_err(refused)?;
+        Ok(settings)
+    }
+
     /// The limit in bytes, None when the computer's memory cannot be read and the file names no limit.
     pub fn limit(&self) -> Option<u64> {
         self.limit_of(memory::total())
     }
 
-    fn limit_of(&self, total: Option<u64>) -> Option<u64> {
+    /// The same for a computer with `total` bytes of memory.
+    pub fn limit_of(&self, total: Option<u64>) -> Option<u64> {
         match self.memory_gb {
             0 => total.map(|total| total / 100 * SHARE),
             gb => Some(gb.saturating_mul(GB)),
@@ -162,7 +186,8 @@ impl Settings {
         self.reserve_of(memory::total())
     }
 
-    fn reserve_of(&self, total: Option<u64>) -> u64 {
+    /// The same for a computer with `total` bytes of memory.
+    pub fn reserve_of(&self, total: Option<u64>) -> u64 {
         match self.reserve_gb {
             Some(gb) => gb.saturating_mul(GB),
             None => total.map_or(RESERVE, |total| RESERVE.min(total / 4)),
@@ -188,6 +213,23 @@ impl Settings {
     }
 }
 
+/// An error when there is no such file because a link leads to something that is not there, on a disk that is not mounted
+/// perhaps. Whoever took that for no file would let all projects run free, and write a file in the link's place.
+fn leads_nowhere(file: &Path) -> Res<()> {
+    for path in file.ancestors().take(2) {
+        if let Ok(to) = std::fs::read_link(path)
+            && !path.exists()
+        {
+            return Err(broken(format!(
+                "{} is a link to {}, which is not there",
+                path.display(),
+                to.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// The list may have been written by hand, through a link.
 pub(super) fn is_same(listed: &Path, root: &Path) -> bool {
     listed == root || files::real(listed) == root
@@ -203,17 +245,7 @@ pub(super) fn changing() -> Res<Lock> {
 
 /// What the settings would be with the change; the error says which value cannot be. Nothing is written.
 pub fn check(change: &Change) -> Res<Settings> {
-    let mut settings = Settings::load()?;
-    let Change {
-        memory_gb,
-        slots,
-        reserve_gb,
-    } = *change;
-    settings.memory_gb = memory_gb.unwrap_or(settings.memory_gb);
-    settings.slots = slots.unwrap_or(settings.slots);
-    settings.reserve_gb = reserve_gb.or(settings.reserve_gb);
-    settings.check(memory::total()).map_err(refused)?;
-    Ok(settings)
+    Settings::load()?.with(change, memory::total())
 }
 
 /// Writes the change, and gives the new limit to a slice that already runs. The answer is what the owner should hear.

@@ -2,12 +2,13 @@
 //! program frees its slot, whatever happened to it. Who waits blocks on one more lock, in the order they came, and only the
 //! one that has it looks for a slot.
 
-use super::runtime::{self, note_once};
+use super::runtime;
 use super::standstill;
 use crate::clock;
 use crate::fail::{OrBroken, Res};
 use crate::files;
 use crate::locks::{self, Holder, Lock, Task};
+use crate::processes;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -21,6 +22,8 @@ const STEP_BACK: Duration = Duration::from_millis(1);
 
 pub struct Queue {
     folder: PathBuf,
+    /// Says something for the user, by a key: [`runtime::note_once`] or [`runtime::note_later`].
+    note: fn(&str, &str),
 }
 
 /// Who holds a slot and who waits for one, those that came first in front.
@@ -31,8 +34,8 @@ pub struct Line {
 }
 
 impl Queue {
-    pub fn new(folder: PathBuf) -> Queue {
-        Queue { folder }
+    pub fn new(folder: PathBuf, note: fn(&str, &str)) -> Queue {
+        Queue { folder, note }
     }
 
     /// Waits for a slot. `may_start` says whether another one may start beside so many that hold one. It is not asked when
@@ -83,9 +86,10 @@ impl Queue {
             if !standstill::is_there(&self.folder.join("standstill.json"), &held)? {
                 return Ok(None);
             }
-            note_once(
-                "standstill",
-                "whoever has a slot does not get on, perhaps because it waits for this program: it starts beside them",
+            (self.note)(
+                runtime::STANDSTILL,
+                "whoever had a slot did not get on, perhaps because it waited for a program without one: that started beside \
+                 them",
             );
         }
         let mut slot = match free {
@@ -119,18 +123,24 @@ impl Queue {
         Ok(files)
     }
 
-    /// Whether one waits that came before `number`. Removes the files of those that were stopped while they waited.
+    /// Whether one waits that came before `number`. One that is paused does not count: it would hold up everybody behind
+    /// it, and has its place again when it goes on. Removes the files of those that were killed while they waited.
     fn somebody_is_before(&self, number: u64) -> Res<bool> {
         let mut is_there = false;
         for (n, file) in self.numbered(WAITER)? {
             match Lock::try_take(&file)? {
-                None => is_there |= n < number,
+                None => is_there |= n < number && !is_paused(&file),
                 Some(lock) if lock.is_at(&file) => files::remove(&file)?,
                 Some(_) => {}
             }
         }
         Ok(is_there)
     }
+}
+
+/// Whether whoever waits with this file is paused.
+fn is_paused(file: &Path) -> bool {
+    locks::holder(file).is_some_and(|holder| processes::is_paused(holder.pid))
 }
 
 /// A place in the queue that others can see: the queue's own file belongs to the one that has its lock.
@@ -176,8 +186,6 @@ pub fn line() -> Res<Line> {
 fn line_in(folder: &Path) -> Res<Line> {
     let mut line = Line::default();
     for (name, holder) in locks::held_in(folder)? {
-        // One that has just got its lock has not written yet; the next look finds it.
-        let Some(holder) = holder else { continue };
         if number_in(&name, SLOT).is_some() {
             line.holding.push(holder);
         } else if number_in(&name, WAITER).is_some() {
@@ -211,7 +219,7 @@ mod tests {
             what: "crate parser".into(),
         };
         let earlier = Waiter::new(&dir, "earlier", &task).unwrap();
-        let queue = Queue::new(dir.clone());
+        let queue = Queue::new(dir.clone(), runtime::note_once);
         let later = std::thread::scope(|scope| {
             let later = scope.spawn(|| queue.take("later", &task, |_| true).unwrap());
             std::thread::sleep(Duration::from_millis(200));

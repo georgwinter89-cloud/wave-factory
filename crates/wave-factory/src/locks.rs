@@ -10,7 +10,7 @@ use crate::processes;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirEntryExt, MetadataExt};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -217,21 +217,19 @@ pub fn is_held(path: &Path) -> Res<bool> {
     Ok(names(&locks, device, meta.ino()) || holder(path).is_some_and(|h| has_lock(h.pid, path)))
 }
 
-/// The files directly in `folder` that are locked, by name, with what each says; the kernel is asked once for all.
-pub fn held_in(folder: &Path) -> Res<Vec<(String, Option<Holder>)>> {
+/// The files directly in `folder` that are locked by whoever has signed them, by name. While somebody only looks whether a
+/// lock is free, or has it and has not signed yet, the file still names the last holder, and that one is gone.
+pub fn held_in(folder: &Path) -> Res<Vec<(String, Holder)>> {
     let doing = || format!("cannot read {}", folder.display());
     let files = match std::fs::read_dir(folder) {
         Ok(files) => files,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e).or_broken(doing),
     };
-    let (locks, device) = table(folder)?;
     let mut held = Vec::new();
     for file in files {
         let file = file.or_broken(doing)?;
-        let holder = holder(&file.path());
-        let has_it = |h: &Holder| has_lock(h.pid, &file.path());
-        if names(&locks, device, file.ino()) || holder.as_ref().is_some_and(has_it) {
+        if let Some(holder) = holder(&file.path()).filter(|h| has_lock(h.pid, &file.path())) {
             held.push((file.file_name().to_string_lossy().into_owned(), holder));
         }
     }

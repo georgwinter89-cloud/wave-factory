@@ -58,6 +58,9 @@ fn what_a_cut_agent_left_is_committed_and_told_to_the_next() {
     let changed =
         s.w.git(&lane, &["show", "--name-only", "--format=", "HEAD"]);
     assert_eq!(changed, "src/lib.rs\nsrc/new.rs");
+    let message = s.w.git(&lane, &["log", "-1", "--format=%B"]);
+    let agent = wave_factory::git::wave_agent(&message);
+    assert_eq!(agent.as_deref(), Some("fix PA"), "{message}");
     let wip = s.w.git(&lane, &["rev-parse", "HEAD"]);
 
     let args = s.written();

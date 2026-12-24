@@ -236,11 +236,17 @@ fn run_steps(
         });
         record.save(folder)?;
     }
+    let wave = record.wave.clone();
+    let gate = run::Gate {
+        state: &p.state,
+        wave: &wave,
+        part,
+    };
     for step in steps {
         if let Some(signal) = signals::caught() {
             return Ok(Some(signal));
         }
-        let done = run::step(step, &p.here, Some(&p.state), Some(lock), &mut log)?;
+        let done = run::step(step, &p.here, Some(&gate), Some(lock), &mut log)?;
         record.steps.push(done.record);
         record.save(folder)?;
         if done.signal.is_some() {

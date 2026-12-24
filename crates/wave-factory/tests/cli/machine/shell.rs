@@ -1,6 +1,6 @@
 //! `shell`: the line runs as if nothing stood between it and Claude Code.
 
-use super::{PROGRAM, link, list, protected, ran, runtime, settings_file, shell, waits};
+use super::{PROGRAM, link, list, package, protected, ran, runtime, settings_file, shell, waits};
 use crate::harness::{World, finish, finish_within, spawn, wait_for, write};
 use std::io::Write;
 use std::os::unix::fs::symlink;
@@ -156,10 +156,7 @@ fn a_silent_systemd_holds_up_one_command_for_a_moment() {
 #[test]
 fn builds_go_on_whatever_becomes_of_the_program_s_copies() {
     let w = protected("slots = 2\nreserve_gb = 0");
-    w.write(
-        "Cargo.toml",
-        "[package]\nname = \"tiny\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace]\n",
-    );
+    package(&w.root, &[]);
     quiet(&w);
     for name in ["rustc-slot", "run-slot"] {
         let link = link(&w, name);

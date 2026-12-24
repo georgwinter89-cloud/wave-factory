@@ -149,18 +149,15 @@ written when the run starts and again after every step. The merge and the releas
 newest 500 of a wave stay.
 
 There is one for each test program, benchmark and bundle of doc tests that cargo starts through the queue, so only in a
-**protected** project (`wave-factory machine protect`), and only when the wave is known: from the gate that runs, from
-`WAVE_FACTORY_WAVE`, from the lane's worktree, or from its branch. There is none for `--list`, for cargo-nextest, for a doc
+**protected** project (`wave-factory machine protect`), and only when the wave is known: from `WAVE_FACTORY_WAVE`, which the
+gate and the workflow set, from the lane's worktree, or from its branch. There is none for `--list`, for cargo-nextest, for a doc
 test that rustdoc makes a program of its own from, for a test program that a test starts, and while the queue cannot be used.
-
-What a test leaves running is not waited for. Its next write to the output it inherited usually ends it, so a test that starts
-something meant to outlive it has to give it an output of its own.
 
 | Field | What it holds |
 |---|---|
 | `format` | `wave-factory/tests/1` |
 | `wave` | the wave |
-| `agent` | the agent's label from `WAVE_FACTORY_AGENT`, `gate a` or `gate b` in a gate, `""` for a person |
+| `agent` | `gate a` or `gate b` in a gate (`WAVE_FACTORY_GATE_PART`), else the agent's label from `WAVE_FACTORY_AGENT`, `""` for a person |
 | `commit` | the full commit the worktree stood at when the program started, `""` when git did not say it |
 | `dirty` | whether there were uncommitted changes; true as well when git did not say it |
 | `crate` | the package, `""` when cargo did not start the program |

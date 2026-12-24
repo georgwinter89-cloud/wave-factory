@@ -7,6 +7,7 @@ use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 /// Makes the folder and what is missing above it.
 pub fn make_folder(path: &Path) -> Res<()> {
@@ -80,13 +81,15 @@ pub fn replace_as(path: &Path, text: &str, mode: u32) -> Res<()> {
     }
 }
 
-/// `mode` holds from the first byte on; `exactly` also gives back what the user's umask has taken away.
+/// `mode` holds from the first byte on; `exactly` also gives back what the user's umask has taken away, and waits for the
+/// disk: such a file is the owner's, and must not be empty when the power fails right after the rename.
 fn write_new(path: &Path, text: &str, mode: u32, exactly: bool) -> std::io::Result<()> {
     let mut new = std::fs::OpenOptions::new();
     let mut file = new.write(true).create_new(true).mode(mode).open(path)?;
     file.write_all(text.as_bytes())?;
     if exactly {
         file.set_permissions(Permissions::from_mode(mode))?;
+        file.sync_all()?;
     }
     Ok(())
 }
@@ -104,6 +107,13 @@ pub fn text(path: &Path) -> Res<Option<String>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e).or_broken(|| format!("cannot read {}", path.display())),
     }
+}
+
+/// Whether the file was written less than `than` ago. One that is not there is old, and so is one from the future: the
+/// clock was set back.
+pub fn is_younger(path: &Path, than: Duration) -> bool {
+    let written = path.metadata().and_then(|meta| meta.modified());
+    written.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < than))
 }
 
 /// The path without links; of a folder that is gone, its parent's.

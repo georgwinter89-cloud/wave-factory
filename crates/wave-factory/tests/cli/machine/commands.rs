@@ -152,6 +152,14 @@ fn a_linked_file_of_settings_stays_a_link() {
         text.contains("slots = 3") && !text.contains("[[project]]"),
         "{text}"
     );
+
+    // The disk with the file may just not be mounted: that is not the same as no file.
+    std::fs::rename(&kept, w.dir.path().join("away")).unwrap();
+    for args in [&["machine", "set", "--slots", "2"][..], &["machine"]] {
+        w.run(args)
+            .expect(2, &["is a link to", kept.to_str().unwrap()]);
+    }
+    assert!(link.is_symlink() && !kept.exists());
 }
 
 #[test]

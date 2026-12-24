@@ -47,6 +47,12 @@ pub fn user() -> u32 {
     unsafe { libc::getuid() }
 }
 
+/// Whether it is paused, by Ctrl-Z or a debugger: until somebody lets it go on it does nothing.
+pub fn is_paused(pid: u32) -> bool {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat"));
+    stat.is_ok_and(|stat| fields(&stat).is_some_and(|f| matches!(f.first(), Some(&("T" | "t")))))
+}
+
 /// How long the processors have worked for each process and everything it has started that is still below it, or that
 /// has ended and was waited for. One that is gone is left out.
 pub fn worked(pids: &[u32]) -> HashMap<u32, Duration> {
@@ -79,9 +85,13 @@ fn times(pid: u32) -> Option<(u32, u64)> {
     times_in(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
 }
 
+/// What stands behind the name, which is in brackets and may hold anything: first the state, then the parent.
+fn fields(stat: &str) -> Option<Vec<&str>> {
+    Some(stat.rsplit_once(") ")?.1.split(' ').collect())
+}
+
 fn times_in(stat: &str) -> Option<(u32, u64)> {
-    // The name before it stands in brackets and may hold anything.
-    let fields: Vec<&str> = stat.rsplit_once(") ")?.1.split(' ').collect();
+    let fields = fields(stat)?;
     let parent = fields.get(1)?.parse().ok()?;
     let ticks = fields.get(11..15)?.iter().map(|n| n.parse::<u64>());
     Some((parent, ticks.sum::<Result<u64, _>>().ok()?))
