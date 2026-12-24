@@ -239,10 +239,10 @@ test('of two rules that say exactly the same, a click that waits keeps its old m
   let n = 0
   const p = await opened('rules', { state, post: () => (n++ ? after : first.then(() => after)) })
   await p.click(p.at('rule:1:Search before you write=false'))
-  await p.click(p.at('rule:1:Never weaken a test=false'))
+  await p.click(p.at('rule:2:Never weaken a test=false'))
   done()
   await settled()
-  assert.deepEqual(p.sent().map((c) => c.mark), ['mR1', 'mR2'])
+  assert.deepEqual(p.sent().map((c) => c.mark), ['mR1', 'mR3'])
 })
 
 test('an answer of another form stops no later click', async () => {

@@ -638,10 +638,11 @@ branch and worktrees.
 ## 7. The program `wellenblick`
 
 `wellenblick [--project DIR] [--port 8790] [--run wf_ID] [--lang en|de] [--claude-dir DIR]`, or
-`wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into
-the program. It writes in two places, the settings page and the switches of the project's notes, and the library remembers the
-project for the first of them. Everything else only reads. `--port 0` takes a free port; the address is the one line it prints. Exit 2: wrong use, a port in use, a `--project` or `--claude-dir` that is no
-folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`.
+`wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into the program. It
+writes in two places, the settings page and the switches of the project's notes, and the library remembers the project for
+the first of them. Everything else only reads. `--port 0` takes a free port; the address is the one line it prints. Exit
+2: wrong use, a port in use, a `--project` or `--claude-dir` that is no folder, a `--run` that is no wave of the project,
+or a relative `XDG_STATE_HOME`.
 
 - Finds the project, its state folder and its locks, and asks git, with the library of `wave-factory`, so that both always
   mean the same. Only the config is read by code of its own, because it is forgiving: Wellenblick also works without
@@ -658,10 +659,10 @@ folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`
 - A run that goes on after a stop is shown as the same wave. The agents in its `have` that it did not start again stand on
   the board as done from the beginning, those in `lost` as lost, both marked as of an earlier run: they have no times, steps
   or phases here, because these are in the replay of that run.
-- Shows: owner, desk, the project's knowledge files as banks (section 6's files), the wave script, one rack per lane
-  with the agents that size has (a small wave has no empty slots for missing ones), the integrator, the gate (from
-  `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`, web, files, git.
-  Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run` lines.
+- Shows: owner, desk, the project's knowledge files as banks (section 6's files but `factory/SPEC.md`, which has none), the
+  wave script, one rack per lane with the agents that size has (a small wave has no empty slots for missing ones), the
+  integrator, the gate (from `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`,
+  web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run` lines.
 - The locks of the gate and of every device are shown, the one of releases and merges is not. A lock is free, held or
   unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. Tokens: the run's record once there is
   one, before it the sum of the agents' answers, each answer counted once.
@@ -678,9 +679,10 @@ folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`
   without one it is the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB, and
   what git could not tell counts as cut too. A binary file and one that is taken for a file of secrets have no patch. Each
   file has the time of its latest change.
-- A changed picture (PNG, JPEG, GIF, WebP, AVIF, BMP, SVG) is shown before and after, at most 20 MB of each. Its first bytes say what it is,
-  not its name. An SVG is searched for what is to stay hidden, so it has at most 1 MB, and all of one answer 2 MB; one that holds
-  something to hide is not sent, and every other with a policy under which it can run and load nothing. Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched.
+- A changed picture (PNG, JPEG, GIF, WebP, AVIF, BMP, SVG) is shown before and after, at most 20 MB of each. Its first bytes
+  say what it is, not its name. An SVG is searched for what is to stay hidden, so it has at most 1 MB, and all of one answer
+  2 MB; one that holds something to hide is not sent, and every other with a policy under which it can run and load nothing.
+  Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
   has a row of its own when its tests are only counted, or when it ended early once, by a crash or a kill: it is red then until
   a run that ends with exit code 0 tells of more tests than it did, or of as many without having been given arguments. A
@@ -691,10 +693,9 @@ folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`
   found, gives the program's own file without a line; where several places fit, each is shown, five at most. When the run had
   uncommitted changes the page says so, and when its commit is gone the main branch answers. A name from the page only
   chooses among the records.
-- Documents are the banks' files and the specification from the project's own checkout, at most 1 MB of each: `factory/SPEC.md`,
-  or the `SPEC.md` at the project's root when there is no such file; the page says when the
-  rest is left out. The page names one by a key. No path from the page is opened: one that names a change is compared with
-  those git gave.
+- Documents are the banks' files and the specification from the project's own checkout, at most 1 MB of each:
+  `factory/SPEC.md`, or the `SPEC.md` at the project's root when there is no such file; the page says when the rest is left
+  out. The page names one by a key. No path from the page is opened: one that names a change is compared with those git gave.
 - This computer (3.5): the shared limit, what the projects use of it, who holds a slot and who waits, looked at every two
   seconds and sent when something changed. Other projects are named by their name, on the settings page also by their folder.
 - The settings page changes the values of machine.toml, which projects are protected (3.5, with all that `machine protect`
@@ -718,16 +719,17 @@ folder, a `--run` that is no wave of the project, or a relative `XDG_STATE_HOME`
   in the file stays and does not refuse the click; an entry that was changed, or that is there twice, does (409). Right before
   the file is replaced it must still say what was read, else the click is applied anew, five times at most. A rule that moves
   changes two files, both or none. A link stays a link, the mode stays, and a link that leads out of the project is not followed.
-- A text of the owner that the secret scan or `forbid` knows is refused, because these files are committed. An entry with something
-  hidden can still be switched. The same refusals as for settings: another page or user, an agent, a file that cannot be written.
+- A text of the owner that the secret scan or `forbid` knows is refused, because these files are committed. An entry with
+  something hidden can still be switched, but the page offers no way back to a text that it cannot show whole: the last
+  commit has it. The same refusals as for settings: another page or user, an agent, a file that cannot be written.
 - "Your changes" is what differs from the last commit in the values that a switch can change, each with its way back; nothing
   is kept in Wellenblick, and the desk's commit empties it. Without a commit it is empty.
 - `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
   tests, documents, notes with a wave that has not started, and a computer of its own. It reads no project and no transcripts;
   what is saved or switched there changes the demo only, in memory.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
-  events with a key and values; every visible word is in `web/lang/en.js` and `web/lang/de.js`; a test holds both to the
-  same keys.
+  events with a key and values; every visible word is in `web/lang/`, for each language in two files (`en.js` and
+  `en-notes.js`, the switches' words, and the same for `de`); a test holds both languages to the same keys.
 - Redaction of secrets and of what `forbid` matches before anything leaves the program: everything the secret scan (3.3)
   finds and more shapes, because a command line writes a secret in more ways than a file (values never shown); of a file or
   command that touches secrets, no output at all. A name like `x.key` is taken for such a file unless the text shows a field

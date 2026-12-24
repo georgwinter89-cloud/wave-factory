@@ -60,16 +60,27 @@ after another says so in its title bar.
 **Going closer.** Click a rack, an agent or a machine; the panel on the right then tells about it, for an agent with every
 step. The wheel zooms, dragging moves the board, Esc goes one step back.
 
-**An agent's report** is what it answered at its end: a scout's map, a builder's summary and tests, a checker's findings, a
-fixer's verdict on each of them. Its panel also shows how full its context is, and when Claude Code summed it up.
+**An agent's report** is what it answered at its end: a scout's map, a builder's summary and tests, a checker's findings,
+a fixer's verdict on each of them. At a checker's finding stands which fixer answered it, and how. Its panel also shows
+how full its context is, and when Claude Code summed it up.
 
-**Changes, tests, documents.** The wave's changed files, each with who changed it and the change itself; also what an agent has
-not committed yet. Every test by name, with its latest result and how often it was red; a test program that crashed or was
-stopped is red there too, with its exit code, although none of its tests may be. It stays red until a good run gets further
-than it did, or runs the whole program without arguments: a run of a few other tests does not show that anything was repaired.
-A click on a test shows its file as it was when the test ran, at the test's first line; for a test that a macro makes it is the
-whole test program. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB. The project's knowledge files and its specification, as they are in your checkout now. A wave from before these records existed opens as before, with less to show: the tests come from what
-`wave-factory slot` wrote down, and who made a commit is then told by the time it was made.
+**Changes.** The wave's changed files, each with who changed it, when it last changed and the change itself; also what an
+agent has not committed yet. Sort them by folder, name, changed lines, time or who changed them; the arrow turns the order
+around. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB; a click shows it in full size. Of a
+picture that Git LFS keeps elsewhere only the size is known.
+
+**Tests.** Every test by name, with its latest result and how often it was red; a click on the head of a column sorts by it.
+A test program that crashed or was stopped is red there too, with its exit code, although none of its tests may be. It stays
+red until a good run gets further than it did, or runs the whole program without arguments: a run of a few other tests does
+not show that anything was repaired. A click on a test shows its file as it was when the test ran, at the test's first line.
+"Only the test" and "The whole file" choose how much of it; for a test that a macro makes it is the whole test program.
+
+**Documents.** The project's knowledge files and its specification, as they are in your checkout now: `factory/SPEC.md`, or
+the `SPEC.md` in the project's folder when there is no such file.
+
+A wave from before these records existed opens as before, with less to show: the tests come from what `wave-factory slot`
+wrote down, and who made a commit is then told by the time it was made. In a window of at most 1000 pixels the large view
+fills all of it.
 
 **Replay.** Switch to "Replay" and choose a wave. The slider and the phase buttons jump, the space bar plays and stops,
 and the speed goes from 1x to 1000x. "Then" adds hours after the wave's end, in which the gate, the merge and the
@@ -92,7 +103,8 @@ Some documents are yours to decide on. Wellenblick shows them entry by entry, wi
 
 - A click is saved at once, in your main checkout, and changes that entry only. If the desk writes in the same file, nothing of its
   work is lost. If it changed the very same entry, your click is refused, and the page shows how the entry stands now.
-- "Your changes" lists what differs from the last commit, and takes each of it back. Nothing is committed: the desk reads the files
+- "Your changes" lists what differs from the last commit, and takes each of it back, except to a text of which a part is hidden here:
+  the last commit still has it. Nothing is committed: the desk reads the files
   when it plans the next time, and commits them. After that the list is empty.
 - Taking a lane out also takes out the lanes that build on it. A lane comes in only after the one it builds on.
 - Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
@@ -133,7 +145,7 @@ not at all when an agent started Wellenblick.
 | a note about skipped lines | some lines of the transcripts were broken or of a shape Wellenblick does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
 | settings that cannot be saved | an agent started this Wellenblick, or one of the two files cannot be written or read, or Wave Factory's list of known projects (`projects.json` in its state folder) is broken. Start it yourself in a terminal, or repair the file |
 | switches that cannot be used | an agent started this Wellenblick, or one of the files in `factory/` cannot be written |
-| "Somebody changed this entry" at a switch | the desk changed the same entry, or two entries say exactly the same: then change one of them in the file |
+| "Somebody changed this entry" at a switch | the desk changed the same entry, or two entries say exactly the same: then change one of them in the file. The program's own reason stands behind it |
 | no switches for the next wave | its file is broken, which the page says, or the wave has a branch or a gate already |
 | a test's file that is not the one of the test's run | its commit is gone, perhaps rebased away, or the run had changes that were not committed. The page says so |
 | a project that cannot be protected or freed here | several projects look the same on the page because `forbid` hides their names. Use `wave-factory machine protect` or `unprotect` with the folder |
@@ -147,8 +159,8 @@ the records of gates, waves and tests in Wave Factory's state folder, the locks 
 queue, the project's knowledge files and wave files, and from Git the wave's commits, the files of its tests, the last commit of
 the notes, and what its agents have not committed yet.
 
-- It starts no work. It writes only what you save under "Settings" or switch in the project's notes, and it notes in Wave Factory's state folder that this
-  project was shown, so that the settings can offer it.
+- It starts no work. It writes only what you save under "Settings" or switch in the project's notes, and it notes in Wave
+  Factory's state folder that this project was shown, so that the settings can offer it.
 - It listens on 127.0.0.1 only, so no other computer reaches it, and it answers only pages opened under that address or
   `localhost`. It loads nothing from the internet and sends nothing there.
 - It hides passwords, tokens and keys, and whatever `forbid` under `[release]` matches, before a text leaves the program.

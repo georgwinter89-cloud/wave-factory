@@ -125,13 +125,21 @@ exactly this form, because programs read it, and the date alone in the brackets:
 Then read the wave file again, because the owner may have switched something since you showed it, and run `wave-factory plan` once
 more: it refuses any other form, and the args it prints now are the ones to start with. Say what differs from what you showed: lanes
 that are out or in, another size, the number of agents, and each point whose text or answer changed. Where the text of a lane or the
-goal no longer fits, because a point says something else or a lane is out, correct it first and run `plan` again.
+goal no longer fits, because a point says something else or a lane is out, correct it first and run `plan` again. When a lane
+that is out shares a point with one that stays, write into the text of the one that stays which part of the point is left out of
+this wave on purpose, and that its absence is no finding: its agents are not told of a lane that is out.
 
 - **The wave got bigger** than what they said go to, by its size, a lane that came back or more agents: the go does not cover
   that. Ask once more, with the new number.
 - **`plan` refuses now,** because a point is open again for example: do not start, ask.
 
 Look at `git diff HEAD -- factory/` once more before you commit: hours can lie between section 1 and now. What you did not write
-yourself is a switch or a question, as section 1 says. Then commit the wave file, the decisions, `factory/SPEC.md` and
-`factory/OPEN.md` together, and use the skill `wave-factory:wave`. If the owner does not want the wave, what they decided about the
+yourself is a switch or a question, as section 1 says. Then commit the plan and the notes that belong to it together, and nothing
+else; git knows the new file only after the first command:
+
+    git add factory/waves/<wave>.json
+    git commit -m 'Plan wave <wave>' -- factory/waves/<wave>.json <those of factory/DECISIONS.md, factory/SPEC.md and factory/OPEN.md that changed>
+
+What `git status` still shows outside of `factory/`, staged or not, is the owner's own work: ask about it before the start, and
+never commit it along. Then use the skill `wave-factory:wave`. If the owner does not want the wave, what they decided about the
 points still holds: ask whether to commit that alone.

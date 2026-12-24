@@ -55,6 +55,7 @@ for (const [name, groups] of [['plan', PLAN_READS], ['accept', ACCEPT_WRITES]]) 
 // Against HEAD, or a change that is staged already is committed unseen; and only the files named, or the rest of the index goes along.
 same('the skills that do not look for the owner\'s switches', ['plan', 'wave', 'accept'].filter(s => !skill(s).includes('git diff HEAD -- factory/')), [])
 if (!/^    git commit -m '.*' -- <the files that hold nothing but switches>$/m.test(skill('plan'))) wrong.push('the skill plan does not say how to commit the switches and nothing else')
+if (!/^    git add factory\/waves\/<wave>\.json\n    git commit -m '.*' -- factory\/waves\/<wave>\.json .*DECISIONS\.md.*SPEC\.md.*OPEN\.md/m.test(skill('plan'))) wrong.push('the skill plan does not say how to commit the plan and nothing else')
 // The desk and the owner copy these forms. The program's own tests read the example in the template (shapes.rs).
 const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*\n/m)[0]
 same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
