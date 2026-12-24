@@ -44,38 +44,42 @@ These five groups have a meaning, and the owner can switch their points in Welle
   answer until a file or HEAD changes, since 2026-12-24.
 - The board has no bank for the specification; it is reached through the list of documents only, since 2026-12-24.
 - The skill `release` needs a clean checkout and says nothing about switches that lie there uncommitted, since 2026-12-24.
-
-## Later
-
 - `doctor` could name a comment or block of code in OPEN.md or BUILD-RULES.md that is never closed: no switch works in such a file.
 - The build rules could be frozen for a wave, as the points of the specification are; now a click reaches agents that start later.
 - When a rule is taken back, the ones behind it get new numbers, and texts elsewhere that name a rule by its number do not. In
   this repository plugin/tests/files.mjs is red then, because it compares the rules with the template's by number.
-- crates/wellenblick/tests/web/settings.test.mjs has 406 lines, a little over the guide.
-- `wave-factory release` raises the version in `Cargo.toml` alone; the one of the plugin is raised by hand.
 - `wave-factory release` started by hand in a terminal builds outside the shared limit and the queue.
 - A program that is paused in the short moment in which it has `queue.lock` holds up everybody who waits (SPEC 3.5).
 - Compiler flags given with `cargo --config` are not seen when the queue asks which runner holds (SPEC 3.5).
 - Projects without protection leave no test records, so Wellenblick's list of tests stays empty for them.
 - Changed devices and gate steps show on the board only after a restart of Wellenblick.
+- web/report.js repeats a smaller part of what the server's `form()` decides.
+- Lines of test output are read in two places: Wellenblick's transcripts and the library's test records.
+- The page works out by itself how many cores `automatic` means (web/settings-project.js); the server could send the number.
+- The secret scan knows a private key only by its first line; the lines below it are not recognised alone.
 - Commits of the desk made directly on the main branch during a wave are not among the changes. In a wave from before the
   trailer, commits of an earlier run's agents are shown as the desk's.
-- The secret scan knows a private key only by its first line; the lines below it are not recognised alone.
-- The page works out by itself how many cores `automatic` means (web/settings-project.js); the server could send the number.
-- Lines of test output are read in two places: Wellenblick's transcripts and the library's test records.
-- web/report.js repeats a smaller part of what the server's `form()` decides.
+
+## Later
+
+- crates/wellenblick/tests/web/settings.test.mjs has 406 lines, a little over the guide.
 - Test files over the guide of about 400 lines: crates/wave-factory/src/testlog/parse/tests.rs, tests/cli/harness.rs and
   crates/wellenblick/src/tests/web.rs.
+- `wave-factory release` raises the version in `Cargo.toml` alone; the one of the plugin is raised by hand.
 
 ## Waiting for the owner
 
 - Making the repository public, and the first release.
+  Answer (2026-12-24): not yet
 - Builds of protected projects get no swap, and their commands always run in bash: the defaults hold until the owner wants
   something else, since 2026-12-24.
+  Answer (2026-12-24): okay
 - Other users who are logged in on the same computer can read Wellenblick's page while it runs, but save nothing: keep it so?
   Since 2026-12-24.
+  Answer (2026-12-24): yes
 - Shall Wave Factory itself get a specification, by a walk through it? Decisions and open points stay either way. Since 2026-12-24.
   Options: yes, now | yes, later | no
+  Answer (2026-12-24): yes, later
 
 ## To try by hand
 
