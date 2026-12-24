@@ -359,7 +359,8 @@ every other byte stays, line ends included.
   of its further lines is set in by too little to be moved, or when the numbers in the file do not go up.
 - A comment below an answer or the owner's words stays. When one stands between their lines, they are not replaced, and the message
   names the line. In the same way a rule is not taken up when a comment would go along with its line `Was:`, nor when
-  `BUILD-RULES.md` has no group with the name in that line: it may hold words that somebody wrote behind the name.
+  `BUILD-RULES.md` has no group with the name in that line, or in the line of the waiting rule before it that names the group for
+  both: it may hold words that somebody wrote behind the name.
 - The way back gives the same file, with these exceptions:
   - the place of a point in its group;
   - the place of a line `Answer` or `Says` that was taken out, which comes back as the last one of its entry;

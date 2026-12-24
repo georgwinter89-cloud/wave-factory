@@ -56,7 +56,8 @@ fn below_others(
 }
 
 /// What goes when the rule at this place goes, and whether an empty line above it goes along: behind the last rule of a file
-/// nobody would see that one stood there. `rule_below` brings it again.
+/// nobody would see that one stood there. Coming back it brings that line again: `rule_below` does it below another rule, and
+/// `with_rule` itself below its group's line.
 pub fn rule_taken_out(lines: &[Line], all: &[Numbered], at: usize) -> Range<usize> {
     let span = all[at].span;
     let last = &lines[span.last];

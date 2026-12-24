@@ -23,6 +23,8 @@ pub struct Was {
 #[derive(Debug)]
 pub struct Back {
     pub was: Was,
+    /// The line of OPEN.md with the group's name, when that is not its own line `Was:` but the one of a rule before it.
+    pub named_in: Option<usize>,
     /// Those that belong between it and what stands above it now: its group's line, or the rule with the next lower number.
     pub before: usize,
     /// Those that belong between it and the rule with the next higher number.
@@ -65,32 +67,35 @@ impl Was {
     pub fn coming_back(self, lines: &[Line], all: &[Numbered]) -> Back {
         let read = |span: Span| {
             let body = body(lines, span, "", &[Word::Was]);
-            Was::read(&body.field(Word::Was)?.text)
+            let field = body.field(Word::Was)?;
+            Some((lines[field.first].n, Was::read(&field.text)?))
         };
         let lower = all.iter().rfind(|rule| rule.number < self.number);
         let higher = all.iter().find(|rule| rule.number > self.number);
-        let is_between = |w: &Was| {
+        let is_between = |(_, w): &(usize, Was)| {
             lower.is_none_or(|rule| rule.number < w.number)
                 && higher.is_none_or(|rule| w.number < rule.number)
         };
         let others = proposed(lines).into_iter().filter_map(read);
-        let others: Vec<Was> = others.filter(is_between).collect();
-        let below = || others.iter().filter(|w| w.number < self.number);
-        let named = below().filter(|w| w.first_of.is_some());
-        let its_own = named.max_by_key(|w| w.number);
-        let its_own = its_own.and_then(|w| w.first_of.clone());
-        let first_of = self.first_of.or(its_own);
+        let others: Vec<(usize, Was)> = others.filter(is_between).collect();
+        let below = || others.iter().filter(|(_, w)| w.number < self.number);
+        let named = below().filter(|(_, w)| w.first_of.is_some());
+        let before_it = named.max_by_key(|(_, w)| w.number);
+        let before_it = before_it.filter(|_| self.first_of.is_none());
+        let named_in = before_it.map(|(line, _)| *line);
+        let inherited = before_it.and_then(|(_, w)| w.first_of.clone());
+        let first_of = self.first_of.or(inherited);
         let group = lower.and_then(|rule| rule.group);
         let start = if first_of.is_none() || group.map(|(_, name)| spaced(name)) == first_of {
             0
         } else {
             // The group's line comes behind the lower one. Several rules can have been the first below it, each after the one
             // before it had gone. Whatever stands above them all belongs to the group before.
-            let same = below().filter(|w| w.first_of == first_of);
-            same.map(|w| w.number).min().unwrap_or(self.number)
+            let same = below().filter(|(_, w)| w.first_of == first_of);
+            same.map(|(_, w)| w.number).min().unwrap_or(self.number)
         };
         let count = |from: usize, to: usize| {
-            let numbers = others.iter().map(|w| w.number);
+            let numbers = others.iter().map(|(_, w)| w.number);
             let own: BTreeSet<usize> = numbers.filter(|n| (from..to).contains(n)).collect();
             own.len()
         };
@@ -103,6 +108,7 @@ impl Was {
                 number: self.number,
                 first_of,
             },
+            named_in,
             before,
             after,
         }

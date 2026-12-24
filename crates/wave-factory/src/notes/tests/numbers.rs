@@ -89,6 +89,15 @@ fn every_rule_that_goes_leaves_a_gap_and_comes_back_byte_for_byte() {
     }
 }
 
+/// The line end behind a group's line shows that no empty line stood below it, also when the other groups have one there.
+#[test]
+fn the_only_rule_of_the_last_group_comes_back_without_an_empty_line_above_it() {
+    let text = "**A**\n\n1. **a** x\n\n**B**\n2. **b** x\n";
+    for text in [text.to_string(), text.replace('\n', "\r\n")] {
+        back_and_up_again(&text, line_of(&text, "2. ", 0), PROPOSED);
+    }
+}
+
 /// Whatever goes first and whatever comes back first, the numbers stay and go up.
 #[test]
 fn several_rules_go_and_come_back_in_any_order() {
@@ -294,90 +303,4 @@ fn a_number_that_was_given_away_is_not_there_twice() {
     let words = "## Later\n- a\n  Was: rule 90\n\n## Proposed build rules\n- **n** x\n";
     let new = take_up(words, 6, "1. **a** x\n").unwrap();
     assert_eq!(new.rules, "1. **a** x\n2. **n** x\n");
-}
-
-/// The line `Was:` goes when the rule comes back. A comment that would go along with it is somebody's words.
-#[test]
-fn a_comment_beside_the_old_number_is_not_lost() {
-    for (entry, line) in [
-        (
-            "- **A.** a\n<!-- ask Kim before this comes back -->\n  Was: rule 7\n",
-            3,
-        ),
-        (
-            "- **A.** a\n  Was: rule 10, first of\n  <!-- the owner's remark -->\n  Tests\n",
-            4,
-        ),
-    ] {
-        let text = format!("## Proposed build rules\n{entry}");
-        let Err(Refusal::Unfit(why)) = take_up(&text, 2, "1. **a** x\n**Tests**\n") else {
-            panic!("the comment is lost: {entry}");
-        };
-        assert!(why.starts_with(&format!("line {line} stands ")), "{why}");
-    }
-    // Words behind the group's name are not the name.
-    let held = "**Code**\n1. **a** x\n\n**Tests**\n12. **t** x\n";
-    for (entry, why) in [
-        (
-            "rule 10, first of Tests <!-- ask Kim before this comes back -->",
-            "no entry that can be changed",
-        ),
-        (
-            "rule 10, first of Tests\n\n  ```\n  code\n  ```",
-            "no entry that can be changed",
-        ),
-        (
-            "rule 10, first of Tests\n  Only when Kim has agreed.",
-            "`**Tests Only when Kim has agreed.**`",
-        ),
-        ("rule 10, first of Test", "`**Test**`"),
-    ] {
-        let text = format!("## Proposed build rules\n- **A.** a\n  Was: {entry}\n");
-        let said = take_up(&text, 2, held).unwrap_err().to_string();
-        assert!(said.contains(why), "{said}");
-    }
-    // One that is set in stays with the rule.
-    let text =
-        "## Proposed build rules\n- **A.** a\n  <!-- one -->\n  Was: rule 7\n  <!-- two -->\n";
-    let new = take_up(text, 2, "1. **a** x\n").unwrap();
-    assert_eq!(
-        new.rules,
-        "1. **a** x\n7. **A.** a\n   <!-- one -->\n   <!-- two -->\n"
-    );
-}
-
-/// Nobody can tell the place of a rule among numbers that go down or are there twice. The message names the line.
-#[test]
-fn numbers_that_do_not_go_up_are_put_right_first() {
-    let proposed = "## Proposed build rules\n- **n** x\n  Was: rule 2\n";
-    for (text, line, what) in [
-        (
-            "1. **a** x\n5. **b** x\n4. **c** x\n",
-            3,
-            "the number 4 stands below 5",
-        ),
-        (
-            "1. **a** x\n5. **b** x\n5. **c** x\n",
-            3,
-            "the number 5 is there twice, first in line 2",
-        ),
-        (
-            "0. **a** x\n5. **b** x\n",
-            1,
-            "the numbers of rules begin with 1",
-        ),
-    ] {
-        let all = [put_back(text, 2, ""), take_up(proposed, 2, text)];
-        for refused in all {
-            let Err(Refusal::Unfit(why)) = refused else {
-                panic!("{text}: {refused:?}");
-            };
-            let start = format!("line {line} of BUILD-RULES.md: {what}");
-            assert!(why.starts_with(&start), "{why}");
-        }
-        assert!(matches!(put_back(text, line, ""), Err(Refusal::Entry(_))));
-        // A new rule stands behind them all, and that place is sure.
-        let fresh = take_up("## Proposed build rules\n- **n** x\n", 2, text).unwrap();
-        assert_eq!(fresh.rules, format!("{text}6. **n** x\n"));
-    }
 }

@@ -206,7 +206,10 @@ fn test_counts(text: &str) -> Option<(u32, u32)> {
 
 /// The line that cargo-nextest writes before its first test: `Starting 3 tests across 1 binary (2 tests skipped)`.
 fn begins_nextest(line: &str) -> bool {
-    let words: Vec<&str> = line.split_whitespace().take(4).collect();
+    let Some(at) = line.find("Starting ") else {
+        return false;
+    };
+    let words: Vec<&str> = line[at..].split_whitespace().take(4).collect();
     matches!(words[..], ["Starting", n, "test" | "tests", "across"] if n.parse::<usize>().is_ok())
 }
 

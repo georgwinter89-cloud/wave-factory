@@ -76,6 +76,12 @@ fn the_summary_of_nextest_tells_a_red_run_behind_a_pipe() {
         let o = judge(Kind::Test, &format!("{before}{starts}{after}"), false);
         assert_eq!((o.ok, o.pass, o.fail), (false, Some(pass), Some(fail)));
     }
+    // The same when `grep` put a number or a name before each line.
+    for (first, last) in [("12:", "14:"), ("log:", "log:")] {
+        let said = format!("{before}{first}{starts}{last}{green}");
+        let o = judge(Kind::Test, &said, false);
+        assert_eq!((o.ok, o.pass, o.fail), (false, Some(7), Some(1)), "{said}");
+    }
     for line in [
         "Summary [x] 3 files run: 2 passed, 1 failed",
         "Summary [x] 3 tests run: all failed",

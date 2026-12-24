@@ -224,10 +224,10 @@ knows which of them a step builds.
   begins in by `notes`, `doctor`, `plan` and the gate.
 - A build rule keeps its number for ever. One that goes back to the proposals leaves a gap, and its proposal remembers the number in
   a line `Was: rule <n>`, with `, first of <group>` behind it when it was the first one of its group. Taken up again it gets the
-  number and its old place; when somebody has given the number away meanwhile, it gets a new one. A group in that line that the
-  rules do not have is refused: the rule would else stand in another one. A new rule stands last and gets
-  the highest number of all rules and all `Was:` lines plus one. Numbers that go down or are there twice are entries of another
-  form.
+  number and its old place; when somebody has given the number away meanwhile, it gets a new one. A group that the
+  rules do not have is refused, also when the line of a waiting rule before it names it: the rule would else stand in another
+  one. A new rule stands last and gets the highest number of all rules and all `Was:` lines plus one. Numbers that go down or
+  are there twice are entries of another form.
 
 **The permission proposal** that `init` prints is for `.claude/settings.local.json`, because it names folders of this
 computer. `init` makes the folder of the worktrees, because Claude Code passes over a folder in its settings that is not

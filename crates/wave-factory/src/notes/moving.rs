@@ -217,8 +217,8 @@ fn in_order(lines: &[Line]) -> Result<(), Refusal> {
     }
 }
 
-/// Refuses a rule whose line `Was:` names a group that is not there. It may be more than a name: words that somebody wrote behind
-/// it would go with the line.
+/// Refuses a rule whose group is not there; `line` is the one of OPEN.md that names it. It may be more than a name: words that
+/// somebody wrote behind it would go with the line.
 fn has_group(lines: &[Line], was: &Was, line: usize) -> Result<(), Refusal> {
     let Some(name) = &was.first_of else {
         return Ok(());
@@ -254,11 +254,14 @@ pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchang
     let its = body(&lines, span, "", words(kind));
     let was = its.field(Word::Was).and_then(|f| Was::read(&f.text));
     let was = was.filter(|was| numbers().all(|number| number != was.number));
-    if let Some(was) = &was {
+    if was.is_some() {
         in_order(&old)?;
-        has_group(&old, was, lines[its.fields[0].first].n)?;
     }
     let back = was.map(|was| was.coming_back(&lines, &numbered(&old)));
+    if let Some(back) = &back {
+        let own = lines[its.fields[0].first].n;
+        has_group(&old, &back.was, back.named_in.unwrap_or(own))?;
+    }
     let number = match &back {
         Some(back) => back.was.number,
         None => {

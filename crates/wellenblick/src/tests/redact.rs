@@ -322,4 +322,10 @@ fn a_private_key_without_its_first_line_is_hidden_and_not_committed() {
     // Nor does one stay that shares its dashes with the end of the one above.
     let glued = format!("{0}{end}{1}\n{0}MIIE==\n", full.repeat(3), &begin[5..]);
     assert_eq!(red.redact(&glued), "••••••\n");
+    let closed = format!(
+        "{0}{end}{1}\n{full}MIIEshort==\n{end}\ntwo\n",
+        full.repeat(3),
+        &begin[5..]
+    );
+    assert_eq!(red.redact(&closed), "••••••\ntwo\n");
 }

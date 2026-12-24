@@ -136,6 +136,29 @@ test('the invented wave of the demo has locks of its own, when its server tells 
   assert.match(focus(p, 'locks'), /device0 · held by/, 'also after the wave began again')
 })
 
+test('a program saved in the settings of the demo gets its card at once, and the wave stays at its moment', async () => {
+  const { run, agents } = wave({ size: 'small', lanes: 1 })
+  const p = await serve({ demo: true, hash: '', say: { '/api/replay': () => ({ run, agents, events: DESK, from: 1000, to: 5000, skipped: 0, notes: [] }) } })
+  const told = (programs) => p.streams[0].say('info', { ...project(), demo: true, programs })
+  const has = (name) => p.get(`A.board.L.parts.has('m:app-${name}')`)
+  const moment = () => [p.get('A.replay.t'), p.get('A.replay.next'), p.get('A.replay.playing'), p.get('A.board.desk.steps')]
+  for (const [playing, name] of [[false, 'gnuplot'], [true, 'jq']]) {
+    p.get(`seek(1950); setPlaying(${playing})`)
+    const before = moment()
+    assert.ok(before[1] > 0 && before[3] > 0 && !has(name))
+    told([{ name, note: '' }])
+    assert.ok(has(name))
+    assert.deepEqual(moment(), before)
+  }
+  // Other words alone leave the board as it is.
+  p.get('A.was = A.board')
+  told([{ name: 'jq', note: 'reads JSON' }])
+  assert.deepEqual([p.get('A.was === A.board'), p.get("A.board.L.parts.get('m:app-jq').note")], [true, 'reads JSON'])
+  // It is still there when the wave begins again.
+  p.get('seek(1000)')
+  assert.ok(p.get('A.was !== A.board') && has('jq'))
+})
+
 test('the specification is a bank of the board: it counts, and opens the document', async () => {
   const p = await serve({ live: true })
   p.streams[0].say('events', [step(1, { who: 'a0', kind: 'read', dir: 'back', target: 'b:spec', say: say('act.reads', { file: 'SPEC.md' }) })])

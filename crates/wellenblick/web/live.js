@@ -46,14 +46,14 @@ function connect() {
   on('reload', () => again(300));
 }
 
-// The demo is a replay, but its computer and its locks are told live, as they would be of a real wave: those parts of the
-// stream alone.
+// The demo is a replay, but its computer, its locks and what is saved in its settings are told live, as they would be of a real
+// wave: those parts of the stream alone. Its locks are invented and stay as the snapshot has them.
 function connectDemo() {
   const es = new EventSource('/api/live');
   const on = (name, act) => es.addEventListener(name, (m) => act(JSON.parse(m.data)));
   on('snapshot', (s) => { setMachine(s.machine); setLocks(s.locks || []); });
+  on('info', setProject);
   on('machine', setMachine);
-  on('locks', setLocks);
 }
 
 // The locks as they are now; nothing where nobody knows them, as in a replay.
@@ -116,7 +116,7 @@ function hallChanged() {
   if (parts(info) !== parts(L.info)) {
     // The balls run on the traces of the old board.
     A.balls.clear();
-    return buildLive();
+    return layAnew();
   }
   L.info = info;
   const holds = [...L.parts.values()].flatMap((p) => p.holds || []);
@@ -138,7 +138,11 @@ function noteMachine(m) {
 function setMachine(m) {
   const was = !!A.machine;
   noteMachine(m);
-  if (!A.board || was === !!A.machine) return;
+  if (A.board && was !== !!A.machine) layAnew();
+}
+
+// The board with another set of parts; a replay stays at its moment, and plays on or stands still as before.
+function layAnew() {
   if (A.mode === 'live') return buildLive();
   rebuildReplay();
   applyUntil(A.replay.t);
