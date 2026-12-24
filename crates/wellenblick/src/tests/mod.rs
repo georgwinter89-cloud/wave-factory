@@ -4,6 +4,7 @@
 mod agents;
 mod args;
 mod changes;
+mod changes_desk;
 mod changes_git;
 mod changes_limits;
 mod commands;

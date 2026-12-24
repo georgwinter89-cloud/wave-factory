@@ -16,7 +16,7 @@ mod tests;
 
 pub use computer::Invented;
 
-use crate::changes::{Blob, Commit, Commits, Folder, Patch, Side};
+use crate::changes::{Blob, Commit, Commits, Folder, Main, Patch, Side};
 use crate::computer::Computer;
 use crate::documents::Text;
 use crate::gitlog::BranchLog;
@@ -218,7 +218,7 @@ impl Source for Demo {
         (first, times.last().copied().unwrap_or(first))
     }
 
-    fn commits(&self, _: &Plan, _: i64) -> Result<Commits, String> {
+    fn commits(&self, _: &Plan, _: &Main) -> Result<Commits, String> {
         Ok(Commits {
             list: self.commits.iter().map(|m| m.commit.clone()).collect(),
             cut: false,

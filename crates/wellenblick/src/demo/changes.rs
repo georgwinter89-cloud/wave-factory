@@ -10,7 +10,7 @@ pub struct Made {
     patches: Vec<(&'static str, &'static str)>,
 }
 
-/// A commit on the branch of a lane, `minutes` into the demo's day. `by` is the agent it names.
+/// A commit on the branch of a lane, or on the main one where that is empty, `minutes` into the demo's day. `by` is the agent it names.
 pub fn made(
     lane: &str,
     minutes: f64,
@@ -30,6 +30,7 @@ pub fn made(
     Made {
         commit: Commit {
             lane: lane.into(),
+            on_main: lane.is_empty(),
             hash: hash.into(),
             short: hash.into(),
             time: at(minutes) / 1000,
@@ -59,7 +60,7 @@ pub fn patch(all: &[Made], hash: &str, path: &str) -> Option<String> {
 /// The same commits as the logs of the branches.
 pub fn logs(all: &[Made], wave: &str) -> Vec<BranchLog> {
     let mut out: Vec<BranchLog> = Vec::new();
-    for Made { commit: c, .. } in all {
+    for c in all.iter().map(|m| &m.commit).filter(|c| !c.on_main) {
         let parents = if c.merge {
             "0f0f0f0 1f1f1f1"
         } else {
@@ -240,6 +241,14 @@ pub const CARGO: &str = "\
  inkwell-core.workspace = true
 -inkwell-html.workspace = true
 +inkwell-html = { workspace = true, features = [\"nested\"] }
+";
+
+pub const LATER: &str = "\
+@@ -8,3 +8,4 @@
+ ## Later
+ 
+ - A search over all pages.
++- A table may be wider than the text.
 ";
 
 pub const CONTRACTS: &str = "\
