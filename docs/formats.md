@@ -236,7 +236,8 @@ plain text beside the others.
 | File | An entry |
 |---|---|
 | `DECISIONS.md` | `## <title> (<yyyy-mm-dd>)`, and below it what was decided, in bullets |
-| `OPEN.md` | `## <group>`, and below it one bullet for each point |
+| `SPEC.md` | `## <area>`, and below it one bullet for each point: `- S7 [fixed] ...` |
+| `OPEN.md` | `## <group>`, and below it one bullet for each point; five groups have a meaning |
 | `CONTRACTS.md` | a row of the table: interface, where, owner, used by, the test that holds it |
 | `KNOWN-REDS.md` | a row of the table: test, message, class, owner, first, last, due, state |
 | `BUILD-RULES.md` | a numbered rule that begins with its core in bold: `7. **Split files by concern** before ...` |
@@ -245,7 +246,8 @@ plain text beside the others.
 - A bullet begins with `- ` at the start of the line; its further lines are set in.
 - The numbers of rules go up one by one, through all groups. A group is a line in bold, such as `**Tests**`.
 - In a table a `|` inside a cell is written `\|`. What each cell of a known red holds stands below its table.
-- Comments (`<!-- -->`) and blocks of code are not looked at.
+- Comments (`<!-- -->`) and blocks of code are not looked at. One that is set in belongs to the entry above it and moves with it.
+  One that is never closed hides everything below it, and nothing can be switched in such a file.
 
 ```markdown
 ## Storage (2027-03-04)
@@ -254,3 +256,84 @@ plain text beside the others.
 ```
 
 A wave is JSON: `factory/waves/<wave>.json`. Its fields stand in `factory/waves/README.md`, and `wave-factory plan` checks it.
+
+### The specification, `SPEC.md`
+
+It is the overview: how the finished program shall be, as its user meets it. What the owner decided in `DECISIONS.md` holds against
+a point, and the desk brings the point in line. A project's own `SPEC.md` at its root is another file, and
+nothing here looks at it.
+
+```markdown
+## The pages
+- S1 [fixed, built] The program writes one page for each file.
+- S2 [open] Without a setting the pages go into the folder `site`.
+- S3 [fixed] What happens when the target folder has files already?
+  Answer (2027-03-04): it asks, and with --force it does not.
+```
+
+- The brackets hold `fixed` or `open`, and `, built` may stand behind either. **fixed**: the owner decided it, and agents build
+  exactly that. **open**: it is not decided, and `wave-factory plan` starts no wave that would build it. **built**: a merged wave
+  built it; the desk sets this by hand.
+- A number is there once, without a zero in front. Their order does not matter. A new point gets the highest number plus one, and
+  the number of a point that is gone is not used again; no program can check the last one.
+- A point whose text ends with `?` is a question, and an open point that is none is a proposal. A question is fixed when it has a
+  line `Answer (<yyyy-mm-dd>): <text>`, and only then: an open question with an answer, a fixed one without, and an answer below
+  a proposal are entries of another form. The lines behind the answer belong to it.
+- A point begins at the start of its line. One that is set in, below another point or a heading, is an entry of another form, and
+  so is a comment or a block of code that is never closed: the points in it would not be read, and nobody would notice.
+- An area may stand there without a point.
+
+### What is open, `OPEN.md`
+
+A project names its groups as it likes. These five have a meaning, by exactly these names. Where a group stands there twice, a
+point that is moved goes into the first.
+
+| Group | A point in it |
+|---|---|
+| `For the next wave`, `Later` | any bullet |
+| `Waiting for the owner` | any bullet; it may have the two lines below |
+| `To try by hand` | `- [new] <what to try and what to see>`, `- [works <yyyy-mm-dd>] ...` or `- [fails <yyyy-mm-dd>] ...` |
+| `Proposed build rules` | `- **<core>.** <more>. *Why: ...*` |
+
+```markdown
+## Waiting for the owner
+- Links inside comments are checked as well, since 2027-03-04: keep it so?
+  Options: keep it | leave them out | a setting
+  Answer (2027-03-05): leave them out
+
+## To try by hand
+- [fails 2027-03-05] A page with a broken link names the line.
+  How: `linkcheck docs/`
+  Says: it names the line after it
+
+## Proposed build rules
+- **Every error names the file and the line.** Also those of a library. *Why: else the user has to search.*
+```
+
+- `Options:` needs at least two options with `|` between them. In `Waiting for the owner` a line that only looks like one of the
+  two, `Answer (soon): ...` for example, is a part of the point's text and no error: the group is older than these lines.
+- An entry has each of these lines at most once, set in, in any order. What is set in below such a line belongs to it.
+- Nobody follows a proposed rule before the owner's yes. Then it moves to the end of `BUILD-RULES.md` with the next number.
+
+### What a click changes
+
+The owner can switch these points in Wellenblick, with the library's module `notes`. A change writes only into its entry, and
+every other byte stays, line ends included.
+
+- An answer or the owner's words become one paragraph of at most 2000 characters, wrapped so that no line can be taken for a
+  heading, a bullet, a comment, a block of code or another value. Control characters are refused.
+- A question gets fixed with an answer. When it is opened again, the answer goes. No words at a point that was tried take out
+  those that were there.
+- A point goes behind the last one of its new group. A group that is missing is made, `For the next wave` before `Later` and the
+  others at the end, and stays when its last point goes.
+- A point that has options or an answer, one to try by hand and a proposed rule are not moved to another wave's group.
+- A rule that is taken back becomes the last proposal, and the rules behind it get new numbers. It is refused when one of its
+  further lines is set in by too little to be moved.
+- A comment below an answer or the owner's words stays. When one stands between their lines, they are not replaced, and the message
+  names the line.
+- The way back gives the same file, with four exceptions: the place in the group; the place of a line `Answer` or `Says` that
+  was taken out, which comes back as the last one of its entry; an answer that was not written by the program, which comes back
+  wrapped in the program's way; and the empty lines around a point that was alone in its group, where the file has no other
+  group to go by.
+- The words `fixed`, `open`, `new`, `works`, `Answer` and the others stay English in the files, whatever language the owner
+  speaks.

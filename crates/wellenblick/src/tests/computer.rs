@@ -2,9 +2,11 @@
 
 use crate::computer::{Computer, Defaults};
 use crate::demo::Invented;
+use crate::notes::{Looked, Note, Stage, Unwritten};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use wave_factory::machine::{Change, Listed, Settings, State};
+use wave_factory::wavefile::WaveFile;
 
 /// What goes wrong on the computer of a test.
 #[derive(Default)]
@@ -20,6 +22,8 @@ pub struct Trouble {
     /// The values are written, but the builds that run keep the old ones.
     pub half_set: bool,
     pub no_config: bool,
+    /// The note at this path cannot be written.
+    pub no_note: Option<&'static str>,
 }
 
 /// The demo's computer with trouble; it counts what is written.
@@ -29,7 +33,11 @@ pub struct Test {
     /// What it says of itself instead of the demo's.
     state: Option<Arc<Mutex<State>>>,
     pub written: Mutex<Vec<&'static str>>,
+    /// What somebody else makes of a note right before each of the next writes, the first one last.
+    pub meanwhile: Mutex<Vec<Meanwhile>>,
 }
+
+type Meanwhile = (Note, Box<dyn Fn(&str) -> String + Send>);
 
 impl Test {
     pub fn new(root: &Path, config: &str, trouble: Trouble) -> Test {
@@ -38,6 +46,7 @@ impl Test {
             trouble,
             state: None,
             written: Mutex::default(),
+            meanwhile: Mutex::default(),
         }
     }
 
@@ -47,6 +56,24 @@ impl Test {
             state: Some(state),
             ..Test::new(root, config, Trouble::default())
         }
+    }
+
+    /// The same with these notes, all of them committed.
+    pub fn with_notes(self, notes: &[(&str, &str)]) -> Test {
+        Test {
+            rest: self.rest.with_notes(notes),
+            ..self
+        }
+    }
+
+    /// Somebody else changes a note.
+    pub fn change(&self, note: &Note, new: impl Fn(&str) -> String) {
+        let old = self.text(note);
+        self.rest.write_note(note, &old, &new(&old)).unwrap();
+    }
+
+    pub fn text(&self, note: &Note) -> String {
+        self.rest.note(note).unwrap().unwrap()
     }
 
     /// The text of wave-factory.toml.
@@ -136,5 +163,31 @@ impl Computer for Test {
         }
         self.wrote("config");
         self.rest.write_config(old, new)
+    }
+    fn note(&self, note: &Note) -> Result<Option<String>, String> {
+        self.rest.note(note)
+    }
+    fn committed(&self, note: &Note) -> Option<String> {
+        self.rest.committed(note)
+    }
+    fn waves(&self) -> Result<Vec<(String, Stage)>, String> {
+        self.rest.waves()
+    }
+    fn look(&self, wave: &WaveFile) -> Looked {
+        self.rest.look(wave)
+    }
+    fn can_write_note(&self, _: &Note) -> bool {
+        !self.trouble.locked
+    }
+    fn write_note(&self, note: &Note, old: &str, new: &str) -> Result<(), Unwritten> {
+        if let Some((note, new)) = self.meanwhile.lock().unwrap().pop() {
+            self.change(&note, new);
+        }
+        if self.trouble.no_note == Some(&note.path()) {
+            return Err(Unwritten::Failed(format!("cannot write {}", note.path())));
+        }
+        self.rest.write_note(note, old, new)?;
+        self.wrote("note");
+        Ok(())
     }
 }

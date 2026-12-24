@@ -13,7 +13,7 @@ run by the wave's last agent already.
 The gate runs with the settings of the branch it tests, and what is merged steers every later agent. So look first, in the
 main checkout; `<branch>` is the wave's `branch`:
 
-    git -c core.quotePath=false diff --no-renames <main>...<branch> -- wave-factory.toml ':(glob)**/AGENTS.md' ':(glob)**/CLAUDE.md' ':(glob)**/.claude' ':(glob)**/.claude/**' ':(glob)**/.cargo' ':(glob)**/.cargo/**' ':(glob)**/clippy.toml' ':(glob)**/.clippy.toml' ':(glob)**/rustfmt.toml' ':(glob)**/.rustfmt.toml' ':(glob)**/rust-toolchain' ':(glob)**/rust-toolchain.toml' factory/BUILD-RULES.md factory/UPKEEP.md factory/DECISIONS.md factory/OPEN.md
+    git -c core.quotePath=false diff --no-renames <main>...<branch> -- wave-factory.toml ':(glob)**/AGENTS.md' ':(glob)**/CLAUDE.md' ':(glob)**/.claude' ':(glob)**/.claude/**' ':(glob)**/.cargo' ':(glob)**/.cargo/**' ':(glob)**/clippy.toml' ':(glob)**/.clippy.toml' ':(glob)**/rustfmt.toml' ':(glob)**/.rustfmt.toml' ':(glob)**/rust-toolchain' ':(glob)**/rust-toolchain.toml' factory/BUILD-RULES.md factory/UPKEEP.md factory/DECISIONS.md factory/SPEC.md factory/OPEN.md
 
 Normally it prints nothing: agents are told to leave these files alone. Otherwise show the owner every line, say what it
 would loosen or change, and ask about it by itself. Without a yes, take it back on the wave's branch before the gate runs.
@@ -69,7 +69,10 @@ Then one question: "May I merge this into <main> and commit the notes about it?"
 
 ## 5. After the yes
 
-In the main checkout, on the main branch, clean:
+The merge needs the main checkout on the main branch and clean. What the owner switched in Wellenblick during the wave lies there
+uncommitted in `factory/`. Look with `git status` and `git diff HEAD -- factory/`: these clicks are the owner's yes to exactly
+that change, so commit them without another question, by themselves, as the skill `wave-factory:plan` says in section 1, and name
+each of them to the owner. Ask about anything else that is not committed. Then:
 
     wave-factory merge <wave> --owner-said '<the owner'\''s own words>'
 
@@ -83,12 +86,34 @@ backticks or `$(...)` in the owner's words. If it refuses, it says why. Remove t
 If it says that main moved on after the wave began, run `wave-factory gate all --wave <wave>` in the main checkout afterwards:
 the two have not been tested together. If it names files of the desk's, the owner must have seen them in step 1.
 
-Then the notes. Programs read them, so each entry has exactly its form:
+Then the notes. Look for new switches first, in the same way. Programs read these files, so each entry has exactly its form:
 
+- `factory/SPEC.md`: a point this wave has built gets `, built` behind the word that stands there: `[fixed]` becomes
+  `[fixed, built]`, and `[open]`, when the owner opened it again meanwhile, `[open, built]`. Never change `fixed` or `open` here.
+  The points stand in `spec` of the lanes in `factory/waves/<wave>.json`. One counts as built when
+  - every lane of that file that names it has `done` true in the result: a lane that is not done or `off` leaves its part missing;
+  - no line in `open` names it (compare whole numbers: S1 is not S12), and no question in `for_owner` is about it;
+  - its text and its answer are still those the wave was planned with.
+
+  When the wave went on from the branch of an earlier wave that was not merged, this merge brings in that one's finished lanes
+  too: go through the points of its file and its result in the same way. A lane that was not done there counts when this wave has
+  finished it.
+- What the owner shall try by hand goes into `factory/OPEN.md` under `To try by hand`: `- [new] <what to try and what to see>`, below
+  it `How: <what to type or click>`, set in. If they told you already how it went, it is `[works <yyyy-mm-dd>]`, or
+  `[fails <yyyy-mm-dd>]` with their words in a line `Says: <...>`. An older `[fails ...]` that this wave repaired becomes `[new]`,
+  without that line.
 - What is left goes into `factory/OPEN.md`, one bullet `- <point>` below a line `## <group>`, further lines set in by two
-  spaces; no other text stands below a group. What is done leaves it.
+  spaces; no other text stands below a group. What is done leaves it. A question to the owner stands under
+  `Waiting for the owner`; when there are answers to choose from, add a line `Options: <a> | <b>`.
 - The owner's answers go into `factory/DECISIONS.md`: a line `## <title> (<yyyy-mm-dd>)`, nothing but the date in the
-  brackets, and below it bullets `- <what was decided>`.
+  brackets, and below it bullets `- <what was decided>`. One that says how the program shall be goes into `factory/SPEC.md`
+  as well, as a `fixed` point or as the `Answer` of an open question. A decision holds against the specification: where a point
+  says something else, or a report names such a contradiction, bring the point in line, without `, built` when the new words are
+  not built yet, and tell the owner which point says what now.
+- A rule that a report proposes, in `later`, `for_owner` or a summary, or that would have prevented what went wrong in this wave,
+  goes into `factory/OPEN.md` under `Proposed build rules`: `- **<core>.** <more>. *Why: ...*`. Tell the owner. Nobody follows it
+  before their yes, which they give here or in Wellenblick; then it moves to the end of `factory/BUILD-RULES.md` as
+  `<next number>. **<core>.** <more>. *Why: ...*`.
 - Reds get their rows in `factory/KNOWN-REDS.md`, with the wave or the date they are due.
 
 Check them, and commit only when this is green; it names file and line of what is not right:
@@ -103,6 +128,4 @@ Then, after the commit:
 worktree with files that git ignores, such as a local database or `node_modules/`: show the owner the names it prints, delete
 those files after a yes, and repeat the command.
 
-If something went wrong in this wave that a rule would have prevented, propose the rule with its reason. It goes into
-`factory/BUILD-RULES.md` only after a yes, as `<next number>. **<core>** <reason>`; `wave-factory notes` checks that too.
 Merging publishes nothing: a push or a release needs its own yes.

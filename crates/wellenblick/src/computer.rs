@@ -1,10 +1,12 @@
-//! This computer and the project's own settings, as the board and the settings page read and write them. The demo has an
-//! invented one, and the tests use that: none of them may touch the real one.
+//! This computer with the project's own settings and notes, as the board, the settings page and the switches read and write
+//! them. The demo has an invented one, and the tests use that: none of them may touch the real one.
 
+use crate::notes::{Looked, Note, Places, Stage, Unwritten};
 use crate::settings::file;
 use std::path::{Path, PathBuf};
 use wave_factory::config::FILE;
 use wave_factory::machine::{self, Change, Listed, Settings, State};
+use wave_factory::wavefile::WaveFile;
 use wave_factory::{GB, files};
 
 /// What holds where machine.toml names no value.
@@ -40,17 +42,28 @@ pub trait Computer: Send + Sync {
     fn unprotect(&self, folder: &Path) -> Result<Vec<String>, String>;
     /// Replaces wave-factory.toml, but only when it still says `old`.
     fn write_config(&self, old: &str, new: &str) -> Result<(), String>;
+    /// What one of the project's notes says, None without one.
+    fn note(&self, note: &Note) -> Result<Option<String>, String>;
+    /// The same in the last commit. None as well when nobody can say it.
+    fn committed(&self, note: &Note) -> Option<String>;
+    /// The names of the wave files, the newest first, with how far each wave has come.
+    fn waves(&self) -> Result<Vec<(String, Stage)>, String>;
+    /// What `wave-factory plan` would say to a wave.
+    fn look(&self, wave: &WaveFile) -> Looked;
+    /// Whether this note is there and can be replaced, as far as that can be told without writing.
+    fn can_write_note(&self, note: &Note) -> bool;
+    /// Replaces a note, but only when it still says `old`.
+    fn write_note(&self, note: &Note, old: &str, new: &str) -> Result<(), Unwritten>;
 }
 
 /// The computer this program runs on, and one project of it.
 pub struct Here {
-    /// The project's folder in the main checkout.
-    pub root: PathBuf,
+    pub places: Places,
 }
 
 impl Here {
     fn config(&self) -> PathBuf {
-        self.root.join(FILE)
+        self.places.root.join(FILE)
     }
 }
 
@@ -117,12 +130,33 @@ impl Computer for Here {
     }
 
     fn write_config(&self, old: &str, new: &str) -> Result<(), String> {
-        if self.config_text()?.as_deref() != Some(old) {
-            return Err(format!("{FILE} was changed a moment ago"));
-        }
         // A link stays one: the file behind it changes.
-        let file = files::real(&self.config());
-        let mode = files::mode(&file).ok_or_else(|| format!("{FILE} is gone"))?;
-        said(files::replace_as(&file, new, mode))
+        let is_done = file::replace(&files::real(&self.config()), old, new)?;
+        let changed = || format!("{FILE} was changed a moment ago");
+        is_done.then_some(()).ok_or_else(changed)
+    }
+
+    fn note(&self, note: &Note) -> Result<Option<String>, String> {
+        self.places.text(note)
+    }
+
+    fn committed(&self, note: &Note) -> Option<String> {
+        self.places.committed(note)
+    }
+
+    fn waves(&self) -> Result<Vec<(String, Stage)>, String> {
+        self.places.waves()
+    }
+
+    fn look(&self, wave: &WaveFile) -> Looked {
+        self.places.look(wave)
+    }
+
+    fn can_write_note(&self, note: &Note) -> bool {
+        self.places.can_write(note)
+    }
+
+    fn write_note(&self, note: &Note, old: &str, new: &str) -> Result<(), Unwritten> {
+        self.places.write(note, old, new)
     }
 }

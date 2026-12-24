@@ -6,8 +6,10 @@ use super::commits::{KEEP_MARKER, ONE_INDENT, commits};
 use super::lanes::{Crew, Lane};
 use super::reports::{cl_report, ht_report, pa_report};
 use super::{Demo, ROOT, in_state};
+use crate::computer::Computer;
 use crate::labels::LENSES;
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 pub const WAVE: &str = "001-lists";
 
@@ -54,7 +56,7 @@ fn gate_said(part: &str) -> String {
 /// When the wave starts, in minutes of the demo's day.
 const GO: f64 = 9.0;
 
-pub fn wave() -> Demo {
+pub fn wave(computer: Arc<dyn Computer>) -> Demo {
     let mut crew = Crew::default();
     let t = PA.scout(&mut crew, GO + 0.1);
     let built = PA.build(&mut crew, t, pa_report(), |a| {
@@ -105,6 +107,7 @@ pub fn wave() -> Demo {
     let joined = join(&mut crew, ht.max(cl));
     let desk = desk(joined.end);
     Demo {
+        computer,
         commits: commits(pa, cl, ht, joined.merged),
         gates: vec![
             gate("a", joined.gate, &[("tests", "cargo test --workspace", 96)]),

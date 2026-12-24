@@ -39,7 +39,7 @@ const applied = (p) => p.get('A.replay.next')
 test('index.html loads every script there is', async () => {
   const p = await open(demoServer)
   assert.deepEqual([...p.scripts].filter((s) => !s.includes('/')).sort(), [...scripts].sort())
-  assert.deepEqual(p.scripts.filter((s) => s.includes('/')), ['lang/en.js', 'lang/de.js'])
+  assert.deepEqual(p.scripts.filter((s) => s.includes('/')), ['lang/en.js', 'lang/en-notes.js', 'lang/de.js', 'lang/de-notes.js'])
 })
 
 test('the demo plays by itself, and begins again after its end', async () => {

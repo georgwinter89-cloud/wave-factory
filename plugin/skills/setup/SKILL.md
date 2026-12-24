@@ -34,23 +34,31 @@ after a yes. An `AGENTS.md` that was there needs the sections it prints, because
 there: leave out only what the file says already, and name what contradicts it. With no `Cargo.toml` at the root, check the
 areas and steps it made for the workspace below, or adapt them when it named several.
 
+A project that was set up with an earlier version gets what is new in the same way, such as `factory/SPEC.md`. Offer the walk
+below then, and ask of the rounds only what its files do not answer.
+
 Go through every line of `doctor` that is not ok, and run it again until none says `missing`. The line `builds` counts: when
 git sees what cargo makes, a `target/` or a new `Cargo.lock`, no gate can turn green. Put the line into `.gitignore`, make the
 `Cargo.lock`, and commit both with the rest in step 6. That git does not know the lock file yet may stand there until then,
 nothing else. With several workspaces the line is a note: do the same for each that a step builds.
 
-## 3. Four short rounds of questions
+## 3. Four short rounds of questions, and the walk
 
 One round at a time, at most three questions each, each with your suggestion from what you read. Skip what the project
 already answers. Ask with the question tool if you have it.
 
-1. **The project.** What is it, for whom, what matters most: correct, fast, small, pleasant to use?
+1. **The project.** What matters most: correct, fast, small, pleasant to use? What it is and for whom, only when nothing in the
+   project says it. How the program shall behave belongs to the walk, so do not ask it here.
 2. **The waves.** Which size as a rule: small (2 to 4 agents), lean (10 to 20 for three lanes) or full (28 to 93)? Say
    plainly that a full wave uses a large part of a subscription's limits. Start small when in doubt. Which language
    should you speak?
 3. **What is dangerous here.** Disks, services, accounts, production data, devices that agents must not touch? Test
    devices they may share?
 4. **What the owner tests by hand,** and what is slow enough for part B of the gate?
+
+Then offer the **walk** through the finished program: about twelve questions, each of which may be skipped, and from then on
+every agent knows what is decided. If the owner wants it, go through it with the skill `wave-factory:spec` and come back here. If
+not now, go on without it: `/wave-factory:spec` does it at any time, and every plan asks for what its wave needs.
 
 ## 4. Fill in
 

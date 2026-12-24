@@ -112,6 +112,11 @@ impl Running {
 
     /// Saves settings as the page does: the status and the answer.
     pub fn save(&self, body: &str) -> (u16, String) {
+        self.post("/api/settings", body)
+    }
+
+    /// Changes something as the page does: the status and the answer.
+    pub fn post(&self, path: &str, body: &str) -> (u16, String) {
         let mut s = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
         let (host, n) = (format!("127.0.0.1:{}", self.port), body.len());
@@ -119,7 +124,7 @@ impl Running {
             format!("Host: {host}\r\nOrigin: http://{host}\r\nContent-Type: application/json");
         write!(
             s,
-            "POST /api/settings HTTP/1.1\r\n{head}\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n{body}"
+            "POST {path} HTTP/1.1\r\n{head}\r\nContent-Length: {n}\r\nConnection: close\r\n\r\n{body}"
         )
         .unwrap();
         let mut answer = String::new();

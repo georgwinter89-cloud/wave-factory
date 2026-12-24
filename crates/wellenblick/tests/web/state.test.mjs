@@ -135,6 +135,23 @@ test('an agent’s list has a call with two targets once', () => {
   assert.equal(b.agents.get('a0').log.length, 2)
 })
 
+test('what a call mainly does counts for its agent, not what it does beside that', () => {
+  const b = board(), ag = b.agents.get('a0')
+  const all = (...events) => { for (const e of events) b.apply(event(e)) }
+  all({ call: 'c2', kind: 'build', target: 'm:build', say: say('act.build') }, { call: 'c2', kind: 'read', target: 'b:rules', say: say('act.read') })
+  assert.deepEqual([ag.nowKind, ag.now.key], ['build', 'act.build'])
+  // A wait has no part of the board, so the log does not know it.
+  all({ call: 'c3', kind: 'wait', target: '', say: say('act.wait') }, { call: 'c3', kind: 'read', target: 'b:rules', say: say('act.read') })
+  assert.deepEqual([ag.nowKind, ag.waiting.key, ag.waits.size], ['wait', 'act.wait', 1])
+  all({ call: 'c3', kind: 'wait', target: '', dir: 'back' }, { call: 'c3', kind: 'read', target: 'b:rules', dir: 'back' })
+  assert.deepEqual([ag.waiting, ag.waits.size], [null, 0])
+  const failed = { call: 'c4', dir: 'back', ok: false }
+  all({ ...failed, kind: 'test', target: 'm:tests' }, { ...failed, kind: 'build', target: 'm:build' })
+  assert.equal(ag.bad, 1, 'one call failed, once')
+  all({ ...failed, call: 'c5', kind: 'read', target: 'b:rules' }, { ...failed, call: 'c5', kind: 'test', target: 'm:tests' })
+  assert.equal(ag.bad, 2, 'whichever of its events tells it')
+})
+
 test('a question to the owner is a report only once the wave is over', () => {
   const b = board()
   const ask = { who: 'desk', kind: 'msg', target: 'owner', say: say('act.asks_owner') }

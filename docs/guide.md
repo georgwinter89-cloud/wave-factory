@@ -17,6 +17,7 @@ name and format exactly.
 11. [Planning well](#11-planning-well)
 12. [Lessons](#12-lessons)
 13. [When something goes wrong](#13-when-something-goes-wrong)
+14. [Several projects at once](#14-several-projects-at-once)
 
 ## 1. The idea
 
@@ -53,6 +54,7 @@ The desk is an ordinary Claude Code session in your project's folder. Its skills
 | Skill | When |
 |---|---|
 | `/wave-factory:setup` | once per project |
+| `/wave-factory:spec` | you want to say how the finished program shall be |
 | `/wave-factory:plan` | you want something built |
 | `/wave-factory:wave` | you said go |
 | `/wave-factory:look` | you want to watch |
@@ -69,6 +71,7 @@ and open points instead of smoothing them over.
 
 | File | What it holds |
 |---|---|
+| `SPEC.md` | the overview: how the finished program shall be, point by point, decided or not, built or not |
 | `DECISIONS.md` | what you decided, with the date. What is not there gets asked, not assumed |
 | `OPEN.md` | what is still to do; fed by waves and by you, and done things leave it |
 | `CONTRACTS.md` | the interfaces between areas, so that lanes can build against them at the same time |
@@ -79,6 +82,54 @@ and open points instead of smoothing them over.
 
 Keep them short. They hold what is true today; what no longer holds is deleted, because git remembers it. Every line in
 `AGENTS.md` and `BUILD-RULES.md` is read by every agent of every wave, so each has to earn its place.
+
+### How the finished program shall be
+
+An agent that does not know what you want guesses, and a guess looks like a decision once it is built. So a project says in
+`factory/SPEC.md` how the finished program shall be, as somebody who uses it would say it:
+
+```markdown
+## The pages
+- S1 [fixed, built] The program writes one page for each file.
+- S2 [open] Without a setting the pages go into the folder `site`.
+- S3 [fixed] What happens when the target folder has files already?
+  Answer (2027-03-04): it asks, and with --force it does not.
+```
+
+- **fixed:** you decided it. Agents build exactly that, and their checkers go through the points by number.
+- **open:** nobody has decided it. It is a proposal, or a question when it ends with `?`. You are asked before a wave builds it,
+  and `wave-factory plan` starts no wave that would build an open point.
+- **built:** the main branch has it. The desk sets this after a merge. It says nothing about the other two: what is built can be
+  open again when you change your mind.
+
+The specification is the overview, not a contract with yourself. Much is decided only on the way, and that goes into
+`factory/DECISIONS.md`. **What you decide on the way holds against the specification:** agents follow the decision, and the desk
+brings the point in line and tells you which one says what now.
+
+**The walk.** `/wave-factory:spec` goes through the finished program with you, in the order in which a user meets it: starting
+it, the first thing they see, the main thing they do, when something goes wrong, settings, ending it, coming back the next day.
+At each station the desk says what it knows and asks a few questions, about twelve in all. For a program that exists already it
+first writes a draft from what is there, and asks only about the gaps. You may skip every question; it stays open until a wave
+needs the answer. The details of a part come when the wave for it is planned. The setup offers the walk, and you can take it
+later or again.
+
+A `SPEC.md` at the root of your project is a file of your own, and nothing here touches it.
+
+### Deciding with a click
+
+What you would else have to type to the desk, you can switch in Wellenblick (`/wave-factory:look`), in the project's documents:
+
+- a point of the specification, fixed or open, and the answer to a question;
+- what is still to do: for the next wave, or later;
+- what you tried by hand: it works, or it does not, and what happens instead;
+- a build rule: only proposed, or in force;
+- the lanes of a wave that has not started, in or out, and its size.
+
+A click changes the file in your main checkout at once. It is your yes to exactly this change, so the desk commits it without
+asking again, and names each one to you. Starting a wave, a merge, a push and a release have no switch: for these you say yes in
+the chat, and when a click made a wave bigger than the one you said yes to, the desk asks again. A wave that runs builds the
+points as they were at its start; a change holds from the next one on. A build rule is different: agents read the rules when they
+start, so a rule that you switch while a wave runs reaches the later ones of that wave. Better switch rules when it has ended.
 
 ## 3. Waves and their sizes
 
@@ -136,7 +187,7 @@ integrator carries it out.
 
 **The desk's files.** `wave-factory.toml`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cargo/`, `clippy.toml`, `rustfmt.toml`,
 `rust-toolchain`, `rust-toolchain.toml` and in `factory/` the rules and decisions (`BUILD-RULES.md`, `UPKEEP.md`,
-`DECISIONS.md`, `OPEN.md`) are off limits for every agent of a wave. The gate runs with the settings of the branch it tests,
+`DECISIONS.md`, `SPEC.md`, `OPEN.md`) are off limits for every agent of a wave. The gate runs with the settings of the branch it tests,
 so a wave that could change them could also loosen its own test. If one is changed all the same, the desk finds it before
 the gate runs and shows you the lines, and `wave-factory merge` names it once more.
 
@@ -272,7 +323,8 @@ commit, when the main checkout is not clean, when a file there that git does not
 branches conflict. There is no switch to get past that, and none that merges by itself.
 
 **Try things yourself** before you say yes. Agents see whether a test is green. Whether a message is understandable, or
-whether it feels right, only you see.
+whether it feels right, only you see. After the merge the list stands in `factory/OPEN.md` under `To try by hand`: say there or in
+Wellenblick what works and what does not. What does not is proposed for the next wave, in your words.
 
 Merging publishes nothing. A **release** has two steps. `wave-factory release dry 0.2.0` checks everything, scans for
 secrets, builds the files, and shows what would happen. After another yes, `release publish` repeats the checks, commits the
@@ -298,6 +350,8 @@ this item: suggestions how to fix an error. Tests: two errors in one file, an er
 It names the behaviour, the forms others rely on, the edge cases, the limit, what is left out, and the tests. It does not
 say how to write the code.
 
+- **Name the points.** A lane's `spec` lists the points of `factory/SPEC.md` it builds. Its agents get them word for word, with the
+  order that a point holds where the text says something else. Only a decision of yours holds against a point.
 - **Cut by files, not by layers of a feature.** If two lanes have to edit the same file, they are one lane, or the shared
   part comes first and the other lane starts `after` it.
 - **Name shared parts beforehand.** If two lanes need the same helper, say which one builds it, where, and what it looks
@@ -320,7 +374,8 @@ The reasons behind the method stand in the chapters before. Three more shaped th
 - **A job that was started detached outlives its agent.** So each has a time limit, and after a stopped wave the desk looks for
   leftovers before it starts again.
 - **Rules cost attention.** Ten that everybody follows beat fifty that everybody skims. Add one when something went wrong
-  that it would have prevented, with its reason, and take out those that no longer matter.
+  that it would have prevented, with its reason, and take out those that no longer matter. The desk writes a new one under
+  `Proposed build rules` in `factory/OPEN.md`; it holds only after your yes.
 
 ## 13. When something goes wrong
 

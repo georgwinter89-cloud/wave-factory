@@ -252,7 +252,7 @@ fn a_held_device_shows_the_machine_its_command_uses() {
         false,
     );
     assert_eq!((c.kind, c.target.as_str()), (Kind::Device, "m:dev-pi"));
-    assert_eq!(c.also, ["m:tests"]);
+    assert_eq!(c.also, [(Kind::Device, "m:tests".to_string())]);
     let c = bash(
         "wave-factory device hold --minutes=5 --who me pi -- ssh pi uname",
         false,
@@ -287,7 +287,8 @@ fn the_desks_commands_light_the_way_out() {
     for (cmd, target, also) in table {
         let c = bash(cmd, true);
         assert_eq!(c.target, target, "{cmd}");
-        assert_eq!(c.also.first().map(String::as_str), also, "{cmd}");
+        let first = c.also.first().map(|(_, target)| target.as_str());
+        assert_eq!(first, also, "{cmd}");
     }
 }
 

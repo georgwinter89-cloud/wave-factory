@@ -3,12 +3,15 @@
 
 mod commits;
 mod folder;
+mod pictures;
 mod who;
 
 pub use commits::{Commit, Commits, commits, patch_of};
 pub use folder::{Folder, folders, patch_in};
+pub use pictures::{Blob, Side, blob, blob_in, blob_of};
 pub use who::{Writer, writers};
 
+use self::pictures::{Picture, TooMany};
 use crate::long::{self, LONG};
 use crate::project::Project;
 use crate::redact::Redactor;
@@ -53,6 +56,8 @@ struct FileInfo {
     by: Vec<String>,
     /// Also changed and not committed yet.
     open: bool,
+    /// Its latest change (ms); nothing when nobody knows one.
+    time: Option<i64>,
 }
 
 #[derive(Serialize, Debug)]
@@ -71,6 +76,7 @@ struct ChangeInfo {
     path: String,
     patch: Option<String>,
     cut: bool,
+    picture: Option<Picture>,
 }
 
 /// Where a change can be read again.
@@ -95,8 +101,29 @@ pub struct Wave {
     commits: Commits,
     folders: Vec<Folder>,
     writers: Vec<Writer>,
-    /// The project's folder inside the checkout, with a slash behind it, or empty.
+    /// As [`inside`] gives it.
     inside: String,
+}
+
+/// The project's folder inside the checkout, with a slash behind it, or empty.
+pub fn inside(project: &Project) -> String {
+    let inside = project.root.strip_prefix(&project.checkout);
+    match inside {
+        Ok(p) if !p.as_os_str().is_empty() => format!("{}/", p.to_string_lossy()),
+        _ => String::new(),
+    }
+}
+
+/// A path as the page knows it: from the project's folder on, like every other one. The page's own words are only ever
+/// compared with this.
+pub fn shown(red: &Redactor, inside: &str, path: &str) -> String {
+    match path.strip_prefix(inside) {
+        Some(own) => red.redact(own),
+        None => {
+            let up = "../".repeat(Path::new(inside).components().count());
+            red.redact(&format!("{up}{path}"))
+        }
+    }
 }
 
 impl Wave {
@@ -111,8 +138,6 @@ impl Wave {
             .filter(|w| w.end == i64::MAX)
             .map(|w| w.lane.as_str())
             .collect();
-        let inside = project.root.strip_prefix(&project.checkout);
-        let inside = inside.map_or(String::new(), |p| p.to_string_lossy().into_owned());
         Wave {
             // Git may fail here although it told the board its commits. The list is empty then, and says that something is
             // missing.
@@ -124,11 +149,7 @@ impl Wave {
                 }),
             folders: src.folders(plan, &at_work),
             writers,
-            inside: if inside.is_empty() {
-                inside
-            } else {
-                inside + "/"
-            },
+            inside: inside(project),
         }
     }
 
@@ -141,7 +162,7 @@ impl Wave {
                 agent: agent.clone(),
                 who: who.clone(),
                 time: c.time.checked_mul(1000),
-                path: self.shown(red, file),
+                path: shown(red, &self.inside, &file.path.to_string_lossy()),
                 file,
                 at: At::Commit(c),
             }));
@@ -154,25 +175,12 @@ impl Wave {
                 agent: agent.clone(),
                 who: who.clone(),
                 time: *time,
-                path: self.shown(red, file),
+                path: shown(red, &self.inside, &file.path.to_string_lossy()),
                 file,
                 at: At::Folder(f),
             }));
         }
         out
-    }
-
-    /// A path as the page knows it: from the project's folder on, like every other one. The page's own words are only
-    /// ever compared with this.
-    fn shown(&self, red: &Redactor, file: &Touched) -> String {
-        let path = file.path.to_string_lossy();
-        match path.strip_prefix(self.inside.as_str()) {
-            Some(own) => red.redact(own),
-            None => {
-                let up = "../".repeat(Path::new(&self.inside).components().count());
-                red.redact(&format!("{up}{path}"))
-            }
-        }
     }
 
     /// Whether git had more to tell than was read.
@@ -194,6 +202,7 @@ impl Wave {
                 removed: None,
                 by: Vec::new(),
                 open: false,
+                time: None,
             });
             let add = |sum: &mut Option<u64>, n: Option<u64>| {
                 if let Some(n) = n {
@@ -203,6 +212,7 @@ impl Wave {
             add(&mut info.added, c.file.added);
             add(&mut info.removed, c.file.removed);
             info.open |= matches!(c.at, At::Folder(_));
+            info.time = info.time.max(c.time);
             info.by.extend(c.agent.filter(|a| !info.by.contains(a)));
         }
         FileList {
@@ -223,6 +233,7 @@ impl Wave {
             file.is_none_or(|f| c.path == f) && agent.is_none_or(|a| c.agent.as_deref() == Some(a))
         };
         let (mut out, mut size, mut cut) = (Vec::new(), 0, self.is_cut());
+        let mut drawn = 0;
         for c in self.changes(red).into_iter().filter(wanted) {
             if out.len() >= CHANGES || size >= ANSWER {
                 cut = true;
@@ -243,6 +254,10 @@ impl Wave {
                 }
                 None => (None, false),
             };
+            let picture = c.picture(red, src, &mut drawn).unwrap_or_else(|TooMany| {
+                cut = true;
+                None
+            });
             size += patch.as_ref().map_or(0, String::len);
             let (commit, subject) = match c.at {
                 At::Commit(commit) => (Some(red.line(&commit.short, 16)), &*commit.subject),
@@ -257,6 +272,7 @@ impl Wave {
                 path: c.path,
                 patch,
                 cut: short,
+                picture,
             });
         }
         ChangeList { changes: out, cut }

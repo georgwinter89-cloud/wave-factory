@@ -5,6 +5,7 @@ use crate::bash::{Simple, simple_commands};
 use crate::classify::{Call, bank_of, base_name};
 use crate::factory;
 use crate::model::Kind;
+use crate::python;
 use crate::rules::{Place, Rules};
 use crate::say::{Key, Say};
 use crate::secrets;
@@ -54,7 +55,23 @@ pub fn classify(rules: &Rules, cmd: &str, desk: bool) -> Call {
             best = Some(p);
         }
     }
-    python_writes(cmd, &mut writes);
+    if commands.iter().any(is_python) {
+        let python::Touched {
+            reads: r,
+            writes: w,
+            is_hidden,
+        } = python::touched(cmd);
+        r.iter().for_each(|b| add(&mut reads, Some(b)));
+        w.iter().for_each(|b| add(&mut writes, Some(b)));
+        if is_hidden {
+            // `open(sys.argv[1], 'w')`
+            let own = commands.iter().filter(|sc| is_python(sc));
+            let own = own.flat_map(|sc| sc.words.iter().skip(1));
+            own.for_each(|w| add(&mut writes, bank_of(w)));
+        }
+    }
+    // What is read and written by one command is written.
+    reads.retain(|b| !writes.contains(b));
     let mut call = best.map_or_else(|| Call::new(Kind::Other, "", Key::Shell), |p| p.call);
     if !writes.is_empty() && matches!(call.kind, Kind::Read | Kind::Other | Kind::Write) {
         if call.kind != Kind::Write {
@@ -65,11 +82,10 @@ pub fn classify(rules: &Rules, cmd: &str, desk: bool) -> Call {
     } else if !reads.is_empty() && call.target == "m:files" && call.kind == Kind::Read {
         call.target = reads[0].clone();
     }
-    for b in reads.into_iter().chain(writes) {
-        if b != call.target && !call.also.contains(&b) {
-            call.also.push(b);
-        }
-    }
+    let reads = reads.into_iter().map(|b| (Kind::Read, b));
+    let writes = writes.into_iter().map(|b| (Kind::Write, b));
+    let others = reads.chain(writes).filter(|(_, b)| *b != call.target);
+    call.also.extend(others);
     call.detail = if commands.iter().any(fills_secret_file) {
         secrets::HIDDEN.into()
     } else {
@@ -102,19 +118,20 @@ fn fills_secret_file(sc: &Simple) -> bool {
 fn banks_of(sc: &Simple, reads: &mut Vec<String>, writes: &mut Vec<String>) {
     let head = sc.words.first().map(String::as_str).unwrap_or("");
     let writer = edits_in_place(&sc.words) || WRITERS.contains(&head);
-    for w in sc.words.iter().skip(1) {
-        add(if writer { writes } else { reads }, bank_of(w));
+    // A copy or a link reads all that it names but the last one.
+    let copies = matches!(head, "cp" | "ln" | "install");
+    let last = sc.words.iter().rposition(|w| !w.starts_with('-'));
+    for (i, w) in sc.words.iter().enumerate().skip(1) {
+        let is_written = writer && (!copies || Some(i) == last);
+        add(if is_written { writes } else { reads }, bank_of(w));
     }
     add(writes, sc.writes_to.as_deref().and_then(bank_of));
 }
 
-/// Python heredocs that open a knowledge file for writing (`p='factory/OPEN.md'` … `open(p,'w')`).
-fn python_writes(cmd: &str, writes: &mut Vec<String>) {
-    let writing = ["'w'", "\"w\"", ".write"].iter().any(|x| cmd.contains(x));
-    if cmd.contains("python") && writing {
-        cmd.split(['\'', '"'])
-            .for_each(|part| add(writes, bank_of(part)));
-    }
+fn is_python(sc: &Simple) -> bool {
+    let head = sc.words.first().map_or("", String::as_str);
+    let name = head.rsplit('/').next();
+    name.is_some_and(|name| name.starts_with("python"))
 }
 
 /// What one simple command does. A higher `prio` is more telling.

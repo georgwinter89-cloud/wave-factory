@@ -23,12 +23,14 @@ function changeCard(c, key, room, showPath) {
   const rows = c.patch ? WB.readDiff(c.patch) : [];
   const n = Math.min(ROWS_EACH, room.rows);
   room.rows -= Math.min(n, rows.length);
+  const pictures = WB.pictures(c.picture, c.path);
   return WB.el('div', { class: 'change' },
     WB.el('div', { class: 'h' },
       WB.el('i', { style: 'background:' + who.color }), WB.person(who), WB.el('span', { class: 'what' }, c.subject || ''),
       WB.el('span', { class: 'at' }, changeTime(c))),
     showPath ? WB.el('div', { class: 'path' }, WB.link(c.path, () => openLarge({ view: 'changes', file: c.path, by: '' }))) : null,
-    rows.length ? WB.diff(rows, key, n) : WB.el('div', { class: 'path sub' }, WB.t('changes.no_patch')),
+    pictures,
+    rows.length ? WB.diff(rows, key, n) : pictures ? null : WB.el('div', { class: 'path sub' }, WB.t('changes.no_patch')),
     c.cut ? WB.el('div', { class: 'path sub' }, WB.t('changes.cut')) : null);
 }
 
@@ -41,20 +43,60 @@ function changeCards(data, showPath) {
   ];
 }
 
+// The ways to sort the files, each { value(file), down: whether it begins with the largest }. By folder means as the server
+// sends them.
+const fileName = (path) => path.slice(path.lastIndexOf('/') + 1);
+const folderOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+const FILE_SORTS = {
+  folder: { value: null },
+  name: { value: (f) => fileName(f.path) },
+  lines: { value: (f) => (f.added || 0) + (f.removed || 0), down: true },
+  time: { value: (f) => f.time || null, down: true },
+  who: { value: (f) => f.by.map((id) => WB.who(A.board, id).name).join(', ') || null },
+};
+const C = { sort: WB.sortOf('changes', Object.keys(FILE_SORTS)), key: '', files: [] };
+
+// The files of the wave, or of one agent, as the list shows them. Sorted once per answer and choice.
+function sortedFiles(all, id) {
+  const key = JSON.stringify([all.rev, id, C.sort, WB.lang]);
+  if (C.key === key) return C.files;
+  const files = all.data.files.filter((f) => !id || f.by.includes(id));
+  const { value } = FILE_SORTS[C.sort.by], falls = WB.falls(FILE_SORTS, C.sort);
+  C.files = value ? WB.sorted(files, value, falls) : falls ? files.reverse() : files;
+  C.key = key;
+  return C.files;
+}
+
+// The choice above the list. The file that is shown stays, also where only its place at the top had chosen it.
+function sortBar(o, shown) {
+  const { by, turned } = C.sort, falls = WB.falls(FILE_SORTS, C.sort);
+  const set = (values) => {
+    C.sort = { ...C.sort, ...values };
+    WB.keepSort('changes', C.sort);
+    if (shown) openLarge({ ...o, file: shown.path }); else drawLarge();
+  };
+  const select = WB.el('select', { 'data-k': 'sort', 'aria-label': WB.t('changes.sort'), onchange: (e) => set({ by: e.target.value, turned: false }) },
+    ...Object.keys(FILE_SORTS).map((k) => WB.el('option', { value: k }, WB.t('changes.sort.' + k))));
+  select.value = by;
+  const says = WB.t(falls ? 'sort.falls' : 'sort.rises');
+  return WB.el('div', { class: 'sort' }, select, WB.el('button', { 'data-k': 'turn', title: says, 'aria-label': says, onclick: () => set({ turned: !turned }) }, falls ? '↓' : '↑'));
+}
+
 function fileRow(f, o, shown) {
-  const name = f.path.slice(f.path.lastIndexOf('/') + 1);
+  const byFolder = C.sort.by === 'folder', name = fileName(f.path);
   return WB.el('div', { class: 'f' + (f === shown ? ' on' : '') },
     WB.el('button', { class: 'n', title: f.path, 'data-k': f.path, onclick: () => openLarge({ ...o, file: f.path }) },
-      name, WB.el('span', {}, WB.el('span', { class: 'p' }, '+' + (f.added || 0)), ' ', WB.el('span', { class: 'm' }, '−' + (f.removed || 0)))),
+      name, byFolder ? null : WB.el('small', {}, folderOf(f.path) || './'), WB.el('span', {}, WB.el('span', { class: 'p' }, '+' + (f.added || 0)), ' ', WB.el('span', { class: 'm' }, '−' + (f.removed || 0)))),
     WB.el('div', { class: 'by' }, ...f.by.map((id) => WB.person(WB.who(A.board, id))),
       f.open ? WB.el('span', { class: 'sub' }, WB.t('changes.open')) : null));
 }
 
 function fileList(files, o, shown) {
+  if (C.sort.by !== 'folder') return files.map((f) => fileRow(f, o, shown));
   const out = [];
   let last = null;
   for (const f of files) {
-    const dir = f.path.slice(0, Math.max(0, f.path.lastIndexOf('/')));
+    const dir = folderOf(f.path);
     if (dir !== last) out.push(WB.el('div', { class: 'dir' }, dir || './'));
     last = dir;
     out.push(fileRow(f, o, shown));
@@ -71,7 +113,7 @@ VIEWS.changes = {
     return WB.t('changes.title');
   },
   fill(o, all, list, main, info) {
-    const files = all.data.files.filter((f) => !o.by || f.by.includes(o.by));
+    const files = sortedFiles(all, o.by);
     // Without a file: all of an agent's changes, or the first file of the wave.
     const meant = o.file ? meantFile(all.data.files, o.file) : null;
     const shown = files.includes(meant) ? meant : o.file || o.by ? null : files[0] || null;
@@ -81,7 +123,8 @@ VIEWS.changes = {
       WB.el('span', {}, WB.t('changes.count', { n: files.length })),
       WB.el('span', { class: 'p' }, '+' + sum('added')), WB.el('span', { class: 'm' }, '−' + sum('removed')),
     ]);
-    WB.fill(list, [all.rev, o.by, shown && shown.path], () => [
+    WB.fill(list, [all.rev, o.by, shown && shown.path, C.sort], () => [
+      files.length > 1 ? sortBar(o, shown) : null,
       o.by ? WB.el('div', { class: 'only' }, WB.t('changes.only', { who: WB.who(A.board, o.by).name }) + ' ',
         WB.link(WB.t('changes.everyone'), () => openLarge({ ...o, by: '' }), { 'data-k': 'all' })) : null,
       ...fileList(files, o, shown),

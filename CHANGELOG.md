@@ -19,8 +19,29 @@
 - The notes in `factory/` keep their form: `wave-factory notes` checks it, `plan` starts no wave beside an entry of another form,
   and the gate is red when the wave wrote one. In a project from before, run `wave-factory notes` and put right what it names.
   Wellenblick shows such an entry as plain text and no longer the whole file.
+- A project says in `factory/SPEC.md` how the finished program shall be: points that are fixed or open, and built or not. A lane
+  names in `spec` the points it builds, `plan` starts no wave that would build an open one, and `"off": true` takes a lane out of a
+  wave without deleting it. A decision in `factory/DECISIONS.md` holds against a point, and the desk brings the point in line. In a
+  project from before, `wave-factory init` writes the file.
+- Five groups of `factory/OPEN.md` have a meaning, two of them with a form of their own: `To try by hand` and `Proposed build
+  rules`. A project that has a group of one of these two names already puts its points into that form or renames the group;
+  `wave-factory notes` names them.
+- The new skill `spec` records with the owner how the finished program shall be, in a walk through it; `setup` offers it. `plan` asks
+  about every open point before a wave builds it. The agents of a lane get its points word for word, and their checkers hold the
+  work to each by its number.
+- The desk commits what the owner switched in Wellenblick without asking again, sets `built` after a merge, and keeps in
+  `factory/OPEN.md` what to try by hand and which build rules are proposed.
 - Wellenblick has a settings page for the shared memory, the protected projects and the project's `wave-factory.toml`. It is
   the first thing that Wellenblick writes.
+- Wellenblick has switches for what the owner decides: points of `factory/SPEC.md` fixed or open, open points for the next wave or
+  later, questions with their answers, what works when they try it, build rules in force or proposed, and the lanes and size of a
+  wave that has not started. Each click changes one entry in the file at once, is listed until the desk commits it, and can be
+  taken back. The start of a wave, a merge, a release and a push still need the owner's word in the chat.
+- Wellenblick sorts the tests by every column and the changed files by folder, name, lines, time and who changed them. It shows
+  the file of a test as it was when the test ran, a changed picture before and after, and at a finding who answered it. The large
+  view fits a narrow window.
+- Wellenblick no longer counts whoever only reads a knowledge file as a writer of it when the reading is done by a Python script or
+  when the file is copied.
 
 ## 0.1.0
 

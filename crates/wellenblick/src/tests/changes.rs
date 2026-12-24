@@ -162,7 +162,8 @@ fn every_commit_has_its_files_and_who_made_it() {
     assert_eq!(list["cut"], false);
     assert_eq!(
         file(&list, "src/a.rs"),
-        &json!({ "path": "src/a.rs", "added": 2, "removed": 2, "by": ["a0000001", "a0000002"], "open": false })
+        &json!({ "path": "src/a.rs", "added": 2, "removed": 2, "by": ["a0000001", "a0000002"], "open": false,
+            "time": T0 + 200_000 })
     );
     assert_eq!(file(&list, "ein Name/größe.txt")["by"], json!(["a0000001"]));
     assert_eq!(file(&list, "notes.md")["by"], json!([]));

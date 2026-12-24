@@ -23,7 +23,13 @@ const STEERING_NAMES: [&str; 8] = [
 ];
 /// Everything in folders of these names.
 const STEERING_FOLDERS: [&str; 2] = [".claude", ".cargo"];
-const STEERING_FACTORY: [&str; 4] = ["BUILD-RULES.md", "UPKEEP.md", "DECISIONS.md", "OPEN.md"];
+const STEERING_FACTORY: [&str; 5] = [
+    "BUILD-RULES.md",
+    "UPKEEP.md",
+    "DECISIONS.md",
+    "SPEC.md",
+    "OPEN.md",
+];
 
 /// Whether the file steers the gate or later agents, so that a wave must not change it unseen (SPEC.md 4.5). The
 /// workflow has the same list; plugin/tests/desk-files.json holds the two together.

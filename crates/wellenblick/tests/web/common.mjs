@@ -11,7 +11,7 @@ export const scripts = readdirSync(WEB).filter((f) => f.endsWith('.js'))
 
 // The scripts that need no page.
 const PARTS = [
-  'util.js', 'lang/en.js', 'lang/de.js', 'words.js', 'layout.js', 'racks.js', 'stations.js', 'routes.js', 'skeleton.js',
+  'util.js', 'lang/en.js', 'lang/en-notes.js', 'lang/de.js', 'lang/de-notes.js', 'words.js', 'layout.js', 'racks.js', 'stations.js', 'routes.js', 'skeleton.js',
   'draw.js', 'people.js', 'context.js', 'computer.js', 'parts.js', 'slots.js', 'machines.js', 'balls.js', 'state.js', 'ticker.js',
   'diff.js',
 ]
@@ -49,7 +49,8 @@ export function canvas() {
   return { ctx, texts, rects }
 }
 
-// What the Rust test wrote for this run: `keys.json` and `demo.json`.
+// What the Rust test wrote for this run: `keys.json`, `demo.json`, and the server's answers about the demo's notes: `notes.json`,
+// and `saved.json` after a click.
 export const fixture = (name) => JSON.parse(readFileSync(join(process.env.WELLENBLICK_FIXTURES, name), 'utf8'))
 
 const LENSES = ['correctness', 'safety', 'tests', 'upkeep']

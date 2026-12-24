@@ -3,6 +3,7 @@
 mod commands;
 mod demo;
 mod harness;
+mod notes;
 mod serve;
 mod settings;
 mod together;

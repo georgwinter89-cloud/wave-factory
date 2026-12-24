@@ -2,6 +2,7 @@
 
 use super::{CONFIG, Disk, rules};
 use crate::computer::{Computer, Here};
+use crate::notes::Places;
 use crate::settings::config::{Key, Setting, shown};
 use crate::settings::edit::edit;
 use crate::settings::file::{can_write, text};
@@ -262,6 +263,12 @@ fn the_page_sees_the_file_s_values_and_which_it_must_not_change() {
     }
 }
 
+fn here(d: &Disk) -> Here {
+    Here {
+        places: Places::of(&d.project()),
+    }
+}
+
 #[test]
 fn a_file_is_replaced_whole_with_its_mode_and_behind_its_link() {
     let d = Disk::configured();
@@ -270,7 +277,7 @@ fn a_file_is_replaced_whole_with_its_mode_and_behind_its_link() {
     fs::rename(&link, &file).unwrap();
     fs::set_permissions(&file, Permissions::from_mode(0o666)).unwrap();
     symlink(&file, &link).unwrap();
-    Here { root: d.root() }.write_config(CONFIG, "new").unwrap();
+    here(&d).write_config(CONFIG, "new").unwrap();
     assert!(link.is_symlink());
     assert_eq!(text(&link), Ok(Some("new".into())));
     assert_eq!(
@@ -309,7 +316,7 @@ fn whether_a_file_can_be_written_is_told_without_writing() {
 fn a_file_that_changed_a_moment_ago_is_not_written_over() {
     let d = Disk::configured();
     let file = d.root().join(wave_factory::config::FILE);
-    let here = Here { root: d.root() };
+    let here = here(&d);
     assert!(here.write_config("what the page read", "new").is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), CONFIG);
     here.write_config(CONFIG, "new").unwrap();

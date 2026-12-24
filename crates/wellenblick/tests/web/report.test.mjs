@@ -104,6 +104,45 @@ test('a checker’s findings show what the fixer made of them', async () => {
   has(p.text(), 'A tab counts as one character.', 'fixed', 'It jumps now.')
 })
 
+test('the answer to a finding names its fixer, and a click leads to them', async () => {
+  const answered = (over) => ({ ...reports.fix, findings_for: [{ n: 1, lens: 'all', ...FOUND[0] }], ...over })
+  let fixer = () => answered()
+  const p = await serve({ say: { '/api/report': (q) => (q.get('id') === 'a2' ? fixer() : reports.find) } })
+  const answer = (at) => p.find(p.$(at), { cls: 'ans' })
+  await p.show({ view: 'report', agent: 'a1' })
+  const name = p.find(answer('large-body'), { text: 'Fixer PA' })
+  assert.equal(name.style.cssText, 'color:' + p.get("WB.roleColor('fix')"))
+  await p.click(name)
+  assert.deepEqual([p.isOpen(), p.get('A.focus.id')], [false, 'a2'])
+  await settle()
+  // Its own report shows by its place who speaks.
+  has(p.text('panel'), 'Two fixed, one rejected.')
+  assert.equal(answer('panel').textContent, 'fixedIt jumps now.')
+  // The same in the side panel.
+  p.get("setFocus({ type: 'agent', id: 'a1' })")
+  await settle()
+  await settle()
+  assert.equal(answer('panel').textContent, 'fixedFixer PAIt jumps now.')
+  // It is done and left this finding without an answer, or knows nothing of it: nobody is named.
+  for (const [over, says] of [[{ data: { ...reports.fix.data, verdicts: [] } }, 'no answer'], [{ findings_for: [] }, null]]) {
+    fixer = () => answered(over)
+    await p.show({ view: 'tests' })
+    await p.show({ view: 'report', agent: 'a1' })
+    const said = answer('large-body')
+    assert.equal(said ? said.textContent : null, says)
+  }
+})
+
+test('while no fixer has answered, a finding stands alone', async () => {
+  const { run, agents } = wave({ size: 'small', lanes: 1 })
+  agents.find((a) => a.role === 'fix').state = 'running'
+  const p = await serve({ live: true, say: { '/api/report': () => reports.find } })
+  p.streams[0].say('snapshot', { run, agents, events: [], locks: [], skipped: 0, notes: [], machine: null })
+  await p.show({ view: 'report', agent: 'a1' })
+  has(p.text(), 'A tab counts as one character.')
+  assert.ok(!p.find(p.$('large-body'), { cls: 'ans' }) && !p.text().includes('Fixer'))
+})
+
 test('no report, an error and a lost server are said, and can be asked again', async () => {
   let says = () => reply(404)
   const p = await serve({ say: { '/api/report': (q) => says(q) } })
@@ -158,9 +197,9 @@ test('a finding gets the verdict of its own lane, of the last fixer done, and of
     '/api/report': (q) => (fixers[q.get('id')] ? says(fixers[q.get('id')]) : reports.find),
   } })
   const verdict = async (lane, lens) => { await p.show({ view: 'report', agent: of(lane, 'check', lens).id }); return p.find(p.$('large-body'), { cls: 'ans' }).textContent }
-  assert.equal(await verdict('PA', 'tests'), 'rejectedthe right one tests')
-  assert.equal(await verdict('PA', 'safety'), 'fixedthe right one safety')
-  assert.equal(await verdict('HT', 'tests'), 'rejectedthe other lane tests')
+  assert.equal(await verdict('PA', 'tests'), 'rejectedFixer PAthe right one tests')
+  assert.equal(await verdict('PA', 'safety'), 'fixedFixer PAthe right one safety')
+  assert.equal(await verdict('HT', 'tests'), 'rejectedFixer HTthe other lane tests')
   // The integrator's lane is checked in two rounds.
-  assert.equal(await verdict('IN', 'tests'), 'rejectedthe first round tests')
+  assert.equal(await verdict('IN', 'tests'), 'rejectedFixer · joined workthe first round tests')
 })

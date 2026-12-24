@@ -1,8 +1,11 @@
 //! The page's scripts: what can be read from their text, and the tests that run in node.
 
+use super::post::{JSON, own};
+use super::server::of_demo;
 use crate::demo;
 use crate::labels::LENSES;
 use crate::say::Key;
+use serde_json::json;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::Command;
@@ -83,17 +86,26 @@ fn every_file_of_the_page_is_built_in_and_loaded() {
 fn the_pages_own_tests_run_in_node() {
     let dir = tempfile::tempdir().unwrap();
     let keys: Vec<&str> = Key::ALL.iter().map(|k| k.text()).collect();
-    let snap = demo::wave().snapshot(&demo::ctx().rules);
-    std::fs::write(
-        dir.path().join("keys.json"),
-        serde_json::to_string(&keys).unwrap(),
-    )
-    .unwrap();
-    std::fs::write(
-        dir.path().join("demo.json"),
-        serde_json::to_string(&snap).unwrap(),
-    )
-    .unwrap();
+    let ctx = demo::ctx();
+    let snap = demo::wave(ctx.computer.clone()).snapshot(&ctx.rules);
+    // The rest of what the page's hand-made answers must have the form of.
+    let s = of_demo();
+    let notes = s.json("/api/notes");
+    let points = notes["spec"]["points"].as_array().unwrap().iter();
+    let mark = |id: &str| points.clone().find(|p| p["id"] == id).unwrap()["mark"].clone();
+    let change = json!({ "do": "spec", "mark": mark("S9"), "fixed": true, "answer": null });
+    let sent = json!({ "change": change }).to_string();
+    let headers = format!("{}{JSON}", own(&s));
+    let (status, saved) = s.post("/api/notes", &headers, &sent);
+    assert_eq!(status, 200, "{saved}");
+    for (name, text) in [
+        ("keys.json", serde_json::to_string(&keys).unwrap()),
+        ("demo.json", serde_json::to_string(&snap).unwrap()),
+        ("notes.json", notes.to_string()),
+        ("saved.json", saved),
+    ] {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
     let tests = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/web");
     let mut files: Vec<PathBuf> = std::fs::read_dir(tests)
         .unwrap()

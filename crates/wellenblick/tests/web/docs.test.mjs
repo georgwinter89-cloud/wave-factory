@@ -119,6 +119,21 @@ test('a wave’s plan is its goal and its lanes; broken ones are shown as they s
   assert.match(await at('{"goal":"g","lanes":[]}'), /Goalg/)
 })
 
+test('the plan of a wave that has started does not say that a lane begins which the owner took out', async () => {
+  const lanes = [
+    { id: 'OU', title: 'Folder', text: 'Make the folder.', spec: ['S4', 'S7'] }, { id: 'DA', title: 'Dark page', text: 'Draw it dark.', off: true },
+    { id: 'CO', title: 'Code colors', text: 'Color the code.', after: 'DA', off: true }, { id: 'IX', title: 'Index', after: 'OU', off: false },
+  ]
+  const p = await serve({ say: doc(JSON.stringify({ goal: 'g', lanes })) })
+  await p.show({ view: 'doc', key: 'wave' })
+  const rows = [...p.all(main(p), {})].filter((e) => e.tagName === 'TR').slice(1).map((tr) => [...tr.children].map((td) => td.textContent))
+  assert.deepEqual(rows, [
+    ['OU', 'Folderpoints of the specification: S4, S7', 'at once'], ['DA', 'Dark page', 'Out'], ['CO', 'Code colors', 'Out'], ['IX', 'Index', 'starts after OU'],
+  ])
+  assert.match(main(p).textContent, /Make the folder\./)
+  assert.doesNotMatch(main(p).textContent, /Draw it dark|Color the code/)
+})
+
 test('a document that is missing, not readable or changed by nobody says so', async () => {
   const p = await serve({ say: doc('', { missing: true }) })
   await p.show({ view: 'doc', key: 'reds' })

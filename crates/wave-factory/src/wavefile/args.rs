@@ -39,6 +39,16 @@ pub struct LaneArgs {
     pub branch: String,
     pub worktree: PathBuf,
     pub ports: Ports,
+    /// Missing in what was stored before there were points.
+    #[serde(default)]
+    pub points: Vec<PointArgs>,
+}
+
+/// A point of factory/SPEC.md that a lane builds, with the owner's answer in its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PointArgs {
+    pub id: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,7 +80,7 @@ pub fn worktree(p: &Project, wave: &str, id: &str) -> PathBuf {
 }
 
 /// The ports of each lane: its areas' ranges. Lanes in the same area share its range out among them, because two
-/// servers under test cannot listen on one port.
+/// servers under test cannot listen on one port. A lane that is off gets none.
 pub fn ports(wave: &WaveFile, config: &Config) -> Result<Vec<Ports>, String> {
     let mut all: Vec<Ports> = vec![Vec::new(); wave.lanes.len()];
     for (name, area) in &config.areas {
@@ -78,7 +88,7 @@ pub fn ports(wave: &WaveFile, config: &Config) -> Result<Vec<Ports>, String> {
             continue;
         };
         let users: Vec<usize> = (0..wave.lanes.len())
-            .filter(|i| wave.lanes[*i].areas.contains(name))
+            .filter(|i| !wave.lanes[*i].off && wave.lanes[*i].areas.contains(name))
             .collect();
         if users.is_empty() {
             continue;
@@ -101,14 +111,23 @@ pub fn ports(wave: &WaveFile, config: &Config) -> Result<Vec<Ports>, String> {
 }
 
 impl Args {
-    pub fn fill(wave: WaveFile, size: Size, base: String, ports: Vec<Ports>, p: &Project) -> Args {
+    /// `ports` and `points` have one entry for each lane of the file. Those that are off are left out.
+    pub fn fill(
+        wave: WaveFile,
+        size: Size,
+        base: String,
+        ports: Vec<Ports>,
+        points: Vec<Vec<PointArgs>>,
+        p: &Project,
+    ) -> Args {
         let config = &p.config;
         let name = wave.wave;
         let lanes = wave
             .lanes
             .into_iter()
-            .zip(ports)
-            .map(|(lane, ports)| LaneArgs {
+            .zip(ports.into_iter().zip(points))
+            .filter(|(lane, _)| !lane.off)
+            .map(|(lane, (ports, points))| LaneArgs {
                 branch: lane_branch(&lane.id, &name),
                 worktree: worktree(p, &name, &lane.id),
                 id: lane.id,
@@ -119,6 +138,7 @@ impl Args {
                 after: lane.after,
                 shared: lane.shared,
                 ports,
+                points,
             });
         Args {
             lanes: lanes.collect(),

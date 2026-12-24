@@ -32,7 +32,9 @@ fn fields(value: &Value, at: &str, found: &mut BTreeSet<String>) {
 #[test]
 fn the_arguments_have_exactly_the_fields_of_the_sample() {
     let w = World::new(&format!("{PLAIN}{RICH}"));
+    w.write("factory/SPEC.md", "## Pages\n- S1 [fixed] One page.\n");
     let mut second = lane("PB", "docs/");
+    second["spec"] = json!(["S1"]);
     second["after"] = json!("PA");
     second["shared"] = json!(["Cargo.toml"]);
     let ran = w

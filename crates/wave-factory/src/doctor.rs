@@ -163,6 +163,15 @@ fn of_project(p: &Project) -> Vec<(&'static str, State)> {
             "install the GitHub CLI, then `gh auth login`: `release` needs it",
         ));
     }
+    if !p.here.join(shapes::SPEC).exists() {
+        lines.push((
+            "specification",
+            State::Note(format!(
+                "there is no {}, which says how the finished program shall be: the skill `wave-factory:spec` writes it with you",
+                shapes::SPEC
+            )),
+        ));
+    }
     lines.extend(texts(p));
     lines
 }

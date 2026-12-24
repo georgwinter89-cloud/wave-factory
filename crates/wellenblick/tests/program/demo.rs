@@ -20,7 +20,15 @@ fn the_demo_s_knowledge_files_have_the_form_that_doctor_wants() {
     };
     let runs = json("/api/runs");
     let run = runs[0]["id"].as_str().unwrap();
-    let keys = ["decisions", "contracts", "open", "reds", "rules", "upkeep"];
+    let keys = [
+        "spec",
+        "decisions",
+        "contracts",
+        "open",
+        "reds",
+        "rules",
+        "upkeep",
+    ];
     for key in keys {
         let doc = json(&format!("/api/document?run={run}&key={key}"));
         let file = doc["file"].as_str().unwrap();

@@ -7,9 +7,22 @@ const OUTCOME = { failed: '#ff5c6c', ok: '#4dffb0', ignored: '#48615a' };
 const RANK_OF = { failed: 0, ok: 1, ignored: 2 };
 
 // What of the tests is shown. It holds for one wave: another one has other crates and agents, and a filter for one it
-// does not have would hide its red tests.
-const EVERYTHING = { only: 'all', crate: '', who: '', find: '', chosen: '' };
-const T = { run: '', ...EVERYTHING, list: { key: '', rows: [] } };
+// does not have would hide its red tests. `file`: the chosen test's file is open; `asks`: the test whose file is asked for;
+// `place`: which of several files.
+const EVERYTHING = { only: 'all', crate: '', who: '', find: '', chosen: '', file: false, asks: '', place: 0 };
+
+// The heads of the list in their order, each with the value that a click on it sorts by, and whether it then begins with
+// the largest. Rows with the same value stand by crate and name. The first one holds until somebody chooses: red on top.
+const TEST_SORTS = {
+  outcome: { value: (t) => RANK_OF[t.outcome] },
+  test: { value: (t) => nameOf(t) },
+  crate: { value: (t) => t.crate },
+  latest: { value: (t) => t.time || null, down: true },
+  runs: { value: (t) => t.runs, down: true },
+  reds: { value: (t) => t.reds, down: true },
+};
+const T = { run: '', ...EVERYTHING, sort: WB.sortOf('tests', Object.keys(TEST_SORTS)), whole: true, list: { key: '', rows: [] } };
+const testsFall = () => WB.falls(TEST_SORTS, T.sort);
 
 const testKey = (t) => [t.crate, t.target, t.name].join('|');
 
@@ -51,17 +64,18 @@ function programRows(runs) {
   });
 }
 
-// Everything the list can show, the red ones first.
+// Everything the list can show, by the key of each test.
 function testRows(data) {
-  const order = (a, b) => RANK_OF[a.outcome] - RANK_OF[b.outcome] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  const order = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   return [...data.tests.map((t) => ({ ...t, key: testKey(t) })), ...programRows(data.runs)].sort(order);
 }
 
-// The rows that pass the filters. Sorted once per answer and filtered once per change of a filter.
+// The rows that pass the filters. Sorted once per answer and per sort, and filtered once per change of a filter.
 function shownRows(answer) {
-  const key = JSON.stringify([answer.rev, T.only, T.crate, T.who, T.find]);
+  const sort = JSON.stringify([answer.rev, T.sort]), key = JSON.stringify([sort, T.only, T.crate, T.who, T.find]);
   if (T.list.key === key) return T.list.rows;
-  if (T.list.rev !== answer.rev) T.list = { rev: answer.rev, all: testRows(answer.data) };
+  if (T.list.rev !== answer.rev) T.list = { rev: answer.rev, named: testRows(answer.data) };
+  if (T.list.sort !== sort) Object.assign(T.list, { sort, all: WB.sorted(T.list.named, TEST_SORTS[T.sort.by].value, testsFall()) });
   const find = T.find.trim().toLowerCase();
   const rows = T.list.all.filter((t) => (T.only === 'all' || (T.only === 'red' ? t.outcome === 'failed' : t.reds > 0))
     && (!T.crate || t.crate === T.crate) && (!T.who || t.who === T.who || t.last.some((l) => l[2] === T.who))
@@ -90,9 +104,40 @@ function testRow(t, i) {
     WB.el('span', {}, String(t.runs), t.reds ? WB.el('span', { class: 'm' }, ' · ' + WB.t('tests.reds', { n: t.reds })) : null));
 }
 
-function choose(key) {
-  T.chosen = key;
+// Sorts by a head of the list, or the other way round. The filters and the chosen test stay, and the list shows it.
+function sortTests(by, list) {
+  T.sort = { by, turned: T.sort.by === by && !T.sort.turned };
+  WB.keepSort('tests', T.sort);
   drawLarge();
+  const at = T.list.rows.findIndex((t) => t.key === T.chosen);
+  if (at < 0) list.scrollTop = 0; else intoView(at, list);
+  drawLarge();
+}
+
+function sortHead(name, list) {
+  const on = T.sort.by === name, falls = testsFall();
+  return WB.el('span', { role: 'columnheader', 'aria-sort': on ? (falls ? 'descending' : 'ascending') : 'none' },
+    WB.el('button', { class: on ? 'on' : '', 'data-k': 'head:' + name, onclick: () => sortTests(name, list) }, WB.t('tests.head.' + name), on ? WB.el('i', { 'aria-hidden': 'true' }, falls ? '▼' : '▲') : null));
+}
+
+// The runs and how many of them were red stand in one column.
+function testHeads(list) {
+  const [outcome, test, crate, latest, runs, reds] = Object.keys(TEST_SORTS).map((name) => sortHead(name, list));
+  return [WB.el('div', { role: 'row' }, outcome, test, crate, latest, WB.el('span', { class: 'two' }, runs, reds))];
+}
+
+// Shows a test and its file. `wait`: only once the keyboard stops at it.
+function choose(key, wait) {
+  Object.assign(T, { chosen: key, file: true, place: 0 });
+  if (wait) setTimeout(() => { if (T.chosen === key) fetchTestFile(key); }, KEYS_REST);
+  else T.asks = key;
+  drawLarge();
+  if (!wait) toTestFile(large.columns);
+}
+
+function intoView(at, list) {
+  if (at * ROW < list.scrollTop) list.scrollTop = at * ROW;
+  if ((at + 2) * ROW > list.scrollTop + list.clientHeight) list.scrollTop = (at + 2) * ROW - list.clientHeight;
 }
 
 // Up and down go through the list, and the list and the keyboard follow: the row that had it may not be drawn any more.
@@ -101,11 +146,15 @@ function stepTest(e, list) {
   if (!step || !T.list.rows.length) return;
   e.preventDefault();
   const at = WB.clamp(T.list.rows.findIndex((t) => t.key === T.chosen) + step, 0, T.list.rows.length - 1);
-  if (at * ROW < list.scrollTop) list.scrollTop = at * ROW;
-  if ((at + 2) * ROW > list.scrollTop + list.clientHeight) list.scrollTop = (at + 2) * ROW - list.clientHeight;
-  choose(T.list.rows[at].key);
+  intoView(at, list);
+  choose(T.list.rows[at].key, true);
+  toChosen(list);
+}
+
+// The keyboard goes to the chosen row, if it can be seen: in a narrow window the file lies over the list.
+function toChosen(list) {
   const row = [...list.children[1].children].find((r) => r.dataset.k === T.chosen);
-  if (row) row.focus({ preventScroll: true });
+  if (row && row.offsetParent !== null) row.focus({ preventScroll: true });
 }
 
 function filterBar(data) {
@@ -130,14 +179,19 @@ function filterBar(data) {
   ];
 }
 
+// How many of the latest runs stand above a test's file.
+const RUNS_ABOVE = 3;
+
+// What is known of a test; above its file in short.
 function testDetail(t) {
-  const agent = WB.who(A.board, t.agent, t.who);
+  const agent = WB.who(A.board, t.agent, t.who), last = T.file ? t.last.slice(0, RUNS_ABOVE) : t.last;
   return [
+    T.file ? WB.button('tests.back', closeTestFile, { 'data-k': 'back' }) : null,
     WB.el('div', { class: 'nm big' }, nameOf(t)), WB.dim([t.crate, t.target].filter(Boolean).join(' · ')),
     t.name ? null : WB.el('div', { class: 'card' }, wentOf(t)),
-    ...(t.message ? [title('tests.why'), WB.el('pre', { class: 'bad' }, t.message)] : []),
+    ...(t.message ? [title('tests.why'), WB.el('pre', { class: 'bad' }, T.file ? WB.long(t.message, 'message.' + t.key) : t.message)] : []),
     title('tests.last'),
-    ...t.last.map(([time, outcome, who, id]) => WB.el('div', { class: 'run' }, light(outcome), WB.el('span', {}, WB.clock(time)), WB.el('span', {}, outcomeWord(outcome)),
+    ...last.map(([time, outcome, who, id]) => WB.el('div', { class: 'run' }, light(outcome), WB.el('span', {}, WB.clock(time)), WB.el('span', {}, outcomeWord(outcome)),
       WB.person(WB.who(A.board, id, who)))),
     WB.dim(WB.t('tests.runs', { n: t.runs }) + (t.reds ? ' · ' + WB.t('tests.reds', { n: t.reds }) : '')),
     agent.id ? WB.link(WB.t('tests.changes'), () => openLarge({ view: 'changes', file: '', by: agent.id })) : null,
@@ -149,12 +203,12 @@ VIEWS.tests = {
   build() {
     const rows = WB.el('div', { class: 'rows' });
     const list = WB.el('div', { class: 'main list', style: `--row:${ROW}px`, onscroll: () => drawLarge(), onkeydown: (e) => stepTest(e, list) },
-      WB.el('div', { class: 'test heads' }), rows);
-    return [WB.el('div', { class: 'bar' }), list, WB.el('div', { class: 'side' })];
+      WB.el('div', { class: 'test heads', role: 'table' }), rows);
+    return [WB.el('div', { class: 'bar' }), list, WB.el('div', { class: 'side' }, WB.el('div', { class: 'detail' }), ...testFileParts())];
   },
   draw(o, [bar, list, side], info) {
     const [heads, rows] = list.children;
-    const a = answerFor([bar, heads, rows, side, info], rows, 'view:tests', '/api/tests');
+    const a = answerFor([bar, heads, rows, ...side.children, info], rows, 'view:tests', '/api/tests');
     if (a) this.fill(a, bar, list, side, info);
     else rows.style.height = 'auto';
     return WB.t('tests.title');
@@ -167,7 +221,8 @@ VIEWS.tests = {
     fillInfo(info, a.rev, () => Object.keys(OUTCOME).map((k) => WB.el('span', { class: 'st' }, light(k), T.list.all.filter((t) => t.outcome === k).length + ' ' + outcomeWord(k))));
     WB.fill(bar, [a.rev, T.only, T.crate, T.who], () => filterBar(a.data));
     bar.children[bar.children.length - 1].textContent = WB.t('tests.count', { shown: shown.length, all: T.list.all.length });
-    WB.fill(heads, 'heads', () => ['outcome', 'test', 'crate', 'latest', 'runs'].map((k) => WB.el('span', {}, WB.t('tests.head.' + k))));
+    heads.setAttribute('aria-label', WB.t('tests.sort'));
+    WB.fill(heads, ['heads', T.sort], () => testHeads(list));
     rows.style.height = shown.length * ROW + 'px';
     toTop(list, [T.run, T.only, T.crate, T.who, T.find]);
     const first = Math.max(0, Math.floor(list.scrollTop / ROW) - SPARE_ROWS);
@@ -176,6 +231,11 @@ VIEWS.tests = {
       : [WB.el('div', { class: 'card' }, WB.t(T.list.all.length ? 'tests.none_match' : 'tests.none'))]));
     // The chosen one, also when a filter hides it; at first the first one.
     const t = T.list.all.find((x) => x.key === T.chosen) || shown[0];
-    WB.fill(side, [a.rev, t && t.key], () => (t ? testDetail(t) : []));
+    const [detail, ...file] = side.children;
+    // Nothing is open of a test that a new answer no longer has.
+    const open = T.file && !!t && t.key === T.chosen;
+    $('large-body').classList.toggle('file', open);
+    WB.fill(detail, [a.rev, t && t.key, open], () => (t ? testDetail(t) : []));
+    drawTestFile(open ? t : null, file);
   },
 };

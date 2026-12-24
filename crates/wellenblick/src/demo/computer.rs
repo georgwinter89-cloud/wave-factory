@@ -1,12 +1,18 @@
 //! The invented computer: two other projects build on it, and one agent waits for its turn. What is saved on the settings
-//! page changes this one alone, in memory. The tests use it too, so that none of them reads or writes the real one.
+//! page and what is switched in the notes changes this one alone, in memory. The tests use it too, so that none of them reads
+//! or writes the real one.
 
 use crate::computer::{Computer, Defaults};
+use crate::notes::{Looked, Note, Stage, Unwritten, WAVES};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 use wave_factory::GB;
+use wave_factory::config::Config;
 use wave_factory::machine::{Change, Listed, Owner, Protected, Settings, Share, State, Work};
+use wave_factory::notes;
+use wave_factory::wavefile::{self, WaveFile};
 
 const CORES: usize = 8;
 const TOTAL: u64 = 32 * GB;
@@ -16,6 +22,9 @@ pub struct Invented {
     /// The text of wave-factory.toml.
     config: Mutex<String>,
     settings: Mutex<Settings>,
+    /// The texts of the project's notes by their paths, and what the last commit has.
+    notes: Mutex<BTreeMap<String, String>>,
+    committed: BTreeMap<String, String>,
     /// The other projects this computer knows, with whether one builds outside of the shared memory.
     known: Vec<(&'static str, bool)>,
     /// When it was invented, in Unix seconds: its builds began a little before.
@@ -45,8 +54,18 @@ impl Invented {
                 .map_or(0, |d| d.as_secs()),
             root: root.into(),
             config: Mutex::new(config.into()),
+            notes: Mutex::default(),
+            committed: BTreeMap::new(),
             known: vec![("tidepool", false), ("lantern", false), ("old-atlas", true)],
         }
+    }
+
+    /// The same with these notes, all of them committed.
+    pub fn with_notes(mut self, notes: &[(&str, &str)]) -> Invented {
+        let notes = notes.iter();
+        self.committed = notes.map(|(p, t)| (p.to_string(), t.to_string())).collect();
+        self.notes = Mutex::new(self.committed.clone());
+        self
     }
 
     fn sibling(&self, name: &str) -> PathBuf {
@@ -180,6 +199,52 @@ impl Computer for Invented {
             return Err("wave-factory.toml was changed a moment ago".into());
         }
         *config = new.into();
+        Ok(())
+    }
+
+    fn note(&self, note: &Note) -> Result<Option<String>, String> {
+        Ok(held(&self.notes).get(&note.path()).cloned())
+    }
+
+    fn committed(&self, note: &Note) -> Option<String> {
+        self.committed.get(&note.path()).cloned()
+    }
+
+    /// The wave of the demo is no file here; none of the others has started.
+    fn waves(&self) -> Result<Vec<(String, Stage)>, String> {
+        let notes = held(&self.notes);
+        let names = notes.keys().rev().filter_map(|path| {
+            let name = path.strip_prefix(WAVES)?.strip_suffix(".json")?;
+            Some((name.to_string(), Stage::New))
+        });
+        Ok(names.collect())
+    }
+
+    /// Of what `plan` looks at there are only the texts here.
+    fn look(&self, wave: &WaveFile) -> Looked {
+        let config = match Config::parse(&held(&self.config)) {
+            Ok(config) => config,
+            Err(why) => {
+                return Looked {
+                    problems: vec![why.to_string()],
+                    ..Looked::default()
+                };
+            }
+        };
+        let spec = held(&self.notes).get(&Note::Spec.path()).cloned();
+        let spec = spec.map(|text| notes::spec(&text));
+        Looked::of(&config, wavefile::look_at(wave, spec.as_ref(), &config))
+    }
+
+    fn can_write_note(&self, _: &Note) -> bool {
+        true
+    }
+
+    fn write_note(&self, note: &Note, old: &str, new: &str) -> Result<(), Unwritten> {
+        match held(&self.notes).get_mut(&note.path()) {
+            Some(text) if text == old => *text = new.into(),
+            _ => return Err(Unwritten::Changed),
+        }
         Ok(())
     }
 }

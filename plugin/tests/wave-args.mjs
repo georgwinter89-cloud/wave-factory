@@ -49,6 +49,11 @@ import { argsOf, check, equal, misfits, newContext, run, sample, source } from '
     ['args.integrator.branch', 'lean', set('integrator.branch', 'int/002-cache')], ['args.integrator.worktree', 'lean', set('integrator.worktree', '/home/alice/linkcheck-wt/001-parser-PA')],
     ['args.lanes[1].id', 'lean', set('lanes.1.id', 'fetch')], ['args.lanes[1].id', 'lean', set('lanes.1.id', 'IN')], ['args.lanes[0].id', 'lean', set('lanes.1.id', 'PA')],
     ['args.lanes[1].owned', 'lean', set('lanes.1.owned', [])], ['args.lanes[1].ports', 'lean', set('lanes.1.ports', [20100, 20199])],
+    // A lane without points is no mistake (wave-texts.mjs): args of an earlier version have none.
+    ...[null, 'S2', { id: 'S2', text: 'x' }].map(v => ['args.lanes[1].points', 'lean', set('lanes.1.points', v)]),
+    ['args.lanes[0].points[1]', 'lean', set('lanes.0.points.1', 'S11')],
+    ...[undefined, 7, '7', 's1', 'S0', 'S01', 'S1 ', 'S'].map(v => ['args.lanes[0].points[1].id', 'lean', set('lanes.0.points.1.id', v)]), ['args.lanes[0].points[1].id', 'lean', set('lanes.0.points.1.id', 'S2')],
+    ...[undefined, ' '].map(v => ['args.lanes[0].points[1].text', 'lean', set('lanes.0.points.1.text', v)]),
     ['args.lanes[2].after', 'lean', set('lanes.2.after', 'ZZ')], ['args.lanes[0].after', 'lean', set('lanes.0.after', 'RE')], ['args.lanes[1].after', 'lean', set('lanes.1.after', 'FE')],
     // Where agents write: never the main branch, never the owner's checkout.
     ['args.lanes[0].branch', 'small', set('lanes.0.branch', 'main')], ['args.lanes[1].branch', 'lean', set('lanes.1.branch', 'lane/PA-001-parser')],

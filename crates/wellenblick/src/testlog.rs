@@ -63,9 +63,23 @@ pub enum Outcome {
     Ignored,
 }
 
+/// What a test run says of where its test stands, in the record's own words. They never leave the program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ran {
+    pub krate: Arc<str>,
+    pub target: Arc<str>,
+    pub commit: Arc<str>,
+    /// There was more in the worktree than the commit has.
+    pub dirty: bool,
+    /// Empty for a whole test program.
+    pub name: String,
+}
+
 /// One run of one test program.
 #[derive(Serialize, Clone, Debug)]
 struct Run {
+    #[serde(skip)]
+    ran: Ran,
     /// Filled in for each answer: which agent it was can change while the wave runs.
     agent: Option<String>,
     who: String,
@@ -93,6 +107,9 @@ struct Test {
     target: Arc<str>,
     name: String,
     message: Option<String>,
+    /// The commit of its newest run, and whether more was changed.
+    commit: Arc<str>,
+    dirty: bool,
     runs: u32,
     reds: u32,
     /// The newest first.
@@ -173,6 +190,7 @@ impl Log {
         let who: Arc<str> = red.line(&r.agent, 80).into();
         let (own_krate, own_target): (Arc<str>, Arc<str>) =
             (r.krate.as_str().into(), r.target.as_str().into());
+        let commit: Arc<str> = r.commit.as_str().into();
         let krate: Arc<str> = red.line(&r.krate, 100).into();
         let target: Arc<str> = red.line(&r.target, 100).into();
         for t in r.tests {
@@ -183,6 +201,8 @@ impl Log {
                 target: target.clone(),
                 name,
                 message: None,
+                commit: commit.clone(),
+                dirty: r.dirty,
                 runs: 0,
                 reds: 0,
                 last: Vec::new(),
@@ -193,11 +213,19 @@ impl Log {
             if at == 0 {
                 let said = t.message.filter(|m| !m.trim().is_empty());
                 test.message = said.map(|m| red.text(&red.short_path(long::cut(&m, MESSAGE).0)));
+                (test.commit, test.dirty) = (commit.clone(), r.dirty);
             }
             test.last.insert(at, (r.start, t.outcome, who.clone()));
             test.last.truncate(LAST);
         }
         self.runs.push(Run {
+            ran: Ran {
+                krate: own_krate,
+                target: own_target,
+                commit,
+                dirty: r.dirty,
+                name: String::new(),
+            },
             agent: None,
             who: who.to_string(),
             start: r.start,
@@ -214,6 +242,26 @@ impl Log {
             whole: r.args.is_empty(),
         });
         true
+    }
+
+    /// The newest run of the test that the page knows by these names; without a name, of the test program. Hidden, two can
+    /// look the same: then the one that ran last is meant.
+    pub fn newest(&self, krate: &str, target: &str, name: &str) -> Option<Ran> {
+        if name.is_empty() {
+            let its = self.runs.iter();
+            let its = its.filter(|r| r.krate == krate && r.target == target);
+            return its.max_by_key(|r| r.start).map(|r| r.ran.clone());
+        }
+        let its = self.tests.iter();
+        let its = its.filter(|(_, t)| (&*t.krate, &*t.target, &*t.name) == (krate, target, name));
+        let newest = its.max_by_key(|(_, t)| t.last.first().map(|(time, _, _)| *time));
+        newest.map(|((krate, target, name), t)| Ran {
+            krate: krate.clone(),
+            target: target.clone(),
+            commit: t.commit.clone(),
+            dirty: t.dirty,
+            name: name.clone(),
+        })
     }
 
     /// How many files could not be read.

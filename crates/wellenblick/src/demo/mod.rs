@@ -8,23 +8,28 @@ mod commits;
 mod computer;
 mod documents;
 mod lanes;
+mod notes;
+mod pictures;
 mod reports;
 mod story;
 mod tests;
 
 pub use computer::Invented;
 
-use crate::changes::{Commit, Commits, Folder, Patch};
+use crate::changes::{Blob, Commit, Commits, Folder, Patch, Side};
+use crate::computer::Computer;
 use crate::documents::Text;
 use crate::gitlog::BranchLog;
 use crate::launch::Launch;
 use crate::lines::line_time;
+use crate::notes::Note;
 use crate::plan::Plan;
 use crate::project::Project;
 use crate::redact::Redactor;
 use crate::rules::Rules;
 use crate::runs::{self, Ctx, Snapshot};
 use crate::source::Source;
+use crate::testfile::State;
 use crate::testlog::Log;
 use actor::Actor;
 use changes::Made;
@@ -42,6 +47,12 @@ const CONFIG: &str = r#"
 name = "inkwell"
 [wave]
 worktrees = "../inkwell-wt"
+[areas.cli]
+paths = ["crates/inkwell"]
+[areas.core]
+paths = ["crates/inkwell-core"]
+[areas.html]
+paths = ["crates/inkwell-html"]
 [[precheck]]
 name = "format"
 run = "cargo fmt --all --check"
@@ -75,7 +86,7 @@ fn in_state(file: &str) -> String {
 /// The invented project with its computer. Its folders are nowhere: what it needs comes from [`Demo`].
 pub fn ctx() -> Ctx {
     let (p, rules) = project();
-    let computer = Arc::new(Invented::new(&p.root, CONFIG));
+    let computer = Arc::new(Invented::new(&p.root, CONFIG).with_notes(&notes::NOTES));
     Ctx::new(
         p,
         rules,
@@ -85,8 +96,9 @@ pub fn ctx() -> Ctx {
     )
 }
 
-pub fn wave() -> Demo {
-    story::wave()
+/// The whole wave. What the owner switches is on the computer of the invented project, and the documents show it.
+pub fn wave(computer: Arc<dyn Computer>) -> Demo {
+    story::wave(computer)
 }
 
 impl Demo {
@@ -97,6 +109,7 @@ impl Demo {
 
 /// The whole wave in memory, in the shapes the files have.
 pub struct Demo {
+    computer: Arc<dyn Computer>,
     agents: Vec<Actor>,
     desk: Actor,
     plan: Value,
@@ -172,10 +185,13 @@ impl Source for Demo {
     }
 
     fn document(&self, file: &str) -> Option<Text> {
-        let plan = || serde_json::to_string_pretty(&self.plan).ok();
-        let text = match documents::text(file) {
-            Some(text) => text.to_string(),
-            None => plan().filter(|_| file == format!("factory/waves/{}.json", story::WAVE))?,
+        let of_the_owner = [Note::Spec, Note::Open, Note::Rules];
+        let text = match of_the_owner.iter().find(|note| note.path() == file) {
+            Some(note) => self.computer.note(note).ok()??,
+            None if file == Note::Wave(story::WAVE.into()).path() => {
+                serde_json::to_string_pretty(&self.plan).ok()?
+            }
+            None => documents::text(file)?.to_string(),
         };
         Some((text.into_bytes(), self.start))
     }
@@ -186,6 +202,10 @@ impl Source for Demo {
             log.add(&red, record.to_string().as_bytes());
         }
         Arc::new(log)
+    }
+
+    fn state(&self, commit: &str) -> Option<State<'_>> {
+        Some(tests::state(commit))
     }
 
     fn span(&self, agent: &str) -> (i64, i64) {
@@ -213,6 +233,14 @@ impl Source for Demo {
     }
 
     fn open_patch(&self, _: &Folder, _: &OsStr) -> Option<Patch> {
+        None
+    }
+
+    fn blob(&self, _: &Commit, side: Side, path: &OsStr, most: usize) -> Option<Blob> {
+        (path == pictures::FILE).then(|| pictures::blob(side, most))
+    }
+
+    fn open_blob(&self, _: &Folder, _: Side, _: &OsStr, _: usize) -> Option<Blob> {
         None
     }
 

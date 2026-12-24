@@ -33,8 +33,8 @@ pub struct Wrong {
 pub enum Refusal {
     /// Nothing can be changed here at all.
     Never(Vec<Wrong>),
-    /// Somebody changed a file since the page read it.
-    Stale,
+    /// Somebody changed what the page read.
+    Stale(Vec<Wrong>),
     /// These values cannot be; nothing was written.
     Wrong(Vec<Wrong>),
     /// Writing failed; what had been written before is taken back.
@@ -81,7 +81,7 @@ pub fn save(desk: &Desk, body: &[u8]) -> Result<Saved, Refusal> {
         )])
     })?;
     if sent.seen != desk.seen() {
-        return Err(Refusal::Stale);
+        return Err(Refusal::Stale(Vec::new()));
     }
     let mut errors = Vec::new();
     let work = check(desk, &sent, &listed, &mut |key, text| {

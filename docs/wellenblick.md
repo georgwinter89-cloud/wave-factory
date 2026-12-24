@@ -60,15 +60,27 @@ after another says so in its title bar.
 **Going closer.** Click a rack, an agent or a machine; the panel on the right then tells about it, for an agent with every
 step. The wheel zooms, dragging moves the board, Esc goes one step back.
 
-**An agent's report** is what it answered at its end: a scout's map, a builder's summary and tests, a checker's findings, a
-fixer's verdict on each of them. Its panel also shows how full its context is, and when Claude Code summed it up.
+**An agent's report** is what it answered at its end: a scout's map, a builder's summary and tests, a checker's findings,
+a fixer's verdict on each of them. At a checker's finding stands which fixer answered it, and how. Its panel also shows
+how full its context is, and when Claude Code summed it up.
 
-**Changes, tests, documents.** The wave's changed files, each with who changed it and the change itself; also what an agent has
-not committed yet. Every test by name, with its latest result and how often it was red; a test program that crashed or was
-stopped is red there too, with its exit code, although none of its tests may be. It stays red until a good run gets further
-than it did, or runs the whole program without arguments: a run of a few other tests does not show that anything was repaired. The project's knowledge files and `SPEC.md`, as they
-are in your checkout now. A wave from before these records existed opens as before, with less to show: the tests come from what
-`wave-factory slot` wrote down, and who made a commit is then told by the time it was made.
+**Changes.** The wave's changed files, each with who changed it, when it last changed and the change itself; also what an
+agent has not committed yet. Sort them by folder, name, changed lines, time or who changed them; the arrow turns the order
+around. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB; a click shows it in full size. Of a
+picture that Git LFS keeps elsewhere only the size is known.
+
+**Tests.** Every test by name, with its latest result and how often it was red; a click on the head of a column sorts by it.
+A test program that crashed or was stopped is red there too, with its exit code, although none of its tests may be. It stays
+red until a good run gets further than it did, or runs the whole program without arguments: a run of a few other tests does
+not show that anything was repaired. A click on a test shows its file as it was when the test ran, at the test's first line.
+"Only the test" and "The whole file" choose how much of it; for a test that a macro makes it is the whole test program.
+
+**Documents.** The project's knowledge files and its specification, as they are in your checkout now: `factory/SPEC.md`, or
+the `SPEC.md` in the project's folder when there is no such file.
+
+A wave from before these records existed opens as before, with less to show: the tests come from what `wave-factory slot`
+wrote down, and who made a commit is then told by the time it was made. In a window of at most 1000 pixels the large view
+fills all of it.
 
 **Replay.** Switch to "Replay" and choose a wave. The slider and the phase buttons jump, the space bar plays and stops,
 and the speed goes from 1x to 1000x. "Then" adds hours after the wave's end, in which the gate, the merge and the
@@ -76,6 +88,33 @@ release happen. The page's address names the run; add `&at=600` to it to open th
 
 **A wave that went on after a stop** is two runs of the same wave. In the second one, agents that finished in the first are done
 from the beginning and say "in an earlier run"; their steps and times are in the replay of that run.
+
+## Switches
+
+Some documents are yours to decide on. Wellenblick shows them entry by entry, with switches:
+
+| Page | What you switch | File |
+|---|---|---|
+| Specification | a point is fixed or open; a question gets fixed with your answer | `factory/SPEC.md` |
+| Open points | a point is for the next wave or for later; your answer to what waits for you | `factory/OPEN.md` |
+| Things to try | it works or it does not, with your words | `factory/OPEN.md` |
+| Build rules | a proposed rule comes into force, or goes back to the proposals | `factory/BUILD-RULES.md` and `factory/OPEN.md` |
+| The next wave | a lane is in or out, and the size of the wave | `factory/waves/<wave>.json` |
+
+- A click is saved at once, in your main checkout, and changes that entry only. If the desk writes in the same file, nothing of its
+  work is lost. If it changed the very same entry, your click is refused, and the page shows how the entry stands now.
+- "Your changes" lists what differs from the last commit, and takes each of it back, except to a text of which a part is hidden here:
+  the last commit still has it. Nothing is committed: the desk reads the files
+  when it plans the next time, and commits them. After that the list is empty.
+- Taking a lane out also takes out the lanes that build on it. A lane comes in only after the one it builds on.
+- A build rule that you switch while a wave runs holds at once for each of its agents that starts after that, and not for those
+  before. The page says so while a wave has started and is not merged; better wait until the wave has ended. When a rule goes, the
+  ones behind it get new numbers, and the page names them.
+- Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
+  Once it has started, its plan still lists a lane that you took out, as "Out" and without its task.
+- **No switch says yes for you.** You start a wave, and allow a merge, a release or a push, in the chat.
+- What you type is committed later. A text that looks like a secret, or that `forbid` matches, is refused.
+- An entry of another form than docs/formats.md describes is named with its line. It cannot be switched; the others can.
 
 ## Settings
 
@@ -109,6 +148,10 @@ not at all when an agent started Wellenblick.
 | a lock that is "unknown" | `/proc/locks` or the lock's file cannot be read, so nobody can say whether it is held |
 | a note about skipped lines | some lines of the transcripts were broken or of a shape Wellenblick does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
 | settings that cannot be saved | an agent started this Wellenblick, or one of the two files cannot be written or read, or Wave Factory's list of known projects (`projects.json` in its state folder) is broken. Start it yourself in a terminal, or repair the file |
+| switches that cannot be used | an agent started this Wellenblick, or one of the files in `factory/` cannot be written |
+| "Somebody changed this entry" at a switch | the desk changed the same entry, or two entries say exactly the same: then change one of them in the file. The program's own reason stands behind it |
+| no switches for the next wave | its file is broken, which the page says, or the wave has a branch or a gate already |
+| a test's file that is not the one of the test's run | its commit is gone, perhaps rebased away, or the run had changes that were not committed. The page says so |
 | a project that cannot be protected or freed here | several projects look the same on the page because `forbid` hides their names. Use `wave-factory machine protect` or `unprotect` with the folder |
 | an agent that waits for long | nothing came from it for a while: a long build, or it hangs. The desk can tell |
 | "cannot listen on 127.0.0.1:8790" | the port is taken, perhaps by a Wellenblick you started before; use `--port 0` |
@@ -117,15 +160,16 @@ not at all when an agent started Wellenblick.
 
 It reads the transcripts Claude Code writes on your computer (`~/.claude/projects/`), the project's `wave-factory.toml`,
 the records of gates, waves and tests in Wave Factory's state folder, the locks from `/proc/locks`, the shared memory and its
-queue, the project's knowledge files, and from Git the wave's commits and what its agents have not committed yet.
+queue, the project's knowledge files and wave files, and from Git the wave's commits, the files of its tests, the last commit of
+the notes, and what its agents have not committed yet.
 
-- It starts no work. It writes only what you save under "Settings", and it notes in Wave Factory's state folder that this
-  project was shown, so that the settings can offer it.
+- It starts no work. It writes only what you save under "Settings" or switch in the project's notes, and it notes in Wave
+  Factory's state folder that this project was shown, so that the settings can offer it.
 - It listens on 127.0.0.1 only, so no other computer reaches it, and it answers only pages opened under that address or
   `localhost`. It loads nothing from the internet and sends nothing there.
 - It hides passwords, tokens and keys, and whatever `forbid` under `[release]` matches, before a text leaves the program.
   That goes by known shapes and can miss one: look at a screenshot before you share it.
-- Other users logged in on the same computer can open the page while it runs, and read there what you can. They cannot save.
+- Other users logged in on the same computer can open the page while it runs, and read there what you can. They cannot save or switch.
 
 The locks are only right where the wave runs: a container has a view of its own of `/proc/locks`, so a Wellenblick inside
 one does not see what is held outside, or the other way round.

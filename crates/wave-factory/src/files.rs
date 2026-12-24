@@ -58,26 +58,61 @@ fn replace_own(path: &Path, text: &str, mode: u32) -> Res<()> {
         .or_broken(|| format!("cannot write {}", path.display()))
 }
 
-/// The same, with exactly this mode, in a folder where others keep files too: the name beside is one that nobody else has,
-/// and nothing is removed that this call did not make.
+/// The same, with exactly this mode, in a folder where others keep files too.
 pub fn replace_as(path: &Path, text: &str, mode: u32) -> Res<()> {
-    static COUNT: AtomicU32 = AtomicU32::new(0);
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let beside = path.with_file_name(format!(
-        ".{name}.wave-factory-{}-{}-{}",
-        std::process::id(),
-        clock::now_ms(),
-        COUNT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let doing = || format!("cannot write {}", path.display());
-    let done = write_new(&beside, text, mode, true).and_then(|()| std::fs::rename(&beside, path));
-    match done {
-        // What was there under that name is somebody else's.
-        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
-            remove(&beside)?;
-            Err(e).or_broken(doing)
+    Beside::write(path, text, mode)?.put()
+}
+
+/// The new text of a file, on the disk beside it. Writing it can take seconds while others write, too: whoever must not lose
+/// what somebody else saves meanwhile compares the file after that, right before `put`. The name is one that nobody else
+/// has, and nothing is removed that this did not make.
+pub struct Beside {
+    path: PathBuf,
+    beside: PathBuf,
+}
+
+impl Beside {
+    pub fn write(path: &Path, text: &str, mode: u32) -> Res<Beside> {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let new = Beside {
+            path: path.into(),
+            beside: path.with_file_name(format!(
+                ".{name}.wave-factory-{}-{}-{}",
+                std::process::id(),
+                clock::now_ms(),
+                COUNT.fetch_add(1, Ordering::Relaxed)
+            )),
+        };
+        match write_new(&new.beside, text, mode, true) {
+            Ok(()) => Ok(new),
+            // What was there under that name is somebody else's.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => new.failed(e),
+            Err(e) => {
+                remove(&new.beside)?;
+                new.failed(e)
+            }
         }
-        done => done.or_broken(doing),
+    }
+
+    /// Puts it in place of the file.
+    pub fn put(self) -> Res<()> {
+        match std::fs::rename(&self.beside, &self.path) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                remove(&self.beside)?;
+                self.failed(e)
+            }
+        }
+    }
+
+    /// Leaves the file as it is.
+    pub fn discard(self) -> Res<()> {
+        remove(&self.beside)
+    }
+
+    fn failed<T>(&self, e: std::io::Error) -> Res<T> {
+        Err(e).or_broken(|| format!("cannot write {}", self.path.display()))
     }
 }
 
@@ -129,4 +164,24 @@ pub fn real(path: &Path) -> PathBuf {
 pub fn value_of<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines()
         .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The text beside it is the owner's, too, and a commit of the folder would take it along.
+    #[test]
+    fn a_text_that_cannot_be_put_in_place_leaves_nothing_beside() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("SPEC.md");
+        let new = Beside::write(&path, "new", 0o644).unwrap();
+        // No file can take the place of a folder.
+        make_folder(&path.join("inside")).unwrap();
+        assert!(new.put().is_err());
+        let left = std::fs::read_dir(dir.path()).unwrap();
+        let left: Vec<_> = left.map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(left, ["SPEC.md"]);
+        assert!(path.join("inside").is_dir());
+    }
 }

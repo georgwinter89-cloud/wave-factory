@@ -34,8 +34,16 @@ class Element {
     if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v)
   }
   addEventListener(name, act) { this.heard[name] = act }
-  append(...kids) { this.childNodes.push(...kids) }
+  append(...kids) {
+    for (const k of kids) k.parent = this
+    this.childNodes.push(...kids)
+  }
+  replaceWith(other) {
+    const { parent } = this
+    parent.childNodes[parent.childNodes.indexOf(this)] = Object.assign(other, { parent })
+  }
   replaceChildren(...kids) {
+    for (const k of kids) k.parent = this
     this.childNodes = kids
     // A list always has one of its options chosen.
     if (this.tagName === 'SELECT' && !kids.some((k) => k.value === this.value)) this.value = kids.length ? kids[0].value : ''
@@ -80,8 +88,8 @@ class Reply { constructor(status, body) { Object.assign(this, { status, body }) 
 export const reply = (status, body) => new Reply(status, body)
 
 // `answer(url, options)` is what the server says to a request, or a promise of it; nothing is a 404, and whoever throws
-// cannot be reached.
-export async function open(answer, { hash = '', languages = ['en-GB'], stored = null } = {}) {
+// cannot be reached. `stored` is the language chosen before, `kept` what else the browser keeps for the page.
+export async function open(answer, { hash = '', languages = ['en-GB'], stored = null, kept = {} } = {}) {
   const html = read('index.html')
   const all = elements(html)
   const byId = new Map(all.filter((e) => e.id).map((e) => [e.id, e]))
@@ -90,10 +98,10 @@ export async function open(answer, { hash = '', languages = ['en-GB'], stored = 
   const heard = {}
   active = null
   // What the page reports as an error fails the test, unless the test expects it.
-  const page = { onError: (e) => { throw e }, later: () => {}, streams: [], store: new Map(stored ? [['wellenblick.lang', stored]] : []), now: performance.now() }
+  const page = { onError: (e) => { throw e }, later: () => {}, streams: [], store: new Map([...Object.entries(kept), ...(stored ? [['wellenblick.lang', stored]] : [])]), now: performance.now() }
   let next = null
   const sandbox = {
-    performance, console: { ...console, error: (e) => page.onError(e) }, URLSearchParams,
+    performance, console: { ...console, error: (e) => page.onError(e) }, URLSearchParams, AbortSignal,
     document: {
       get activeElement() { return active },
       documentElement: {}, getElementById: (id) => byId.get(id) || null,

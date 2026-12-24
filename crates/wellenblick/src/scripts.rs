@@ -57,7 +57,7 @@ impl Scripts {
         };
         let mut also = call.also;
         if call.target.starts_with("b:") {
-            also.insert(0, call.target);
+            also.insert(0, (call.kind, call.target));
         }
         let say = Say::new(Key::OwnScript).with("work", work.say);
         Call {

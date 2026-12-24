@@ -1,6 +1,7 @@
 //! Which commits the invented wave made, and when.
 
 use super::changes::{self as patches, Made, made};
+use super::pictures;
 use super::story::{CL, HT, PA, WAVE};
 
 pub const KEEP_MARKER: &str = "Keep the marker of an empty item";
@@ -53,6 +54,7 @@ pub fn commits(pa: f64, cl: f64, ht: f64, merged: f64) -> Vec<Made> {
             &[
                 (HT.file, patches::RENDER),
                 ("crates/inkwell-html/src/escape.rs", patches::ESCAPE),
+                (pictures::FILE, pictures::PATCH),
             ],
         ),
         made(
