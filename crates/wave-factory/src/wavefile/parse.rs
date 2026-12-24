@@ -26,4 +26,21 @@ pub struct LaneEntry {
     pub after: Option<String>,
     #[serde(default)]
     pub shared: Vec<String>,
+    /// The points of factory/SPEC.md that it builds, `S7`.
+    #[serde(default)]
+    pub spec: Vec<String>,
+    /// The owner took it out of the wave; its text stays in the file.
+    #[serde(default)]
+    pub off: bool,
+}
+
+impl WaveFile {
+    pub fn parse(text: &str) -> Result<WaveFile, String> {
+        serde_json::from_str(text).map_err(|e| e.to_string())
+    }
+
+    /// The lanes that are in.
+    pub fn going(&self) -> impl Iterator<Item = &LaneEntry> {
+        self.lanes.iter().filter(|lane| !lane.off)
+    }
 }

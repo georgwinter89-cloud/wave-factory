@@ -286,7 +286,7 @@ fn run(command: Commands) -> Res<u8> {
                 Some(RedsCommands::Check) => reds::check(&p),
             }
         }
-        Commands::Notes => shapes::notes(&Project::here()?),
+        Commands::Notes => shapes::command(&Project::here()?),
         Commands::Merge { wave, owner_said } => merge::merge(&Project::here()?, &wave, &owner_said),
         Commands::Device(command) => {
             let p = Project::here()?;

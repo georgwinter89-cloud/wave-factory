@@ -32,7 +32,9 @@ fn fields(value: &Value, at: &str, found: &mut BTreeSet<String>) {
 #[test]
 fn the_arguments_have_exactly_the_fields_of_the_sample() {
     let w = World::new(&format!("{PLAIN}{RICH}"));
+    w.write("factory/SPEC.md", "## Pages\n- S1 [fixed] One page.\n");
     let mut second = lane("PB", "docs/");
+    second["spec"] = json!(["S1"]);
     second["after"] = json!("PA");
     second["shared"] = json!(["Cargo.toml"]);
     let ran = w
@@ -44,8 +46,14 @@ fn the_arguments_have_exactly_the_fields_of_the_sample() {
         .expect(0, &[]);
     let args: Value = serde_json::from_str(&ran.out)
         .expect("standard output holds the arguments and nothing else");
-    let sample: Value =
+    let mut sample: Value =
         serde_json::from_str(include_str!("../../../../plugin/tests/args-sample.json")).unwrap();
+    // The plugin's lane adds the points to its sample; until then they are added here.
+    for lane in sample["lanes"].as_array_mut().unwrap() {
+        let lane = lane.as_object_mut().unwrap();
+        lane.entry("points")
+            .or_insert(json!([{ "id": "S1", "text": "One page." }]));
+    }
     let (mut have, mut want) = (BTreeSet::new(), BTreeSet::new());
     fields(&args, "", &mut have);
     fields(&sample, "", &mut want);

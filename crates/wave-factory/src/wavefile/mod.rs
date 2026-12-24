@@ -1,115 +1,53 @@
-//! `plan`: a wave file, checked before any agent starts, and the arguments for the workflow made from it.
+//! `plan`: a wave file, checked before any agent starts, and the arguments for the workflow made from it. Wellenblick asks the
+//! same of a wave that has not started: [`look`] writes nothing.
 
-pub mod args;
-pub mod check;
+pub(crate) mod args;
+pub(crate) mod check;
 mod count;
+mod look;
 mod parse;
+mod points;
+mod switch;
 
-use crate::fail::{OrBroken, Res, broken, refused};
-use crate::git;
+use crate::fail::{OrBroken, Res, refused};
 use crate::out;
-use crate::project::{Project, lane_of};
-use crate::shapes;
-use args::Args;
-use parse::WaveFile;
+use crate::project::Project;
+use crate::shapes::SPEC;
 use std::path::Path;
 
 pub use crate::transcripts::labels::INTEGRATOR;
+pub use args::{Args, Integrator, LaneArgs, PointArgs, Ports, ProjectArgs};
+pub use count::{Agents, agents};
+pub use look::{Look, look, used};
+pub use parse::{LaneEntry, WaveFile};
+pub use points::Undecided;
+pub use switch::{SwitchedLanes, switch_lane, switch_size};
 
-pub fn plan(p: &Project, file: &Path) -> Res<u8> {
+/// The command `plan`.
+pub(crate) fn plan(p: &Project, file: &Path) -> Res<u8> {
     let text =
         std::fs::read_to_string(file).or_broken(|| format!("cannot read {}", file.display()))?;
-    let wave: WaveFile = serde_json::from_str(&text).or_broken(|| file.display().to_string())?;
-    let size = wave.size.unwrap_or(p.config.wave.size);
-    let mut errors = check::check(&wave, size, &p.config);
-    if check::wave_name(&wave.wave).is_ok()
-        && let Some(why) = used(p, &wave.wave)?
-    {
-        errors.push(format!(
-            "the wave name {:?} is used already ({why}): take another",
-            wave.wave
-        ));
-    }
-    let base = base(p, &wave.base)?;
-    if let Err(why) = &base {
-        errors.push(why.clone());
-    }
-    let ports = args::ports(&wave, &p.config);
-    if let Err(why) = &ports {
-        errors.push(why.clone());
-    }
-    // Before a wave the desk can still put them right; its agents may not touch most of these files.
-    let notes = shapes::wrong(&p.root).unwrap_or_default();
-    errors.extend(shapes::some(notes));
-    let (Ok(base), Ok(ports), true) = (base, ports, errors.is_empty()) else {
-        let list: Vec<String> = errors.iter().map(|e| format!("\n{e}")).collect();
+    let wave = WaveFile::parse(&text).or_broken(|| file.display().to_string())?;
+    let look = look(p, &wave)?;
+    let refusals = look.refusals();
+    let (Some(base), Some(ports), true) = (look.base, look.ports, refusals.is_empty()) else {
+        let list: Vec<String> = refusals.iter().map(|e| format!("\n{e}")).collect();
         return Err(refused(format!("the wave cannot start:{}", list.concat())));
     };
-    let args = Args::fill(wave, size, base, ports, p);
+    let off = wave.lanes.iter().filter(|lane| lane.off);
+    let off: Vec<String> = off.map(|l| format!("  {:<4}  {}", l.id, l.title)).collect();
+    let args = Args::fill(wave, look.size, base, ports, look.points, p);
     p.make_state()?;
     args.store(&p.results())?;
-    table(&args);
+    table(&args, &off, look.has_spec);
     out::plain(serde_json::to_string_pretty(&args).expect("plain data"));
     Ok(0)
 }
 
-/// The commit to start from, or why there is none.
-fn base(p: &Project, name: &str) -> Res<Result<String, String>> {
-    let Some(commit) = git::commit(&p.root, name)? else {
-        return Ok(Err(format!("base: {}", git::no_commit(&p.root, name)?)));
-    };
-    // The lanes' worktrees are made from it, and every command in them looks for the config.
-    let config = git::read(
-        &p.root,
-        &["ls-tree", "--name-only", &commit, "--", crate::config::FILE],
-    )?;
-    if config.is_empty() {
-        return Ok(Err(format!(
-            "base {name:?} has no {}: commit it first",
-            crate::config::FILE
-        )));
-    }
-    Ok(Ok(commit))
-}
-
-/// Where the wave's name was used before, None when it is free. A stored plan alone does not count: the desk plans
-/// again until the owner says go.
-fn used(p: &Project, wave: &str) -> Res<Option<String>> {
-    let branches = git::read(
-        &p.root,
-        &[
-            "for-each-ref",
-            "--format=%(refname:lstrip=2)",
-            "refs/heads/int",
-            "refs/heads/lane",
-        ],
-    )?;
-    if let Some(branch) = branches
-        .lines()
-        .find(|b| lane_of(b).is_some_and(|l| l.wave == wave))
-    {
-        return Ok(Some(format!("there is a branch {branch}")));
-    }
-    if git::merged_waves(&p.root, &p.config.project.main)?
-        .iter()
-        .any(|w| w == wave)
-    {
-        return Ok(Some("it is merged".into()));
-    }
-    let results = p.results().join(wave);
-    let ran = match std::fs::read_dir(&results) {
-        Ok(entries) => entries
-            .flatten()
-            .any(|e| e.file_name().to_string_lossy().starts_with("gate-")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-        Err(e) => return Err(broken(format!("cannot read {}: {e}", results.display()))),
-    };
-    Ok(ran.then(|| format!("a gate ran for it, {}", results.display())))
-}
-
 /// The plan for a person, beside the arguments on standard output.
-fn table(args: &Args) {
-    let agents = count::agents(args.size, args.lanes.len(), args.lenses.len());
+fn table(args: &Args, off: &[String], has_spec: bool) {
+    let agents = agents(args.size, args.lanes.len(), args.lenses.len());
+    let agents = agents.expect("the check has counted the lanes");
     out::note(format!(
         "wave {}, size {}, from {}",
         args.wave,
@@ -130,11 +68,26 @@ fn table(args: &Args) {
         if !lane.shared.is_empty() {
             out::plain_note(format!("        shares {}", lane.shared.join(", ")));
         }
+        if !lane.points.is_empty() {
+            let ids: Vec<&str> = lane.points.iter().map(|p| p.id.as_str()).collect();
+            out::plain_note(format!("        builds {}", ids.join(", ")));
+        }
+    }
+    for lane in off {
+        out::plain_note(format!("{lane} (off: not in this wave)"));
     }
     if let Some(joins) = &args.integrator {
         out::plain_note(format!(
             "  {:<4}  joins the lanes on {}",
             joins.id, joins.branch
+        ));
+    }
+    let without = args.lanes.iter().filter(|lane| lane.points.is_empty());
+    let without: Vec<&str> = without.map(|lane| lane.id.as_str()).collect();
+    if has_spec && !without.is_empty() {
+        out::note(format!(
+            "no point of {SPEC} is named in `spec` of: {}",
+            without.join(", ")
         ));
     }
     out::note(format!(

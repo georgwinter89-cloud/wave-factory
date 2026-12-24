@@ -182,8 +182,8 @@ const GATE_DESK = (A.has_gate_b ? 'Part B holds the slow tests: name in your rep
 
 // These files steer the gate and every later agent, so a wave must not change them unseen.
 // The program has the same list in desk.rs; tests/desk-files.json holds the two together.
-const DESK_FILES = 'wave-factory.toml, every AGENTS.md and CLAUDE.md, everything in a folder .claude or .cargo, clippy.toml, rustfmt.toml, rust-toolchain and rust-toolchain.toml, and BUILD-RULES.md, UPKEEP.md, DECISIONS.md and OPEN.md in factory/'
-const isDeskFile = f => /^wave-factory\.toml$|(^|\/)((AGENTS|CLAUDE)\.md|\.?(clippy|rustfmt)\.toml|rust-toolchain(\.toml)?)$|(^|\/)\.(claude|cargo)(\/|$)|^factory\/(BUILD-RULES|UPKEEP|DECISIONS|OPEN)\.md$/.test(f)
+const DESK_FILES = 'wave-factory.toml, every AGENTS.md and CLAUDE.md, everything in a folder .claude or .cargo, clippy.toml, rustfmt.toml, rust-toolchain and rust-toolchain.toml, and BUILD-RULES.md, UPKEEP.md, DECISIONS.md, SPEC.md and OPEN.md in factory/'
+const isDeskFile = f => /^wave-factory\.toml$|(^|\/)((AGENTS|CLAUDE)\.md|\.?(clippy|rustfmt)\.toml|rust-toolchain(\.toml)?)$|(^|\/)\.(claude|cargo)(\/|$)|^factory\/(BUILD-RULES|UPKEEP|DECISIONS|SPEC|OPEN)\.md$/.test(f)
 
 // Who runs a command and for which wave: a test program's record says so. The agent stands first, because the permission
 // that init proposes is "export WAVE_FACTORY_AGENT=*".
