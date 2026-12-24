@@ -53,9 +53,9 @@ fn notes() -> Vec<(String, String)> {
 ";
     let wave = format!(
         r#"{{
-  "wave": "{NAME}", "goal": "x", "base": "main", "size": "lean",
+  "wave": "{NAME}", "goal": "For internal-46", "base": "main", "size": "lean",
   "lanes": [
-    {{ "id": "internal-41", "title": "Look of internal-42", "areas": ["internal-43"], "owned": ["src/a"], "text": "x", "spec": ["S1", "internal-44"] }},
+    {{ "id": "internal-41", "title": "Look of internal-42", "areas": ["internal-43"], "owned": ["src/a"], "text": "As internal-47\nsays.", "spec": ["S1", "internal-44"] }},
     {{ "id": "DA", "title": "Dark", "areas": ["a"], "owned": ["src/b"], "text": "x", "after": "internal-41" }}
   ]
 }}
@@ -127,7 +127,16 @@ fn no_place_of_the_answer_shows_what_is_hidden() {
         "/wave/lanes/0/title",
         "/wave/lanes/0/spec/1",
         "/wave/lanes/1/after",
+        "/wave/goal",
+        "/wave/lanes/0/text",
         "/building/wave",
+        "/building/file",
+        "/building/goal",
+        "/building/lanes/0/id",
+        "/building/lanes/0/title",
+        "/building/lanes/0/spec/1",
+        "/building/lanes/0/text",
+        "/building/lanes/1/after",
         "/building/points/1",
     ] {
         let shown = v.pointer(place).and_then(Value::as_str);

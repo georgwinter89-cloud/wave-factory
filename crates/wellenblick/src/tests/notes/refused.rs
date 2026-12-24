@@ -46,7 +46,7 @@ fn a_change_elsewhere_in_the_file_stays_and_one_at_the_entry_refuses_the_click()
         );
         assert_eq!(page.texts(), before);
     }
-    // Of a wave the lanes' long texts may change, but not what the page shows of it.
+    // Of a wave the goal and the lanes' long texts may change, but nothing that is switched.
     let page = Page::usual();
     let change = page.lane("FO", true);
     page.c.change(&wave(), |t| t.replace("\"x\"", "\"y\""));

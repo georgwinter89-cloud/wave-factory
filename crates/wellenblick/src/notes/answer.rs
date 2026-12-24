@@ -68,6 +68,8 @@ struct Entry {
     how: Option<String>,
     says: Option<String>,
     core: Option<String>,
+    /// The number of a proposed rule that was in force.
+    was: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -199,6 +201,8 @@ impl Desk<'_> {
             how: p.how.as_ref().map(shown),
             says: p.says.as_ref().map(shown),
             core: p.core.as_ref().map(shown),
+            // The library reads no such number yet.
+            was: None,
         }
     }
 

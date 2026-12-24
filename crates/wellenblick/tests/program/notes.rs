@@ -181,7 +181,11 @@ fn a_wave_that_has_started_meanwhile_is_left_alone() {
     let v = notes(&project.p);
     assert_eq!(
         v["building"],
-        json!({ "wave": "001-search", "points": ["S1"] })
+        json!({ "wave": "001-search", "file": "factory/waves/001-search.json", "goal": "g", "size": "lean",
+            "points": ["S1"], "lanes": [
+                { "id": "SE", "title": "Search", "after": null, "in": true, "spec": ["S1"], "text": "x" },
+                { "id": "CO", "title": "Colors", "after": null, "in": true, "spec": [], "text": "x" },
+            ] })
     );
     assert_eq!(v["wave"], json!(null));
 }

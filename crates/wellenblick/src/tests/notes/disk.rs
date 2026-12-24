@@ -236,7 +236,12 @@ fn a_wave_has_started_once_it_has_a_branch_or_a_gate_or_is_merged() {
     assert_eq!(v["wave"]["name"], "011-next");
     assert_eq!(
         v["building"],
-        json!({ "wave": "010-runs", "points": ["S3", "S1"] })
+        json!({ "wave": "010-runs", "file": "factory/waves/010-runs.json", "goal": "It looks good.", "size": "small",
+            "points": ["S3", "S1"], "lanes": [
+                { "id": "CO", "title": "Colors", "after": null, "in": true, "spec": ["S3", "S1"], "text": "x" },
+                { "id": "DA", "title": "Dark", "after": "CO", "in": true, "spec": [], "text": "x" },
+                { "id": "FO", "title": "Fonts", "after": null, "in": false, "spec": ["S2"], "text": "x" },
+            ] })
     );
     // Whoever cannot ask git does not know that a wave has not started: its file is not changed.
     fs::remove_dir_all(d.root().join(".git")).unwrap();
