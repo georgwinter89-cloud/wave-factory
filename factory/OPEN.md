@@ -24,6 +24,9 @@ These five groups have a meaning, and the owner can switch their points in the v
   (crates/wave-factory/src/testlog/), since 2026-12-25; look whether the joining of wave 004 covers it.
 - `function name () { ... }` with a space before the brackets hides the program inside from the board
   (crates/wave-viewer/src/bash.rs), since 2026-12-25; look whether the joining of wave 004 covers it.
+- The test bench adds up what a test only prints: a line with 4294967295 passed tests, made up by a test of the reader, spoils
+  the sum on the card and in the list of what happens, since 2026-12-25.
+- The head of the viewer's page needs a second line at a width of about 1600 once a wave is loaded, since 2026-12-25.
 
 ## Later
 
