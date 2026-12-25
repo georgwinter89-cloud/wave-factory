@@ -102,6 +102,8 @@ enum Part {
 pub struct Parser {
     call: Call,
     line: Vec<u8>,
+    /// More of the line came than is kept.
+    is_cut: bool,
     /// What the program's own `running n tests` said. Without that line it is no libtest.
     total: Option<usize>,
     part: Part,
@@ -117,6 +119,8 @@ pub struct Parser {
     /// line ended with.
     running: Option<usize>,
     ending: Option<Outcome>,
+    /// A line since the name of the test that runs ended like an outcome, or its end is not known: the test may be over.
+    may_be_over: bool,
     /// Lines stood where libtest does not put its own, so nobody can say any more which test runs.
     is_unclear: bool,
     /// With `-q` only failures have a name.
@@ -142,6 +146,7 @@ impl Parser {
         for piece in bytes.split_inclusive(|b| *b == b'\n') {
             let room = LINE - self.line.len();
             self.line.extend_from_slice(&piece[..piece.len().min(room)]);
+            self.is_cut |= piece.trim_ascii_end().len() > room;
             if piece.ends_with(b"\n") {
                 self.end_line();
             }
@@ -151,6 +156,7 @@ impl Parser {
     fn end_line(&mut self) {
         let line = plain(&String::from_utf8_lossy(&self.line));
         self.line.clear();
+        let is_cut = std::mem::take(&mut self.is_cut);
         if let Some(totals) = totals(&line) {
             let failed = std::mem::take(&mut self.list);
             self.result = Some(Result {
@@ -170,7 +176,13 @@ impl Parser {
             }
         }
         match self.part {
-            Part::Results => self.result_line(&line),
+            Part::Results => {
+                self.result_line(&line);
+                if is_cut {
+                    self.ending = None;
+                }
+                self.may_be_over |= is_cut || (self.inner.is_none() && self.ending.is_some());
+            }
             Part::Outputs { of_failures } => self.output_line(&line, of_failures),
             Part::List => self.list_line(&line),
         }
@@ -201,6 +213,7 @@ impl Parser {
             let index = self.see(name, said, at);
             if at == At::Start && said.is_none() {
                 self.running = index;
+                self.may_be_over = false;
             }
         } else if let Some(name) = line.strip_suffix(" --- FAILED") {
             if self.quiet_failures.len() < TESTS {
@@ -345,9 +358,11 @@ impl Parser {
     /// The program has ended with this code.
     pub fn finish(mut self, exit: i32) -> Found {
         if !self.line.is_empty() {
+            let (before, may_be_over) = (self.running, self.may_be_over || self.is_cut);
             self.end_line();
             // libtest ends the line behind an outcome.
             self.ending = None;
+            self.may_be_over = may_be_over && self.running == before;
         }
         if self.total.is_none() {
             return Found::default();

@@ -189,7 +189,8 @@ the gate's.
   runs only with one thread
   (`--test-threads=1`, `RUST_TEST_THREADS=1`, or a computer with one core), and then it is one test. With several threads it says
   nothing until a test has ended, with `-q` it names none, and of doc tests the number of threads is not known: `[]`. So it is
-  when a test's own output could be taken for an outcome or for another test.
+  when a test's own output could be taken for an outcome or for another test: a name stands here only when nothing in the output
+  since that name can mean that the test is over.
 - `total` counts the ignored tests too, and benchmarks, which are in none of the three sums. So a `total` above the sums says
   that the program did not get through only when it ran no benchmark. A program that got through ends with 0 or 101.
 - `names` is false when libtest prints dots (`-q`, `--format terse`), when a test printed a line that cannot be told from a
