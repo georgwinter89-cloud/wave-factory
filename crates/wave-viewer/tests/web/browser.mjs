@@ -24,7 +24,8 @@ class Element {
       this.className = [...all].join(' ')
     }
     return {
-      contains: (name) => names().has(name), add: (name) => set(name, true), remove: (name) => set(name, false),
+      contains: (name) => names().has(name),
+      add: (...all) => all.forEach((name) => set(name, true)), remove: (...all) => all.forEach((name) => set(name, false)),
       toggle: (name, on = !names().has(name)) => set(name, on),
     }
   }
@@ -127,7 +128,7 @@ export async function open(answer, { hash = '', languages = ['en-GB'], stored = 
     requestAnimationFrame: (act) => { next = act },
     setTimeout: (act) => { page.later = act },
     addEventListener: (name, act) => { heard[name] = act },
-    innerHeight: 1000, devicePixelRatio: 1,
+    innerWidth: 1600, innerHeight: 1000, devicePixelRatio: 1,
   }
   sandbox.window = sandbox
   const context = vm.createContext(sandbox)

@@ -18,6 +18,7 @@ use crate::redact::Redactor;
 use crate::rules::Rules;
 use crate::say::{Key, Say};
 use crate::source::Source;
+use crate::testlog::bench::{self, Bench};
 use crate::transcript::Parser;
 use serde::Serialize;
 use serde_json::Value;
@@ -281,10 +282,19 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
         for (name, record) in src.gates(&plan.wave) {
             events.extend(gates::events(&rules.red, &name, &record));
         }
-        skipped += src.tests(&plan.wave).broken();
+    }
+    events.sort_by_key(|e| e.t);
+    if !run.wave.is_empty() {
+        let log = src.tests(&plan.wave);
+        skipped += log.broken();
+        Bench::default().count(
+            &log,
+            &bench::writers_by_transcript(&agents, run.live),
+            true,
+            &mut events,
+        );
     }
     events.retain(|e| (from..=to).contains(&e.t));
-    events.sort_by_key(|e| e.t);
     let mut calls = Calls::default();
     calls.add(rules, &mut events);
     // Hours in which nothing happened would leave the time slider little room for the wave.

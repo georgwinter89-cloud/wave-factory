@@ -11,7 +11,8 @@ WV.isNews = function (e) {
   if (e.kind === 'other' || e.kind === 'wait') return false;
   if (e.kind === 'read') return e.target.startsWith('b:') && e.dir === 'back';
   if (e.dir === 'out' || e.who === 'gate') return true;
-  return WV.failed(e) || e.pass != null || (e.kind === 'msg' && e.call === 'prompt');
+  // A program of a run in the background answers no call. Its numbers are on the test bench; red, it is news.
+  return WV.failed(e) || (e.pass != null && !!e.call) || (e.kind === 'msg' && e.call === 'prompt');
 };
 
 WV.eventLine = function (e, ag) {

@@ -1,4 +1,4 @@
-// The page: the header, the drawing loop, the two modes, the language, and the start.
+// The page: the drawing loop, the two modes, the language, and the start.
 'use strict';
 
 let lastFrame = performance.now(), lastUi = 0;
@@ -8,26 +8,6 @@ async function getJson(url) {
   const { status, data } = await ask(url);
   if (status === 0) A.connected = false;
   return status === 200 ? data : null;
-}
-
-// ---- header ----
-function header() {
-  const b = A.board, run = b && b.run, live = A.mode === 'live';
-  const t = live ? Date.now() : A.replay.t;
-  $('st-conn').textContent = WV.t(!live ? (A.info.demo ? 'link.demo' : 'link.replay') : A.connected ? 'link.live' : 'link.lost');
-  if (!run) {
-    for (const id of ['st-name', 'st-phase', 'st-time', 'st-agents', 'st-tokens']) $(id).textContent = '–';
-    if (b) b.count(live);
-    return;
-  }
-  const n = b.count(live);
-  $('st-name').textContent = run.wave || run.id;
-  const active = run.phases.filter((p) => b.activePhases.has(p)).map((p) => WV.t('phase.' + p));
-  $('st-phase').textContent = active.join(', ') || '–';
-  const end = run.live ? t : Math.min(t, run.end);
-  $('st-time').textContent = run.start && end > run.start ? WV.span(end - run.start) : '–';
-  $('st-agents').textContent = WV.t('top.agent_counts', { active: n.running + n.idle, done: n.done, all: b.agents.size });
-  $('st-tokens').textContent = WV.big(run.tokens);
 }
 
 // What the page has to say above the board: about the setup, the address, and what could not be read. The setup and

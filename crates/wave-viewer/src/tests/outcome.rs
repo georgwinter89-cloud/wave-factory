@@ -5,16 +5,18 @@ use crate::model::Kind;
 
 #[test]
 fn an_answer_tells_success_and_the_test_counts() {
-    let green = "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    let green = "running 7 tests
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+9:running 6 tests
 12:test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s";
     let o = judge(Kind::Test, green, false);
     assert_eq!((o.ok, o.pass, o.fail), (true, Some(12), Some(0)));
-    let red = "Exit code 101\ntest result: FAILED. 6 passed; 1 failed; 0 ignored";
+    let red = "Exit code 101\nrunning 7 tests\ntest result: FAILED. 6 passed; 1 failed; 0 ignored";
     let o = judge(Kind::Test, red, true);
     assert_eq!((o.ok, o.pass, o.fail), (false, Some(6), Some(1)));
     assert!(!judge(Kind::Build, "error: could not compile `store`", false).ok);
     assert!(!judge(Kind::Build, "error[E0308]: mismatched types", false).ok);
-    let own = "In all 7 passed and 2 failed: 3 passed, 1 failed\ntest result: bad. 3 passed; 1 failed; 0 ignored";
+    let own = "In all 7 passed and 2 failed: 3 passed, 1 failed\nrunning 4 tests\ntest result: bad. 3 passed; 1 failed; 0 ignored";
     assert_eq!(
         judge(Kind::Test, own, false).pass,
         None,
@@ -22,6 +24,48 @@ fn an_answer_tells_success_and_the_test_counts() {
     );
     let o = judge(Kind::Build, "Finished", false);
     assert_eq!((o.ok, o.pass), (true, None));
+}
+
+/// A test can print such a line itself, as the tests of a reader of test results do.
+#[test]
+fn a_result_that_does_not_fit_its_program_is_none() {
+    let of = |text: &str| {
+        let o = judge(Kind::Test, text, false);
+        (o.ok, o.pass, o.fail)
+    };
+    let result = |word: &str, passed: u64, failed: u64| {
+        format!("test result: {word}. {passed} passed; {failed} failed; 0 ignored; 0 measured\n")
+    };
+    let huge = result("ok", 4_294_967_295, 0);
+    let three = result("ok", 3, 0);
+    assert_eq!(
+        of(&format!(
+            "running 3 tests\n{huge}{}{three}",
+            result("FAILED", 0, 7)
+        )),
+        (true, Some(3), Some(0))
+    );
+    assert_eq!(of(&huge), (true, None, None));
+    // Two programs, one of whose tests starts another one.
+    let inner = format!("running 1 test\n{}", result("ok", 1, 0));
+    assert_eq!(
+        of(&format!("running 3 tests\n{inner}{three}{inner}")),
+        (true, Some(4), Some(0))
+    );
+    // Behind `tail` the announcement is gone: red it is, but nobody knows how much of it.
+    assert_eq!(of(&result("FAILED", 6, 1)), (false, None, None));
+    // The same when the first program was cut off, or the middle of the output is gone.
+    for between in ["", "... [900 lines truncated] ...\n", "test a ... ok\n"] {
+        let cut = format!("running 300 tests\n{between}{}", result("FAILED", 19, 1));
+        assert_eq!(of(&cut), (false, None, None), "{cut}");
+        assert_eq!(of(&format!("{cut}{inner}")), (false, Some(1), Some(0)));
+    }
+    let program = format!("running 4294967295 tests\n{huge}");
+    assert_eq!(
+        of(&format!("{program}{program}")),
+        (true, Some(u32::MAX), Some(0)),
+        "the sum stops at the largest number"
+    );
 }
 
 /// `cargo nextest run 2>&1 | tail` ends well whatever the tests did: only its last line tells.
@@ -56,11 +100,12 @@ fn the_summary_of_nextest_tells_a_red_run_behind_a_pipe() {
     let sum = |passed: u8, failed: u8| {
         let word = if failed == 0 { "ok" } else { "FAILED" };
         format!(
-            "test result: {word}. {passed} passed; {failed} failed; 0 ignored; 0 measured; 2 filtered out\n"
+            "running {} tests\ntest result: {word}. {passed} passed; {failed} failed; 0 ignored; 0 measured; 2 filtered out\n",
+            passed + failed
         )
     };
     let said = format!(
-        "        FAIL [   0.003s] zz tests::b\n--- STDOUT:              zz tests::b ---\n\nrunning 1 test\n{}\
+        "        FAIL [   0.003s] zz tests::b\n--- STDOUT:              zz tests::b ---\n\n{}\
          ------------\n     Summary [   0.005s] 3 tests run: 2 passed, 1 failed, 0 skipped\n",
         sum(0, 1)
     );

@@ -25,9 +25,20 @@ button.on { background: #1b4a37; border-color: var(--acc); box-shadow: 0 0 8px #
 button:hover, select:hover { border-color: var(--acc); }
 button:disabled, select:disabled { opacity: .45; cursor: default; border-color: #2a5544; }
 .hidden { display: none !important; }
-#run-pick { max-width: 230px; }
+#top { --name: 230px; }
+#run-pick { max-width: var(--name); }
 .stats { display: flex; gap: 16px; flex-wrap: wrap; margin-left: auto; }
 .stats div { display: flex; flex-direction: column; font-size: 13px; min-width: 64px; }
+#project, #st-name, #st-phase { max-width: var(--name); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In a wide window the head is one line. head.js adds these one after the other, until everything fits. */
+@media (min-width: 1280px) {
+  header#top, #top .stats { flex-wrap: nowrap; }
+  #top > *, #top > * > * { flex: none; white-space: nowrap; }
+}
+#top.names-m { --name: 150px; }
+#top.names-s { --name: 104px; }
+#top.names-xs { --name: 72px; }
+#top.no-tokens #in-tokens, #top.no-link #in-link:not(.must), #top.no-words #words { display: none; }
 .stats .k { color: var(--dim); font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; }
 main { flex: 1; display: flex; min-height: 0; position: relative; }
 #stage { flex: 1; position: relative; min-width: 0; }
@@ -151,7 +162,7 @@ canvas.curve { width: 100%; display: block; }
 #large-body h3:first-child { margin-top: 0; }
 #large-body.report { grid-template-columns: minmax(0, 1fr); }
 #large-body.changes { grid-template-columns: 330px minmax(0, 1fr); }
-#large-body.doc { grid-template-columns: 250px minmax(0, 1fr) 330px; }
+#large-body.doc { grid-template-columns: 266px minmax(0, 1fr) 330px; }
 #large-body.tests { grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr); }
 #large-body.settings { grid-template-columns: 216px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 .page { padding: 18px 26px; max-width: 900px; }

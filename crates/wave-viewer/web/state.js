@@ -21,7 +21,10 @@ WV.Board = class {
     this.used = new Map();
     this.flashes = [];
     this.ticker = [];
+    // The locks as somebody tells them, else the runs that show them: see `locks`.
     this.heldLocks = null;
+    this.lockRuns = [];
+    this.background = new WV.Background();
     this.t = 0;
     this.phases = WV.phaseTimes(agents);
     this.activePhases = new Set();
@@ -43,6 +46,7 @@ WV.Board = class {
     const ag = this.agents.get(e.who);
     const actor = e.who === 'desk' ? 'desk' : this.L.slotOf.get(e.who);
     if (ag) this.noteAgent(ag, e);
+    this.awaited(e);
     if (e.who === 'desk') {
       this.noteDesk(e);
       if (animate) this.deskP = P;
@@ -94,7 +98,6 @@ WV.Board = class {
     } else if (e.kind === 'wait') {
       ag.waits.delete(e.call);
       if (!ag.waits.size) ag.waiting = null;
-      this.awaited(e);
     }
     if (WV.failed(e) && !(again && WV.failed(before))) ag.bad++;
     this.logCall(ag, e);
@@ -105,27 +108,23 @@ WV.Board = class {
     if (e.target && e.kind !== 'other' && !WV.sameCall(last, e)) WV.keep(ag.log, e, 40);
   }
 
-  // An actor's newest background run: [machine, key, entry]. Its waits are taken to be for this one.
-  newestRun(who) {
-    let best = null;
-    for (const m of Object.values(this.machines)) {
-      for (const [key, b] of m.busy) if (b.who === who && b.until && (!best || b.t > best[2].t)) best = [m, key, b];
-    }
-    return best;
-  }
-
-  // A wait came back: the background run is over, or it is known to run until now.
+  // A wait came back: a background run is over on every machine it uses, or it is known to run until now.
   awaited(e) {
-    const run = this.newestRun(e.who);
-    if (!run) return;
-    if (e.over) run[0].busy.delete(run[1]);
-    else run[2].until = Math.max(run[2].until, e.t + 8 * MINUTE);
+    const over = this.background.take(e), now = this.background.newest(e.who);
+    if (!over && e.kind !== 'wait') return;
+    for (const m of Object.values(this.machines)) {
+      if (over) m.busy.delete(over);
+      else if (e.dir === 'back' && m.busy.has(now)) {
+        const b = m.busy.get(now);
+        b.until = Math.max(b.until, e.t + 8 * MINUTE);
+      }
+    }
   }
 
   // Whether this background run is waited for right now; a call takes ten minutes at most, a few are sent together.
-  waitedFor(b) {
+  waitedFor(key, b) {
     const ag = this.agents.get(b.who);
-    return !!ag && [...ag.waits.values()].some((t) => this.t - t < 30 * MINUTE) && this.newestRun(b.who)[2] === b;
+    return !!ag && [...ag.waits.values()].some((t) => this.t - t < 30 * MINUTE) && this.background.newest(b.who) === key;
   }
 
   applyTarget(e, ag, target, P) {
@@ -146,7 +145,7 @@ WV.Board = class {
 
   applyMachine(m, e, P) {
     if (!m) return;
-    const key = e.who + '/' + e.call;
+    const key = WV.callKey(e);
     if (e.dir === 'out') {
       m.busy.set(key, { who: e.who, t: e.t, bg: e.bg });
       m.uses++;
@@ -230,7 +229,7 @@ WV.Board = class {
   busy(k) {
     const busy = this.machines[k].busy;
     for (const [key, b] of busy) {
-      const over = b.until ? b.until < this.t && !this.waitedFor(b) : this.t - b.t > 30 * MINUTE;
+      const over = b.until ? b.until < this.t && !this.waitedFor(key, b) : this.t - b.t > 30 * MINUTE;
       if (over) busy.delete(key);
     }
     return [...busy.values()];
@@ -248,15 +247,14 @@ WV.Board = class {
     return { uses: sum('uses'), bad: sum('bad'), flash: latest('flash'), badFlash: latest('badFlash') };
   }
 
-  // Live, the kernel says which locks are held, or that it cannot; in a replay the runs that take them do.
+  // Live, the kernel says which locks are held, or that it cannot; in a replay the runs that take them do. Whoever shows a
+  // lock asks here, so that all say the same.
   locks() {
     if (this.heldLocks) return this.heldLocks.slice();
-    const gate = ['g:A', 'g:B'].some((id) => this.stations.has(id) && this.stations.get(id).busy);
-    const devices = this.L.machines.filter((k) => k.startsWith('dev-')).map((id) => {
-      const [b] = this.busy(id);
-      return { id, state: b ? 'held' : 'free', who: b ? WV.shortWho(this, b.who) : '' };
+    return ['gate', ...this.L.machines.filter((k) => k.startsWith('dev-'))].map((id) => {
+      const lock = WV.lockAt(this.lockRuns, id, this.t);
+      return { ...lock, who: lock.by ? WV.shortWho(this, lock.by) : '' };
     });
-    return [{ id: 'gate', state: gate ? 'held' : 'free', who: '' }, ...devices];
   }
 
   // An agent's state at board time (replay) or from the server (live).
@@ -300,6 +298,32 @@ WV.keep = function (list, x, max) {
 
 // A call that uses several parts comes as one event for each of them; whoever lists calls lists the first.
 WV.sameCall = (a, b) => !!a && a.t === b.t && a.who === b.who && a.dir === b.dir && a.call === b.call;
+
+WV.callKey = (e) => e.who + '/' + e.call;
+
+// The calls of each actor that go on after their answer, in the background. A wait does not say for which of them it is: it is
+// taken to be for the newest one that is not known to be over. The board's machines and the locks of a replay both ask here.
+WV.Background = class {
+  constructor() {
+    this.open = new Map();
+    this.last = null;
+  }
+
+  // Takes the events in their order. Returns the call that is over with this one, or nothing.
+  take(e) {
+    if (e.dir !== 'back' || WV.sameCall(this.last, e)) return '';
+    this.last = e;
+    const its = this.open.get(e.who) || [];
+    if (e.kind === 'wait') return (e.over && its.pop()) || '';
+    if (e.bg && !e.over) this.open.set(e.who, [...its, WV.callKey(e)]);
+    return '';
+  }
+
+  newest(who) {
+    const its = this.open.get(who) || [];
+    return its[its.length - 1] || '';
+  }
+};
 
 WV.isWork = (k) => ['build', 'test', 'precheck', 'device', 'app', 'git', 'web'].includes(k);
 WV.failed = (e) => e.dir === 'back' && e.ok === false && WV.isWork(e.kind);

@@ -1,3 +1,15 @@
+/* A phone: the board over the whole width, the panel below it, and all of the panel in one scroller. */
+@media (max-width: 700px) {
+  header#top, .stats { gap: 6px 14px; }
+  .brand { order: -2; }
+  #lang { order: -1; margin-left: auto; }
+  .stats { margin-left: 0; }
+  main { flex-direction: column; }
+  #stage { flex: 0 0 min(78vw, 60%); }
+  aside#side { width: auto; flex: 1; overflow-y: auto; border-left: 0; border-top: 1px solid var(--line); }
+  #panel { flex: none; overflow: visible; min-height: 0; }
+  #ticker-box { flex: none; max-height: none; }
+}
 /* The large view in a narrow window: over the whole page, its columns below each other. */
 @media (max-width: 1000px) {
   #large { position: fixed; }

@@ -23,8 +23,18 @@ pub struct Writer {
 
 pub fn writers(src: &dyn Source, agents: &[Agent], live: bool) -> Vec<Writer> {
     let one = |a: &Agent| {
+        let span = if a.earlier { (0, 0) } else { src.span(&a.id) };
+        Writer::of(a, span, live)
+    };
+    agents.iter().map(one).collect()
+}
+
+impl Writer {
+    /// The agent, which worked from the first to the second of these times (ms) as far as its transcript tells; `live`: the
+    /// wave goes on.
+    pub fn of(a: &Agent, (start, end): (i64, i64), live: bool) -> Writer {
         let writes = matches!(a.role.as_str(), "build" | "fix" | "integrate");
-        let (start, end) = if a.earlier { (0, 0) } else { src.span(&a.id) };
+        let works = live && writes && a.state == State::Running;
         Writer {
             id: a.id.clone(),
             label: a.label.clone(),
@@ -34,17 +44,10 @@ pub fn writers(src: &dyn Source, agents: &[Agent], live: bool) -> Vec<Writer> {
                 String::new()
             },
             start,
-            end: if live && writes && a.state == State::Running {
-                i64::MAX
-            } else {
-                end
-            },
+            end: if works { i64::MAX } else { end },
         }
-    };
-    agents.iter().map(one).collect()
-}
+    }
 
-impl Writer {
     /// The one of this label. The same label comes again when an agent was started once more: then it is the one who
     /// worked at this second, else the last one before.
     pub fn named<'a>(all: &'a [Writer], label: &str, second: i64) -> Option<&'a Writer> {

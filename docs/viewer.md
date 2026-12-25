@@ -51,7 +51,7 @@ lights up when it is first used.
 |---|---|
 | Knowledge, left | the files every agent works from, `AGENTS.md` and those in `factory/`, with how often they were read and written |
 | Desk, top | you, your answers, the desk's current step, and its helpers outside the wave |
-| Locks | the gate and every test device: free, held, by whom and since when, or unknown when the system does not tell |
+| Locks | the gate and every test device: free, held, by whom and since when, or unknown when the system does not tell. In a replay this is worked out from the wave's runs; a click lists from when to when each was held |
 | Wave script | the phases of the wave, and which one it is in |
 | Lanes, middle | one rack per lane, one slot per agent: its light, what it does now, its last commands |
 | Joining | the integrator and the checks of the joined work; a small wave has none |
@@ -108,7 +108,10 @@ your checkout now. The specification is `factory/SPEC.md`, or the `SPEC.md` in t
 
 A wave from before these records existed opens as before, with less to show: the tests come from what `wave-factory slot`
 wrote down, and who made a commit is then told by the time it was made. In a window of at most 1000 pixels the large view
-fills all of it.
+fills all of it, and on a phone the panel lies below the board.
+
+**The head of the page** is one line from 1280 pixels up. When it gets narrow there, long names are cut, with the whole one
+as the tooltip; then the tokens go and the connection, unless it is lost.
 
 **Replay.** Switch to "Replay" and choose a wave. The slider and the phase buttons jump, the space bar plays and stops,
 and the speed goes from 1x to 1000x. "Then" adds hours after the wave's end, in which the gate, the merge and the
@@ -177,12 +180,12 @@ not at all when an agent started the viewer.
 | You see | It means |
 |---|---|
 | "No wave yet" | no wave of this project was found; it appears once one starts. Check that you started the viewer in the right project, and Claude Code too: a wave started from a session in another folder is not found |
-| a note that `wave-factory.toml` is missing or cannot be read | the board works with defaults: no devices, no gate part B, no release. If the file could be read before, what it said then goes on holding |
+| a note that `wave-factory.toml` is missing or cannot be read | the board works with defaults: no devices, no gate part B, no release. `/wave-factory:setup` in Claude Code sets a project up. If the file could be read before, what it said then goes on holding |
 | a note that your `forbid` patterns cannot be read, or that one entry is no valid regex | what they should hide is **not** hidden. Repair `wave-factory.toml`; that holds by itself |
 | a note that Git shows no commits | Git cannot read the project; its own reason stands in the note. Everything else is shown |
 | a note that the address names no wave | the run in the page's address does not exist here; the live board is shown instead |
 | a note that the live view hit an error | it has started again by itself. The note goes away once the view has worked for five minutes. If it comes back, please report it, with what the terminal shows |
-| a lock that is "unknown" | `/proc/locks` or the lock's file cannot be read, so nobody can say whether it is held |
+| a lock that is "unknown" | `/proc/locks` or the lock's file cannot be read, so nobody can say whether it is held. In a replay: no run of the wave shows this lock, or the run that held it was killed |
 | a note about skipped lines | some lines of the transcripts were broken or of a shape the viewer does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
 | settings that cannot be saved | an agent started this viewer, or one of the two files cannot be written or read, or Wave Factory's list of known projects (`projects.json` in its state folder) is broken. Start it yourself in a terminal, or repair the file |
 | switches that cannot be used | an agent started this viewer, or one of the files in `factory/` cannot be written |

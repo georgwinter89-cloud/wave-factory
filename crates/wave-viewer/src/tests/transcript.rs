@@ -33,7 +33,7 @@ fn a_call_and_its_result_are_a_pair_of_events() {
             result(
                 65,
                 "toolu_abc",
-                "test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+                "running 7 tests\ntest result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
                 true,
             ),
         ]),
@@ -289,10 +289,10 @@ fn a_task_and_an_answer_may_come_in_blocks() {
     let mut answer = result(9, "toolu_1", "", false);
     answer["message"]["content"][0]["content"] = json!([
         block(
-            "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+            "running 7 tests\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
         ),
         block(
-            "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+            "running 5 tests\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
         ),
     ]);
     let run = json!({ "command": "cargo test", "run_in_background": true });
@@ -362,7 +362,7 @@ fn an_own_script_shows_what_it_runs_and_its_output_is_no_verdict() {
             result(
                 9,
                 "toolu_2",
-                "test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+                "running 7 tests\ntest result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
                 false,
             ),
             call(

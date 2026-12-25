@@ -1,7 +1,5 @@
 use super::server::of_demo;
 use crate::demo::{ctx, wave};
-use crate::live::now_ms;
-use crate::locks::Hold;
 use crate::model::State;
 use crate::notes::Note;
 use serde_json::{Value, json};
@@ -56,7 +54,7 @@ fn the_demo_is_a_whole_full_wave() {
 
 /// What an owner can meet in a wave of their own is there to be seen before.
 #[test]
-fn the_demo_shows_programs_a_crash_a_held_lock_and_two_waves() {
+fn the_demo_shows_programs_a_crash_and_two_waves() {
     let s = of_demo();
     let info = s.json("/api/info");
     assert_eq!(info["programs"][0]["name"], "Pandoc");
@@ -97,11 +95,6 @@ fn the_demo_shows_programs_a_crash_a_held_lock_and_two_waves() {
         (&notes["wrong"], &notes["changes"]),
         (&json!([]), &json!([]))
     );
-
-    let ctx = ctx();
-    let locks = wave(ctx.computer.clone()).locks();
-    let held = locks.iter().find(|l| l.state == Hold::Held).unwrap();
-    assert!(held.since.is_some_and(|t| t < now_ms()) && !held.who.is_empty());
 }
 
 /// The file of the wave is a text of its own beside the arguments that the workflow got.

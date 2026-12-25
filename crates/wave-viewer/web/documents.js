@@ -122,8 +122,10 @@ function docRow(doc, o, run, changed) {
   const n = switchesOf(doc) ? NOTES[doc].waits() : 0, says = WV.t('notes.waits', { n });
   return WV.el('div', { class: 'f' + (doc === o.key ? ' on' : '') },
     WV.el('button', { class: 'n', 'data-k': doc, 'aria-current': doc === o.key ? 'page' : null, onclick: () => openLarge({ view: 'doc', key: doc }) },
-      WV.el('b', {}, docTitle(doc)), changed ? WV.tag('t-ok', WV.t('docs.changed')) : null,
-      n ? WV.el('span', { class: 'waiting', role: 'img', title: says, 'aria-label': says }, String(n)) : null),
+      WV.el('b', {}, docTitle(doc)),
+      // One piece at the end of the row, so that the two never part.
+      changed || n ? WV.el('span', { class: 'marks' }, changed ? WV.tag('t-ok', WV.t('docs.changed')) : null,
+        n ? WV.el('span', { class: 'waiting', role: 'img', title: says, 'aria-label': says }, String(n)) : null) : null),
     WV.el('div', { class: 'at' }, docFile(doc, run)));
 }
 

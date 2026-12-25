@@ -760,8 +760,13 @@ or a relative `XDG_STATE_HOME`.
   wave script, one rack per lane with the agents that size has (a small wave has no empty slots for missing ones), the
   integrator, the gate (from `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`,
   each program, web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run`
-  lines. How many tests passed and failed is read from the result lines of cargo's test programs and from the summary of
-  cargo-nextest, so that a red run behind a pipe is red.
+  lines. How many tests passed and failed comes from the test records (3.2) that were written while the call ran; a record that
+  no such call covers, as of a run in the background, counts by itself, and one of the gate, of a person or of an agent's own
+  script does not count. One in the background is taken to be of the newest test run there, and a wait to be for the newest
+  run. A call without records has what it printed: the summary of cargo-nextest, and a line `test result` whose numbers add up
+  to what its own program announced before it (`running N tests`). A line that does not fit is no result, because a test can
+  print one itself. A `FAILED` that does not fit still makes the call red, without numbers, as behind `tail` or in an output that
+  was cut, unless a program that was announced before it ends with a result of its own afterwards: then a test of it printed it.
 - A program is each `[[program]]`, and any other that a wave called at least three times and that is neither an everyday
   command of Linux or the shell, nor a script, nor something of the project itself. It is found behind `nice`, `timeout`,
   `xvfb-run`, `flatpak run` and their like. What a build script or another script starts is not seen. `--programs` lists the
@@ -769,8 +774,14 @@ or a relative `XDG_STATE_HOME`.
   command as an example, and ends.
 - The locks of the gate and of every device are shown, the one of releases and merges is not. A lock is free, held or
   unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. A held one says since when, if its file
-  does. Tokens: the run's record once there is
+  does. In a replay the locks are worked out from the wave's runs, and card, device and panel say the same: the gate's from its
+  records and from `reds rerun`, a device's from `device hold`. The panel lists from when to when each was held and says that this
+  comes from the runs. A lock that no run of the wave shows is unknown, and so is one after a run whose end nobody wrote down,
+  until the next run takes it. Tokens: the run's record once there is
   one, before it the sum of the agents' answers, each answer counted once.
+- The head of the page is one line in every window from 1280 pixels up. What does not fit is given up in one order: names are
+  cut, with the whole one as the title, then the tokens go, the connection unless it is lost, and the program's own name last.
+  Up to 700 pixels the panel lies below the board. The panel of the demo says that its wave is invented.
 - Live over Server-Sent Events: the newest wave, which stays on the board for 12 hours after its last change. Replay of any
   past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and the page
   says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the view has
@@ -849,8 +860,8 @@ or a relative `XDG_STATE_HOME`.
   is kept in the viewer, and the desk's commit empties it. Without a commit it is empty.
 - `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
   tests, documents, notes with the wave of the replay and one that has not started, and a computer of its own. It has a program of
-  the config and one that the wave calls again and again, a device that is held, and a test program that crashed. It reads no project and no transcripts;
-  what is saved or switched there changes the demo only, in memory.
+  the config and one that the wave calls again and again, a device that its agents take in turn, and a test program that
+  crashed. It reads no project and no transcripts; what is saved or switched there changes the demo only, in memory.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
   events with a key and values; every visible word is in `web/lang/`, for each language in two files (`en.js` and
   `en-notes.js`, the switches' words, and the same for `de`); a test holds both languages to the same keys.

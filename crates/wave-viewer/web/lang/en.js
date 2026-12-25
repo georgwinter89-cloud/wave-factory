@@ -67,7 +67,8 @@ WV.words.en = {
 
   'lock.gate': 'Gate', 'lock.free': 'free', 'lock.held': 'held', 'lock.unknown': 'unknown', 'lock.held_by': 'held: {who}', 'lock.more': 'and {n} more',
   'lock.by': 'held by', 'lock.none': 'No locks are known yet.',
-  'lock.replay': 'Nobody wrote down which locks were held in that wave. The ones of now are shown with the live board.',
+  'lock.was': 'held from {from} to {to}', 'lock.was_open': 'held from {from}, last seen at {to}, its end is not known',
+  'lock.replay': 'Worked out from the runs of this wave. A lock that none of them shows is not known, and neither is what others held.',
 
   'station.g.A': 'Gate part A', 'station.g.A.sub': 'fast tests',
   'station.g.B': 'Gate part B', 'station.g.B.sub': 'slow tests, the desk alone',
@@ -112,7 +113,8 @@ WV.words.en = {
   // The side panel.
   'panel.loading': 'Loading …', 'panel.not_loaded': 'This wave could not be read.', 'panel.no_wave': 'No wave',
   'panel.about': 'At the top are the owner and the desk, on the left the project’s knowledge, in the middle one rack per lane with its agents, on the right the machines. Below, the lanes’ branches run together to the gate, into main and out. The long traces at the edge lead to the next wave.',
-  'panel.hint': 'Click a rack or an agent to go closer. The wheel zooms, dragging moves the board, Esc goes back.',
+  'panel.demo': 'This wave is invented. The bar at the bottom plays it and stops it.',
+  'panel.hint': 'Click any card: a rack or an agent comes closer, the others tell more. The wheel zooms, dragging moves the board, Esc goes back.',
   'panel.integrator': 'Brings the finished lanes together, then checkers look at the whole.',
   'panel.began': 'Began', 'panel.state': 'State', 'panel.size': 'Size', 'panel.agents': 'Agents', 'panel.lanes': 'Lanes',
   'panel.agent_counts': '{active} working · {done} done · {lost} cut off',
@@ -162,7 +164,7 @@ WV.words.en = {
   'out.verdicts_open.one': '1 verdict, not done', 'out.done': 'done', 'out.not_done': 'not done', 'out.map': 'the map is ready',
   'out.branch': 'the branch is there', 'out.no_branch': 'the branch is missing', 'out.table': 'the file table is ready',
 
-  'note.no_config': 'There is no wave-factory.toml here, so the defaults hold. “wave-factory init” sets a project up.',
+  'note.no_config': 'There is no wave-factory.toml here, so the defaults hold. In Claude Code, “/wave-factory:setup” sets the project up.',
   'note.bad_config': 'wave-factory.toml cannot be read, so the defaults hold: {error}',
   'note.old_config': 'wave-factory.toml cannot be read right now, so what it said before goes on holding: {error}',
   'note.bad_pattern': 'Entry {n} of “forbid” under [release] in wave-factory.toml is not a valid regex and hides nothing.',

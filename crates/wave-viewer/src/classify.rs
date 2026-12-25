@@ -8,7 +8,7 @@ use crate::rules::Rules;
 use crate::say::{Key, Say};
 use crate::{secrets, shell};
 use serde_json::Value;
-use wave_factory::libtest;
+use wave_factory::libtest::Programs;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Call {
@@ -165,10 +165,11 @@ pub struct Outcome {
 }
 
 pub fn judge(kind: Kind, text: &str, is_error: bool) -> Outcome {
-    let counts = test_counts(text);
+    let (counts, is_red) = test_counts(text);
     let compile_failed = text.contains("error: could not compile") || text.contains("error[E");
     let exit_bad = text.starts_with("Exit code ") && !text.starts_with("Exit code 0");
-    let red = matches!(kind, Kind::Test | Kind::Device) && counts.is_some_and(|(_, f)| f > 0);
+    let red =
+        matches!(kind, Kind::Test | Kind::Device) && (is_red || counts.is_some_and(|(_, f)| f > 0));
     Outcome {
         ok: !is_error && !exit_bad && !compile_failed && !red,
         pass: counts.map(|c| c.0),
@@ -176,32 +177,37 @@ pub fn judge(kind: Kind, text: &str, is_error: bool) -> Outcome {
     }
 }
 
-/// Passed and failed of all test programs together. A line can stand behind a name or a number that `grep` put there.
-/// cargo-nextest prints what a failed test said, and the test programs' own sums in it, before a summary that has them all: of
-/// the sums above a summary only those count that stood there before that run began.
-fn test_counts(text: &str) -> Option<(u32, u32)> {
-    let add = |sum: Option<(u32, u32)>, (passed, failed): (u32, u32)| {
+/// Passed and failed of all test programs together, and whether one says FAILED whose numbers prove nothing. A line can stand
+/// behind a name or a number that `grep` put there. cargo-nextest prints what a failed test said, and the test programs' own
+/// sums in it, before a summary that has them all: of the sums above a summary only those count that stood there before that
+/// run began.
+fn test_counts(text: &str) -> (Option<(u32, u32)>, bool) {
+    let add = |sum: &mut Option<(u32, u32)>, (passed, failed): (u32, u32)| {
         let (a, b) = sum.unwrap_or((0, 0));
-        Some((passed.saturating_add(a), failed.saturating_add(b)))
+        *sum = Some((passed.saturating_add(a), failed.saturating_add(b)));
     };
-    let of_libtest = |l: &str| {
-        let t = libtest::totals(&l[l.find("test result: ")?..])?;
-        Some((number(t.passed), number(t.failed)))
+    let (mut sum, mut is_red) = (None, false);
+    // Those that a summary may still take in.
+    let mut programs = Programs::default();
+    let settle = |sum: &mut _, programs: &mut Programs| {
+        let programs = std::mem::take(programs);
+        for t in programs.results() {
+            add(sum, (number(t.passed), number(t.failed)));
+        }
+        programs.is_red()
     };
-    let join = |sum, more: Option<(u32, u32)>| more.map_or(sum, |more| add(sum, more));
-    // What counts whatever follows, and the sums that a summary may still take in.
-    let (mut settled, mut open) = (None, None);
     for line in text.lines() {
-        if let Some(counts) = of_libtest(line) {
-            open = add(open, counts);
-        } else if begins_nextest(line) {
-            settled = join(settled, open.take());
+        if begins_nextest(line) {
+            is_red |= settle(&mut sum, &mut programs);
         } else if let Some(counts) = of_nextest(line) {
-            settled = add(settled, counts);
-            open = None;
+            add(&mut sum, counts);
+            programs = Programs::default();
+        } else if let Some(at) = line.find("test result: ").or(line.rfind("running ")) {
+            programs.line(&line[at..]);
         }
     }
-    join(settled, open)
+    is_red |= settle(&mut sum, &mut programs);
+    (sum, is_red)
 }
 
 /// The line that cargo-nextest writes before its first test: `Starting 3 tests across 1 binary (2 tests skipped)`.
