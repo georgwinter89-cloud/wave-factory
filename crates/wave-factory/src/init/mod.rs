@@ -1,7 +1,6 @@
 //! `init`: sets up a project. It only adds: a file that exists stays as it is, byte by byte.
 
 mod areas;
-mod permissions;
 mod templates;
 
 use crate::config::{Config, FILE};
@@ -13,6 +12,7 @@ use crate::machine;
 use crate::names::plain_name;
 use crate::out;
 use crate::project::{self, Lane, OWN_FILES, Project};
+use crate::shell::quote;
 use crate::workspaces;
 use crate::worktree;
 use areas::Cargo;
@@ -51,14 +51,27 @@ pub fn init(name: Option<&str>) -> Res<u8> {
         git::exclude(root, line)?;
     }
     // Claude Code writes it, and what `permissions` proposes for it holds on this computer alone.
-    git::exclude(root, "/.claude/settings.local.json")?;
+    git::exclude(root, &format!("/{}", machine::SETTINGS))?;
     let p = Project::find(root)?;
     p.make_state()?;
     say_present(root, &present)?;
     untidy.into_iter().for_each(out::say);
     // Claude Code passes over a folder that is not there when it reads the settings.
+    let worktrees = p.worktrees();
+    let was_there = worktrees.is_dir();
     worktree::make_folder(&p)?;
-    permissions::print(&p);
+    if !was_there && worktrees.is_dir() {
+        out::say(format!(
+            "made the folder for worktrees: {}",
+            worktrees.display()
+        ));
+    }
+    out::say(format!(
+        "the agents of a wave work while nobody sits there to answer, so Claude Code has to know what they may do without \
+         a question, and what stays one each time. `wave-factory permissions` shows what is missing for that in {} of this \
+         project, and `wave-factory permissions --add` adds it, after the owner's yes",
+        machine::SETTINGS
+    ));
     // The project is set up by now: what is wrong with this computer's settings must not look as if it were not.
     if let Err(e) = machine::remember(&p.root).and_then(|()| machine::propose(&p.root)) {
         out::say(format!("the shared memory limit cannot be offered: {e}"));
@@ -190,14 +203,48 @@ fn name_from(folder: &str) -> String {
     name
 }
 
+/// The branch that waves are merged into.
 fn main_branch(root: &Path) -> Res<String> {
-    for usual in ["main", "master"] {
+    if let Some(main) = main_of_origin(root)? {
+        if !git::branch_exists(root, &main)? {
+            out::say(format!(
+                "the main branch is set to {main:?}, as origin has it, and there is none here yet: run `git branch {} {}` before \
+                 the first wave",
+                // Whoever made that repository chose the name, and git allows `;` and `$` in it.
+                quote(&main),
+                quote(&format!("origin/{main}"))
+            ));
+        }
+        return Ok(main);
+    }
+    let usual = ["main", "master"];
+    for usual in usual {
         if git::branch_exists(root, usual)? {
             return Ok(usual.into());
         }
     }
-    git::branch(root)?
-        .ok_or_else(|| broken("no branch is checked out: switch to the main branch first"))
+    let main = git::branch(root)?
+        .ok_or_else(|| broken("no branch is checked out: switch to the main branch first"))?;
+    // Before the first commit no branch exists, and the usual name is no guess.
+    if !usual.contains(&&*main) {
+        out::say(format!(
+            "the main branch is set to {main:?}, the one checked out; change main in {FILE} if that is wrong"
+        ));
+    }
+    Ok(main)
+}
+
+/// The main branch of the repository that this one was cloned from, None when git does not know it.
+fn main_of_origin(root: &Path) -> Res<Option<String>> {
+    let origin = "refs/remotes/origin/";
+    let head = format!("{origin}HEAD");
+    let Some(full) = git::answer(root, &["symbolic-ref", "--quiet", &head])? else {
+        return Ok(None);
+    };
+    // The name stays when the branch was renamed there and is gone.
+    let is_there = git::commit(root, &full)?.is_some();
+    let main = full.strip_prefix(origin).filter(|_| is_there);
+    Ok(main.map(str::to_string))
 }
 
 /// Writes the file unless something is there; false when it is.

@@ -27,6 +27,7 @@ mod merge;
 mod names;
 mod out;
 mod overwrite;
+mod permissions;
 mod precheck;
 mod processes;
 mod reds;

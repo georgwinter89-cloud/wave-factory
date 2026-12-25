@@ -1,3 +1,5 @@
+mod main_branch;
+
 use crate::harness::{PLAIN, World, finish, spawn, write};
 use serde_json::Value;
 
@@ -48,9 +50,14 @@ fn a_new_project_gets_every_file_and_works() {
         );
         w.write(&format!("crates/{name}/src/lib.rs"), "");
     }
-    let ran = w
-        .run(&["init"])
-        .expect(0, &["made a git repository", "\"permissions\"", "commit"]);
+    let ran = w.run(&["init"]).expect(
+        0,
+        &[
+            "made a git repository",
+            "`wave-factory permissions --add`",
+            "commit",
+        ],
+    );
     for file in &files() {
         let text = std::fs::read_to_string(w.root.join(file)).unwrap();
         assert!(!text.contains("{{"), "{file} has a placeholder left");
@@ -61,7 +68,17 @@ fn a_new_project_gets_every_file_and_works() {
     assert!(w.root.join("factory/waves").is_dir());
     assert!(
         !w.root.join(".claude").exists(),
-        "the settings are only shown"
+        "the settings are the owner's own command's"
+    );
+    assert!(
+        !ran.out.contains("Bash("),
+        "no JSON between the notes: {}",
+        ran.out
+    );
+    assert!(
+        !ran.out.contains("the main branch is set to"),
+        "{}",
+        ran.out
     );
     let config = w.run(&["config", "--json"]).expect(0, &[]);
     let config: Value = serde_json::from_str(&config.out).unwrap();
@@ -143,7 +160,7 @@ fn a_package_with_a_path_of_its_own_gets_a_config_that_works() {
     );
     w.write("main.rs", "fn main() {}\n");
     w.write("app/tool.rs", "fn main() {}\n");
-    w.run(&["init"]).expect(0, &["\"permissions\""]);
+    w.run(&["init"]).expect(0, &["`wave-factory permissions`"]);
     let config = w.run(&["config", "--json"]).expect(0, &[]);
     let config: Value = serde_json::from_str(&config.out).unwrap();
     let below = |path: &str| w.root.join(path).display().to_string();
@@ -248,7 +265,7 @@ fn the_proposed_settings_file_stays_out_of_git() {
         0,
         &[
             ".claude/settings.local.json",
-            "names folders of this computer",
+            "`wave-factory permissions --add`",
         ],
     );
     w.commit("Wave Factory");
@@ -262,8 +279,11 @@ fn the_folder_that_the_permissions_name_is_there() {
     let w = World::new(PLAIN);
     let folder = w.root.parent().unwrap().join("parser-wt");
     assert!(!folder.exists());
-    w.run(&["init"]).expect(0, &[folder.to_str().unwrap()]);
+    let made = format!("made the folder for worktrees: {}", folder.display());
+    w.run(&["init"]).expect(0, &[&made]);
     assert!(folder.is_dir());
+    let again = w.run(&["init"]).expect(0, &[]);
+    assert!(!again.out.contains("made the folder"), "{}", again.out);
 
     // But when git knows lanes in it, it may lie on a disk that is not mounted.
     w.commit("Wave Factory");
@@ -271,8 +291,10 @@ fn the_folder_that_the_permissions_name_is_there() {
         .expect(0, &[]);
     let away = w.dir.path().join("away");
     std::fs::rename(&folder, &away).unwrap();
-    w.run(&["init"])
+    let ran = w
+        .run(&["init"])
         .expect(0, &["perhaps a disk that is not mounted"]);
+    assert!(!ran.out.contains("made the folder"), "{}", ran.out);
     assert!(!folder.exists());
 }
 
@@ -292,6 +314,6 @@ fn a_worktrees_folder_that_cannot_be_made_comes_with_its_way_out() {
     let config = std::fs::read_to_string(w.root.join("wave-factory.toml")).unwrap();
     let config = format!("{config}\n[wave]\nworktrees = \"../lanes\"\n");
     w.write("wave-factory.toml", &config);
-    w.run(&["init"]).expect(0, &["\"permissions\""]);
+    w.run(&["init"]).expect(0, &["`wave-factory permissions`"]);
     assert!(w.root.parent().unwrap().join("lanes").is_dir());
 }

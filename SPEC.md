@@ -17,9 +17,9 @@ path, a flag or a format changes this file in the same commit.
 4. Nothing of one project leaks into another: every text an agent reads speaks of the project it works on, of Rust in
    general and of nothing else. No war stories, no names of other projects.
 5. It starts small. The small size must be useful for a one-person crate on an ordinary subscription.
-6. The factory never widens permissions itself. It prints the settings it needs; the owner adds them. The one line it writes
-   into Claude Code's settings after the owner's yes (3.5) allows nothing: it sends the project's commands through a memory
-   limit.
+6. The factory never widens permissions on its own. `permissions` shows the settings it needs, and only the owner's own command,
+   `permissions --add`, writes them (3.3). The one line that `machine protect` writes into Claude Code's settings after the
+   owner's yes (3.5) allows nothing: it sends the project's commands through a memory limit.
 7. Linux only, and it says so (locks are read from /proc). Claude Code only, and it says so.
 
 ## 2. Repository
@@ -155,7 +155,8 @@ hash written with 16 digits.
   the program announced (`total`) and, when a signal or an abort ended the program, the test that ran (`running`), as far as the
   output holds that: with one thread. The newest 500 of a wave stay.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
-- `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5).
+- `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5). Beside it `claude-env-made`,
+  empty, when `machine protect` had to make the `env` of the project's settings for its entry.
 
 docs/formats.md has the fields of both records, and says when there is a test record and what it leaves out. While `slot` hears
 the output of a test program, these rules hold:
@@ -175,8 +176,9 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 
 | Command | What it does |
 |---|---|
-| `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, prints the permission proposal, offers the protection of 3.5 |
-| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, and `gh` when a release is configured, and the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wave-viewer`, worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, makes the folder of the worktrees, names the two forms of `permissions`, offers the protection of 3.5 |
+| `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `permissions [--add] [--unattended]` | shows as JSON what of the permission proposal is missing in the project's `.claude/settings.local.json`; `--add` adds it there |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
 | `plan <wave.json>` | checks a wave before it starts and prints the args for the workflow (4.1) |
 | `resume <wave> [--run wf_ID] [--claude-dir DIR]` | writes the script that goes on with a wave whose run stopped (4.6) |
@@ -194,11 +196,12 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `machine` | what all projects on this computer share, one line each: the limit, what is used and by which project (with its folder when two have the same name), the slots, who holds one and who waits, the known projects |
 | `machine set [--memory-gb N] [--slots N] [--reserve-gb N]` | writes `machine.toml` and gives the limit to a slice that already runs |
 | `machine protect <folder>`, `machine unprotect <folder>` | puts a project under the limit, or takes that back |
+| `machine unprotect --all` | takes every protected project out; 1 when one is left |
 | `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
 
-**The desk's alone:** `gate b`, `gate all`, `resume`, `merge`, `release`, `init`, `machine set`, `machine protect` and
-`machine unprotect` refuse when `WAVE_FACTORY_AGENT` is set.
-`resume`, `merge`, `release` and `init` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
+**The desk's alone:** `gate b`, `gate all`, `resume`, `merge`, `release`, `init`, `permissions --add`, `machine set`,
+`machine protect` and `machine unprotect` refuse when `WAVE_FACTORY_AGENT` is set.
+`resume`, `merge`, `release`, `init` and `permissions --add` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
 wave's result, which is the integrator's, or in a small wave the only lane's. There its agent may run `gate a`. Every other
 worktree refuses the gate. This guards against mistakes; it is no sandbox, and the documents say so.
 
@@ -214,7 +217,13 @@ check. Without `--name` the project is called like its folder, with a dash for w
 `init` also says when git does not ignore its `target/`, or its `Cargo.lock` is missing or not yet known to git: a build
 would make a checkout dirty, and the gate refuses that. `doctor` looks at the same, also in a clone, where the lines in
 `.git/info/exclude` are missing. Of several workspaces it looks at each, and what it finds is a note, because only the owner
-knows which of them a step builds.
+knows which of them a step builds. The main branch is the one that `origin` has when git knows it (`refs/remotes/origin/HEAD`),
+else `main`, else `master`, else the one checked out, and then `init` says so.
+
+**doctor** starts no more than each program's `--version` and git, and never uses the network: rustup is told not to fetch a
+toolchain. It never shows the name or the address that git has for the commits. A cargo that is there and fails is told apart
+from one that is missing, with the first line of its own complaint; clippy and rustfmt, which are asked through it, then get no
+line.
 
 **notes**
 
@@ -235,20 +244,30 @@ knows which of them a step builds.
   one. A new rule stands last and gets the highest number of all rules and all `Was:` lines plus one. Numbers that go down or
   are there twice are entries of another form.
 
-**The permission proposal** that `init` prints is for `.claude/settings.local.json`, because it names folders of this
-computer. `init` makes the folder of the worktrees, because Claude Code passes over a folder in its settings that is not
-there; it leaves that when git knows worktrees in the missing folder (see `worktree`). When it cannot make the
+**The permission proposal** is for `.claude/settings.local.json` of the main checkout, because it names folders of this
+computer. `init` makes the folder of the worktrees and says so, because Claude Code passes over a folder in its settings that is
+not there; it leaves that when git knows worktrees in the missing folder (see `worktree`). When it cannot make the
 folder, it ends there (exit 2) and names the way out: another folder as `[wave] worktrees`, then `init` again. Every command
 the workflow tells an agent to type (4.5) is covered by the proposal.
 
+- `permissions` prints what is missing in the file, as it would stand there, and nothing else on standard output; `{}` when
+  nothing is. Notes go to standard error. A rule is there when it stands in its list letter by letter, the folder also when it is
+  written in another way.
+- `permissions --add` adds exactly that at the end of the lists, and makes the file, the folder `.claude` and a list that are not
+  there. Every other byte and the file's mode stay; it is replaced as a whole. What `machine protect` refuses is refused here too
+  (3.5), and a list that is none or holds something else than texts, with the line. Like `machine protect` it keeps the file out of
+  git, says when git tracks it, and leaves nothing behind when it fails. It counts from the next session on.
+- What the owner has decided otherwise stays and is not missing, but is named each time: a rule of the proposal in their `deny`,
+  one of `allow` in their `ask`, one of `ask` in their `allow`. `doctor` has a note that says how many there are.
+- `--unattended`, with both forms, also counts `setsid`, the `kill` of a job, `reds rerun` and, when the project has a device,
+  `device hold`: for an owner whose mode asks about each of them, and whose wave runs while nobody is there. All but the
+  `kill` run any command, so allowing them allows everything.
 - It allows git in the worktrees and reading with git in the main checkout, where it also lets checkers make and remove a
   throwaway copy in a folder of their own; `rm -rf` of one such folder; and cargo.
-- It keeps a question what the owner decides, and only that: `merge`, `release publish`, every form of `git push`, what of
+- It keeps a question what the owner decides, and only that: `merge`, `release publish`, `permissions --add`, every form of `git push`, what of
   cargo reaches the public, and `gh`. Claude Code asks about these in every permission mode, also in one that allows
   everything, and a question stops a wave until somebody comes. So nothing that agents do all day may stand there.
-- What no rule names is up to the permission mode the owner chose: throwing work away with git, for instance. `device hold`,
-  `reds rerun`, `setsid` and the `kill` of a job are listed apart, because all but the last run any command: for an owner
-  whose mode asks about each of them, and whose wave runs while nobody is there.
+- What no rule names is up to the permission mode the owner chose: throwing work away with git, for instance.
 - A `*` in a rule fits any text. Two things that would fit an allowed rule are therefore asked about by rules of their own: a
   push with one of the allowed words behind it, and `rm -rf` of a second path or one with `..`.
 - It guards against mistakes and is no sandbox: cargo runs code that the agents write.
@@ -456,7 +475,15 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
   line in `.git/info/exclude`. Of a file that somebody else has changed since only our own part goes. The script stays, and the
   project stays known to `machine::projects()`: alone they do nothing.
 - `unprotect` takes the project off the list and our own entry out of the file; from then on also a running session's commands
-  run free.
+  run free. An `env` that `protect` had to make goes too when nothing else has come into it; one that was there before stays, also
+  empty. Which it was, the file `claude-env-made` beside the script says; without the state folder an empty one stays.
+- `unprotect --all` does that for every project on the list, and for each known one whose settings still have our entry, such as
+  one that `unprotect` could not change. It takes the entries out first and then writes the list once. It goes on when one
+  refuses, when its folder is gone, and when the list of known projects cannot be read, and names each with its result. One that
+  refuses stays on the list, so that the next call finds it also when the state folder is gone by then.
+- The entry must be the path of a script and nothing else, because Claude Code starts the servers of a project with it as one
+  program. So nothing in it can catch that the script is gone: before the state folder is deleted, every project has to be
+  taken out. `unprotect --all` works without that folder too.
 
 **In the library**, for the viewer: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
 waiters without a lock and without starting a program; what cannot be read is None and never 0. Each `Share` of the use has the
@@ -583,8 +610,8 @@ name, the goal, the lanes with their areas, its item, what to read first (`AGENT
 need), the points of `factory/SPEC.md` that its item builds (4.3), which no agent ever changes, and these rules: a builder
 makes its own worktree with `wave-factory worktree add`, and keeps what an interrupted run left there, uncommitted work too;
 a scout, a checker and a second look change nothing (what a checker builds goes below `target/`); export
-`WAVE_FACTORY_AGENT=<label>` and directly behind it `WAVE_FACTORY_WAVE=<wave>` (the helpers too; `init` proposes the permission
-`export WAVE_FACTORY_AGENT=*`); whoever builds also exports `CARGO_BUILD_JOBS` and
+`WAVE_FACTORY_AGENT=<label>` and directly behind it `WAVE_FACTORY_WAVE=<wave>` (the helpers too; `wave-factory permissions`
+proposes the permission `export WAVE_FACTORY_AGENT=*`); whoever builds also exports `CARGO_BUILD_JOBS` and
 `CARGO_TARGET_DIR=<worktree>/target`; `nice -n 19` for every build and test; targeted tests only, never the gate (except
 part A for whoever writes on the branch that is the wave's result: the integrator, its fixers, and the one lane of a small
 wave); zero warnings; never skip or weaken a test; stay in your owned files, ask for the rest by a change request; never
@@ -604,7 +631,8 @@ of one's own, with a target folder beside it; commit on your branch, with the me
 git trailer, in merges too (builders, fixers and the integrator; the viewer's log of the changes reads it); the integrator merges
 each lane by its own command, whose message `Merge lane/<id>-<wave>` the viewer reads; report reds as rows; the report
 claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, programs, devices
-and waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).
+and waiting. A command to type stands in backticks; a test holds each of them against the permissions that
+`wave-factory permissions` shows (3.3).
 
 **The build rules of a wave are frozen.** All its agents get those of its base commit, also after a stop, because the owner can
 switch a rule in the checkout at any time and the later agents would work by other rules than the earlier ones. `plan` compares them

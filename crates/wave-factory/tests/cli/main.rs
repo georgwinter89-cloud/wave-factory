@@ -2,6 +2,7 @@
 
 mod config;
 mod device;
+mod doctor;
 mod gate;
 mod harness;
 mod init;
