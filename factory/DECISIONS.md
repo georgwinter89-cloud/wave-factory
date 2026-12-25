@@ -72,6 +72,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## Build rules keep their numbers (2026-12-24)
 - A rule keeps its number for ever. One that is taken back leaves a gap, and a new one gets the next free number at the end.
 - The rules are fixed for a wave that runs; a click holds from the next wave on.
+- That holds for a rule that was in force for a moment only, too: its number is not given to another one.
 
 ## Tests of projects without protection (2026-12-24)
 - Only protected projects record their tests. In the others the empty list says why, and a button leads to the setting.
