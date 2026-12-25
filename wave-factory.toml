@@ -23,7 +23,7 @@ paths = ["crates/wave-viewer/"]
 paths = ["plugin/", ".claude-plugin/"]
 
 [areas.docs]
-paths = ["docs/", "README.md", "CONTRIBUTING.md"]
+paths = ["docs/", "README.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md", ".github/"]
 
 # Quick, without tests; every lane runs it before its report. A warning is red.
 [[precheck]]
@@ -59,4 +59,10 @@ run = "node plugin/tests/wave-mock.mjs"
 name = "files"
 run = "node plugin/tests/files.mjs"
 
+[[gate.a]]
+name = "setup"
+run = "node plugin/tests/tools.mjs"
+
 [release]
+# Stops a release before anything is public when a file or an install line still names another version.
+build = "node plugin/tests/files.mjs"

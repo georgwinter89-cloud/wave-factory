@@ -44,6 +44,7 @@ They protect the owner's code, data and computer. Nobody but the owner can lift 
 | `cargo run -p wave-viewer -- --demo` | shows the invented wave at http://127.0.0.1:8790/ |
 | `node plugin/tests/wave-mock.mjs` | the workflow against fake agents |
 | `node plugin/tests/files.mjs` | versions, skills, templates and SPEC.md fit together |
+| `node plugin/tests/tools.mjs` | the setup's script against stand-ins for the tools |
 | `claude plugin validate --strict ./plugin` | the plugin's form; also for `.`, the marketplace |
 
 The tests need Node 20 or newer and git 2.38 or newer. All of them together take well under a minute.

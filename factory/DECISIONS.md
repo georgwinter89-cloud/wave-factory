@@ -7,7 +7,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## What Wave Factory is (2026-12-22)
 - A plugin for Claude Code, for Rust projects of any size, with waves in the sizes small, lean and full. Other AI tools are
   out.
-- Linux only. Wellenblick speaks English and German; everything else is English.
+- Linux only. The viewer speaks English and German; everything else is English.
 - Nothing of another project stands in it: the agents would only be confused by it.
 
 ## What is in and what is not (2026-12-22)
@@ -23,10 +23,10 @@ when a decision changes, replace its entry. Git keeps the old one.
   On the owner's computer the limit is 32 GB.
 - The owner chooses which projects are protected.
 
-## What Wellenblick shows and sets (2026-12-23)
+## What the viewer shows and sets (2026-12-23)
 - New to see: an agent's report, how full its context is, which agent made which change, every test by name, the project's
   documents. The pages look as the drafts in `factory/waves/002-drafts/`.
-- A settings page: limits, protected projects, the project's own values. Beside it Wellenblick writes only what its switches
+- A settings page: limits, protected projects, the project's own values. Beside it the viewer writes only what its switches
   change (below). The owner's yes for a merge and a release is no setting there either.
 
 ## What Claude Code asks the owner in a project (2026-12-24)
@@ -35,7 +35,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 - Known and accepted: in a permission mode that allows everything, agents can throw work away without a question.
 
 ## The form of the notes is enforced (2026-12-24)
-- Wellenblick shall show the project's documents clearly laid out. So a program holds their form, and not only an instruction:
+- The viewer shall show the project's documents clearly laid out. So a program holds their form, and not only an instruction:
   when a wave is planned, and in the gate.
 - One entry of another form does not take the layout from the others.
 
@@ -50,13 +50,13 @@ when a decision changes, replace its entry. Git keeps the old one.
 - A decision made during development always holds against the specification, and the specification is then brought in line.
 - The template `AGENTS.md`, and the one of this project, name the specification with this order.
 
-## Switches in Wellenblick (2026-12-24)
+## Switches in the viewer (2026-12-24)
 - Five pages, as the draft in `factory/waves/003-drafts/`: points of the specification fixed or open, open points for the next
   wave or later, what the owner tried works or does not, build rules proposed or in force, lanes of a planned wave in or out.
 - Only the owner switches. A click is their yes to exactly that change, so the desk commits it without another question.
 - There is no switch for starting a wave, a merge, a push or a release.
 
-## Tests and changes in Wellenblick (2026-12-24)
+## Tests and changes in the viewer (2026-12-24)
 - The lists of tests and of changed files can be sorted in another way.
 - Going to a test in the list shows the file it is in.
 - A changed file that is a picture is shown as a picture.
@@ -79,12 +79,12 @@ when a decision changes, replace its entry. Git keeps the old one.
 
 ## Answers to what waited (2026-12-24)
 - Builds of protected projects get no swap, and their commands run in bash: that is fine.
-- Other users who are logged in on the same computer may read Wellenblick's page while it runs, but save nothing: it stays so.
+- Other users who are logged in on the same computer may read the viewer's page while it runs, but save nothing: it stays so.
 - Wave Factory gets a specification of its own by a walk through it, but later.
 
 ## The live view's name (2026-12-24)
-- Wellenblick is called Wave Factory Viewer now, and its command is `wave-viewer`. The old command is gone. Past waves and
-  decisions keep the old name.
+- The live view is called Wave Factory Viewer, and its command is `wave-viewer`. It was called Wellenblick before; the files of past
+  waves keep that name.
 
 ## Setting up installs what is missing (2026-12-25)
 - When Wave Factory is set up, everything it needs is downloaded and installed right there, after the user's yes.
@@ -92,3 +92,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## The wave before the first release (2026-12-25)
 - What the three reviews found is built in, in a full wave; it shall be the last one before the first release.
 - Making the repository public and the release itself still need the owner's yes, given then.
+
+## This repository's own checks (2026-12-25)
+- The gate runs the test of the setup's script, too.
+- A release stops when a file or an install line still names another version. The version itself is raised by hand, in one commit.

@@ -17,21 +17,11 @@ These five groups have a meaning, and the owner can switch their points in the v
 
 ## For the next wave
 
-- The permission proposal of `init` was never tried in a session, since 2026-12-22; which questions remain is not known.
-- In a replay the card of the locks says free or held, worked out from the gate's and the devices' runs, while their panel says
-  that nobody wrote the locks down: they seem to contradict each other, since 2026-12-25.
-- `running` in a test record can still name a test that has passed, when the hidden line of the next one holds `test ` once more
-  (crates/wave-factory/src/testlog/), since 2026-12-25; look whether the joining of wave 004 covers it.
-- `function name () { ... }` with a space before the brackets hides the program inside from the board
-  (crates/wave-viewer/src/bash.rs), since 2026-12-25; look whether the joining of wave 004 covers it.
-- The test bench adds up what a test only prints: a line with 4294967295 passed tests, made up by a test of the reader, spoils
-  the sum on the card and in the list of what happens, since 2026-12-25.
-- The head of the viewer's page needs a second line at a width of about 1600 once a wave is loaded, since 2026-12-25.
-
 ## Later
 
-- `wave-factory release` raises the version in `Cargo.toml` alone; the one of the plugin is raised by hand.
-- Making the repository public, and the first release 0.1.0: after wave 005, with the owner's yes.
+- `wave-factory release` could raise the version in `--tag v<version>` of named texts as well; until then this repository's version is
+  raised by hand.
+- Making the repository public, and the first release 0.1.0: with the owner's yes, which is not given yet.
 - A specification of Wave Factory itself, by a walk through it: the owner wants it later, 2026-12-24.
 - No release has gone to the real GitHub yet, only to a local remote with a stand-in for `gh`, since 2026-12-22.
 - factory/UPKEEP.md is not fixed for a wave as the build rules are: a change reaches the later checkers only, since 2026-12-25.
@@ -45,20 +35,25 @@ These five groups have a meaning, and the owner can switch their points in the v
 - Parts that no test holds, named by the second looks of wave 004: nested quotes in crates/wave-viewer/src/quotes.rs, `told` in
   live.rs, `hallChanged` in web/live.js, `is_ours_alone` in crates/wave-factory/src/machine/projects.rs, a first line with shared
   dashes in secrets/keys.rs.
+- `cargo update` finds withdrawn packages, but nothing here looks for them; `cargo install --locked` then warns every user.
+- The board has no gestures for fingers: a tap works, moving and zooming do not. On a phone the hint in the panel speaks of the mouse
+  wheel and Esc, and held sideways the head and the replay bar take half of the height, since 2026-12-25.
+- One place should say which background run a wait is for. Three readers work it out: crates/wave-viewer/src/transcript.rs,
+  testlog/bench.rs and web/state.js.
+- A test record does not say which command started it, so runs of one agent at the same time count for the one in the foreground.
+- `doctor` could say when a project's settings name a script that is gone, and lead to `machine unprotect --all`.
+- After a release, a lock file of a workspace that only depends on a raised package keeps the old version; docs/config.md says so.
+- Nothing in the repository takes the pictures of docs/images/ from the demo; each change of the page makes them old.
+- The plugin has no icon; `claude plugin validate` names it for a listing in the plugin directory.
+- The tests of the queue and the slots name the GNU target, so two of them are red when the tests themselves are built for musl.
 
 ## Waiting for the owner
 
 ## To try by hand
 
-- [works 2026-12-25] The walk through a finished program, in a project that has no specification yet: does it ask the right things, and not
-  too much?
-  How: `/wave-factory:spec` in a session of that project
-- [works 2026-12-25] A program that the project uses has a card on the board, with its wires and the mark "new". Is it the right one, and is
-  nothing there that is no program of the project?
-  How: start the viewer anew for a project whose wave uses such a program, then click the card
-- [works 2026-12-25] The desk and the locks: does a click tell what the desk did last, and who holds which lock?
-  How: the parts "Desk" and "Locks" at the top of the board
-- [works 2026-12-25] Take a build rule back and put it in force again: does it keep its number and its place?
-  How: a bank under "Knowledge", then "Build rules"
+- [new] The setup in a small project, in a new session: does it ask once, install what is missing, and lead to the first plan?
+  How: `/wave-factory:setup`
+- [new] The permissions with one line: does a wave run through afterwards without a question, but for merging and pushing?
+  How: `! wave-factory permissions --add` in the chat, then a new session and a small wave
 
 ## Proposed build rules
