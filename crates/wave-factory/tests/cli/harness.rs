@@ -260,6 +260,15 @@ impl World {
         self.script(&self.dir.path().join("bin").join(name), script);
     }
 
+    /// A cargo that does everything but bring a lock file to a new version.
+    pub fn cargo_that_cannot_update(&self, why: &str) {
+        let real = std::env::var("CARGO").unwrap();
+        let script = format!(
+            "[ \"$1\" = update ] && echo 'error: {why}' >&2 && exit 101\nexec '{real}' \"$@\""
+        );
+        self.fake("cargo", &script);
+    }
+
     /// Makes the script a hook of the project's repository.
     pub fn hook(&self, name: &str, script: &str) {
         self.script(&self.root.join(".git/hooks").join(name), script);

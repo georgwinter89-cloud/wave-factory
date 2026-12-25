@@ -27,7 +27,8 @@ node plugin/tests/files.mjs              # versions, skills and templates fit to
 claude plugin validate --strict .        # if you changed the plugin; also for ./plugin
 ```
 
-Before a release, raise the version in `Cargo.toml` and in `plugin/.claude-plugin/plugin.json` by one commit, together with
-the section in `CHANGELOG.md`: `wave-factory release` would set the first alone, and `files.mjs` is red while they differ.
+Before a release, commit its section in `CHANGELOG.md` and leave the version alone: `wave-factory release` raises it in
+`Cargo.toml` and in `plugin/.claude-plugin/plugin.json` by one commit. `more_version_files` in `wave-factory.toml` names the
+second file, and `files.mjs` is red while the two differ.
 
 By contributing you agree that your work is licensed like the project, under MIT or Apache 2.0.

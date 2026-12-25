@@ -33,5 +33,5 @@ One file per wave, `<wave>.json`, written by the desk with `/wave-factory:plan` 
 - `spec`: the points of `factory/SPEC.md` that the lane builds; may be missing. Its agents get their texts. No wave starts that
   would build a point that is `open`: the owner decides it first.
 - `"off": true` in a lane takes it out of the wave, and its text stays here. The lanes that come after it must be off, too. The
-  owner can switch this and the size in Wellenblick.
+  owner can switch this and the size in Wave Factory Viewer.
 - A small wave has exactly one lane.

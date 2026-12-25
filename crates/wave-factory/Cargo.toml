@@ -3,6 +3,7 @@ name = "wave-factory"
 description = "The desk's tool for building a Rust project with waves of parallel AI agents"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

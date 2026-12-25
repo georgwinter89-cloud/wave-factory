@@ -20,7 +20,7 @@ path, a flag or a format changes this file in the same commit.
 6. The factory never widens permissions on its own. `permissions` shows the settings it needs, and only the owner's own command,
    `permissions --add`, writes them (3.3). The one line that `machine protect` writes into Claude Code's settings after the
    owner's yes (3.5) allows nothing: it sends the project's commands through a memory limit.
-7. Linux only, and it says so (locks are read from /proc). Claude Code only, and it says so.
+7. Linux only, and it says so, also when somebody builds it elsewhere (locks are read from /proc). Claude Code only, and it says so.
 
 ## 2. Repository
 
@@ -46,7 +46,8 @@ crates/wave-factory/                the program `wave-factory` (section 3) and i
                                     lines in which libtest sums up, and what all projects on the computer share (3.5)
 crates/wave-factory/templates/      what `init` puts into a project (section 6), embedded by build.rs through files.txt
 crates/wave-viewer/                 the program `wave-viewer` (section 7); its tests also run both programs together and hold
-                                    every command that a text names against the programs' help
+                                    every command that a text names against the programs' help,
+                                    also for what it leaves out
 wave-factory.toml AGENTS.md CLAUDE.md factory/   this repository is built with Wave Factory itself
 docs/                               guide.md (the whole method), config.md, formats.md (the form of every answer, record and
                                     text), viewer.md, images
@@ -54,7 +55,7 @@ README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-A
 .github/ISSUE_TEMPLATE/ .github/PULL_REQUEST_TEMPLATE.md   the forms on GitHub
 ```
 
-One Cargo workspace, edition 2024, version 0.1.0, license "MIT OR Apache-2.0", repository
+One Cargo workspace, edition 2024, Rust 1.91 or newer, version 0.1.0, license "MIT OR Apache-2.0", repository
 https://github.com/georgwinter89-cloud/wave-factory. Both programs install with
 `cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v<version> wave-factory wave-viewer`: the tag
 of the plugin's version, so that a plugin never runs with programs it does not know.
@@ -119,7 +120,8 @@ note = "renders the models"
 command = "blender"               # as it is called, by the last part of its path; missing = like `name`, in capitals or not
 
 [release]
-version_file = "Cargo.toml"       # [workspace.package] or [package] version
+version_file = "Cargo.toml"       # .toml: version of [workspace.package] or [package]; .json: "version" at its top level
+more_version_files = []           # others with the same version, in the same two forms
 notes = "CHANGELOG.md"            # the section "## <version>" becomes the release's text
 artifacts = []                    # globs, made by `build`
 build = ""
@@ -337,17 +339,22 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 
 - Both commands ask: main clean and gate-green (whatever wave the record names; here a commit with the same files counts
   too, because a merge commit itself is never gated); the version newer than the last tag `v...`; a text in the notes
-  under a line `## <version>`, which a date may follow; version file and notes tracked by git and no links; one address that git pushes to, of the form
+  under a line `## <version>`, which a date may follow; version files and notes tracked by git and no links; the same version in all
+  version files, but for those that have the new one already; one address that git pushes to, of the form
   host/owner/name; the secret scan clean over the tracked files and every commit since the last tag; the artifacts
   built.
-- `publish` then sets the version (also in a tracked `Cargo.lock`), builds, commits, tags `v<version>`, pushes main and the
-  tag together (`--atomic`, to main's remote or `origin`), and runs `gh release create` for the repository it pushed to. A
-  version file that has the version already needs no commit.
+- The version files are `version_file` and `more_version_files`: TOML manifests, and JSON files whose top-level `version` is a
+  text. Only the bytes of the version change in them. `dry` names each one it would set.
+- `publish` then sets the version in all of them, and in the tracked `Cargo.lock` of each workspace that a raised `Cargo.toml`
+  belongs to (cargo says which), builds, commits, tags `v<version>`, pushes main and the tag together (`--atomic`, to main's
+  remote or `origin`), and runs `gh release create` for the repository it pushed to. When every version file has the version
+  already, there is no commit.
 - Only what was checked goes out: a commit, or a change to the version files, that comes while it runs is refused, and so is
   a commit that does not hold the new version.
 - The push is rehearsed first (`--dry-run`), so that a missing connection or right, or a hook's no, ends it with nothing sent.
 - What fails before the push is through is taken back: the run's own tag, commit and versions, never somebody else's
-  change, which is named and stays. After the push nothing is taken back, and the command that is left to run is shown.
+  change, which is named and stays. A file that cannot be put back keeps none of the others from it, and is named with the
+  command that restores it. After the push nothing is taken back, and the command that is left to run is shown.
 - When the push itself breaks off without the remote's no, and the remote does not show the tag, nobody knows whether the
   version is out or will be: commit and tag stay, and the commands for both cases are shown.
 

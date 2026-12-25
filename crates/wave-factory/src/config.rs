@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+mod release;
+
+pub use release::ReleaseKeys;
+
 pub const FILE: &str = "wave-factory.toml";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,30 +170,6 @@ fn called(word: &str) -> Option<&str> {
     Path::new(word).file_name()?.to_str()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, default)]
-pub struct ReleaseKeys {
-    pub version_file: String,
-    pub notes: String,
-    pub artifacts: Vec<String>,
-    pub build: String,
-    pub forbid: Vec<String>,
-    pub allow: Vec<String>,
-}
-
-impl Default for ReleaseKeys {
-    fn default() -> ReleaseKeys {
-        ReleaseKeys {
-            version_file: "Cargo.toml".into(),
-            notes: "CHANGELOG.md".into(),
-            artifacts: Vec::new(),
-            build: String::new(),
-            forbid: Vec::new(),
-            allow: Vec::new(),
-        }
-    }
-}
-
 /// The two parts of the gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -242,15 +222,7 @@ impl Config {
         }
         config.check()?;
         if let Some(release) = &mut config.release {
-            // `release` writes the one and publishes the other: both have to be the project's own. Kept in the form in
-            // which git names them, because they are compared with git's names.
-            for (key, path) in [
-                ("version_file", &mut release.version_file),
-                ("notes", &mut release.notes),
-            ] {
-                let plain = inside(path).map_err(|e| format!("[release] {key}: {e}"))?;
-                *path = plain.display().to_string();
-            }
+            release.make_plain()?;
         }
         Ok(config)
     }

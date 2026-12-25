@@ -27,7 +27,8 @@ fn worktrees_inside_the_project_are_refused() {
 #[test]
 fn the_config_is_printed_with_defaults_and_absolute_paths() {
     let w = World::new(&format!(
-        "{PLAIN}[[program]]\nname = \"blender\"\n[release]\nartifacts = [\"dist/*.gz\"]\n"
+        "{PLAIN}[[program]]\nname = \"blender\"\n[release]\nartifacts = [\"dist/*.gz\"]\n\
+         more_version_files = [\"plugin/plugin.json\"]\n"
     ));
     let ran = w.run(&["config", "--json"]).expect(0, &[]);
     let c: Value = serde_json::from_str(&ran.out).unwrap();
@@ -50,6 +51,8 @@ fn the_config_is_printed_with_defaults_and_absolute_paths() {
         json!([{ "name": "blender", "note": "", "command": null }])
     );
     assert_eq!(c["release"]["version_file"], below("Cargo.toml"));
+    let more = &c["release"]["more_version_files"];
+    assert_eq!(more, &json!([below("plugin/plugin.json")]));
     assert_eq!(c["release"]["artifacts"][0], below("dist/*.gz"));
 }
 

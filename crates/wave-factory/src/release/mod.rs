@@ -3,11 +3,13 @@
 mod checks;
 mod glob;
 mod history;
+mod lock_files;
 mod publish;
 mod remote;
 mod scan;
 mod undo;
 mod version;
+mod version_file;
 
 pub use publish::publish;
 pub use scan::{listed, uncommitted as uncommitted_secrets};
@@ -44,17 +46,21 @@ pub fn dry(p: &Project, version: &str) -> Res<u8> {
         "version {} would be published like this:",
         plan.version
     ));
-    if plan.version_file.is(&plan.version) {
-        out::plain(format!(
-            "  {} has this version already: no commit",
-            plan.version_file.shown()
-        ));
-    } else {
-        out::plain(format!(
-            "  set the version in {} and commit it",
-            plan.version_file.shown()
-        ));
+    for file in &plan.version_files {
+        out::plain(if file.is(&plan.version) {
+            format!("  {} has this version already", file.shown())
+        } else {
+            format!("  set the version in {}", file.shown())
+        });
     }
+    for name in &plan.lock_files {
+        out::plain(format!("  set the version in {name}"));
+    }
+    out::plain(if plan.to_set().next().is_some() {
+        "  commit that"
+    } else {
+        "  no commit, because there is nothing to set"
+    });
     out::plain(format!("  tag {}", plan.tag()));
     out::plain(format!(
         "  push {} and the tag to {}, {}",

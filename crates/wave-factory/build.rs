@@ -1,11 +1,17 @@
 //! Embeds what `wave-factory init` writes: `templates/files.txt` lists `<template file> -> <path in the project>`,
-//! and include_str! alone cannot follow a list.
+//! and include_str! alone cannot follow a list. Before that it says where the programs do not run: this library is built
+//! before both of them, and its own errors would only name what the system lacks.
 
 use std::fmt::Write;
 use std::path::{Component, Path};
 use std::{env, fs};
 
 fn main() {
+    // The system it is built for, which need not be the one it is built on.
+    if env::var("CARGO_CFG_TARGET_OS").expect("set by cargo") != "linux" {
+        println!("cargo::error=Wave Factory runs on Linux only");
+        return;
+    }
     println!("cargo:rerun-if-changed=templates");
     let templates =
         Path::new(&env::var("CARGO_MANIFEST_DIR").expect("set by cargo")).join("templates");

@@ -1,3 +1,5 @@
+mod version_files;
+
 use crate::harness::World;
 use std::path::PathBuf;
 
@@ -252,7 +254,7 @@ fn a_red_build_after_the_version_was_set_is_taken_back() {
 #[test]
 fn a_lock_file_that_cannot_follow_is_taken_back() {
     let s = Site::new("[release]\n");
-    s.w.fake("cargo", "echo 'error: no matching package' >&2; exit 101");
+    s.w.cargo_that_cannot_update("no matching package");
     let before = s.state();
     s.publish("0.2.0")
         .expect(1, &["no matching package", "nothing was published"]);

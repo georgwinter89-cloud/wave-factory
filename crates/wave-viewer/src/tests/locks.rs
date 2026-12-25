@@ -1,18 +1,23 @@
 use super::rules;
 use crate::locks::{Hold, read};
 use std::fs::File;
+use std::path::Path;
+use std::time::{Duration, Instant};
 
 #[test]
 fn a_lock_is_held_only_while_the_kernel_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("gate.lock");
-    let text = "pid=4711\nwho=gate a of 002-search\nsince=1772445600\n";
-    std::fs::write(&path, text).unwrap();
-    std::fs::write(
-        dir.path().join("device-pi.lock"),
-        "pid=1\nwho=build PA\nsince=5\n",
-    )
-    .unwrap();
+    // Signed by the process that has the lock, as a real one is: the kernel's table alone can miss a line while other
+    // locks on the computer end, and then the one who signed is asked.
+    let sign = |path: &Path, rest: &str| {
+        std::fs::write(path, format!("pid={}\n{rest}", std::process::id())).unwrap();
+    };
+    sign(&path, "who=gate a of 002-search\nsince=1772445600\n");
+    sign(
+        &dir.path().join("device-pi.lock"),
+        "who=build PA\nsince=5\n",
+    );
     let now = || {
         read(&rules().red, dir.path(), &["pi".into(), "tablet".into()])
             .into_iter()
@@ -71,7 +76,14 @@ fn a_time_that_is_none_is_left_out() {
         std::fs::write(&path, text).unwrap();
         let gate = File::open(&path).unwrap();
         gate.lock().unwrap();
-        let lock = read(&rules().red, dir.path(), &[]).remove(0);
+        // Nobody has signed these in a way that can be asked for, and the kernel's table can miss a line for a moment.
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let lock = loop {
+            let lock = read(&rules().red, dir.path(), &[]).remove(0);
+            if lock.state == Hold::Held || Instant::now() > deadline {
+                break lock;
+            }
+        };
         assert_eq!((lock.state, lock.since), (Hold::Held, None), "{text}");
         gate.unlock().unwrap();
     }
