@@ -5,7 +5,7 @@ use crate::fail::{Fail, Res, broken};
 use crate::project::Project;
 use crate::{
     device, doctor, gate, init, machine, merge, out, permissions, precheck, reds, release, resume,
-    shapes, wavefile, worktree,
+    shapes, talk, wavefile, worktree,
 };
 use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 use std::ffi::OsString;
@@ -98,6 +98,8 @@ enum Commands {
         #[arg(long)]
         owner_said: String,
     },
+    /// The messages of a wave that runs: lanes ask each other and the desk
+    Talk(talk::Talk),
     /// Shared test devices, one user at a time
     #[command(subcommand)]
     Device(DeviceCommands),
@@ -322,6 +324,7 @@ fn run(command: Commands) -> Res<u8> {
         }
         Commands::Notes => shapes::command(&Project::here()?),
         Commands::Merge { wave, owner_said } => merge::merge(&Project::here()?, &wave, &owner_said),
+        Commands::Talk(talk) => talk::run(talk),
         Commands::Device(command) => {
             let p = Project::here()?;
             match command {

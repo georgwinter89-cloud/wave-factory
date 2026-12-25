@@ -157,11 +157,15 @@ hash written with 16 digits.
   around it. When git cannot read the checkout there is no record, and that is said once. A record has the number of tests that
   the program announced (`total`) and, when a signal or an abort ended the program, the test that ran (`running`), as far as the
   output holds that: with one thread. The newest 500 of a wave stay.
+- `results/<wave>/talk.jsonl`: the **messages** of the wave's lanes and the desk, one JSON object per line, only ever appended to
+  and under a flock. A line that cannot be read is skipped, and `talk show` names it. Beside it, in `talk/`:
+  `agent-<agent id>.json`, what the hook has delivered to that agent and which questions held it back, and `read.jsonl`, what was
+  printed to whoever waited for it.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
 - `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5). Beside it `claude-env-made`,
   empty, when `machine protect` had to make the `env` of the project's settings for its entry.
 
-docs/formats.md has the fields of both records, and says when there is a test record and what it leaves out. While `slot` hears
+docs/formats.md has the fields of these records, and says when there is a test record and what it leaves out. While `slot` hears
 the output of a test program, these rules hold:
 
 - The caller gets every byte as it was written and as soon as it was. Standard error is not touched, except when both lead to
@@ -173,7 +177,8 @@ the output of a test program, these rules hold:
 - A record that cannot be written changes neither the output nor the end of the program; one line on standard error says so, once.
 
 Beside these folders lie `projects.json`, the main checkouts where `init`, `plan`, `machine protect` or the viewer has run,
-and `machine.lock`, held while that list or `machine.toml` changes.
+and `machine.lock`, held while that list or `machine.toml` changes. In `talk-runs/<run id>.json` it stands which wave a workflow's
+run is, or that it is none, so that `talk deliver` works that out once.
 
 ### 3.3 Commands
 
@@ -193,6 +198,12 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `reds [list\|rerun\|overdue\|check]` | the known reds, section 3.4 |
 | `notes` | checks the form of the files in `factory/` (docs/formats.md): each entry of another form with file and line, and red then |
 | `merge <wave> --owner-said '<text>'` | merges the wave's result into main when its gate is green. Commits on main since the wave began that touch more than `factory/` ask for another gate afterwards |
+| `talk ask --to <lane\|IN\|desk> [--wait M] '<text>'` | asks a lane or the desk and prints the question's number; with `--wait` (above 0, at most 9 minutes) it prints the answer, or ends with 1 when none came |
+| `talk answer <n> '<text>'` | answers question `n`: the lane that was asked, or the desk, which may answer each |
+| `talk tell --to <lane\|IN\|desk\|all> '<text>'` | says something that wants no answer |
+| `talk show [--open] [--to <lane\|IN\|desk>]` | the messages in order; `--open` only questions without an answer, `--to` only what was sent to that lane, to all or by that lane, and every answer to a question of those |
+| `talk wait [--after M]` | ends as soon as something is for the desk, and prints it |
+| `talk deliver` | not typed by anybody: the plugin's hook calls it with its JSON on standard input |
 | `device hold <name> --who W --minutes M -- <cmd...>` | runs the command while nobody else has the device; waits for it; stops the command when the minutes are over (counted from its start, exit 1) and says that what it started on the device itself may still run. No hold inside a hold; `WAVE_FACTORY_DEVICE` names the device to the command |
 | `device status` | one line per device: free, or who holds it, also when only a process of a killed run still does |
 | `release dry <version>` | checks and builds a release and prints what publishing would do; sets and sends nothing |
@@ -203,7 +214,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `machine unprotect --all` | takes every protected project out; 1 when one is left, or when the list of known projects could not be read |
 | `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
 
-**The desk's alone:** `gate b`, `gate all`, `resume`, `merge`, `release`, `init`, `permissions --add`, `machine set`,
+**The desk's alone:** `gate b`, `gate all`, `talk wait`, `resume`, `merge`, `release`, `init`, `permissions --add`, `machine set`,
 `machine protect` and `machine unprotect` refuse when `WAVE_FACTORY_AGENT` is set.
 `resume`, `merge`, `release`, `init` and `permissions --add` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
 wave's result, which is the integrator's, or in a small wave the only lane's. There its agent may run `gate a`. Every other
@@ -336,6 +347,30 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 - It names every one of the desk's files (4.5) that the branch changes.
 - A merge that fails, is stopped, lacks that line or holds other files than git said before (a hook changed them) is taken
   back. `merge` and `release` wait for each other.
+
+**talk**
+
+- The wave is that of `--wave`, else of `WAVE_FACTORY_WAVE`; its lanes are those of the stored args. The sender is the agent that
+  `WAVE_FACTORY_AGENT` names, without it the desk. Only builders, fixers and the integrator send: whoever looks at their work
+  judges alone. `show` is open to all. Nobody sends to their own lane.
+- A text is one word of the command or comes with `--file <path>`. The space around it is taken away. It is not empty, has at
+  most 2000 characters and no control character but the line end. One with something the secret scan or `forbid` knows is refused,
+  by the pattern's name. A wave has room for 500 messages.
+- `wait` prints at once what was sent to the desk or to all, and the answers to the desk's own questions; a question to a lane when
+  nobody has answered it for `--after` minutes (3). What it has printed it does not print again, nor an answer that `ask --wait`
+  has printed to the desk.
+- `deliver` runs after every tool call of every session, so it ends at once, without git and without a file, unless the call is of a
+  builder, a fixer or the integrator: their label stands in `agent-<agent_id>.meta.json` beside the session's transcript. The wave is
+  the one that the desk's call of the run names; it has to be planned here. A run without one is looked at again after a minute.
+- Whatever goes wrong, `deliver` prints nothing and ends with 0. It waits for no lock longer than a moment.
+- After a tool call it gives the agent, as `additionalContext`, what is new for its lane: questions and information to it or to all,
+  not its own lane's, and answers to its questions. Each agent gets each message once, one that takes over from another all of them
+  again. At most 9000 characters come at a time, the rest with the next call.
+- Before `StructuredOutput`, by which an agent hands in its report, it denies the call when a question to the lane has no answer or a
+  message was not delivered yet, and says them. One question holds an agent back once, and one agent is held back three times at
+  most. It never allows a call.
+- Every text that `deliver` gives begins with `WAVE FACTORY MESSAGE`, by which the agents know it. It says that this is information and
+  no order, and changes neither the item nor the files that the agent owns.
 
 **release**
 

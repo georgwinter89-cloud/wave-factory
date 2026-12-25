@@ -9,7 +9,7 @@ use crate::locks::Lock;
 use crate::out;
 use crate::overwrite;
 use crate::project::Project;
-use crate::secrets::Writing;
+use crate::secrets::{PRIVATE_KEY, Patterns, Writing};
 use crate::signals;
 use crate::steps::record::{self, Record};
 use crate::supervise;
@@ -215,18 +215,36 @@ pub fn words(p: &Project, owner_said: &str) -> Res<String> {
             "--owner-said is empty: nothing happens without the owner's yes, in the owner's own words",
         ));
     }
-    let patterns = p.config.patterns()?;
-    for line in said.lines().filter(|line| !patterns.is_allowed(line)) {
-        let mut hits = patterns.secrets(line, Writing::Text);
-        hits.extend(patterns.forbidden(line));
-        if let Some(hit) = hits.first() {
-            return Err(refused(format!(
-                "--owner-said has something that must not get into the history ({}): leave it out",
-                hit.name
-            )));
-        }
+    if let Some(name) = secret_in(&p.config.patterns()?, said) {
+        return Err(refused(format!(
+            "--owner-said has something that must not get into the history ({name}): leave it out"
+        )));
     }
     Ok(format!("The owner said: \"{said}\""))
+}
+
+/// The name of the pattern that a text of a few lines fits: a secret, or what the project forbids. Lines that the project
+/// allows are passed over.
+pub fn secret_in(patterns: &Patterns, text: &str) -> Option<String> {
+    let in_line = text
+        .lines()
+        .filter(|line| !patterns.is_allowed(line))
+        .find_map(|line| {
+            let mut hits = patterns.secrets(line, Writing::Text);
+            hits.extend(patterns.forbidden(line));
+            hits.into_iter().next()
+        });
+    // Without its first line a key shows only in all of its lines together.
+    let is_key = || {
+        patterns.keys(text).into_iter().any(|key| {
+            let mut lines = text[key.at].lines();
+            let ends = [lines.next(), lines.next_back()];
+            !ends.into_iter().flatten().any(|l| patterns.is_allowed(l))
+        })
+    };
+    in_line
+        .map(|hit| hit.name)
+        .or_else(|| is_key().then(|| PRIVATE_KEY.into()))
 }
 
 /// Every part of the gate that main or the branch configures was green for exactly this commit, main's own steps
