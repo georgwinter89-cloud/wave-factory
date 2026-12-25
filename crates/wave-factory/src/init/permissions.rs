@@ -1,4 +1,5 @@
-//! The settings the factory needs in Claude Code. They are only shown: widening what agents may do is the owner's.
+//! The settings the factory needs in Claude Code: the proposal. Widening what agents may do is the owner's: they are changed
+//! by the owner's own command, `wave-factory permissions --add`, and by nothing else.
 //!
 //! How Claude Code reads a rule: `Bash(x:*)` fits `x` alone or followed by a space, and `*` elsewhere fits any text, spaces
 //! included; `\*` is a star. It takes a line apart at `&&`, `;` and `&` and holds every part against the rules; `ask`
@@ -8,14 +9,15 @@
 //!
 //! It guards against mistakes. It is no sandbox: cargo runs what the agents write.
 
-use crate::out;
+mod missing;
+
 use crate::project::Project;
 use crate::shell;
-use serde_json::json;
+pub use missing::{command, note};
 use std::path::Path;
 
 /// What every agent and the desk do all day.
-const ALLOW: [&str; 22] = [
+const ALLOW: [&str; 23] = [
     "wave-factory doctor:*",
     "wave-factory config:*",
     "wave-factory plan:*",
@@ -29,6 +31,8 @@ const ALLOW: [&str; 22] = [
     "wave-factory device status:*",
     // Without a star: `set`, `protect` and `unprotect` stay a question.
     "wave-factory machine",
+    // It only shows; what adds is in `ASK`.
+    "wave-factory permissions",
     "cd:*",
     "export WAVE_FACTORY_AGENT=*",
     // Without a folder git only reads: what an agent commits where it stands could be main.
@@ -76,9 +80,11 @@ const GIT_IN_ROOT: [&str; 7] = [
 
 /// What stays a question each time, even where everything else is allowed: what the owner decides. Such a question stops
 /// a wave until somebody comes, so nothing an agent does all day may stand here.
-const ASK: [&str; 5] = [
+const ASK: [&str; 7] = [
     "wave-factory merge:*",
     "wave-factory release publish:*",
+    "wave-factory permissions --add:*",
+    "wave-factory permissions --unattended --add:*",
     "gh:*",
     "git push:*",
     // Every process of the user: for the day `kill` is allowed.
@@ -99,7 +105,8 @@ const CARGO_ASKED: [&str; 6] = [
 /// More than the one folder of an agent, behind `<worktrees>/tmp.`: a second path, and the way out.
 const REMOVAL_ASKED: [&str; 2] = ["* *", "*..*"];
 
-/// What an agent also needs now and then: a job longer than ten minutes, its end, a red looked at alone.
+/// What an agent also needs now and then: a job longer than ten minutes, its end, a red looked at alone. All but the end run
+/// any command, so they are in the proposal only when the owner asks for them.
 const UNATTENDED: [&str; 3] = ["setsid:*", "kill -- -*", "wave-factory reds rerun:*"];
 /// The same for a project that has test devices.
 const DEVICES: &str = "wave-factory device hold:*";
@@ -117,6 +124,32 @@ fn begun(folder: &Path) -> String {
 /// git in the desk's checkout.
 fn in_root(p: &Project) -> String {
     format!("git -C {}", shell::quote(&p.root.display().to_string()))
+}
+
+/// What shall stand in the lists of `permissions`.
+struct Proposal {
+    allow: Vec<String>,
+    ask: Vec<String>,
+    /// Where agents may write beside the project.
+    folder: String,
+}
+
+impl Proposal {
+    /// With `unattended` a wave asks nothing, also when the owner's permission mode asks about each command without a rule.
+    fn of(p: &Project, unattended: bool) -> Proposal {
+        let mut allow = allow(p);
+        if unattended {
+            allow.extend(UNATTENDED.map(rule));
+            if !p.config.device.is_empty() {
+                allow.push(rule(DEVICES));
+            }
+        }
+        Proposal {
+            allow,
+            ask: ask(p),
+            folder: p.worktrees().display().to_string(),
+        }
+    }
 }
 
 fn allow(p: &Project) -> Vec<String> {
@@ -156,31 +189,4 @@ fn ask(p: &Project) -> Vec<String> {
     add(format!("{} ", in_root(p)), &["push:*"]);
     add(format!("rm -rf {worktrees}/tmp."), &REMOVAL_ASKED);
     all
-}
-
-pub fn print(p: &Project) {
-    out::say(
-        "for .claude/settings.local.json in this project, if you want it: with this the agents work without asking at \
-         every command. It names folders of this computer, so it is not committed. Nothing is changed for you; read it \
-         and add it by hand, then start a new session. Know what you allow: cargo, the precheck and the gate run code of \
-         the project, which the agents write. What stands in `ask` is asked about each time, whatever permission mode you \
-         choose; what stands nowhere is up to that mode",
-    );
-    let proposal = json!({
-        "permissions": {
-            "allow": allow(p),
-            "ask": ask(p),
-            "additionalDirectories": [p.worktrees()],
-        }
-    });
-    out::plain(serde_json::to_string_pretty(&proposal).expect("plain data"));
-    let mut more = UNATTENDED.map(rule).to_vec();
-    if !p.config.device.is_empty() {
-        more.push(rule(DEVICES));
-    }
-    out::say(format!(
-        "only when your permission mode asks about every command that no rule names, and a wave shall run while nobody \
-         is there to answer, add to `allow`: {}. All of them but the kill run any command, so allowing them allows everything, `git push` too",
-        more.join(", ")
-    ));
 }

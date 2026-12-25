@@ -1,7 +1,8 @@
-//! The one entry in a project's `.claude/settings.local.json` that sends Claude Code's commands through `shell`, and the
-//! script it names. The file is the owner's: only the entry changes, and every other byte stays.
+//! A project's `.claude/settings.local.json`: the one entry that sends Claude Code's commands through `shell`, with the script
+//! it names, and the way in for whoever else changes the file. It is the owner's: only what is ours changes, and every other
+//! byte stays.
 
-mod edit;
+pub mod edit;
 mod undo;
 
 use super::owner::{Owner, PROJECT};
@@ -20,6 +21,10 @@ pub const KEY: &str = "CLAUDE_CODE_SHELL_PREFIX";
 pub const SETTINGS: &str = ".claude/settings.local.json";
 /// The script's name in the project's state folder.
 const SCRIPT: &str = "claude-shell";
+/// Beside the script: there is no `env` in the settings but the one that our entry needed.
+const MADE_ENV: &str = "claude-env-made";
+/// What stands for a file that is not there.
+const EMPTY: &str = "{}\n";
 
 /// What the file says about the entry.
 #[derive(Debug, PartialEq, Eq)]
@@ -65,7 +70,8 @@ pub fn write_script(owner: &Owner) -> Res<()> {
     let text = format!(
         "#!/bin/sh\n\
          # Written by `wave-factory`. Claude Code runs every command of the project through this script, so that all\n\
-         # sessions share one memory limit. `wave-factory machine unprotect <folder>` ends that.\n\
+         # sessions share one memory limit. `wave-factory machine unprotect <folder>` ends that, or `--all`\n\
+         # in place of the folder for every project.\n\
          export {PROJECT}={root}\n\
          for program in {program} wave-factory; do\n\
          \x20   if \"$program\" shell --help >/dev/null 2>&1; then\n\
@@ -107,18 +113,26 @@ fn settings_file(root: &Path) -> Res<PathBuf> {
     Ok(files::real(&file))
 }
 
+/// What `look` finds in the text of the file, which is that of an empty one when there is none.
+pub fn read<T>(root: &Path, look: impl Fn(&str) -> Result<T, String>) -> Res<T> {
+    let file = settings_file(root)?;
+    let text = files::text(&file)?;
+    look(text.as_deref().unwrap_or(EMPTY)).map_err(|e| unreadable(&file, &e))
+}
+
 /// Whether the file has the entry, and whose it is.
 pub fn entry(root: &Path) -> Res<Entry> {
-    let file = settings_file(root)?;
-    let Some(text) = files::text(&file)? else {
-        return Ok(Entry::None);
-    };
-    let value = edit::value(&text, KEY).map_err(|e| unreadable(&file, &e))?;
-    Ok(match value {
+    Ok(match read(root, |text| edit::value(text, KEY))? {
         None => Entry::None,
         Some(value) if value.as_str().is_some_and(is_ours) => Entry::Ours,
         Some(_) => Entry::Other,
     })
+}
+
+/// Whether the entry may be in a file that [`entry`] cannot read.
+pub fn may_have_entry(root: &Path) -> bool {
+    let text = files::text(&root.join(SETTINGS));
+    text.map_or(true, |text| text.is_some_and(|text| text.contains(KEY)))
 }
 
 fn unreadable(file: &Path, why: &str) -> Fail {
@@ -143,33 +157,59 @@ pub fn may_add(owner: &Owner) -> Res<String> {
 /// Puts the entry into the file; true when that changed it. `undo` learns what it takes to have it as before.
 pub fn add(owner: &Owner, undo: &mut Undo) -> Res<bool> {
     let value = may_add(owner)?;
-    change(&owner.root, undo, |text| match text {
-        Some(text) => edit::set(text, KEY, &value),
-        None => edit::set("{}\n", KEY, &value),
-    })
-}
-
-/// Takes our entry out of the file; somebody else's stays.
-pub fn remove(root: &Path) -> Res<bool> {
-    if entry(root)? != Entry::Ours {
-        return Ok(false);
+    let mut had_env = true;
+    let is_new = change(&owner.root, undo, |text| {
+        had_env = edit::has_env(text)?;
+        edit::set(text, KEY, &value)
+    })?;
+    if is_new {
+        // One from an earlier time may lie there.
+        let mark = owner.state()?.join(MADE_ENV);
+        if had_env {
+            files::remove(&mark)?;
+        } else {
+            files::replace_as(&mark, "", 0o600)?;
+        }
     }
-    change(root, &mut Undo::default(), |text| {
-        edit::remove(text.unwrap_or("{}"), KEY)
-    })
+    Ok(is_new)
 }
 
-/// Replaces the file as a whole. Claude Code writes it as well: what came in between is read again.
-fn change(
+/// Takes our entry out of the file, and with it an `env` that it alone needed; somebody else's stays.
+pub fn remove(root: &Path) -> Res<bool> {
+    let value = read(root, |text| edit::value(text, KEY))?;
+    let Some(script) = value
+        .as_ref()
+        .and_then(|v| v.as_str())
+        .filter(|v| is_ours(v))
+    else {
+        return Ok(false);
+    };
+    let mark = Path::new(script).with_file_name(MADE_ENV);
+    let made_env = mark.exists();
+    let is_done = change(root, &mut Undo::default(), |text| {
+        let text = edit::remove(text, KEY)?;
+        if made_env {
+            edit::remove_empty_env(&text)
+        } else {
+            Ok(text)
+        }
+    })?;
+    files::remove(&mark)?;
+    Ok(is_done)
+}
+
+/// Replaces the file as a whole; true when that changed it. Claude Code writes it as well: what came in between is read
+/// again, and `new` is asked again.
+pub fn change(
     root: &Path,
     undo: &mut Undo,
-    new: impl Fn(Option<&str>) -> Result<String, String>,
+    mut new: impl FnMut(&str) -> Result<String, String>,
 ) -> Res<bool> {
     let file = settings_file(root)?;
     let folder = file.parent().expect("it lies in .claude");
     for _ in 0..5 {
         let old = files::text(&file)?;
-        let text = new(old.as_deref()).map_err(|e| unreadable(&file, &e))?;
+        let text = new(old.as_deref().unwrap_or(EMPTY)).map_err(|e| unreadable(&file, &e))?;
         if old.as_ref() == Some(&text) {
             return Ok(false);
         }

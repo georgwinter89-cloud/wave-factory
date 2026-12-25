@@ -1,8 +1,10 @@
 //! Which projects are protected, and which are known without it.
 
+mod unprotect;
+
 use super::claude::{self, Ours, Undo};
 use super::owner::Owner;
-use super::settings::{Protected, Settings, changing, is_same};
+use super::settings::{Protected, Settings, changing};
 use super::slice::Slice;
 use crate::desk;
 use crate::fail::{OrBroken, Res, broken, refused};
@@ -11,6 +13,8 @@ use crate::git;
 use crate::processes;
 use crate::project;
 use std::path::{Path, PathBuf};
+pub use unprotect::unprotect;
+pub(crate) use unprotect::unprotect_all;
 
 /// What eats memory while a project builds.
 const BUILDERS: [&str; 4] = ["cargo", "rustc", "clippy-driver", "rustdoc"];
@@ -154,15 +158,7 @@ pub fn protect(folder: &Path) -> Res<Vec<String>> {
         (!listed).then_some(&mut settings),
         &mut undo,
     );
-    let added = done.map_err(|e| {
-        // Whoever is told that it failed must not have a project that is protected in part.
-        let stays = undo.back();
-        if stays.is_empty() {
-            e
-        } else {
-            e.after(&stays.join("; "))
-        }
-    })?;
+    let added = or_back(done, undo)?;
     let mut said = vec![if added || !listed {
         format!(
             "{} is protected from the next start of its Claude Code sessions on",
@@ -180,6 +176,32 @@ pub fn protect(folder: &Path) -> Res<Vec<String>> {
     Ok(said)
 }
 
+/// Whoever is told that it failed must not have a project that is changed in part.
+fn or_back<T>(done: Res<T>, undo: Undo) -> Res<T> {
+    done.map_err(|e| {
+        let stays = undo.back();
+        if stays.is_empty() {
+            e
+        } else {
+            e.after(&stays.join("; "))
+        }
+    })
+}
+
+/// For another command that changes the project's settings for Claude Code: `new` makes the new text of the old one, and may be
+/// asked again. Gives whether git tracks the file.
+pub(crate) fn change_settings(
+    root: &Path,
+    new: impl FnMut(&str) -> Result<String, String>,
+) -> Res<bool> {
+    let _lock = changing()?;
+    let tracked = git::tracks(root, claude::SETTINGS)?;
+    let mut undo = Undo::default();
+    let done = keep_out_of_git(root, tracked, &mut undo)
+        .and_then(|()| claude::change(root, &mut undo, new));
+    or_back(done, undo).map(|_| tracked)
+}
+
 /// Everything that [`protect`] writes into the project, and the list when `settings` is there; true when the entry is new.
 fn put(
     owner: &Owner,
@@ -188,10 +210,8 @@ fn put(
     undo: &mut Undo,
 ) -> Res<bool> {
     let root = &owner.root;
-    // The gate refuses a checkout with a file that git does not know. It comes before the entry: alone it does no harm.
-    if !tracked && !git::ignores(root, claude::SETTINGS)? {
-        exclude(root, undo)?;
-    }
+    // It comes before the entry: alone it does no harm.
+    keep_out_of_git(root, tracked, undo)?;
     claude::write_script(owner)?;
     let added = claude::add(owner, undo)?;
     if let Some(settings) = settings {
@@ -199,6 +219,14 @@ fn put(
         settings.save()?;
     }
     Ok(added)
+}
+
+/// The gate refuses a checkout with a file that git does not know.
+fn keep_out_of_git(root: &Path, tracked: bool, undo: &mut Undo) -> Res<()> {
+    if tracked || git::ignores(root, claude::SETTINGS)? {
+        return Ok(());
+    }
+    exclude(root, undo)
 }
 
 /// Keeps the settings file out of git, on this computer alone.
@@ -238,40 +266,6 @@ fn exclude(root: &Path, undo: &mut Undo) -> Res<()> {
 fn is_ours_alone(before: &str, after: &str, line: &str) -> bool {
     let added = after.strip_prefix(before);
     added.is_some_and(|added| line.starts_with(added.trim()))
-}
-
-/// Takes the project off the list and our entry out of its settings.
-pub fn unprotect(folder: &Path) -> Res<Vec<String>> {
-    desk::not_an_agent("wave-factory machine unprotect")?;
-    let _lock = changing()?;
-    let mut settings = Settings::load()?;
-    // The folder may be gone, and the list still names it.
-    let given =
-        std::path::absolute(folder).or_broken(|| "cannot read the current folder".into())?;
-    let given = files::real(&project::plain(&given));
-    let root = if given.is_dir() && !settings.protects(&given) {
-        main_checkout(&given)?
-    } else {
-        given
-    };
-    let before = settings.projects.len();
-    settings.projects.retain(|p| !is_same(&p.path, &root));
-    let was_listed = settings.projects.len() < before;
-    if was_listed {
-        settings.save()?;
-    }
-    let name = Owner::of(&root).name;
-    let removed = claude::remove(&root).map_err(|e| {
-        e.after(&format!(
-            "{name} is not protected any more, but its entry stays"
-        ))
-    })?;
-    if !was_listed && !removed {
-        return Ok(vec![format!("{name} was not protected")]);
-    }
-    Ok(vec![format!(
-        "{name} is not protected any more: its commands run free from now on"
-    )])
 }
 
 /// The project's root, when `folder` is that and nothing else.

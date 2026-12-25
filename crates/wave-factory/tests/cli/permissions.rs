@@ -1,5 +1,7 @@
-//! The permissions that `init` proposes, held against the commands the workflow tells its agents to type. In a wave
+//! The permissions that `wave-factory permissions` shows, held against the commands the workflow tells its agents to type. In a wave
 //! nobody sits there to answer a question, so a command that no rule fits stops its agent.
+
+mod settings;
 
 use crate::harness::{PLAIN, World, commands_told, lane, wave_file};
 use regex_lite::{Captures, Regex, escape};
@@ -17,20 +19,18 @@ struct Proposal {
 }
 
 fn proposal(w: &World) -> Proposal {
-    let out = w.run(&["init"]).expect(0, &["settings.local.json"]).out;
-    let (from, to) = (out.find("\n{").unwrap(), out.find("\n}").unwrap());
-    let json: Value = serde_json::from_str(&out[from..to + 2]).unwrap();
-    let rules = |key: &str| {
+    let rules = |args: &[&str], key: &str| -> Vec<String> {
+        let out = w.run(args).expect(0, &[]).out;
+        let json: Value = serde_json::from_str(&out).unwrap();
         let list = json["permissions"][key].as_array().unwrap().iter();
         list.map(|r| r.as_str().unwrap().to_string()).collect()
     };
-    let more = out.split_once("add to `allow`: ").unwrap().1;
-    let more = more.split_once(". All of them").unwrap().0;
-    Proposal {
-        allow: rules("allow"),
-        ask: rules("ask"),
-        more: more.split(", ").map(str::to_string).collect(),
-    }
+    let (usual, all) = (&["permissions"][..], &["permissions", "--unattended"][..]);
+    let (allow, ask) = (rules(usual, "allow"), rules(usual, "ask"));
+    assert_eq!(rules(all, "ask"), ask);
+    let mut more = rules(all, "allow");
+    more.retain(|rule| !allow.contains(rule));
+    Proposal { allow, ask, more }
 }
 
 /// As Claude Code holds a command against a rule: `x:*` fits `x` alone or before a space, a `*` elsewhere any text, and
@@ -176,6 +176,9 @@ fn what_the_owner_decides_is_asked_and_nothing_allows_it() {
     for command in [
         "wave-factory merge 001-parser",
         "wave-factory release publish 1.0.0",
+        "wave-factory permissions --add",
+        "wave-factory permissions --add --unattended",
+        "wave-factory permissions --unattended --add",
         "git push origin main",
         "gh release create v1.0.0",
         "cargo publish",
@@ -309,6 +312,7 @@ fn is_asked_about(root: &str) {
         format!("{git} rm -r --cached src/old-format"),
         "nice -n 19 cargo test -p parser publish".into(),
         "wave-factory machine".into(),
+        "wave-factory permissions".into(),
         "git log -3".into(),
     ] {
         assert!(rules.is_free(&command), "{command}");

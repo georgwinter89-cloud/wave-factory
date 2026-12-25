@@ -85,3 +85,67 @@ fn what_cannot_be_changed_safely_is_refused() {
     assert_eq!(value(ODD, KEY), Ok(None), "only the one in `env` counts");
     assert_eq!(value(ODD, "B"), Ok(Some("1".into())));
 }
+
+/// The lists of `text` longer by these; every other value is the same.
+fn longer(text: &str, more: &[(&str, &[&str])]) -> String {
+    let more: Vec<(&str, Vec<String>)> = more
+        .iter()
+        .map(|(key, list)| (*key, list.iter().map(|t| t.to_string()).collect()))
+        .collect();
+    let lists: Vec<(&str, &[String])> = more.iter().map(|(key, l)| (*key, &**l)).collect();
+    extend(text, "permissions", &lists).unwrap_or_else(|e| panic!("{e}: {text}"))
+}
+
+#[test]
+fn a_list_grows_in_the_layout_it_has() {
+    let two = [("allow", &["x \"[1]\"", "y"][..])];
+    for (text, want) in [
+        (
+            "{}\n",
+            "{\n  \"permissions\": {\n    \"allow\": [\n      \"x \\\"[1]\\\"\",\n      \"y\"\n    ]\n  }\n}\n",
+        ),
+        (
+            "{\n\t\"a\": 1\n}",
+            "{\n\t\"a\": 1,\n\t\"permissions\": {\n\t\t\"allow\": [\n\t\t\t\"x \\\"[1]\\\"\",\n\t\t\t\"y\"\n\t\t]\n\t}\n}",
+        ),
+        (
+            "{\"permissions\":{\"allow\":[\"a\",\"b\"]}}",
+            "{\"permissions\":{\"allow\":[\"a\",\"b\",\"x \\\"[1]\\\"\",\"y\"]}}",
+        ),
+        (
+            "{\"permissions\": {\"allow\": [\"a\"]}}",
+            "{\"permissions\": {\"allow\": [\"a\", \"x \\\"[1]\\\"\", \"y\"]}}",
+        ),
+        (
+            "{\"permissions\": {\"allow\": []}}",
+            "{\"permissions\": {\"allow\": [\"x \\\"[1]\\\"\", \"y\"]}}",
+        ),
+        // The line ends of another system.
+        (
+            "{\r\n  \"permissions\": {\r\n    \"allow\": [\r\n      \"a ]\"\r\n    ]\r\n  }\r\n}",
+            "{\r\n  \"permissions\": {\r\n    \"allow\": [\r\n      \"a ]\",\r\n      \"x \\\"[1]\\\"\",\r\n      \"y\"\r\n    ]\r\n  }\r\n}",
+        ),
+    ] {
+        assert_eq!(longer(text, &two), want);
+    }
+    // Several lists at once, and one that gets nothing is not made.
+    let several = longer(
+        "{\"b\": 1}",
+        &[("ask", &["a"]), ("allow", &[]), ("dirs", &["d"])],
+    );
+    let several: Value = serde_json::from_str(&several).unwrap();
+    let want = serde_json::json!({"b": 1, "permissions": {"ask": ["a"], "dirs": ["d"]}});
+    assert_eq!(several, want);
+}
+
+#[test]
+fn an_env_goes_only_when_it_is_empty() {
+    for (text, want) in [
+        ("{\"env\": {}}", "{}"),
+        ("{\"a\": 1, \"env\": { }}", "{\"a\": 1}"),
+        ("{\"env\": {\"A\": \"1\"}}", "{\"env\": {\"A\": \"1\"}}"),
+        ("{\"a\": 1}", "{\"a\": 1}"),
+    ] {
+        assert_eq!(remove_empty_env(text).unwrap(), want);
+    }
+}
