@@ -185,10 +185,11 @@ pub fn open(text: &str) -> Open {
 /// The values that the points of a group can have.
 pub fn words(kind: GroupKind) -> &'static [Word] {
     match kind {
-        GroupKind::Waiting => &[Word::Options, Word::Answer],
-        GroupKind::Try => &[Word::How, Word::Says],
+        GroupKind::Waiting => &[Word::Options, Word::Answer, Word::ForAgents],
+        GroupKind::Try => &[Word::How, Word::Says, Word::ForAgents],
+        // The whole rule is for agents.
         GroupKind::Rules => &[Word::Was],
-        GroupKind::Next | GroupKind::Later | GroupKind::Other => &[],
+        GroupKind::Next | GroupKind::Later | GroupKind::Other => &[Word::ForAgents],
     }
 }
 
@@ -232,6 +233,7 @@ fn open_point(lines: &[Line], span: Span, kind: GroupKind) -> Result<OpenPoint, 
         answer: body.answer(),
         how: body.value(Word::How),
         says: body.value(Word::Says),
+        for_agents: body.value(Word::ForAgents),
         text: body.text,
         tried,
         core,

@@ -12,15 +12,18 @@ pub enum Word {
     How,
     Says,
     Was,
+    /// Files, names and causes. The owner reads the rest alone.
+    ForAgents,
 }
 
 impl Word {
-    const ALL: [Word; 5] = [
+    const ALL: [Word; 6] = [
         Word::Answer,
         Word::Options,
         Word::How,
         Word::Says,
         Word::Was,
+        Word::ForAgents,
     ];
 
     pub fn text(self) -> &'static str {
@@ -30,11 +33,13 @@ impl Word {
             Word::How => "How",
             Word::Says => "Says",
             Word::Was => "Was",
+            Word::ForAgents => "For agents",
         }
     }
 }
 
-/// Whether a set-in line with these words at its start could be read as the start of a value.
+/// Whether a set-in line with these words at its start could be read as the start of a value. One value has a name of two
+/// words, so a line's first word alone does not tell.
 pub fn begins_a_value(words: &str) -> bool {
     Word::ALL.iter().any(|word| words.starts_with(word.text()))
 }
@@ -159,7 +164,9 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
         let further = &lines[first + 1..=last];
         match start {
             Some((word, date)) => {
-                let value = joined(rest, further, ' ');
+                // Files and names often stand in a list, as the text of an entry may.
+                let glue = if word == Word::ForAgents { '\n' } else { ' ' };
+                let value = joined(rest, further, glue);
                 if word == Word::Options && options(&value).is_empty() {
                     // Somebody's own words that begin alike: they stay part of the text.
                     text.push('\n');

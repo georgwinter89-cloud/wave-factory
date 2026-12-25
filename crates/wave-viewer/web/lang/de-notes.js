@@ -32,6 +32,7 @@ Object.assign(WV.words.de, {
   // What is open, and what to try.
   'notes.waiting': 'Wartet auf dich', 'notes.next': 'Für die nächste Welle', 'notes.later': 'Später', 'notes.when': 'Wann: {text}',
   'notes.group.next': 'Nächste Welle', 'notes.group.later': 'Später', 'notes.failed_try': 'Von dir ausprobiert: geht nicht',
+  'notes.for_agents': 'Für Agenten',
   'notes.nothing_to_try': 'Gerade gibt es nichts auszuprobieren.', 'notes.tried_of': '{done} von {all} ausprobiert', 'notes.tried': 'ausprobiert am {date}',
   'notes.result': 'Ergebnis: {text}', 'notes.state.new': 'noch nicht ausprobiert', 'notes.state.works': 'Geht', 'notes.state.fails': 'Geht nicht',
 

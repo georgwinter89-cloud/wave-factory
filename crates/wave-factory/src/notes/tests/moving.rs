@@ -40,6 +40,7 @@ fn a_point_goes_to_the_end_of_the_other_group_and_back() {
         "## For the next wave\n- b\n## Later\n- c\n",
         "## Later\n- c\n\n## For the next wave\n- a\n- b\n",
         "## Later\n- c\n<!-- of c -->\n\n## For the next wave\n- a\n- größer\n  über\n\n  ```\n## no heading\n  ```\n<!-- more -->\n",
+        "## For the next wave\n- a\n  For agents: x\n- b\n    For agents: src/b.rs,\n    - since  wave 3\n\n## Later\n\n- c\n",
         "## For the next wave\n- same\n- same\n\n## Later\n- same\n\nWrong here.\n\n## Other\n- x\nwrong\n",
     ] {
         for text in shapes(file) {

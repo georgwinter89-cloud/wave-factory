@@ -347,6 +347,7 @@ pub fn put_back(rules_text: &str, line: usize, open_text: &str) -> Result<Exchan
             tried: None,
             how: None,
             says: None,
+            for_agents: None,
             core: Some(rule.core),
             was: Some(rule.number),
         });

@@ -25,6 +25,8 @@ function entryText(text, key, lead = []) {
   const blocks = WV.blocks(text), first = blocks[0] && blocks[0].type === 'text' ? blocks.shift() : null;
   return [first || lead.length ? WV.el('p', {}, lead, first ? WV.inline(first.text) : null) : null, ...WV.someBlocks(blocks, 'entry.' + key)];
 }
+// What an entry says to agents alone, below everything that the owner reads and clicks.
+const agentsText = (p, key = p.key) => (p.for_agents ? WV.forAgents(entryText(p.for_agents, 'agents.' + key), 'agents:' + key) : null);
 const small = (...parts) => WV.el('div', { class: 'small' }, parts.filter(Boolean).join(' · '));
 
 // The switch of an entry, `now` its value today. `field`: the name in the change that holds the value; `part`: of a wave,
@@ -122,11 +124,11 @@ NOTES.spec = {
 function askRow(p) {
   const given = wordsOf(p), send = (text) => sendWords(p, { do: 'answer', mark: p.mark, text }, text);
   return entryRow(given === null ? 'ask' : 'good', [
-    ...entryText(p.text, p.key), ...ownWords(p, { given, options: items(p.options), words: ANSWER, send, clear: () => send(null) }),
+    ...entryText(p.text, p.key), ...ownWords(p, { given, options: items(p.options), words: ANSWER, send, clear: () => send(null) }), agentsText(p),
   ], null, given === null ? 'waits' : '');
 }
 
-const pointRow = (now) => (p) => entryRow('bullet', entryText(p.text, p.key), noteSwitch(p, WV.t('notes.when', { text: inShort(p.text) }), now,
+const pointRow = (now) => (p) => entryRow('bullet', [...entryText(p.text, p.key), agentsText(p)], noteSwitch(p, WV.t('notes.when', { text: inShort(p.text) }), now,
   [{ value: 'next', text: WV.t('notes.group.next') }, { value: 'later', text: WV.t('notes.group.later'), look: 'later' }], 'to',
   ifOther(now, (to) => switchNote({ do: 'point', mark: p.mark, to }, inShort(p.text)))));
 
@@ -135,14 +137,15 @@ const failedRow = (p) => entryRow('bad', [
   ...entryText(p.text, p.key),
   p.says ? WV.el('div', { class: 'given' }, WV.t('notes.instead.given', { text: p.says })) : null,
   WV.el('div', { class: 'small' }, WV.link(WV.t('notes.failed_try'), () => openLarge({ view: 'doc', key: 'try' }), { 'data-k': 'open:' + p.key })),
+  agentsText(p),
 ]);
 const failedTries = () => pointsOf('try').filter((p) => p.state === 'fails');
 
 // Groups that the page has no switches for look as in the document; without its text, their points stand alone.
 function otherGroups(text) {
   const groups = N.data.open.groups.filter((g) => g.kind === 'other'), names = new Set(groups.map((g) => g.name));
-  if (text !== null) return groupsOfPoints(chapters(WV.blocks(text))[1].filter((c) => names.has(c.title)), 'doc.open');
-  return groups.flatMap((g) => [counted(g.name, g.points.length), ...entries(g.points, 'other.' + g.name, (p) => entryRow('bullet', entryText(p.text, 'other.' + p.text)))]);
+  if (text !== null) return groupsOfPoints(groupsIn(text)[1].filter((c) => names.has(c.title)), 'doc.open');
+  return groups.flatMap((g) => [counted(g.name, g.points.length), ...entries(g.points, 'other.' + g.name, (p) => entryRow('bullet', [...entryText(p.text, 'other.' + p.text), agentsText(p, 'other.' + p.text)]))]);
 }
 
 NOTES.open = {
@@ -169,6 +172,7 @@ function tryRow(p) {
     ...entryText(p.text, p.key), p.how ? WV.el('div', { class: 'small' }, WV.inline(p.how)) : null,
     tried && p.date ? small(WV.t('notes.tried', { date: p.date })) : null,
     ...(p.state === 'fails' ? ownWords(p, { given: wordsOf(p), words: INSTEAD, send: (text) => send('fails', text) }) : []),
+    agentsText(p),
   // The state that is on goes back to a new one.
   ], noteSwitch(p, WV.t('notes.result', { text: inShort(p.text) }), p.state, ['works', 'fails'].map((value) => ({ value, text: WV.t('notes.state.' + value), look: value })),
     'state', (state) => send(state === p.state ? 'new' : state, null)));
