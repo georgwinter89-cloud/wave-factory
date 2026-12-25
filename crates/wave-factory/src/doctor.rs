@@ -5,9 +5,9 @@ mod programs;
 use crate::config::FILE;
 use crate::fail::{Fail, Res};
 use crate::git;
-use crate::init::permissions;
 use crate::machine;
 use crate::out;
+use crate::permissions;
 use crate::project::{Project, folder_with_config};
 use crate::shapes;
 use crate::space;
@@ -28,9 +28,11 @@ pub enum State {
 pub fn doctor(plugin: Option<&Path>) -> Res<u8> {
     let folder = std::env::current_dir()
         .map_err(|e| Fail::Broken(format!("cannot read the current folder: {e}")))?;
-    let mut lines = vec![git_line()];
+    let git = starts("git", &["--version"]);
+    let has_git = git.is_some();
+    let mut lines = vec![("git", git_line(git))];
     // Without git its own line says enough.
-    if starts("git", &["--version"]).is_some() {
+    if has_git {
         lines.push(("git identity", identity(&folder)));
     }
     lines.extend(programs::toolchain());
@@ -73,17 +75,16 @@ pub fn doctor(plugin: Option<&Path>) -> Res<u8> {
 /// The oldest git that can merge without a checkout (`merge-tree --write-tree`), which `merge` needs.
 const GIT: (u32, u32) = (2, 38);
 
-fn git_line() -> (&'static str, State) {
-    let repair = "install git with your distribution's package manager";
-    let (name, state) = program("git", &["--version"], repair);
-    let state = match state {
-        State::Ok(said) if git_is_old(&said) => State::Missing(format!(
+/// `said` is what git says about its version, None when it does not start.
+fn git_line(said: Option<String>) -> State {
+    match said {
+        None => State::Missing("install git with your distribution's package manager".into()),
+        Some(said) if git_is_old(&said) => State::Missing(format!(
             "{said} is too old: the factory needs {}.{} or newer; install a newer one with your distribution's package manager",
             GIT.0, GIT.1
         )),
-        state => state,
-    };
-    (name, state)
+        Some(said) => State::Ok(said),
+    }
 }
 
 /// `git version 2.45.1`; words of another form are let pass.
@@ -104,10 +105,17 @@ fn git_is_old(said: &str) -> bool {
 fn identity(folder: &Path) -> State {
     match git::read(folder, &["var", "GIT_COMMITTER_IDENT"]) {
         Ok(_) => State::Ok("git knows who makes the commits".into()),
-        Err(_) => State::Missing(
-            "run git config --global user.name \"...\" and git config --global user.email \"...\""
-                .into(),
-        ),
+        // git fails alike when it cannot read its settings. This question tells the two apart: no answer is no failure, and the
+        // words of a failure name the file and the line and no address.
+        Err(_) => match git::answer(folder, &["config", "--get", "user.email"]) {
+            Ok(_) => State::Missing(
+                "run git config --global user.name \"...\" and git config --global user.email \"...\""
+                    .into(),
+            ),
+            Err(e) => State::Missing(format!(
+                "git cannot read its settings, repair what it names: {e}"
+            )),
+        },
     }
 }
 
@@ -136,7 +144,6 @@ fn of_project(p: &Project) -> Vec<(&'static str, State)> {
     if p.config.release.is_some() {
         lines.push(program(
             "gh",
-            &["--version"],
             "install the GitHub CLI, then `gh auth login`: `release` needs it",
         ));
     }

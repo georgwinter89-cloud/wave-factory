@@ -4,8 +4,8 @@ use crate::config::Part;
 use crate::fail::{Fail, Res, broken};
 use crate::project::Project;
 use crate::{
-    device, doctor, gate, init, machine, merge, out, precheck, reds, release, resume, shapes,
-    wavefile, worktree,
+    device, doctor, gate, init, machine, merge, out, permissions, precheck, reds, release, resume,
+    shapes, wavefile, worktree,
 };
 use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 use std::ffi::OsString;
@@ -248,7 +248,7 @@ fn run(command: Commands) -> Res<u8> {
         Commands::Init { name } => init::init(name.as_deref()),
         Commands::Doctor { plugin } => doctor::doctor(plugin.as_deref()),
         Commands::Permissions { add, unattended } => {
-            init::permissions::command(&Project::here()?, add, unattended)
+            permissions::command(&Project::here()?, add, unattended)
         }
         Commands::Config { json: _ } => {
             let p = Project::here()?;

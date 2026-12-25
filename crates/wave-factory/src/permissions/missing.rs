@@ -159,17 +159,29 @@ fn add_to_settings(p: &Project, wanted: &Proposal) -> Res<u8> {
     Ok(0)
 }
 
-/// What is missing, in one line for `doctor`; None when nothing is.
+/// What is missing or decided otherwise, in one line for `doctor`; None when there is neither.
 pub fn note(p: &Project) -> Res<Option<String>> {
     let wanted = Proposal::of(p, false);
     let missing = machine::read_settings(&p.root, |text| Missing::of(text, &p.root, &wanted))?;
-    Ok(match missing.count() {
-        0 => None,
-        n => Some(format!(
+    let mut said = Vec::new();
+    let are = |n| if n == 1 { "is" } else { "are" };
+    let n = missing.count();
+    if n > 0 {
+        said.push(format!(
             "{} that the agents of a wave need {} not in {SETTINGS}, so a wave may stop at a question that nobody answers: \
              `wave-factory permissions` shows what is missing, `wave-factory permissions --add` adds it",
             out::count(n, "permission"),
-            if n == 1 { "is" } else { "are" }
-        )),
-    })
+            are(n)
+        ));
+    }
+    let n = missing.decided.len();
+    if n > 0 {
+        said.push(format!(
+            "{} of the proposal {} decided otherwise in {SETTINGS}, so a wave may stop or be refused there, or do something \
+             without asking you: `wave-factory permissions` names each",
+            out::count(n, "rule"),
+            are(n)
+        ));
+    }
+    Ok((!said.is_empty()).then(|| said.join("; ")))
 }

@@ -8,9 +8,10 @@ mod undo;
 use super::owner::{Owner, PROJECT};
 use super::runtime;
 use crate::fail::{Fail, OrBroken, Res, broken, refused};
-use crate::files;
+use crate::files::{self, Beside};
 use crate::project;
 use crate::shell::quote;
+use serde_json::Value;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 pub use undo::{Ours, Undo};
@@ -53,11 +54,13 @@ pub fn value(owner: &Owner) -> Res<String> {
     Ok(path)
 }
 
-fn is_ours(value: &str) -> bool {
-    let path = Path::new(value);
+/// The script that the value of an entry names, None when the entry is not ours.
+fn our_script(value: &Value) -> Option<PathBuf> {
+    let path = Path::new(value.as_str()?);
     let below = project::state_root().is_ok_and(|root| path.starts_with(root));
     let leads_up = path.components().any(|part| part == Component::ParentDir);
-    below && !leads_up && path.file_name().is_some_and(|name| name == SCRIPT)
+    let is_ours = below && !leads_up && path.file_name().is_some_and(|name| name == SCRIPT);
+    is_ours.then(|| path.into())
 }
 
 /// Writes the script. It must outlive the program: when that is gone, or an older one that has no `shell`, the lines run
@@ -124,7 +127,7 @@ pub fn read<T>(root: &Path, look: impl Fn(&str) -> Result<T, String>) -> Res<T> 
 pub fn entry(root: &Path) -> Res<Entry> {
     Ok(match read(root, |text| edit::value(text, KEY))? {
         None => Entry::None,
-        Some(value) if value.as_str().is_some_and(is_ours) => Entry::Ours,
+        Some(value) if our_script(&value).is_some() => Entry::Ours,
         Some(_) => Entry::Other,
     })
 }
@@ -177,14 +180,10 @@ pub fn add(owner: &Owner, undo: &mut Undo) -> Res<bool> {
 /// Takes our entry out of the file, and with it an `env` that it alone needed; somebody else's stays.
 pub fn remove(root: &Path) -> Res<bool> {
     let value = read(root, |text| edit::value(text, KEY))?;
-    let Some(script) = value
-        .as_ref()
-        .and_then(|v| v.as_str())
-        .filter(|v| is_ours(v))
-    else {
+    let Some(script) = value.as_ref().and_then(our_script) else {
         return Ok(false);
     };
-    let mark = Path::new(script).with_file_name(MADE_ENV);
+    let mark = script.with_file_name(MADE_ENV);
     let made_env = mark.exists();
     let is_done = change(root, &mut Undo::default(), |text| {
         let text = edit::remove(text, KEY)?;
@@ -219,8 +218,7 @@ pub fn change(
             Err(e) => return Err(e).or_broken(|| format!("cannot make {}", folder.display())),
         }
         let mode = files::mode(&file).unwrap_or(0o600);
-        if files::text(&file)? == old {
-            files::replace_as(&file, &text, mode)?;
+        if put_over(Beside::write(&file, &text, mode)?, &file, old.as_deref())? {
             undo.changed(&file, old, Some(text), Ours::Entry(root.into()));
             return Ok(true);
         }
@@ -231,9 +229,35 @@ pub fn change(
     )))
 }
 
+/// Puts the new text in place when the file still says `old`; else it goes away and the answer is false.
+fn put_over(new: Beside, file: &Path, old: Option<&str>) -> Res<bool> {
+    let now = files::text(file);
+    if matches!(&now, Ok(now) if now.as_deref() == old) {
+        return new.put().map(|()| true);
+    }
+    new.discard()?;
+    now.map(|_| false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writing the new text takes a while, and Claude Code may save a permission in that time.
+    #[test]
+    fn what_is_saved_while_the_new_text_is_written_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.local.json");
+        let put = |old| put_over(Beside::write(&file, "ours", 0o600).unwrap(), &file, old).unwrap();
+        std::fs::write(&file, "theirs").unwrap();
+        assert!(!put(Some("before")));
+        assert!(!put(None));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "theirs");
+        let left = std::fs::read_dir(dir.path()).unwrap().count();
+        assert_eq!(left, 1, "no helper file stays");
+        assert!(put(Some("theirs")));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "ours");
+    }
 
     #[test]
     fn the_script_names_the_program_that_has_the_command() {

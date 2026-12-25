@@ -1,3 +1,5 @@
+mod main_branch;
+
 use crate::harness::{PLAIN, World, finish, spawn, write};
 use serde_json::Value;
 
@@ -144,81 +146,6 @@ fn an_existing_project_keeps_its_files() {
     assert_eq!(exclude.lines().filter(|l| *l == ".lane").count(), 1);
     w.run(&["init", "--name", "other"])
         .expect(1, &["names the project \"listkit\""]);
-}
-
-fn main_in_config(w: &World, folder: &std::path::Path) -> String {
-    let config = w.run_in(folder, &["config", "--json"]).expect(0, &[]);
-    let config: Value = serde_json::from_str(&config.out).unwrap();
-    config["project"]["main"].as_str().unwrap().into()
-}
-
-#[test]
-fn the_main_branch_is_the_one_that_origin_has() {
-    let w = World::empty();
-    w.git(
-        &w.root,
-        &["init", "--quiet", "--initial-branch=team/develop"],
-    );
-    w.write("notes.txt", "");
-    w.commit("Before");
-    w.git(&w.root, &["branch", "main"]);
-    let clone = w.dir.path().canonicalize().unwrap().join("clone");
-    let from = w.root.to_str().unwrap();
-    w.git(
-        w.dir.path(),
-        &["clone", "--quiet", from, clone.to_str().unwrap()],
-    );
-    w.git(&clone, &["branch", "main"]);
-    w.git(&clone, &["switch", "--quiet", "-c", "my-feature"]);
-    let ran = w.run_in(&clone, &["init"]).expect(0, &[]);
-    assert!(
-        !ran.out.contains("the main branch is set to"),
-        "{}",
-        ran.out
-    );
-    assert_eq!(main_in_config(&w, &clone), "team/develop");
-
-    // It may be there with origin alone.
-    let remove = || std::fs::remove_file(clone.join("wave-factory.toml")).unwrap();
-    remove();
-    w.git(&clone, &["branch", "--quiet", "-D", "team/develop"]);
-    w.run_in(&clone, &["init"])
-        .expect(0, &["`git branch team/develop origin/team/develop`"]);
-    w.git(&clone, &["branch", "team/develop", "origin/team/develop"]);
-    assert_eq!(main_in_config(&w, &clone), "team/develop");
-
-    // And the name may be old: then it says nothing.
-    remove();
-    w.git(
-        &clone,
-        &["update-ref", "-d", "refs/remotes/origin/team/develop"],
-    );
-    w.run_in(&clone, &["init"]).expect(0, &[]);
-    assert_eq!(main_in_config(&w, &clone), "main");
-}
-
-#[test]
-fn a_branch_that_is_only_checked_out_is_said_to_be_taken_as_the_main_one() {
-    let said = "the main branch is set to \"my-feature\", the one checked out; change main in wave-factory.toml if that is \
-                wrong";
-    for (branch, is_said) in [("my-feature", true), ("master", false)] {
-        let w = World::empty();
-        w.git(
-            &w.root,
-            &["init", "--quiet", &format!("--initial-branch={branch}")],
-        );
-        w.write("notes.txt", "");
-        w.commit("Before");
-        let ran = w.run(&["init"]).expect(0, &[]);
-        assert_eq!(ran.out.contains(said), is_said, "{}", ran.out);
-        assert_eq!(
-            ran.out.contains("main branch is set"),
-            is_said,
-            "{}",
-            ran.out
-        );
-        assert_eq!(main_in_config(&w, &w.root), branch);
-    }
 }
 
 #[test]

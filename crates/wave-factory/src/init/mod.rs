@@ -1,7 +1,6 @@
 //! `init`: sets up a project. It only adds: a file that exists stays as it is, byte by byte.
 
 mod areas;
-pub(crate) mod permissions;
 mod templates;
 
 use crate::config::{Config, FILE};
@@ -13,6 +12,7 @@ use crate::machine;
 use crate::names::plain_name;
 use crate::out;
 use crate::project::{self, Lane, OWN_FILES, Project};
+use crate::shell::quote;
 use crate::workspaces;
 use crate::worktree;
 use areas::Cargo;
@@ -208,8 +208,11 @@ fn main_branch(root: &Path) -> Res<String> {
     if let Some(main) = main_of_origin(root)? {
         if !git::branch_exists(root, &main)? {
             out::say(format!(
-                "the main branch is set to {main:?}, as origin has it, and there is none here yet: run `git branch {main} \
-                 origin/{main}` before the first wave"
+                "the main branch is set to {main:?}, as origin has it, and there is none here yet: run `git branch {} {}` before \
+                 the first wave",
+                // Whoever made that repository chose the name, and git allows `;` and `$` in it.
+                quote(&main),
+                quote(&format!("origin/{main}"))
             ));
         }
         return Ok(main);

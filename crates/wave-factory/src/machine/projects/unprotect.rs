@@ -3,12 +3,13 @@
 use super::claude::{self, Entry};
 use super::{Owner, Settings, changing, known, main_checkout};
 use crate::desk;
-use crate::fail::{OrBroken, Res};
+use crate::fail::{Fail, OrBroken, Res};
 use crate::files;
 use crate::machine::settings::is_same;
 use crate::out;
 use crate::project;
 use crate::shell::quote;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 /// Takes the project off the list and our entry out of its settings.
@@ -25,7 +26,10 @@ pub fn unprotect(folder: &Path) -> Res<Vec<String>> {
     } else {
         given
     };
-    let was_listed = take_off(&mut settings, &root)?;
+    let was_listed = take_off(&mut settings, &root);
+    if was_listed {
+        settings.save()?;
+    }
     let name = Owner::of(&root).name;
     let removed = claude::remove(&root).map_err(|e| {
         e.after(&format!(
@@ -40,15 +44,11 @@ pub fn unprotect(folder: &Path) -> Res<Vec<String>> {
     )])
 }
 
-/// Takes the project off the list; true when it was there.
-fn take_off(settings: &mut Settings, root: &Path) -> Res<bool> {
+/// Takes the project off the list, which the caller saves; true when it was there.
+fn take_off(settings: &mut Settings, root: &Path) -> bool {
     let before = settings.projects.len();
     settings.projects.retain(|p| !is_same(&p.path, root));
-    let was_listed = settings.projects.len() < before;
-    if was_listed {
-        settings.save()?;
-    }
-    Ok(was_listed)
+    settings.projects.len() < before
 }
 
 /// Takes every project out, whatever becomes of the others, and says of each how it went; 1 when one is left.
@@ -61,31 +61,54 @@ pub(crate) fn unprotect_all() -> Res<u8> {
         .iter()
         .map(|p| files::real(&p.path))
         .collect();
-    // One that could not be changed last time is off the list, and its entry still there.
-    roots.extend(known()?.into_iter().filter(|root| may_be_ours(root)));
+    // One may be off the list, and its entry still there. That this list cannot be read keeps nobody else from being free.
+    let known = known();
+    if let Ok(known) = &known {
+        roots.extend(known.iter().filter(|root| may_be_ours(root)).cloned());
+    }
     roots.sort();
     roots.dedup();
-    if roots.is_empty() {
+    if roots.is_empty() && known.is_ok() {
         out::say("no project is protected");
         return Ok(0);
     }
-    let mut left = 0;
+    // The entries first: they are what stops a project's commands when the script is gone. Who refuses stays on the list, or
+    // nothing would lead back to that project once the state folder is gone.
+    let mut was_listed = false;
+    let mut done = Vec::new();
     for root in &roots {
-        // The list is one for all: when it cannot be written, no other project is better off.
-        take_off(&mut settings, root)?;
-        let shown = format!("{}, {}", Owner::of(root).name, root.display());
-        out::say(match claude::remove(root) {
-            _ if !root.is_dir() => format!(
-                "{shown}: off the list; the folder is not there. Should it come back, run `wave-factory machine unprotect \
-                 {}`, or its settings go on naming the script",
+        let how = take_out(root);
+        if !matches!(how, Out::Refused(_)) {
+            was_listed |= take_off(&mut settings, root);
+        }
+        done.push((root, how));
+    }
+    let saved = if was_listed { settings.save() } else { Ok(()) };
+    let left = done
+        .iter()
+        .filter(|(_, how)| matches!(how, Out::Refused(_)))
+        .count();
+    for (root, how) in done {
+        let how = match how {
+            Out::Refused(e) => format!("its entry stays: {e}"),
+            Out::Gone => format!(
+                "the folder is not there. Should it come back, run `wave-factory machine unprotect {}`, or its settings go on \
+                 naming the script",
                 quote(&root.display().to_string())
             ),
-            Ok(_) => format!("{shown}: not protected any more, its commands run free from now on"),
-            Err(e) => {
-                left += 1;
-                format!("{shown}: off the list, but its entry stays: {e}")
+            Out::Done if saved.is_ok() => {
+                "not protected any more, its commands run free from now on".into()
             }
-        });
+            Out::Done => {
+                "its entry is out, so its commands run free from the next start of a session on"
+                    .into()
+            }
+        };
+        out::say(format!(
+            "{}, {}: {how}",
+            Owner::of(root).name,
+            root.display()
+        ));
     }
     if left > 0 {
         out::say(format!(
@@ -95,7 +118,39 @@ pub(crate) fn unprotect_all() -> Res<u8> {
             project::state_root()?.display()
         ));
     }
-    Ok(u8::from(left > 0))
+    if let Err(e) = &known {
+        out::say(format!(
+            "projects that are off the list, but whose settings may still name the script, could not be looked for: {e}; then \
+             run `wave-factory machine unprotect --all` again"
+        ));
+    }
+    saved.map_err(|e| {
+        e.after(
+            "the list of protected projects still names those whose entry is out: repair what is said here, then run \
+             `wave-factory machine unprotect --all` again",
+        )
+    })?;
+    Ok(u8::from(left > 0 || known.is_err()))
+}
+
+/// What became of one project.
+enum Out {
+    Done,
+    /// Its folder is not there, on a disk that is not mounted perhaps.
+    Gone,
+    Refused(Fail),
+}
+
+fn take_out(root: &Path) -> Out {
+    // Only when that is sure: a folder that nobody may look into still has its entry.
+    let is_gone = match root.metadata() {
+        Ok(meta) => !meta.is_dir(),
+        Err(e) => matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
+    };
+    if is_gone {
+        return Out::Gone;
+    }
+    claude::remove(root).map_or_else(Out::Refused, |_| Out::Done)
 }
 
 fn may_be_ours(root: &Path) -> bool {

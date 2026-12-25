@@ -54,8 +54,7 @@ fn every_project_is_taken_out_and_named() {
     all(&w).expect(0, &["no project is protected"]);
 }
 
-/// One whose folder is gone and one that refuses keep nobody else from being free, and the one that is left is found again
-/// though it is off the list.
+/// One whose folder is gone and one that refuses keep nobody else from being free, and the one that is left is found again.
 #[test]
 fn one_that_refuses_is_left_and_named_until_it_is_repaired() {
     let w = World::new(PLAIN);
@@ -79,17 +78,11 @@ fn one_that_refuses_is_left_and_named_until_it_is_repaired() {
         .expect(0, &[]);
     write(&other.join(SETTINGS), "{,}");
 
-    let left = format!(
-        "b-broken, {}: off the list, but its entry stays: ",
-        broken.display()
-    );
+    let left = format!("b-broken, {}: its entry stays: ", broken.display());
     let ran = all(&w).expect(
         1,
         &[
-            &format!(
-                "a-gone, {}: off the list; the folder is not there",
-                gone.display()
-            ),
+            &format!("a-gone, {}: the folder is not there", gone.display()),
             &left,
             "no valid JSON",
             &format!("c-good, {}: not protected any more", good.display()),
@@ -98,12 +91,13 @@ fn one_that_refuses_is_left_and_named_until_it_is_repaired() {
         ],
     );
     assert!(!ran.out.contains("other"), "{}", ran.out);
-    assert_eq!(listed(&w), 0);
+    assert_eq!(listed(&w), 1);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), bad);
     let again = all(&w).expect(1, &[&left]);
     assert!(!again.out.contains("c-good"), "{}", again.out);
     write(&file, &whole);
     all(&w).expect(0, &["b-broken", "not protected any more"]);
+    assert_eq!(listed(&w), 0);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{}\n");
 
     // The folder is back, as a disk may be, and is found in the way that was said.
@@ -124,6 +118,104 @@ fn it_works_without_the_state_folder() {
     std::fs::remove_dir_all(state(&w)).unwrap();
     all(&w).expect(0, &["not protected any more"]);
     assert!(!text(&w).contains(KEY));
+
+    // One that refuses then is not forgotten: no other list leads back to it.
+    let w = World::new(PLAIN);
+    protect(&w).expect(0, &[]);
+    std::fs::remove_dir_all(state(&w)).unwrap();
+    let whole = text(&w);
+    w.write(SETTINGS, &whole.replacen('{', "{,", 1));
+    for _ in 0..2 {
+        all(&w).expect(1, &["its entry stays", "1 project left"]);
+    }
+    w.write(SETTINGS, &whole);
+    all(&w).expect(0, &["not protected any more"]);
+    assert!(!text(&w).contains(KEY));
+}
+
+/// `unprotect` for one project takes it off the list first. When it refused, only the known projects lead back to it.
+#[test]
+fn one_that_is_off_the_list_is_found_by_its_entry() {
+    let w = World::new(PLAIN);
+    protect(&w).expect(0, &[]);
+    let whole = text(&w);
+    w.write(SETTINGS, &whole.replacen('{', "{,", 1));
+    unprotect(&w).expect(1, &["its entry stays"]);
+    assert_eq!(listed(&w), 0);
+    all(&w).expect(1, &["its entry stays", "1 project left"]);
+    w.write(SETTINGS, &whole);
+    all(&w).expect(0, &["not protected any more"]);
+    assert!(!text(&w).contains(KEY));
+}
+
+/// A folder that nobody may look into is not one that is gone.
+#[test]
+fn a_project_in_a_closed_folder_is_left() {
+    let w = World::new(PLAIN);
+    std::fs::create_dir(w.dir.path().join("closed")).unwrap();
+    let roots = projects(&w, &["closed/inside", "open"]);
+    let closed = roots[0].parent().unwrap();
+    let mode = |mode| std::fs::set_permissions(closed, PermissionsExt::from_mode(mode)).unwrap();
+    mode(0o000);
+    let ran = all(&w);
+    mode(0o755);
+    ran.expect(
+        1,
+        &[
+            "its entry stays",
+            "not protected any more",
+            "1 project left",
+        ],
+    );
+    assert_eq!(listed(&w), 1);
+    all(&w).expect(0, &["inside", "not protected any more"]);
+}
+
+/// Either list may be out of order, and the entries go all the same: they are what stops a project's commands.
+#[test]
+fn a_list_that_is_broken_keeps_no_project_from_being_free() {
+    let w = World::new(PLAIN);
+    let roots = projects(&w, &["one", "two"]);
+    let known = state(&w).join("projects.json");
+    write(&known, "{");
+    let again = "`wave-factory machine unprotect --all` again";
+    all(&w).expect(
+        1,
+        &[
+            "one, ",
+            "two, ",
+            "not protected any more",
+            "could not be looked for",
+            "projects.json is no list of folders: remove it",
+            again,
+        ],
+    );
+    assert_eq!(listed(&w), 0);
+    let is_free = |root: &PathBuf| {
+        let text = std::fs::read_to_string(root.join(SETTINGS)).unwrap();
+        !text.contains(KEY)
+    };
+    assert!(roots.iter().all(is_free));
+    let ran = all(&w).expect(1, &["could not be looked for"]);
+    assert!(!ran.out.contains("no project is protected"), "{}", ran.out);
+
+    let w = World::new(PLAIN);
+    let roots = projects(&w, &["one", "two"]);
+    let file = settings_file(&w);
+    let folder = file.parent().unwrap();
+    let mode = |mode| std::fs::set_permissions(folder, PermissionsExt::from_mode(mode)).unwrap();
+    mode(0o555);
+    let ran = all(&w);
+    mode(0o755);
+    let ran = ran.expect(
+        2,
+        &["one, ", "two, ", "its entry is out", "cannot write", again],
+    );
+    assert!(!ran.out.contains("not protected any more"), "{}", ran.out);
+    assert!(roots.iter().all(is_free));
+    assert_eq!(listed(&w), 2);
+    all(&w).expect(0, &["not protected any more"]);
+    assert_eq!(listed(&w), 0);
 }
 
 #[test]

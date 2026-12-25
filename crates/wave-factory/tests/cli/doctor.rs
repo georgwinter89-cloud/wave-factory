@@ -72,6 +72,22 @@ fn the_identity_for_commits_is_asked_for_and_never_shown() {
     w.git(&w.root, &["config", "user.name", "alice"]);
     w.git(&w.root, &["config", "user.email", "alice@example.com"]);
     line(&doctor(&w), "ok      git identity: ");
+
+    // With settings that git cannot read it fails alike, and another name would not help.
+    let file = w.root.join(".git/config");
+    let whole = std::fs::read_to_string(&file).unwrap();
+    write(&file, &format!("{whole}[broken\n"));
+    let ran = doctor(&w);
+    let said = line(&ran, "missing git identity: ");
+    assert!(
+        said.contains("cannot read its settings") && said.contains(".git/config"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("user.name") && !ran.out.contains('@'),
+        "{}",
+        ran.out
+    );
 }
 
 #[test]
@@ -234,7 +250,7 @@ fn a_plugin_of_another_version_is_named_with_the_way_out() {
     assert!(!doctor(&w).out.contains("versions"), "nobody asked");
 }
 
-/// The whole of it fits a computer of a stranger: one line for each thing, and what to do is on it.
+/// A note names the command while something is missing, and is gone after `--add`.
 #[test]
 fn the_permissions_have_a_line_until_they_are_there() {
     let w = World::new(PLAIN);

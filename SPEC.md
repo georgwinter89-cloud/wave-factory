@@ -172,7 +172,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | Command | What it does |
 |---|---|
 | `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, makes the folder of the worktrees, names the two forms of `permissions`, offers the protection of 3.5 |
-| `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
 | `permissions [--add] [--unattended]` | shows as JSON what of the permission proposal is missing in the project's `.claude/settings.local.json`; `--add` adds it there |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
 | `plan <wave.json>` | checks a wave before it starts and prints the args for the workflow (4.1) |
@@ -253,7 +253,7 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
   (3.5), and a list that is none or holds something else than texts, with the line. Like `machine protect` it keeps the file out of
   git, says when git tracks it, and leaves nothing behind when it fails. It counts from the next session on.
 - What the owner has decided otherwise stays and is not missing, but is named each time: a rule of the proposal in their `deny`,
-  one of `allow` in their `ask`, one of `ask` in their `allow`.
+  one of `allow` in their `ask`, one of `ask` in their `allow`. `doctor` has a note that says how many there are.
 - `--unattended`, with both forms, also counts `setsid`, the `kill` of a job, `reds rerun` and, when the project has a device,
   `device hold`: for an owner whose mode asks about each of them, and whose wave runs while nobody is there. All but the
   `kill` run any command, so allowing them allows everything.
@@ -473,7 +473,9 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
   run free. An `env` that `protect` had to make goes too when nothing else has come into it; one that was there before stays, also
   empty. Which it was, the file `claude-env-made` beside the script says; without the state folder an empty one stays.
 - `unprotect --all` does that for every project on the list, and for each known one whose settings still have our entry, such as
-  one that was refused last time. It goes on when one refuses or its folder is gone, and names each with its result.
+  one that `unprotect` could not change. It takes the entries out first and then writes the list once. It goes on when one
+  refuses, when its folder is gone, and when the list of known projects cannot be read, and names each with its result. One that
+  refuses stays on the list, so that the next call finds it also when the state folder is gone by then.
 - The entry must be the path of a script and nothing else, because Claude Code starts the servers of a project with it as one
   program. So nothing in it can catch that the script is gone: before the state folder is deleted, every project has to be
   taken out. `unprotect --all` works without that folder too.
@@ -603,8 +605,8 @@ name, the goal, the lanes with their areas, its item, what to read first (`AGENT
 need), the points of `factory/SPEC.md` that its item builds (4.3), which no agent ever changes, and these rules: a builder
 makes its own worktree with `wave-factory worktree add`, and keeps what an interrupted run left there, uncommitted work too;
 a scout, a checker and a second look change nothing (what a checker builds goes below `target/`); export
-`WAVE_FACTORY_AGENT=<label>` and directly behind it `WAVE_FACTORY_WAVE=<wave>` (the helpers too; `init` proposes the permission
-`export WAVE_FACTORY_AGENT=*`); whoever builds also exports `CARGO_BUILD_JOBS` and
+`WAVE_FACTORY_AGENT=<label>` and directly behind it `WAVE_FACTORY_WAVE=<wave>` (the helpers too; `wave-factory permissions`
+proposes the permission `export WAVE_FACTORY_AGENT=*`); whoever builds also exports `CARGO_BUILD_JOBS` and
 `CARGO_TARGET_DIR=<worktree>/target`; `nice -n 19` for every build and test; targeted tests only, never the gate (except
 part A for whoever writes on the branch that is the wave's result: the integrator, its fixers, and the one lane of a small
 wave); zero warnings; never skip or weaken a test; stay in your owned files, ask for the rest by a change request; never
@@ -624,7 +626,8 @@ of one's own, with a target folder beside it; commit on your branch, with the me
 git trailer, in merges too (builders, fixers and the integrator; the viewer's log of the changes reads it); the integrator merges
 each lane by its own command, whose message `Merge lane/<id>-<wave>` the viewer reads; report reds as rows; the report
 claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, programs, devices
-and waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).
+and waiting. A command to type stands in backticks; a test holds each of them against the permissions that
+`wave-factory permissions` shows (3.3).
 
 **The build rules of a wave are frozen.** All its agents get those of its base commit, also after a stop, because the owner can
 switch a rule in the checkout at any time and the later agents would work by other rules than the earlier ones. `plan` compares them

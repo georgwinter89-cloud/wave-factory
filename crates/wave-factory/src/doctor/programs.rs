@@ -49,8 +49,8 @@ pub fn starts(file: &str, args: &[&str]) -> Option<String> {
     }
 }
 
-pub fn program(name: &'static str, args: &[&str], repair: &str) -> (&'static str, State) {
-    let state = starts(name, args).map_or(State::Missing(repair.into()), State::Ok);
+pub fn program(name: &'static str, repair: &str) -> (&'static str, State) {
+    let state = starts(name, &["--version"]).map_or(State::Missing(repair.into()), State::Ok);
     (name, state)
 }
 

@@ -159,6 +159,14 @@ fn only_what_is_missing_is_shown_and_added() {
     let allow = list(&serde_json::from_str(&text(&w)).unwrap(), "allow");
     assert_eq!(allow[..2], ["Bash(ls:*)", "Bash(cat:*)"]);
     assert_eq!(allow[2..], want);
+
+    // Or through a link.
+    let beside = w.root.parent().unwrap();
+    std::fs::create_dir(beside.join("parser-wt")).unwrap();
+    symlink("parser-wt", beside.join("lanes")).unwrap();
+    let linked = json!({"permissions": {"additionalDirectories": [beside.join("lanes")]}});
+    w.write(SETTINGS, &linked.to_string());
+    assert!(list(&missing(&w), "additionalDirectories").is_empty());
 }
 
 /// The owner's own decision stands: it is named each time, and is not missing.
@@ -191,6 +199,28 @@ fn what_the_owner_decided_otherwise_is_named_and_stays() {
     }
     let ran = w.run(&["permissions"]).expect(0, &named);
     assert_eq!(ran.out, "{}\n");
+    // Nothing is missing, and a wave may stop all the same.
+    let decided = "note    permissions: 4 rules of the proposal are decided otherwise";
+    w.run(&["doctor"])
+        .expect(0, &[decided, "`wave-factory permissions`"]);
+
+    // In both lists `ask` wins, so there the owner is asked as proposed.
+    let both = json!({"permissions": {"allow": [gh], "ask": [gh], "deny": [cat]}});
+    w.write(SETTINGS, &both.to_string());
+    let ran = w.run(&["permissions"]).expect(0, &[named[0]]);
+    assert!(
+        !ran.err.contains(gh) && !ran.out.contains(gh),
+        "{}{}",
+        ran.out,
+        ran.err
+    );
+    w.run(&["doctor"]).expect(
+        0,
+        &[
+            "not in .claude/settings.local.json",
+            "; 1 rule of the proposal is decided otherwise",
+        ],
+    );
 }
 
 #[test]
