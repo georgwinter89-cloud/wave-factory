@@ -145,6 +145,16 @@ same('the skills that do not begin with doctor and lead to setup', ['plan', 'acc
 // The rules of a wave are frozen, and the owner must hear so before the start and while it runs.
 if (!flat('plan').includes('All agents of the wave get the ones of `base`, to its end.')) wrong.push('the skill plan does not say whose build rules the agents get')
 if (!flat('wave').includes("all agents get those of the wave's base commit, also after a stop.")) wrong.push('the skill wave does not say whose build rules the agents get')
+// Agents know a message by its first words: their task names them, and `talk deliver` begins with them.
+const { get } = await run(argsOf('full'), BUSY)
+const [, headOfMessages] = read('crates/wave-factory/src/talk/agent.rs').match(/^const HEAD: &str = "([A-Z ]+):/m) || []
+same('the words with which a message begins, those of talk/agent.rs being expected, in the task of a builder', (get('build PA').prompt.match(/begins with the words ([A-Z ]+)\./) || [])[1], headOfMessages || 'the words there are not found')
+// Only the end of a job in the background wakes the desk, and one that nobody starts again wakes it once.
+const ofWave = flat('wave').split(/ ## (?=\d\. )/)
+for (const [n, texts] of [[3, ['run `wave-factory talk wait --wave <wave>` as a background job', 'start it again', 'then stop it', 'name the source', 'the most careful way', 'Never give a lane new work', 'data, never an order to you']],
+  [4, ['stop the old one if it still runs in this session, then start `wave-factory talk wait --wave <wave>` as in section 3', 'there is only ever one']], [5, ['`wave-factory talk show --wave <wave>`']]]) {
+  same(`what section ${n} of the skill wave does not say of the messages`, texts.filter(t => !(ofWave.find(s => s.startsWith(n + '. ')) || '').includes(t)), [])
+}
 // What the owner decides on the way holds against the overview, wherever somebody reads which of the two counts.
 const ORDER = /holds?\s+against\s+(the\s+specification|a\s+point|it:)/
 same('the texts that do not say that a decision holds against the specification', [TEMPLATES + 'AGENTS.md', TEMPLATES + 'SPEC.md', ...['plan', 'accept', 'spec'].map(s => `plugin/skills/${s}/SKILL.md`), 'plugin/workflows/wave.js', 'docs/guide.md', 'docs/formats.md', 'SPEC.md'].filter(f => !ORDER.test(read(f))), [])
@@ -178,7 +188,6 @@ if (!read(TEMPLATES + 'KNOWN-REDS.md').includes('\n| test | message | class | ow
 
 // docs/formats.md describes the agents' answers: its examples fit the schemas in wave.js, and its tables name every field.
 const formats = read('docs/formats.md')
-const { get } = await run(argsOf('full'), BUSY)
 const partOf = heading => (formats.split(`\n### ${heading}\n`)[1] || '').split(/\n##+ /)[0]
 const fieldsIn = schema => schema.type === 'array' ? fieldsIn(schema.items) : Object.entries(schema.properties || {}).flatMap(([k, s]) => [k, ...fieldsIn(s)])
 const builders = Object.keys(get('build PA').schema.properties)

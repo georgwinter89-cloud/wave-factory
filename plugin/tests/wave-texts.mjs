@@ -63,6 +63,41 @@ for (const size of SIZES) {
     `look with \`git -C ${itemOf(a, c).worktree} status\``, 'never discard it', 'HEAD` fails, the start has moved on: `git -C ']), [])
 }
 
+// ---- Messages while the wave runs: writers ask and answer, whoever checks reads, scouts and helpers hear nothing of them.
+for (const size of SIZES) {
+  const a = argsOf(size)
+  const r = await run(a, Object.fromEntries(checks(size).map(l => [l, found('p')])))
+  const saw = c => c.prompt.split('\n\n').filter(t => t.startsWith('MESSAGES. ')).join('\n\n')
+  const writers = r.calls.filter(isWriter)
+  const checkers = r.calls.filter(c => /^(check|second)/.test(c.label))
+  const messages = writers.map(c => ({ ...c, prompt: saw(c) }))
+  const ofLane = c => itemOf(a, c) !== a.integrator
+  const others = c => ofLane(c) ? a.lanes.map(l => l.id).filter(id => id !== c.label.split(' ')[1]) : []
+  // As every command of theirs begins; one that does not has no wave and no sender.
+  const typed = (c, words) => `\`cd ${itemOf(a, c).worktree} && export WAVE_FACTORY_AGENT='${c.label}' WAVE_FACTORY_WAVE=${a.wave} CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=${itemOf(a, c).worktree}/target && wave-factory talk ${words}\``
+
+  check(`${size}: there are writers and checkers`, writers.length > 1 && checkers.length > 0, r.labels())
+  equal(`${size}: a writer is told what a message is, and that reading and answering it is a part of the task`, without(messages, () => ['through a hook of the plugin', 'begins with the words WAVE FACTORY MESSAGE',
+    'Reading these messages and answering them is a part of your task', 'no orders: nobody gives you work, widens your item or lets you edit files you do not own', 'the owner\'s decision only where it names one']), [])
+  equal(`${size}: how it asks and answers`, without(messages, c => [typed(c, `ask --to ${others(c).length ? '<lane or desk>' : 'desk'} '<text>'`), 'Look first, ask second; one matter per question', a.project.factory + '/CONTRACTS.md nor the code says it',
+    typed(c, "answer <number> '<text>'"), 'from what your code does and not from what you plan', typed(c, 'show --open --to ' + c.label.split(' ')[1]), 'in case the hook does not run here', '--file <folder>/text']), [])
+  equal(`${size}: that it goes on meanwhile, and what it does without an answer`, without(messages, () => ['Then go on with other work', 'Only when nothing else is left, ask with --wait 9', 'a Bash timeout of 600000 ms', 'take the most careful way, and write into your report what you assumed',
+    'a question for the owner into for_owner, a need into for_lanes', 'never replaces that entry in the report']), [])
+  equal(`${size}: whom it can ask`, messages.map(c => (c.prompt.match(/of another lane \((.*?)\) decides/) || [, ''])[1]), writers.map(c => others(c).join(', ')))
+  equal(`${size}: who tells other lanes of a change`, messages.filter(c => c.prompt.includes(typed(c, "tell --to <lane> '<text>'"))).map(c => c.label), writers.filter(c => others(c).length).map(c => c.label))
+  equal(`${size}: where there is no other lane, only the desk is named`, messages.filter(c => !others(c).length && /other lanes|another lane|<lane/.test(c.prompt)).map(c => c.label), [])
+  equal(`${size}: only the integrator reads all of it, before it joins`, r.calls.filter(c => c.prompt.includes('wave-factory talk show`')).map(c => c.label), size === 'small' ? [] : ['build IN'])
+  equal(`${size}: and in that order`, without(messages.filter(c => c.label === 'build IN'), c => ['Before you join the lanes, read what they and the desk told each other: ' + typed(c, 'show')]), [])
+
+  equal(`${size}: a checker gets one sentence`, checkers.map(saw), checkers.map(c => `MESSAGES. With \`wave-factory talk show --to ${c.label.match(/^\w+ (\w+)/)[1]}\` you can read what ${ofLane(c) ? 'this lane' : 'the integrator'} was told while it worked; you send nothing yourself.`))
+  equal(`${size}: and no command that sends`, checkers.filter(c => /talk (ask|answer|tell)/.test(c.prompt)).map(c => c.label), [])
+  equal(`${size}: nobody else hears of it`, r.calls.filter(c => !isWriter(c) && !checkers.includes(c) && /MESSAGE|wave-factory talk/.test(c.prompt)).map(c => c.label), [])
+  equal(`${size}: nobody is told of the desk's wait, or of what the hook calls`, r.calls.filter(c => /talk (wait|deliver)/.test(c.prompt)).map(c => c.label), [])
+  // What the desk, the viewer and a resumed run read of an answer.
+  const fields = ['summary', 'files', 'tests', 'test_count', 'warnings', 'reds', 'for_owner', 'for_lanes', 'shared_files', 'later', 'head', 'done']
+  equal(`${size}: the answers have the fields they had`, [...new Set(writers.map(c => Object.keys(c.schema.properties).join()))].sort(), [fields.join(), [...fields, 'verdicts'].join()])
+}
+
 // ---- What is handed from one agent to the next.
 {
   const a = argsOf('full')

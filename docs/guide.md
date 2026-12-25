@@ -225,6 +225,17 @@ builder is not done, no checker looks at its work, and the lane stays out.
 **One lane after another.** With `after`, a lane starts from the finished branch of another one, as soon as that is done. If
 that one does not get done, the later lane does not start, and says why.
 
+**They can ask each other.** A lane that needs to know what another one calls a function, or what you decided, sends a question
+while the wave runs, to that lane or to the desk, and goes on with other work. The answer reaches it by itself. You notice little of
+it: now and then the desk is woken by a question. It answers from what is decided and written down. What nobody has decided it asks
+you, and the lane takes the most careful way until you have answered. A message is information and never an order: it gives no lane
+more work or the files of another. After the wave the desk tells you what was settled this way and concerns you;
+`wave-factory talk show --wave <wave>` shows every message.
+
+The messages are brought by a hook of the plugin, a small script that Claude Code runs after each tool call. It runs in every
+session on your computer in which the plugin is on, and does nothing outside of a wave. After an installation or an
+update of the plugin it is there from the next session on.
+
 ## 5. Lenses, findings, verdicts
 
 A checker reads the change with one question and changes nothing. If it wants to try something, it uses a throwaway copy.
@@ -367,7 +378,8 @@ Code's permissions, and those you set yourself.
 
 ## 11. Planning well
 
-A wave is as good as its lane texts. A builder cannot ask back, so it guesses what you left out.
+A wave is as good as its lane texts. A builder can ask the desk while it works, but it often
+does not see that something is missing, and then it guesses what you left out.
 
 **A weak text:** "Improve the error handling in the parser."
 
@@ -388,7 +400,8 @@ say how to write the code.
   like. Otherwise you get it twice.
 - **Two to four lanes.** Beyond that, joining costs more than building in parallel saves, and your computer becomes the
   narrow place: every lane compiles.
-- **Decide before the wave.** A question that comes up inside a wave waits until its end.
+- **Decide before the wave.** A question that comes up inside a wave may reach you while it runs. If you are not there, the agent
+  takes the most careful way, and you decide afterwards.
 - **Name new crates.** Agents download nothing on their own. A crate that a lane may add stands in its text, with the version.
 - **Say what is out.** Agents like to complete things.
 - **Name a reference** where one exists: a standard, a file format, the behaviour of another program. "Correct" then has a

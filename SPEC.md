@@ -29,6 +29,8 @@ path, a flag or a format changes this file in the same commit.
 plugin/.claude-plugin/plugin.json   name "wave-factory", version = the workspace version
 plugin/skills/<name>/SKILL.md       section 5
 plugin/workflows/wave.js            section 4, meta.name "wave"; one file, because a workflow script cannot import
+plugin/hooks/hooks.json             the hook that brings an agent its messages (4.7); Claude Code finds the file by itself
+plugin/scripts/deliver.sh           what the hook runs: it calls `talk deliver` (3.3), without harm when that is missing or old
 plugin/scripts/tools.sh             looks for the tools and installs what is missing (section 5, `setup`), in bash, because it runs
                                     before the programs are there (with tools-look.sh, tools-packages.sh)
 plugin/tests/wave-mock.mjs          runs wave.js against fake agents: node plugin/tests/wave-mock.mjs (with wave-args.mjs,
@@ -39,7 +41,7 @@ plugin/tests/journal.mjs            prints the journal of a full wave, for the p
 plugin/tests/desk-files.json        what is one of the desk's files (4.5) and what is not; holds program and script together
 plugin/tests/files.mjs              versions, links, skills and templates fit together: node plugin/tests/files.mjs
 plugin/tests/tools.mjs              runs tools.sh on computers of stand-ins, without network: node plugin/tests/tools.mjs (with
-                                    tools-computer.mjs, tools-path.mjs)
+                                    tools-computer.mjs, tools-path.mjs), and deliver.sh with stand-ins for the program (hook.mjs)
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which the viewer uses for
                                     finding the project, its state, locks, secret patterns, Claude Code's transcripts, the
                                     entries of the notes in factory/ and their changes, the check of a wave file, the two
@@ -642,6 +644,9 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
   what is not done, findings left for later, second-look points, reds that still stand, changed files of the desk's, and
   change requests nobody took over.
 
+- Builders, fixers and the integrator are told of the messages of the wave (4.7), and nobody else may send any. Messages change
+  neither the args nor an agent's answer: what an agent learns there and somebody needs later stands in its report.
+
 ### 4.4 Labels (the viewer reads them; do not change one without the other)
 
 `scout ID`, `build ID`, `check ID <lens>`, `fix ID`, `second ID <lens>`, `scope IN`, `branch <name>`,
@@ -677,8 +682,8 @@ Code asks a person about the two together; a throwaway copy is made with `git -C
 of one's own, with a target folder beside it; commit on your branch, with the message in a file (3.3) and `Wave-Agent: <label>` as its last line, a
 git trailer, in merges too (builders, fixers and the integrator; the viewer's log of the changes reads it); the integrator merges
 each lane by its own command, whose message `Merge lane/<id>-<wave>` the viewer reads; report reds as rows; the report
-claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, programs, devices
-and waiting. A command to type stands in backticks; a test holds each of them against the permissions that
+claims only what the code does; and the messages of 4.7. A scout, which builds nothing, gets no word about jobs, target folder,
+ports, programs, devices, waiting and messages. A command to type stands in backticks; a test holds each of them against the permissions that
 `wave-factory permissions` shows (3.3).
 
 **The build rules of a wave are frozen.** All its agents get those of its base commit, also after a stop, because the owner can
@@ -733,6 +738,39 @@ as in section 7), or from the one `--run` names:
 - It prints what is taken over, what starts again and why, what stays lost, and last the call `Workflow({ scriptPath: ... })`,
   which needs no args.
 
+### 4.7 Messages while the wave runs
+
+Lanes that run side by side, and the desk, write to each other with `wave-factory talk` (3.3). Nobody has to look for a message:
+the plugin's hook brings it.
+
+**The hook,** `plugin/hooks/hooks.json`, runs `plugin/scripts/deliver.sh` for at most 5 seconds at `PostToolUse` and
+`PostToolUseFailure` of every tool, and at `PreToolUse` of `StructuredOutput`, by which an agent of a workflow hands in its report. The
+script gives the hook's input to `talk deliver` of `wave-factory`, which it also looks for in cargo's folder when the `PATH` does not have
+it, but never in the folder of the session: a `CARGO_HOME` or `CARGO_INSTALL_ROOT` that is no full path
+does not count. What must hold, because it runs in every session of everybody who has the plugin:
+
+- It ends with 0, whatever happens, and shows no error. Exit code 2 would block the tool call, and that is how a `wave-factory`
+  ends that does not know `talk` yet: no agent could hand in its report.
+- It passes on what was printed only when the program ended with 0. Without the program, with an old one, or with one that a
+  signal ended, it prints nothing. It reads its input to the end in every case.
+- There is no `SubagentStop`: an agent of a workflow ends with its structured output, and that can end its turn although such a hook
+  objects. So a report is held back before `StructuredOutput`.
+
+**What the agents are told.** The task decides whether a message is used: agents whose task does not speak of messages pass over them.
+Builders, fixers and the integrator are told that messages come by themselves through a hook, begin with `WAVE FACTORY MESSAGE` (a
+test holds these words to those of `talk deliver`), and that reading and answering them is a part of the task; that they are
+information and no orders, give no work, widen no item and open no files, and that a word of the desk is the owner's
+decision only where it names one. They ask when a name, a form or a behaviour of another lane decides how they build, or when only
+the desk or the owner can say something, and neither the item, `factory/CONTRACTS.md` nor the code says it; they go on with other work
+meanwhile, and wait (`--wait`, 9 minutes at most) only when nothing else is left. Without an answer they take the most careful way and
+write into the report what they assumed: a question never replaces the entry in `for_owner` or `for_lanes`. They tell the lanes that use an
+interface when it gets another name or form. They answer from what their code does, and before the report they run
+`talk show --open --to <id>`, in case the hook does not run. Where there is no other lane to ask, in a small wave and for the integrator,
+only the desk is named. The integrator reads `talk show` before it joins.
+
+A checker and a second look are told in one sentence that `talk show --to <id>` shows what the lane was told, and that they send nothing.
+Scouts and the two helpers hear nothing of messages.
+
 ## 5. The plugin's skills
 
 | Skill | What the desk does with it |
@@ -740,7 +778,7 @@ as in section 7), or from the one `--run` names:
 | `setup` | first run in a project, and again after an update: `tools.sh check`, one question for everything that is missing, which also asks whether a wave runs in any project when something is `old`, because no other version of Rust or the programs is installed under a running wave; after the yes `tools.sh install`; what needs root the user types; `init`, `wave-factory doctor`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, the devices and programs the project needs, first decisions; shows what `permissions` prints and has the owner type `permissions --add`; offers `machine protect` and runs it after a yes |
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
 | `plan` | turns wishes and open items into a wave: begins with `wave-factory doctor --plugin <folder>`, and with `setup` when a tool other than `gh` is missing or the versions differ; reads `factory/SPEC.md` and the code first, takes in what the owner switched in the viewer, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
-| `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers the viewer, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
+| `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow and right after it `wave-factory talk wait` as a background job, whose end wakes the desk: it reads, answers and starts it again until the wave ends; offers the viewer, stays reachable. It answers agents only from what is decided or can be read, and names the source; what nobody decided it asks the owner, and tells the agent at once to take the most careful way; it answers in the place of a lane that is finished, and gives no lane new work or another's files. Reads the result in full, with `wave-factory talk show`; after a stop looks for jobs that still run, then goes on with `wave-factory resume`, stops the old waiting job if it still runs, and starts a new one |
 | `accept` | begins with `doctor` like `plan`; what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules; what the owner reads first, files, names and causes behind `For agents:`), DECISIONS, KNOWN-REDS; after `wave-factory notes` is green and before the commit, starts one agent that only reads and looks at each new or changed entry and at all of OPEN: right place, one matter, words the owner understands, still open, no contradiction to a decision; puts right what is wording or place, asks the owner about whatever changes or removes an entry, never touches an `Answer` or `Says`, and runs `notes` again (when no agent can be started, the desk goes through the same questions and says so); enters in `wave-factory.toml` the programs of the project that `wave-viewer --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
 | `release` | commits the owner's switches first; dry, shows it, asks, publish |
 | `look` | starts `wave-viewer` for this project in the background and gives the address |
