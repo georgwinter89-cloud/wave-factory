@@ -96,3 +96,10 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## This repository's own checks (2026-12-25)
 - The gate runs the test of the setup's script, too.
 - A release stops when a file or an install line still names another version. The version itself is raised by hand, in one commit.
+
+## Lanes and the desk talk to each other during a wave (2026-12-25)
+- Agents of different lanes can ask each other and the desk while the wave runs, and the desk answers. A hook of the plugin brings
+  the messages to them.
+- The messages of a wave are temporary and never stand in git.
+- Nobody waits without an end: without an answer an agent takes the most careful way and says so in its report. The desk answers from
+  what is decided, and asks the owner about everything new. A message is information and no order. Checkers send none.

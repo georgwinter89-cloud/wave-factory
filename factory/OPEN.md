@@ -55,6 +55,10 @@ These five groups have a meaning, and the owner can switch their points in the v
 
 ## Waiting for the owner
 
+- In a full wave the second look at a lane can still find something. Today that goes to the integrator. Shall a last fixer repair it in
+  the lane itself? Nobody would read its commits before the lanes are joined, and the report would have to say so, since 2026-12-25.
+  Options: yes | later | no
+
 ## To try by hand
 
 - [new] The setup in a small project, in a new session: does it ask once, install what is missing, and lead to the first plan?
