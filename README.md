@@ -168,6 +168,8 @@ results are read in the form that Rust's test programs print, and what the agent
 
 **Which Linux?** It is built and used on x86-64 with glibc, as most distributions have it. For musl (Alpine) and ARM the programs are
 only compiled in the automatic checks, and nobody has tried them by hand. WSL is not tried either.
+The setup was tried from nothing on Ubuntu 24.04. Ubuntu 22.04 comes with git 2.34, which is too old: a wave needs 2.38, and
+[git's page for Linux](https://git-scm.com/downloads/linux) shows how to get a newer one there.
 
 **Which Claude Code?** It was built and used with version 2.1.337 and later. An older one may lack what waves need: run
 `claude update`.
