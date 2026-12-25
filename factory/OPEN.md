@@ -22,6 +22,8 @@ These five groups have a meaning, and the owner can switch their points in the v
   finds goes to the desk, which writes the notes; the skill `accept` asks for it before the wave is finished, 2026-12-25.
 - An entry may have a line for the agents, `For agents: <files, names, causes>`: the viewer shows it folded away, so that the owner
   reads the rest alone. Today such words stand in the middle of the text, 2026-12-25.
+- The viewer shows decisions, contracts, known reds and rules only after the first wave: `web/documents.js` asks for a document
+  through a run, and without one it says "There is no wave here yet". A new project cannot read its own files there, 2026-12-25.
 
 ## Later
 
