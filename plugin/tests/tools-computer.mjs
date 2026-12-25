@@ -60,7 +60,7 @@ need() {
 part() { need; [ -e "$S/parts-$T" ] || { echo "error: not installed for the toolchain '$T'" >&2; exit 1; }; }
 case \${0##*/}:$* in
   rustup:--version) echo 'rustup 1.29.3' ;;
-  rustup:default) [ -e "$S/default" ] || { echo 'error: no default toolchain is configured' >&2; exit 1; }; echo "$(<"$S/default") (default)" ;;
+  rustup:default) [ -e "$S/default" ] || { echo 'error: no default toolchain is configured' >&2; exit 1; }; echo "$(<"$S/default")-x86_64-unknown-linux-gnu (default)" ;;
   'rustup:default stable') echo stable >"$S/default"; [ -e "$S/is-stable" ] || echo 1.95.0 >"$S/is-stable" ;;
   'rustup:update stable') [ ! -e "$S/no-network" ] || { echo 'error: could not download' >&2; exit 1; }; echo 1.95.0 >"$S/is-stable" ;;
   'rustup:component add rustfmt clippy') need; : >"$S/parts-$T" ;;

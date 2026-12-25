@@ -357,8 +357,9 @@ the viewer what works and what does not. What does not is proposed for the next 
 
 Merging publishes nothing. A **release** has two steps. `wave-factory release dry 0.2.0` checks everything, scans for
 secrets, builds the files, and shows what would happen. After another yes, `release publish` repeats the checks, commits the
-version, tags, pushes, and makes the GitHub release. If the line breaks in the middle of the push, it says that nobody knows
-whether the version is out, keeps commit and tag, and shows the commands to look and to go on.
+version, tags, pushes, and makes the GitHub release. When the version stands in more files than `Cargo.toml`, name them as
+`more_version_files` in [`[release]`](config.md#release): one commit then raises all of them. If the line breaks in the middle of
+the push, it says that nobody knows whether the version is out, keeps commit and tag, and shows the commands to look and to go on.
 
 `gate b`, `gate all`, `resume`, `merge`, `release` and `init` refuse to run for an agent of a wave. That guards against
 mistakes. It is no sandbox: an agent that wanted to get around it could. What agents may run at all is decided by Claude

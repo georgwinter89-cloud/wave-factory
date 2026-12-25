@@ -197,7 +197,7 @@ name only for projects that have it.
 
 ## Update and remove
 
-**Update** between two waves. First the plugin, in a terminal:
+**Update** when no wave runs in any of your projects, because they all share the two programs. First the plugin, in a terminal:
 
 ```sh
 claude plugin marketplace update wave-factory
@@ -228,7 +228,9 @@ Then restart Claude Code. After that, and not before, you can delete `~/.config/
 one holds that script and the records of your waves.
 
 What stays is yours to keep or delete: `AGENTS.md`, `CLAUDE.md`, `wave-factory.toml` and `factory/` in your project, the permissions in its
-`.claude/settings.local.json`, the folder `<name>-wt` beside it, the line in your shell's start file, and Rust.
+`.claude/settings.local.json`, the folder `<name>-wt` beside it, and Rust. The setup may also have added one line to your shell's start
+file, for the `PATH`. It ends with `# for Wave Factory` and stands in `~/.bashrc` (bash), `~/.zshrc` (zsh) or
+`~/.config/fish/conf.d/wave-factory.fish` (fish). When you keep Rust, keep it too, or your shell may no longer find `cargo`.
 
 ## More
 

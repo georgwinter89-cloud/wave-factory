@@ -52,7 +52,7 @@ lights up when it is first used.
 |---|---|
 | Knowledge, left | the files every agent works from, `AGENTS.md` and those in `factory/`, with how often they were read and written |
 | Desk, top | you, your answers, the desk's current step, and its helpers outside the wave |
-| Locks | the gate and every test device: free, held, by whom and since when, or unknown when the system does not tell. In a replay this is worked out from the wave's runs; a click lists from when to when each was held |
+| Locks | the gate and every test device: free, held, by whom and since when, or unknown when the system does not tell. In a replay this is worked out from the wave's runs, because nobody writes it down, and a lock that no run shows is unknown; a click lists from when to when each was held |
 | Wave script | the phases of the wave, and which one it is in |
 | Lanes, middle | one rack per lane, one slot per agent: its light, what it does now, its last commands |
 | Joining | the integrator and the checks of the joined work; a small wave has none |
@@ -116,7 +116,7 @@ as the tooltip; then the tokens go and the connection, unless it is lost.
 
 **Replay.** Switch to "Replay" and choose a wave. The slider and the phase buttons jump, the space bar plays and stops,
 and the speed goes from 1x to 1000x. "Then" adds hours after the wave's end, in which the gate, the merge and the
-release happen. Which locks were held is worked out from the runs of the gate and the devices; nobody writes them down. The page's address
+release happen. The page's address
 names the run; add `&at=600` to it to open the replay ten minutes into the wave.
 
 **Links.** The address also says which large view is open, so you can keep it as a bookmark: `#open=changes`, `#open=tests`,

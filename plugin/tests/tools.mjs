@@ -204,14 +204,16 @@ const cases = {
 
     // A default that does not run is still the user's choice: it is named, never replaced.
     const LATER = '     or, when it is a toolchain of your own, bring its folder back; or take stable for every project: rustup default stable'
+    // rustup says the whole name.
+    const LONG = 'nightly-2026-11-01-x86_64-unknown-linux-gnu'
     const gone = without('default gone', {}, 'nightly-2026-11-01').programs('0.0.1')
-    gone.sees('the default does not run', 1, ['missing rust: your default toolchain nightly-2026-11-01 does not run'], ['  you rust: rustup toolchain install nightly-2026-11-01', LATER, ...here('update'), PROGRAMS])
+    gone.sees('the default does not run', 1, [`missing rust: your default toolchain ${LONG} does not run`], [`  you rust: rustup toolchain install ${LONG}`, LATER, ...here('update'), PROGRAMS])
     const beside = gone.run('install')
     equal('default gone: stable builds the programs, and the default stays', [beside.calls, fs.readFileSync(path.join(gone.folder, 'state/default'), 'utf8')],
       [[step.update, `rustup run stable ${CARGO_INSTALL}`, CARGO_INSTALL, 'built with 1.95.0 in /'], 'nightly-2026-11-01\n'])
-    gone.sees('what is left is for the user', 1, ['missing rust: your default toolchain nightly-2026-11-01 does not run; stable does, and is 1.95.0', `ok wave-factory: ${VERSION}, ${gone.bin}/wave-factory`], ['  you rust: rustup toolchain install nightly-2026-11-01', LATER])
+    gone.sees('what is left is for the user', 1, [`missing rust: your default toolchain ${LONG} does not run; stable does, and is 1.95.0`, `ok wave-factory: ${VERSION}, ${gone.bin}/wave-factory`], [`  you rust: rustup toolchain install ${LONG}`, LATER])
     const lost = without('stable gone', {}, 'stable')
-    lost.sees('stable is the default and does not run', 1, ['missing rust: rustup is there, but its default toolchain stable does not run'], here('update', 'parts'))
+    lost.sees('stable is the default and does not run', 1, ['missing rust: rustup is there, but its default toolchain stable-x86_64-unknown-linux-gnu does not run'], here('update', 'parts'))
     equal('stable gone: installed', [lost.run('install').calls, lost.run('check').status], [[step.update, step.parts], 0])
 
     // The choice of a project or of a session is not asked, and looking downloads no toolchain.

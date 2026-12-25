@@ -240,7 +240,7 @@ caller_rust_does() (
 # path_fix is empty, `file`: then path_line has to go into start_file, or `you`: then path_todo has what the user does, one
 # thing in each line.
 look_path() {
-  local program at first='' front='' moves='' folders=() place start_files uid shell
+  local program at first='' front='' moves='' needs_cargo='' folders=() place start_files uid shell
   path_fix='' path_todo=''
   for program in $unfound; do
     at=$(for_caller "$program")
@@ -252,12 +252,18 @@ look_path() {
     fi
   done
   # The agents need cargo as well. Another one than rustup's will do when it is good enough, and rustup's comes to the front
-  # only when that makes it better.
+  # only when that makes it better. What the part `rust` will change counts as done, so that `check` names the line that
+  # `install` writes.
   at=$(for_caller cargo)
-  if [ -x "$cargo_home/bin/cargo" ] && ! [ "$at" -ef "$cargo_home/bin/cargo" ] &&
-    { [ -z "$at" ] || [ -z "$rust_fix$toolchain$rust_gone" ]; } && ! caller_rust_does; then
+  if [ "$rust_fix" = installer ]; then
+    in_path "$cargo_home/bin" || needs_cargo=1
+  elif [ -x "$cargo_home/bin/cargo" ] && ! [ "$at" -ef "$cargo_home/bin/cargo" ] &&
+    { [ -z "$at" ] || [ -z "$toolchain$rust_gone" ]; } && ! caller_rust_does; then
+    needs_cargo=1
     if in_path "$cargo_home/bin"; then first=$at; fi
-    if [ ${#folders[@]} = 0 ] || [ "$bin" != "$cargo_home/bin" ]; then folders+=("$cargo_home/bin"); fi
+  fi
+  if [ -n "$needs_cargo" ] && { [ ${#folders[@]} = 0 ] || [ "$bin" != "$cargo_home/bin" ]; }; then
+    folders+=("$cargo_home/bin")
   fi
 
   if [ ${#folders[@]} = 0 ]; then

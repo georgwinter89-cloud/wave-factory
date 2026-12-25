@@ -64,6 +64,11 @@ export const pathCases = {
     xdg.env.XDG_CONFIG_HOME = path.join(xdg.home, 'settings')
     xdg.run('install', 'path')
     equal('xdg: the file lies there', [xdg.file('settings/fish/conf.d/wave-factory.fish'), xdg.file('.config/fish/conf.d/wave-factory.fish')], [fishLine(xdg) + '\n', null])
+    xdg.run('install', 'path')
+    equal('xdg: the line is found there again', [xdg.file('settings/fish/conf.d/wave-factory.fish'), xdg.run('check').status], [fishLine(xdg) + '\n', 0])
+    const own = hidden('xdg by the user', '/usr/bin/fish').file('settings/fish/config.fish', 'fish_add_path ~/.cargo/bin\n')
+    own.env.XDG_CONFIG_HOME = path.join(own.home, 'settings')
+    equal('xdg by the user: is enough', [own.run('install').status, own.file('settings/fish/conf.d/wave-factory.fish')], [0, null])
 
     const closed = hidden('a closed file', '/usr/bin/bash').file('.bashrc', '# mine\n')
     fs.chmodSync(path.join(closed.home, '.bashrc'), 0o444)
@@ -112,8 +117,8 @@ export const pathCases = {
 
   'the cargo that the agents run'() {
     // rustup lies in cargo's folder, and the distribution's Rust in one that comes first.
-    const behind = (name, version, lacks) => {
-      const c = new Computer(name).complete().without('rustup', 'rustc', 'cargo').rustup({ stable: '1.95.0' }, 'stable', true, path.join(top, `${name} it's $HOME/home/.cargo/bin`))
+    const behind = (name, version, lacks, stable = '1.95.0', hasParts = true) => {
+      const c = new Computer(name).complete().without('rustup', 'rustc', 'cargo').rustup({ stable }, 'stable', hasParts, path.join(top, `${name} it's $HOME/home/.cargo/bin`))
       c.packaged(version, lacks)
       c.path.reverse()
       return c.file('.bashrc', 'export PATH="$PATH:$HOME/.cargo/bin"\n')
@@ -127,6 +132,24 @@ export const pathCases = {
       c.path.reverse()
       c.sees('in a new session', 0, ['ok path: the programs are found, or will be'], [])
     }
+    // One yes is given to what `check` names, so `install` writes that line and no other.
+    const kept = c => {
+      const before = c.file('.bashrc') || ''
+      const [named] = c.run('check').todo.filter(l => l.includes(' path: '))
+      const prefix = `  here path: add to ${c.home}/.bashrc: `
+      c.run('install')
+      equal(`${c.name}: the line that check names is the one that install writes`, [named?.startsWith(prefix), c.file('.bashrc')], [true, `${before}${named?.slice(prefix.length)}\n`])
+    }
+    kept(behind('without parts', '1.75.0', [], '1.95.0', false))
+    kept(behind('an older stable', '1.75.0', [], '1.80.0'))
+    const root = new Computer('two folders named').git().put('cc', '').curl()
+    root.env.CARGO_INSTALL_ROOT = path.join(root.home, 'mine')
+    kept(root)
+    const elsewhere = new Computer('no Rust').complete().without('rustup', 'rustc', 'cargo').curl()
+    elsewhere.programs(VERSION, path.join(elsewhere.folder, 'other'))
+    elsewhere.path[0] = path.join(elsewhere.folder, 'other')
+    kept(elsewhere)
+
     behind('good enough', '1.94.0', []).sees('it may stay in front', 0, ['ok path: the programs are found, or will be'], [])
 
     // The programs are found, but there is no cargo without the PATH.

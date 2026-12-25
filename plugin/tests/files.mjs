@@ -23,7 +23,9 @@ const installs = TEXTS.filter(f => f === 'README.md' || f.startsWith('docs/')).f
 if (!installs.some(([f, l]) => f === 'README.md' && /^cargo install .* wave-factory wave-viewer$/.test(l))) wrong.push('README.md does not say how to install both programs by hand')
 for (const [f, l] of installs) same(`the tag that ${f} installs with "${l.trim()}"`, l.match(/--tag[ =]([^\s`]+)/)?.[1], `v${workspace}`)
 const rusts = [...read('README.md').matchAll(/\bRust (\d+\.\d+)/g)].map(m => m[1])
-if (new Set(rusts).size !== 1) wrong.push(`README.md names not one lowest version of Rust, but ${JSON.stringify(rusts)}`)
+const oldestRust = (read('Cargo.toml').match(/^rust-version = "(.+)"$/m) || [])[1]
+if (!oldestRust) wrong.push('Cargo.toml has no rust-version')
+same('the oldest Rust in README.md, the one of Cargo.toml being expected', [...new Set(rusts)], [oldestRust])
 const withoutBlocks = text => text.replace(/^```[\s\S]*?^```/gm, '')
 // GitHub makes the anchor of a heading so; the second one with the same words ends in -1.
 const anchorsOf = text => {
@@ -59,7 +61,7 @@ same('the actions in ci.yml that no commit with its version pins', uses.filter(u
 same('the actions in ci.yml that have two different pins', [...new Set(uses)].map(u => u.split('@')[0]).filter((name, i, all) => all.indexOf(name) !== i), [])
 
 const spec = read('SPEC.md')
-same('the oldest Rust in SPEC.md, the one of Cargo.toml being expected', (spec.match(/Rust ([\d.]+) or newer/) || [])[1], (read('Cargo.toml').match(/^rust-version = "(.+)"$/m) || [])[1])
+same('the oldest Rust in SPEC.md, the one of Cargo.toml being expected', (spec.match(/Rust ([\d.]+) or newer/) || [])[1], oldestRust)
 const section = (from, to) => spec.slice(spec.indexOf(from), spec.indexOf(to))
 const SKILLS = ['accept', 'look', 'plan', 'release', 'setup', 'spec', 'wave']
 same('the skills', fs.readdirSync(new URL('plugin/skills/', root)).sort(), SKILLS)
@@ -123,6 +125,8 @@ if (!/`wave-factory:accept` says in section 6/.test(flat('plan'))) wrong.push('t
 if (!skill('setup').includes('`[[program]]`')) wrong.push('the skill setup does not enter the programs of a project')
 // Everything is installed after one yes, and Claude never widens its own permissions: the user types that.
 same('what the skill setup does not say', ['/scripts/tools.sh" check\n', '/scripts/tools.sh" install\n', 'Shall I install all of this now?', '\n    ! wave-factory permissions --add\n'].filter(t => !skill('setup').includes(t)), [])
+// The programs and Rust are shared by all projects, and only this skill replaces them.
+if (!flat('setup').includes('While a wave runs on this computer, in this project or another, let no other version be installed.') || !/when a program or `rust` is `old`.*?ask whether a wave runs in any of them/.test(flat('setup'))) wrong.push('the skill setup replaces programs without asking whether a wave runs')
 // Programs and plugin that do not fit are noticed only here, before a wave is planned or taken in.
 same('the skills that do not begin with doctor and lead to setup', ['plan', 'accept'].filter(s => !/`wave-factory doctor --plugin "\$\{CLAUDE_PLUGIN_ROOT\}"`.{0,200}`wave-factory:setup`/.test(flat(s))), [])
 // The rules of a wave are frozen, and the owner must hear so before the start and while it runs.

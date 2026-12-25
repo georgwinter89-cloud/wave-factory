@@ -21,9 +21,14 @@ on another system than Linux: tell the user and stop.
 When something is to install, say in a few words what is there and what is missing, how each part gets installed and from where
 (Rust from rustup.rs, the programs from GitHub and crates.io, built here, which takes a few minutes), and that the PATH gets one
 line in the start file it names. Then ask ONE question for all of it: "Shall I install all of this now?", with the possibility to
-leave parts out; without `path` a new terminal finds none of it. When a program is `old`, say in the same question that the new one
-replaces it for every project on this computer, and ask whether a wave runs in any of them: you cannot see that. If one does, or
-they do not know, leave out `wave-factory` until it has ended. After the yes, in this order:
+leave parts out; without `path` a new terminal finds none of it.
+
+While a wave runs on this computer, in this project or another, let no other version be installed. So when a program or `rust` is
+`old`, say in the same question that the new one replaces it for every project here, and ask whether a wave runs in any of them: you
+cannot see that, `wave-factory machine` shows only what builds right now. If one does, or they do not know, install neither `rust`
+nor `wave-factory`, say so, and wait for its end.
+
+After the yes, in this order:
 
 1. **Packages** (`you`): show the command as it is. It needs a terminal of their own, because it asks for the password. Go on when
    they say that it is done, and `check` again.
