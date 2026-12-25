@@ -87,7 +87,7 @@ fn claude_code_s_folder_comes_from_its_own_variable() {
         .expect(0, &["build PA (it was cut off)"]);
 }
 
-/// What the program and Wellenblick know a run of this wave by.
+/// What the program and the viewer know a run of this wave by.
 #[test]
 fn labels_come_from_the_agents_own_files_too_and_a_foreign_one_hides_nothing() {
     let s = Stopped::small();

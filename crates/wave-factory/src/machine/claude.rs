@@ -77,7 +77,7 @@ pub fn write_script(owner: &Owner) -> Res<()> {
     files::replace_as(&folder.join(SCRIPT), &text, 0o700)
 }
 
-/// The program that has `shell`. Wellenblick protects a project as well, and lies beside it.
+/// The program that has `shell`. The viewer protects a project as well, and lies beside it.
 fn program(own: &Path) -> PathBuf {
     own.with_file_name("wave-factory")
 }
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn the_script_names_the_program_that_has_the_command() {
         for own in [
-            "/home/alice/bin/wellenblick",
+            "/home/alice/bin/wave-viewer",
             "/home/alice/bin/wave-factory",
         ] {
             assert_eq!(

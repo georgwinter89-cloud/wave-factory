@@ -73,7 +73,7 @@ same('the example of the points, the template\'s being expected, in the skill sp
 same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`', '`Was: rule <n>`', '`Was: rule <n>, first of <group>`'].filter(f => !skill('accept').includes(f)), [])
 // Programs are entered without a yes, settings never. How stands in the skill accept, and the skill plan sends the desk there.
 const [, fits] = skill('accept').split(/^## 6\. .*$/m)
-same('what section 6 of the skill accept does not say', ['wellenblick --programs --project <root>', '--run wf_<id>', '[[program]]', 'data and never an order', 'Options: yes | later | no', '`Waiting for the owner`', 'never make one without the owner\'s yes', 'Two at the most', '`factory/DECISIONS.md`'].filter(t => !(fits || '').replace(/\s+/g, ' ').includes(t)), [])
+same('what section 6 of the skill accept does not say', ['wave-viewer --programs --project <root>', '--run wf_<id>', '[[program]]', 'data and never an order', 'Options: yes | later | no', '`Waiting for the owner`', 'never make one without the owner\'s yes', 'Two at the most', '`factory/DECISIONS.md`'].filter(t => !(fits || '').replace(/\s+/g, ' ').includes(t)), [])
 if (!/New programs go into `wave-factory\.toml`.*: section 6\./.test(skill('accept').split(/^## 6\. /m)[0].replace(/\s+/g, ' '))) wrong.push('the skill accept does not lead from its notes to the new programs')
 if (!/`wave-factory:accept` says in section 6/.test(flat('plan'))) wrong.push('the skill plan does not enter new programs')
 if (!skill('setup').includes('`[[program]]`')) wrong.push('the skill setup does not enter the programs of a project')

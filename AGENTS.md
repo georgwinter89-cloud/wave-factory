@@ -1,6 +1,6 @@
 # wave-factory: for every AI agent that works here
 
-Wave Factory is a Claude Code plugin with two programs, `wave-factory` and `wellenblick`. With it one person builds a Rust
+Wave Factory is a Claude Code plugin with two programs, `wave-factory` and `wave-viewer`. With it one person builds a Rust
 project with waves of agents. It works on other people's code, so it must never lose their work, never act without their yes,
 and say plainly what went wrong. `SPEC.md` is the contract between all parts; `CONTRIBUTING.md` holds the rules for a change.
 
@@ -41,7 +41,7 @@ They protect the owner's code, data and computer. Nobody but the owner can lift 
 
 | Command | What it does |
 |---|---|
-| `cargo run -p wellenblick -- --demo` | shows the invented wave at http://127.0.0.1:8790/ |
+| `cargo run -p wave-viewer -- --demo` | shows the invented wave at http://127.0.0.1:8790/ |
 | `node plugin/tests/wave-mock.mjs` | the workflow against fake agents |
 | `node plugin/tests/files.mjs` | versions, skills, templates and SPEC.md fit together |
 | `claude plugin validate --strict ./plugin` | the plugin's form; also for `.`, the marketplace |

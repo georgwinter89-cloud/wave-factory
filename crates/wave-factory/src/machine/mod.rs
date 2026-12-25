@@ -2,7 +2,7 @@
 //!
 //! Claude Code runs each command of a protected project through `wave-factory shell`. That moves the command into the
 //! shared slice (`slice.rs`), and points cargo at `wave-factory slot`, which lets compilers and test programs of all
-//! projects wait for one of the shared slots (`queue.rs`). The kernel holds both, there is no daemon. Wellenblick reads the
+//! projects wait for one of the shared slots (`queue.rs`). The kernel holds both, there is no daemon. The viewer reads the
 //! whole through [`state()`] and [`projects()`].
 
 mod child;

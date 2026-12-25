@@ -82,7 +82,7 @@ fn every_worktree_and_folder_has_the_same_state() {
     );
 }
 
-/// The name of the state folder as SPEC.md 3.2 has it: Wellenblick finds the records by it.
+/// The name of the state folder as SPEC.md 3.2 has it: the viewer finds the records by it.
 fn state_name(w: &World) -> String {
     let hash = w
         .root

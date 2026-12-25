@@ -1,4 +1,4 @@
-//! `plan`: a wave file, checked before any agent starts, and the arguments for the workflow made from it. Wellenblick asks the
+//! `plan`: a wave file, checked before any agent starts, and the arguments for the workflow made from it. The viewer asks the
 //! same of a wave that has not started: [`look`] writes nothing.
 
 pub(crate) mod args;

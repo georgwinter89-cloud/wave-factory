@@ -1,4 +1,4 @@
-//! The file of a record. docs/formats.md describes its fields; Wellenblick reads them.
+//! The file of a record. docs/formats.md describes its fields; the viewer reads them.
 
 use super::Program;
 use super::parse::{Found, Test};

@@ -1,5 +1,5 @@
 //! Claude Code's transcripts, as far as a wave can be found in them. Their format is no promise: what cannot be read is
-//! left out, and nothing here fails because of it. Wellenblick shows waves from them, `wave-factory resume` takes up a
+//! left out, and nothing here fails because of it. The viewer shows waves from them, `wave-factory resume` takes up a
 //! stopped one.
 
 pub mod discover;

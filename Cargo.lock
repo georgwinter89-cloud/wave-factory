@@ -733,7 +733,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "wellenblick"
+name = "wave-viewer"
 version = "0.1.0"
 dependencies = [
  "axum",

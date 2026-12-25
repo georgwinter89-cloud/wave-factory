@@ -247,7 +247,7 @@ Wave-Agent: build PA
 
 Each file begins with a few lines that say what belongs into it and how an entry looks. `wave-factory notes` names every entry
 that looks different, with file and line, and is red then. `wave-factory plan` starts no wave beside such an entry, and part A
-of the gate is red when the wave changed the file it stands in. In `doctor` it is a hint. Wellenblick shows such an entry as
+of the gate is red when the wave changed the file it stands in. In `doctor` it is a hint. The viewer shows such an entry as
 plain text beside the others.
 
 | File | An entry |
@@ -345,7 +345,7 @@ point that is moved goes into the first.
 
 ### What a click changes
 
-The owner can switch these points in Wellenblick, with the library's module `notes`. A change writes only into its entry, and
+The owner can switch these points in the viewer, with the library's module `notes`. A change writes only into its entry, and
 every other byte stays, line ends included.
 
 - An answer or the owner's words become one paragraph of at most 2000 characters, wrapped so that no line can be taken for a

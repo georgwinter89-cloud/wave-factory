@@ -8,7 +8,7 @@ description: Start a planned Wave Factory wave after the owner's go, stay reacha
 ## 1. Before the start
 
 - The owner said yes to **this** wave and its size, in this chat. A question, or a yes to something else, is not a go.
-- The owner's switches are committed. What they clicked in Wellenblick lies uncommitted in `factory/`: look with `git status` and
+- The owner's switches are committed. What they clicked in Wave Factory Viewer lies uncommitted in `factory/`: look with `git status` and
   `git diff HEAD -- factory/`, and commit exactly these lines without another question, as the skill `wave-factory:plan` says in
   section 1. Name each of them to the owner. Ask about anything else that is not committed.
 - `wave-factory plan factory/waves/<wave>.json` ran for the file and the notes in `factory/` as they are now. It printed the

@@ -4,7 +4,7 @@ Bug reports and small, clear changes are welcome. For something bigger, open an 
 
 - [SPEC.md](SPEC.md) is the contract between all parts. A change to a name, a path, a flag or a format changes it in the
   same commit.
-- Everything is English, plain and short; only Wellenblick's page also speaks German. Files are split by concern at about
+- Everything is English, plain and short; only the viewer's page also speaks German. Files are split by concern at about
   400 lines. Comments say why.
 - What an agent reads (`plugin/workflows/wave.js`, the skills, `crates/wave-factory/templates/`) speaks of Rust and of the
   project it works on, never of another project. Examples are invented.

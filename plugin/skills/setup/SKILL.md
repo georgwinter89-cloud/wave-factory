@@ -13,7 +13,7 @@ decides. Speak their language, in plain words. A question is not an order: answe
 Run `wave-factory --version`. If it is missing, show this command, say that it builds two programs from the source on
 GitHub, and ask before you run it:
 
-    cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wellenblick
+    cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wave-viewer
 
 Wave Factory runs on Linux only. On another system say so and stop.
 

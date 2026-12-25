@@ -1,7 +1,7 @@
 //! Private keys as a whole: the lines below the first one are as secret as any token, and nothing in them says so. Only the
 //! line at the end does, or the one at the beginning, so nothing is looked at more closely without one of them.
 //!
-//! Wellenblick has a reader of its own for the texts it shows (`crates/wellenblick/src/long.rs`). It hides more on purpose, such
+//! The viewer has a reader of its own for the texts it shows (`crates/wave-viewer/src/long.rs`). It hides more on purpose, such
 //! as any line of base64 above an end: there a line too many costs nothing, here it would stop a release.
 
 use regex_lite::{Match, Regex};

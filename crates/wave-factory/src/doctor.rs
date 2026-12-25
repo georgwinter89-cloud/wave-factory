@@ -60,11 +60,11 @@ pub fn doctor() -> Res<u8> {
     let machine = machine::doctor();
     broken |= machine.broken;
     lines.extend(machine.lines);
-    lines.push(match program("wellenblick", &["--version"], "") {
+    lines.push(match program("wave-viewer", &["--version"], "") {
         (name, State::Missing(_)) => (
             name,
             State::Note(format!(
-                "the live view: `cargo install --locked --git {REPOSITORY} wellenblick`"
+                "the live view: `cargo install --locked --git {REPOSITORY} wave-viewer`"
             )),
         ),
         found => found,

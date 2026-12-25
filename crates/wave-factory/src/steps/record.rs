@@ -1,4 +1,4 @@
-//! `run.json`: what a run of the gate was about and how it ended. Wellenblick shows it, merge and release trust it.
+//! `run.json`: what a run of the gate was about and how it ended. The viewer shows it, merge and release trust it.
 
 use crate::clock;
 use crate::config::Part;
