@@ -177,6 +177,56 @@ fn a_file_the_build_removes_or_blocks_does_not_keep_the_others_from_going_back()
     assert_eq!(s.w.git(&s.w.root, &["status", "--porcelain"]), "");
 }
 
+/// Nothing is written through a link that the build has put in a file's place: it can lead out of the project.
+#[test]
+fn a_link_the_build_puts_there_is_named_and_not_followed() {
+    for (line, link) in [
+        (
+            format!("rm {PLUGIN}; ln -s ../../../out.json {PLUGIN}"),
+            PLUGIN,
+        ),
+        (
+            "rm -r plugin; mkdir ../out; ln -s ../out plugin".into(),
+            "plugin",
+        ),
+    ] {
+        let s = site(&format!("build = \"{line}; false\"\n"), "0.1.0", "0.1.0");
+        let words = [
+            &format!("{link} is a link now, so {PLUGIN} cannot be put back")[..],
+            &format!("git restore -- {PLUGIN}"),
+        ];
+        let ran = s.w.run(&PUBLISH).expect(2, &words);
+        assert!(
+            !ran.err.contains("the checkout is as it was"),
+            "{}",
+            ran.err
+        );
+        let out = s.w.root.join("..");
+        assert!(!out.join("out.json").exists(), "{line}");
+        assert!(!out.join("out/.claude-plugin").exists(), "{line}");
+        s.w.git(&s.w.root, &["restore", "--", PLUGIN]);
+        assert_eq!(s.w.git(&s.w.root, &["status", "--porcelain"]), "", "{line}");
+    }
+}
+
+/// The text is back, but git still sees a change, and the next release would be refused for it.
+#[test]
+fn a_removed_file_that_comes_back_with_another_mode_is_named() {
+    let s = site(&format!("build = \"rm {TOOL}; false\"\n"), "0.1.0", "0.1.0");
+    let path = s.w.root.join(TOOL);
+    std::fs::set_permissions(&path, PermissionsExt::from_mode(0o755)).unwrap();
+    s.w.commit("It can be run");
+    gated(&s.w);
+    let left = format!("left over: M {TOOL}");
+    let ran = s.w.run(&PUBLISH).expect(1, &[&left]);
+    assert!(
+        !ran.err.contains("the checkout is as it was"),
+        "{}",
+        ran.err
+    );
+    assert_eq!(text(&s, TOOL), tool("0.1.0"));
+}
+
 #[test]
 fn a_file_that_nobody_may_write_was_not_changed_and_is_no_trouble_to_put_back() {
     let s = site("", "0.1.0", "0.1.0");
@@ -243,6 +293,33 @@ fn the_lock_file_of_each_workspace_follows() {
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{manifest}: {said}");
     }
+}
+
+/// Usual for a library: the release commits no lock file, so it speaks of none.
+#[test]
+fn a_lock_file_that_git_ignores_is_left_out() {
+    let s = site("", "0.1.0", "0.1.0");
+    s.w.git(&s.w.root, &["rm", "--quiet", "--cached", "Cargo.lock"]);
+    s.w.write(".gitignore", "target/\nCargo.lock\n");
+    s.w.commit("No lock file");
+    gated(&s.w);
+    let ran = s.w.run(&["release", "dry", "0.2.0"]).expect(0, &["GREEN"]);
+    let steps = steps(&ran);
+    assert!(!steps.iter().any(|l| l.contains("Cargo.lock")), "{steps:?}");
+}
+
+#[test]
+fn a_manifest_that_no_workspace_takes_is_refused_before_anything_changes() {
+    let s = site("", "0.1.0", "0.1.0");
+    let root = text(&s, "Cargo.toml") + "\n[workspace]\n";
+    s.w.write("Cargo.toml", &root);
+    s.w.commit("A workspace without the tool");
+    gated(&s.w);
+    let before = s.state();
+    let words = format!("cargo cannot say which workspace {TOOL} belongs to");
+    s.w.run(&["release", "dry", "0.2.0"]).expect(2, &[&words]);
+    s.w.run(&PUBLISH).expect(2, &[&words]);
+    assert_eq!(s.state(), before);
 }
 
 #[test]

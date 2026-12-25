@@ -64,7 +64,7 @@ pub fn replace_as(path: &Path, text: &str, mode: u32) -> Res<()> {
 }
 
 /// The new text of a file, on the disk beside it. Writing it can take seconds while others write, too: whoever must not lose
-/// what somebody else saves meanwhile compares the file after that, right before `put`. The name is one that nobody else
+/// what somebody else saves meanwhile puts it in place with `put_over`. The name is one that nobody else
 /// has, and nothing is removed that this did not make.
 pub struct Beside {
     path: PathBuf,
@@ -106,9 +106,14 @@ impl Beside {
         }
     }
 
-    /// Leaves the file as it is.
-    pub fn discard(self) -> Res<()> {
-        remove(&self.beside)
+    /// The same, but only when the file still says `old`; else the new text goes away and the answer is false. `now` is
+    /// what the file says, read after the new text was written.
+    pub fn put_over(self, now: Res<Option<String>>, old: Option<&str>) -> Res<bool> {
+        if matches!(&now, Ok(now) if now.as_deref() == old) {
+            return self.put().map(|()| true);
+        }
+        remove(&self.beside)?;
+        now.map(|_| false)
     }
 
     fn failed<T>(&self, e: std::io::Error) -> Res<T> {
@@ -183,5 +188,24 @@ mod tests {
         let left: Vec<_> = left.map(|entry| entry.unwrap().file_name()).collect();
         assert_eq!(left, ["SPEC.md"]);
         assert!(path.join("inside").is_dir());
+    }
+
+    /// Writing the new text takes a while, and Claude Code may save a permission in that time.
+    #[test]
+    fn what_is_saved_while_the_new_text_is_written_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.local.json");
+        let put = |old| {
+            let new = Beside::write(&file, "ours", 0o600).unwrap();
+            new.put_over(text(&file), old).unwrap()
+        };
+        std::fs::write(&file, "theirs").unwrap();
+        assert!(!put(Some("before")));
+        assert!(!put(None));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "theirs");
+        let left = std::fs::read_dir(dir.path()).unwrap().count();
+        assert_eq!(left, 1, "no helper file stays");
+        assert!(put(Some("theirs")));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "ours");
     }
 }

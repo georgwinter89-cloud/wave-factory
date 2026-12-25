@@ -487,7 +487,7 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
   run free. An `env` that `protect` had to make goes too when nothing else has come into it; one that was there before stays, also
   empty. Which it was, the file `claude-env-made` beside the script says; without the state folder an empty one stays.
 - `unprotect --all` does that for every project on the list, and for each known one whose settings still have our entry, such as
-  one that `unprotect` could not change. It takes the entries out first and then writes the list once. It goes on when one
+  one that `unprotect` could not change and has put on the list of known projects for that. It takes the entries out first and then writes the list once. It goes on when one
   refuses, when its folder is gone, and when the list of known projects cannot be read, and names each with its result. One that
   refuses stays on the list, so that the next call finds it also when the state folder is gone by then.
 - The entry must be the path of a script and nothing else, because Claude Code starts the servers of a project with it as one

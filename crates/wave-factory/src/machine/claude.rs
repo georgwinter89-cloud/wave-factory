@@ -218,7 +218,8 @@ pub fn change(
             Err(e) => return Err(e).or_broken(|| format!("cannot make {}", folder.display())),
         }
         let mode = files::mode(&file).unwrap_or(0o600);
-        if put_over(Beside::write(&file, &text, mode)?, &file, old.as_deref())? {
+        let new = Beside::write(&file, &text, mode)?;
+        if new.put_over(files::text(&file), old.as_deref())? {
             undo.changed(&file, old, Some(text), Ours::Entry(root.into()));
             return Ok(true);
         }
@@ -229,35 +230,9 @@ pub fn change(
     )))
 }
 
-/// Puts the new text in place when the file still says `old`; else it goes away and the answer is false.
-fn put_over(new: Beside, file: &Path, old: Option<&str>) -> Res<bool> {
-    let now = files::text(file);
-    if matches!(&now, Ok(now) if now.as_deref() == old) {
-        return new.put().map(|()| true);
-    }
-    new.discard()?;
-    now.map(|_| false)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Writing the new text takes a while, and Claude Code may save a permission in that time.
-    #[test]
-    fn what_is_saved_while_the_new_text_is_written_stays() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("settings.local.json");
-        let put = |old| put_over(Beside::write(&file, "ours", 0o600).unwrap(), &file, old).unwrap();
-        std::fs::write(&file, "theirs").unwrap();
-        assert!(!put(Some("before")));
-        assert!(!put(None));
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "theirs");
-        let left = std::fs::read_dir(dir.path()).unwrap().count();
-        assert_eq!(left, 1, "no helper file stays");
-        assert!(put(Some("theirs")));
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "ours");
-    }
 
     #[test]
     fn the_script_names_the_program_that_has_the_command() {

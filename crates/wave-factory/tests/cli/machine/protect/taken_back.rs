@@ -146,6 +146,37 @@ fn one_that_is_off_the_list_is_found_by_its_entry() {
     w.write(SETTINGS, &whole);
     all(&w).expect(0, &["not protected any more"]);
     assert!(!text(&w).contains(KEY));
+
+    // Also when the state folder, and with it the list of the known ones, was deleted first.
+    let w = World::new(PLAIN);
+    protect(&w).expect(0, &[]);
+    std::fs::remove_dir_all(state(&w)).unwrap();
+    let whole = text(&w);
+    w.write(SETTINGS, &whole.replacen('{', "{,", 1));
+    let again = format!(
+        "then run `wave-factory machine unprotect {}` again",
+        w.root.display()
+    );
+    unprotect(&w).expect(1, &["its entry stays", &again]);
+    all(&w).expect(1, &["its entry stays", "1 project left"]);
+    w.write(SETTINGS, &whole);
+    all(&w).expect(0, &["not protected any more"]);
+    assert!(!text(&w).contains(KEY));
+}
+
+/// There is nothing in it that the owner could repair, so it counts as gone.
+#[test]
+fn a_file_in_the_place_of_a_folder_is_no_project() {
+    let w = World::new(PLAIN);
+    std::fs::create_dir(w.dir.path().join("up")).unwrap();
+    let roots = projects(&w, &["one", "up/two"]);
+    for folder in [&roots[0], roots[1].parent().unwrap()] {
+        std::fs::remove_dir_all(folder).unwrap();
+        write(folder, "");
+    }
+    let ran = all(&w).expect(0, &["one, ", "two, "]);
+    assert_eq!(ran.out.matches("the folder is not there").count(), 2);
+    assert_eq!(listed(&w), 0);
 }
 
 /// A folder that nobody may look into is not one that is gone.

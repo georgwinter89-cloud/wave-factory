@@ -1,7 +1,7 @@
 //! Taking projects off the list again, one or all of them.
 
 use super::claude::{self, Entry};
-use super::{Owner, Settings, changing, known, main_checkout};
+use super::{Owner, Settings, add_known, changing, known, main_checkout};
 use crate::desk;
 use crate::fail::{Fail, OrBroken, Res};
 use crate::files;
@@ -32,9 +32,16 @@ pub fn unprotect(folder: &Path) -> Res<Vec<String>> {
     }
     let name = Owner::of(&root).name;
     let removed = claude::remove(&root).map_err(|e| {
-        e.after(&format!(
-            "{name} is not protected any more, but its entry stays"
-        ))
+        let mut what = format!(
+            "{name} is not protected any more, but its entry stays; repair what is said here, then run `wave-factory machine \
+             unprotect {}` again",
+            quote(&root.display().to_string())
+        );
+        // Off the list, only the known projects lead `--all` back to it, and with the state folder they may be gone.
+        if let Err(known) = add_known(&root) {
+            what += &format!(" (`--all` will not find it: {known})");
+        }
+        e.after(&what)
     })?;
     if !was_listed && !removed {
         return Ok(vec![format!("{name} was not protected")]);

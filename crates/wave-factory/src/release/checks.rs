@@ -76,7 +76,8 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
     })?;
     for path in keys.version_files().chain([&keys.notes]) {
         // Behind a link lies a file the release would change or publish without git noticing.
-        if let Some(link) = link_in(&p.root, path)? {
+        let link = link_in(&p.root, path).or_broken(|| format!("cannot read {path}"))?;
+        if let Some(link) = link {
             return Err(refused(format!(
                 "{path} leads through the link {}: name the file itself",
                 link.display()
@@ -121,13 +122,11 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
 }
 
 /// The first symbolic link on the way to `path` below `root`.
-fn link_in(root: &Path, path: &str) -> Res<Option<PathBuf>> {
+pub fn link_in(root: &Path, path: &str) -> std::io::Result<Option<PathBuf>> {
     let mut at = root.to_path_buf();
     for part in Path::new(path) {
         at.push(part);
-        let meta =
-            std::fs::symlink_metadata(&at).or_broken(|| format!("cannot read {}", at.display()))?;
-        if meta.is_symlink() {
+        if std::fs::symlink_metadata(&at)?.is_symlink() {
             return Ok(Some(at));
         }
     }

@@ -1,6 +1,6 @@
 //! Taking back a release that is not out: only what this run has made, and only while it still is as this run made it.
 
-use super::checks::Plan;
+use super::checks::{Plan, link_in};
 use crate::fail::{Fail, OrBroken, Res, broken, refused};
 use crate::git;
 use crate::project::Project;
@@ -93,13 +93,17 @@ impl Work {
         }
         // One that cannot be put back does not keep the others from it.
         let mut stuck = Vec::new();
+        let mut theirs = Vec::new();
         for w in &self.written {
             match put_back(p, w) {
                 Ok(true) => {}
-                Ok(false) => left.push(format!(
-                    "{} holds a change of somebody else and stays as it is, with the version {}",
-                    w.name, plan.version
-                )),
+                Ok(false) => {
+                    theirs.push(&*w.name);
+                    left.push(format!(
+                        "{} holds a change of somebody else and stays as it is, with the version {}",
+                        w.name, plan.version
+                    ));
+                }
                 Err(why) => stuck.push((shell::quote(&w.name), why.to_string())),
             }
         }
@@ -114,7 +118,8 @@ impl Work {
             )));
         }
         let mut changes = git::changes(&p.root)?;
-        changes.retain(|line| !line.get(3..).is_some_and(|name| self.wrote(name)));
+        // A file that was put back can still differ, in its mode when the build had removed it.
+        changes.retain(|line| !line.get(3..).is_some_and(|name| theirs.contains(&name)));
         if !changes.is_empty() {
             left.push(format!("left over: {}", git::shorten(&changes)));
         }
@@ -134,6 +139,20 @@ fn is_ours(p: &Project, plan: &Plan) -> Res<bool> {
 /// Gives the file its old text. A file that is gone gets it too: nobody's work is lost with that. False when it holds a
 /// change that is not this run's, and then it stays.
 fn put_back(p: &Project, w: &Written) -> Res<bool> {
+    // Writing would go through a link that the build has put there, to a file that is none of ours.
+    match link_in(&p.root, &w.name) {
+        Ok(None) => {}
+        Ok(Some(link)) => {
+            return Err(broken(format!(
+                "{} is a link now, so {} cannot be put back",
+                link.display(),
+                w.name
+            )));
+        }
+        // The file, or a folder on the way to it: it is made anew below.
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => return Err(e).or_broken(|| format!("cannot read {}", w.name)),
+    }
     let now = read(p, &w.name)?;
     if now.as_ref() == Some(&w.before) {
         return Ok(true);
