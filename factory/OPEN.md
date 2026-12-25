@@ -17,6 +17,10 @@ These five groups have a meaning, and the owner can switch their points in the v
 
 ## For the next wave
 
+- At the end of a wave an agent that only reads looks at the entries in `factory/`: does each stand in the right file and the right
+  group, does it hold one matter, can the owner understand it, is it still open? `wave-factory notes` checks the form alone. What it
+  finds goes to the desk, which writes the notes; the skill `accept` asks for it before the wave is finished, 2026-12-25.
+
 ## Later
 
 - `wave-factory release` could raise the version in `--tag v<version>` of named texts as well; until then this repository's version is
