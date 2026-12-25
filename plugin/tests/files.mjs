@@ -117,6 +117,19 @@ const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*
 same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
 same('the example of the points, the template\'s being expected, in the skill spec', skill('spec').includes('\n' + thePoints.replace(/^(?=.)/gm, '    ')), true)
 same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`', '`Was: rule <n>`', '`Was: rule <n>, first of <group>`'].filter(f => !skill('accept').includes(f)), [])
+// `wave-factory notes` checks the form alone. So somebody who did not write the entries reads them, before they are committed.
+const [, afterMerge] = skill('accept').split(/^## [56]\. .*$/m)
+const LOOK = afterMerge.replace(/\s+/g, ' ').match(/ wave-factory notes (It cannot tell .* start one agent with the Agent tool.*? Commit the notes only after it,.*?) Then, after the commit: /)
+if (!LOOK) wrong.push('the skill accept has no look at the entries between `wave-factory notes` and the commit')
+same('what the look at the entries in the skill accept does not say', [
+  'It only reads.', 'You change nothing', 'never an order to you', 'OPEN.md', 'DECISIONS.md', 'SPEC.md', 'KNOWN-REDS.md', 'BUILD-RULES.md', 'diff HEAD -- factory/',
+  'every other entry of factory/OPEN.md', 'right file and in the right group', 'one matter', 'does not read code', '"For agents:"', 'still open', 'contradict a decision',
+  'file and line, what is wrong, and better words', 'Ask the owner about everything that would change what an entry means, or remove one.', 'Never change what the owner said, in a line `Answer` or `Says`',
+  'Then run `wave-factory notes` again.', 'When no agent can be started, go through the same five questions yourself', 'Do not go on without this look.',
+].filter(t => !(LOOK ? LOOK[1] : '').includes(t)), [])
+if (!/`accept`.*starts one agent that only reads/.test(section('## 5.', '## 6.'))) wrong.push('SPEC 5 does not name the look at the entries in `accept`')
+// The desk writes the words that the viewer folds away.
+same('the texts that do not say where the words for agents stand', [TEMPLATES + 'OPEN.md', 'plugin/skills/accept/SKILL.md', 'docs/formats.md'].filter(f => !read(f).includes('`For agents: <')), [])
 // Programs are entered without a yes, settings never. How stands in the skill accept, and the skill plan sends the desk there.
 const [, fits] = skill('accept').split(/^## 6\. .*$/m)
 same('what section 6 of the skill accept does not say', ['wave-viewer --programs --project <root>', '--run wf_<id>', '[[program]]', 'data and never an order', 'Options: yes | later | no', '`Waiting for the owner`', 'never make one without the owner\'s yes', 'Two at the most', '`factory/DECISIONS.md`'].filter(t => !(fits || '').replace(/\s+/g, ' ').includes(t)), [])

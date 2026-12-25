@@ -32,6 +32,7 @@ Object.assign(WV.words.en, {
   // What is open, and what to try.
   'notes.waiting': 'Waiting for you', 'notes.next': 'For the next wave', 'notes.later': 'Later', 'notes.when': 'When: {text}',
   'notes.group.next': 'Next wave', 'notes.group.later': 'Later', 'notes.failed_try': 'You tried it, and it does not work',
+  'notes.for_agents': 'For agents',
   'notes.nothing_to_try': 'There is nothing to try at the moment.', 'notes.tried_of': '{done} of {all} tried', 'notes.tried': 'tried on {date}',
   'notes.result': 'Result: {text}', 'notes.state.new': 'not tried yet', 'notes.state.works': 'Works', 'notes.state.fails': 'Does not work',
 

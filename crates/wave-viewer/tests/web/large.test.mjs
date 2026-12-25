@@ -109,8 +109,9 @@ test('live, an open view asks again when an agent’s state changes, and when as
 test('without a wave the views say so, and the settings work', async () => {
   const p = await serve({ live: true, say: { '/api/runs': () => [] } })
   p.streams[0].say('snapshot', { run: null, agents: [], events: [], locks: [], skipped: 0, notes: [], machine: null })
+  // Of the documents only the plan is one of a wave.
   for (const view of ['changes', 'tests', 'doc']) {
-    await p.show({ view, file: '', by: '', key: 'open' })
+    await p.show({ view, file: '', by: '', key: 'wave' })
     assert.match(p.text(), /There is no wave here yet/, view)
   }
   await p.show({ view: 'settings' })

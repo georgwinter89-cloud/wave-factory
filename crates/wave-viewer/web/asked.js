@@ -64,7 +64,8 @@ function noAnswer(place, a, none = 'ask.none') {
 }
 
 // A space goes as `%20`: a plus stands for one only in forms.
-const ofRun = (path, run, args = {}) => path + '?' + String(new URLSearchParams({ run, ...args })).replaceAll('+', '%20');
+const withArgs = (path, args) => path + '?' + String(new URLSearchParams(args)).replaceAll('+', '%20');
+const ofRun = (path, run, args = {}) => withArgs(path, { run, ...args });
 
 // Live, an agent's state decides when to ask again; a replay's answers stay as they are.
 const stampOf = (agents) => (A.mode === 'live' ? agents.map((a) => a.id + a.state + a.end).join() : '');

@@ -34,22 +34,28 @@ pub fn paragraph(text: &str) -> Result<String, Refusal> {
     Ok(text)
 }
 
-/// Whether a line may begin with this word: to a reader of Markdown it then is no heading, bullet, quote, table, comment or
+/// Whether a line may begin with these words: to a reader of Markdown it then is no heading, bullet, quote, table, comment or
 /// block of code, and to `body` no value.
-fn may_begin_a_line(word: &str) -> bool {
+fn may_begin_a_line(words: &str) -> bool {
+    let word = words.split(' ').next().unwrap_or_default();
     let behind_digits = word.trim_start_matches(|c: char| c.is_ascii_digit());
     let is_number = behind_digits.len() < word.len() && behind_digits.starts_with(['.', ')']);
     let is_mark = word.starts_with(['#', '-', '+', '*', '_', '>', '|', '=', '`', '~', '<']);
-    !is_number && !is_mark && !begins_a_value(word)
+    !is_number && !is_mark && !begins_a_value(words)
 }
 
 /// `<start> <text>` in lines that are set in by `indent`. The first of them needs no guard, because `start` begins it.
 pub fn wrapped(start: &str, text: &str, indent: &str, ending: &str) -> String {
     let mut all = format!("{indent}{start}");
     let mut width = all.chars().count();
-    for word in text.split(' ') {
+    let mut rest = Some(text);
+    while let Some(words) = rest {
+        let (word, behind) = match words.split_once(' ') {
+            Some((word, behind)) => (word, Some(behind)),
+            None => (words, None),
+        };
         let length = word.chars().count();
-        if width + 1 + length > WIDTH && may_begin_a_line(word) {
+        if width + 1 + length > WIDTH && may_begin_a_line(words) {
             all += ending;
             all += indent;
             width = indent.chars().count();
@@ -59,6 +65,7 @@ pub fn wrapped(start: &str, text: &str, indent: &str, ending: &str) -> String {
         }
         all += word;
         width += length;
+        rest = behind;
     }
     all
 }
