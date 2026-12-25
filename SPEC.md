@@ -29,6 +29,8 @@ path, a flag or a format changes this file in the same commit.
 plugin/.claude-plugin/plugin.json   name "wave-factory", version = the workspace version
 plugin/skills/<name>/SKILL.md       section 5
 plugin/workflows/wave.js            section 4, meta.name "wave"; one file, because a workflow script cannot import
+plugin/scripts/tools.sh             looks for the tools and installs what is missing (section 5, `setup`), in bash, because it runs
+                                    before the programs are there (with tools-look.sh, tools-packages.sh)
 plugin/tests/wave-mock.mjs          runs wave.js against fake agents: node plugin/tests/wave-mock.mjs (with wave-args.mjs,
                                     wave-texts.mjs, wave-resume.mjs, harness.mjs)
 plugin/tests/accepts.mjs            runs the args on its standard input, a real plan's, through wave.js, or a script that
@@ -36,6 +38,8 @@ plugin/tests/accepts.mjs            runs the args on its standard input, a real 
 plugin/tests/journal.mjs            prints the journal of a full wave, for the program's tests of `resume`
 plugin/tests/desk-files.json        what is one of the desk's files (4.5) and what is not; holds program and script together
 plugin/tests/files.mjs              versions, skills and templates fit together: node plugin/tests/files.mjs
+plugin/tests/tools.mjs              runs tools.sh on computers of stand-ins, without network: node plugin/tests/tools.mjs (with
+                                    tools-computer.mjs)
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which the viewer uses for
                                     finding the project, its state, locks, secret patterns, Claude Code's transcripts, the
                                     entries of the notes in factory/ and their changes, the check of a wave file, the two
@@ -52,7 +56,8 @@ README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-A
 
 One Cargo workspace, edition 2024, version 0.1.0, license "MIT OR Apache-2.0", repository
 https://github.com/georgwinter89-cloud/wave-factory. Both programs install with
-`cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wave-viewer`.
+`cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v<version> wave-factory wave-viewer`: the tag
+of the plugin's version, so that a plugin never runs with programs it does not know.
 Everything in the repository is English; only the viewer's page also speaks German.
 
 ## 3. The program `wave-factory`
@@ -657,7 +662,7 @@ as in section 7), or from the one `--run` names:
 
 | Skill | What the desk does with it |
 |---|---|
-| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, the devices and programs the project needs, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
+| `setup` | first run in a project, and again after an update: `tools.sh check`, one question for everything that is missing, and after the yes `tools.sh install`; what needs root the user types; `init`, `wave-factory doctor`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, the devices and programs the project needs, first decisions; shows what `permissions` prints and has the owner type `permissions --add`; offers `machine protect` and runs it after a yes |
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
 | `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in the viewer, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
 | `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers the viewer, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |

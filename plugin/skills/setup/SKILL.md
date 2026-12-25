@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up Wave Factory in a Rust project - check the tools, write the project's rules and settings, agree with the owner on how to work. Use when the user wants to start using Wave Factory in a project, asks to set it up, has updated Wave Factory in a project that uses it, wants builds kept under a memory limit, or when wave-factory.toml is missing and they want to plan a wave.
+description: Set up Wave Factory in a Rust project - install the tools that are missing, write the project's rules and settings, agree with the owner on how to work. Use when the user wants to start using Wave Factory in a project, asks to set it up, has updated Wave Factory in a project that uses it, wants builds kept under a memory limit, or when wave-factory.toml is missing and they want to plan a wave.
 ---
 
 # Set up a project
@@ -10,12 +10,39 @@ decides. Speak their language, in plain words. A question is not an order: answe
 
 ## 1. The tools
 
-Run `wave-factory --version`. If it is missing, show this command, say that it builds two programs from the source on
-GitHub, and ask before you run it:
+In the project's folder, also when it has Wave Factory already, because this is how the programs are updated, too:
 
-    cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wave-viewer
+    bash "${CLAUDE_PLUGIN_ROOT}/scripts/tools.sh" check
 
-Wave Factory runs on Linux only. On another system say so and stop.
+It changes nothing. Each line says `ok`, `missing`, `old` or `note`; a note needs nothing. Below `to install` stands what is
+needed, in its order: `here` is what the script does, `you` what the user does. With exit code 2 it says why it cannot go on, such as
+on another system than Linux: tell the user and stop.
+
+When something is to install, say in a few words what is there and what is missing, how each part gets installed and from where
+(Rust from rustup.rs, the programs from GitHub and crates.io, built here, which takes a few minutes), and that the PATH gets one
+line in the start file it names. Then ask ONE question for all of it: "Shall I install all of this now?", with the possibility to
+leave parts out. An update never happens while a wave runs, in any project on this computer. After the yes, in this order:
+
+1. **Packages** (`you`): show the command as it is. It needs a terminal of their own, because it asks for the password. Go on when
+   they say that it is done, and `check` again.
+2. **The identity** (`you`): ask which name and mail address the commits shall carry, never make one up, and run the two commands
+   with the answers in single quotes.
+3. **The rest** (`here`), as a background job that you wait for:
+
+       bash "${CLAUDE_PLUGIN_ROOT}/scripts/tools.sh" install
+
+   Behind `install` name the parts when some are left out: `rust`, `wave-factory` (both programs), `path`. A Rust from the
+   distribution that is too old or incomplete has two ways, the packages or `install rustup`, which puts a second Rust beside it:
+   say so and let the user choose.
+
+It ends with a new `check`. The line `stopped:` says what went wrong and what to do; pass it on. When the version has no release
+yet, do not install another one. If Claude Code's own rules stop the download, say so and give the user the same command, with
+the full path of the script, for a terminal of their own; never work around it. Without a yes install nothing, and say what does
+not work then: without git, Rust, the linker or the two programs there is no wave, without an identity agents cannot commit.
+
+When the line `path` is not `ok` afterwards, this session does not find the programs, and cargo perhaps neither. Take the folder
+from the full path in the line `wave-factory`, begin each command below with `export PATH='<folder>':"$PATH" &&`, and say that Claude
+Code has to be started again at the end.
 
 Then check whether you have the **Workflow** tool; waves need it. If it is missing, say what the skill `wave-factory:wave`
 says about that, and go on with the setup: everything but starting a wave works without it.
@@ -77,14 +104,19 @@ Programs read these files, and no wave starts while an entry has another form. R
 
 ## 5. Permissions
 
-`init` prints a proposal for Claude Code's settings: agents of a wave work without anyone at the keyboard, and one that
-waits for a permission nobody gives is lost. Show the proposal, say in a few sentences what `allow` lets pass (git in the
-worktrees, cargo, the factory's own commands) and what `ask` keeps a question in every permission mode (pushing, publishing, merging
-into the main branch), and let the owner add it to `.claude/settings.local.json`. That file holds for this computer alone, and git leaves it out: the proposal names
-folders that exist only here. A running session does not take the new permissions into a wave for sure, so a new one is started
-after it. Everything that no rule names is up to the session's permission mode. In one that asks about it, `device hold`, `reds
-rerun` and long jobs, started with `setsid`, stop a wave until somebody answers; they run any command, so say that whoever adds
-them to `allow` allows everything. Never change Claude Code's settings yourself, with the one exception below.
+Agents of a wave work without anyone at the keyboard, and one that waits for a permission nobody gives is lost.
+`wave-factory permissions` prints as JSON what is missing in `.claude/settings.local.json`. Show it, and say in a few
+sentences what `allow` lets pass (git in the worktrees, cargo, the factory's own commands) and what `ask` keeps a question in
+every permission mode (pushing, publishing, merging into the main branch). You never widen your own permissions, so the user
+types this here in the chat, with the exclamation mark, and with the program's full path when the PATH is not there yet:
+
+    ! wave-factory permissions --add
+
+It adds exactly what was shown. That file holds for this computer alone, and git leaves it out: it names folders that exist
+only here. A running session does not take the new permissions into a wave for sure, so a new one is started after it.
+Everything that no rule names is up to the session's permission mode. In one that asks about it, `device hold`, `reds rerun`
+and long jobs, started with `setsid`, stop a wave until somebody answers; they run any command, so say that whoever adds them
+to `allow` allows everything. Never change Claude Code's settings yourself, with the one exception below.
 
 `init` also offers to protect this computer's memory. Show the owner the line and say what it does: the commands of all
 protected projects share one memory limit, so that a build is ended when memory runs out and not Claude Code with its sessions;
@@ -100,5 +132,5 @@ refuses, tell the owner why; do not write the line by hand.
 Agents work in worktrees made from a commit, so the new files must be on the main branch. Show `git status` and the
 changes, ask, and commit exactly those files. Afterwards `git status` is empty, also after a build.
 
-Finish with the next step: when permissions or the protection were added, start a new Claude Code session in this folder; then
-`/wave-factory:plan` and what the owner wants to have first.
+Finish with the next step: when permissions, the protection or the line for the PATH were added, open a new terminal and start Claude
+Code again in this folder; then `/wave-factory:plan` and what the owner wants to have first.

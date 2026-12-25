@@ -77,6 +77,8 @@ same('what section 6 of the skill accept does not say', ['wave-viewer --programs
 if (!/New programs go into `wave-factory\.toml`.*: section 6\./.test(skill('accept').split(/^## 6\. /m)[0].replace(/\s+/g, ' '))) wrong.push('the skill accept does not lead from its notes to the new programs')
 if (!/`wave-factory:accept` says in section 6/.test(flat('plan'))) wrong.push('the skill plan does not enter new programs')
 if (!skill('setup').includes('`[[program]]`')) wrong.push('the skill setup does not enter the programs of a project')
+// Everything is installed after one yes, and Claude never widens its own permissions: the user types that.
+same('what the skill setup does not say', ['/scripts/tools.sh" check\n', '/scripts/tools.sh" install\n', 'Shall I install all of this now?', '\n    ! wave-factory permissions --add\n'].filter(t => !skill('setup').includes(t)), [])
 // The rules of a wave are frozen, and the owner must hear so before the start and while it runs.
 if (!flat('plan').includes('All agents of the wave get the ones of `base`, to its end.')) wrong.push('the skill plan does not say whose build rules the agents get')
 if (!flat('wave').includes("all agents get those of the wave's base commit, also after a stop.")) wrong.push('the skill wave does not say whose build rules the agents get')
