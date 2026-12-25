@@ -60,7 +60,8 @@ pub struct Programs {
     /// What was announced and has no result yet, with how many results stood there before.
     open: Vec<(usize, usize)>,
     done: Vec<Totals>,
-    is_red: bool,
+    /// For each line that said FAILED and fits nothing: how many announcements had no result yet then.
+    doubts: Vec<usize>,
 }
 
 impl Programs {
@@ -74,11 +75,13 @@ impl Programs {
             if let Some(at) = its {
                 self.done.truncate(self.open[at].1);
                 self.open.truncate(at);
+                // What said FAILED since this program began, a test of it has printed.
+                self.doubts.retain(|open| *open <= at);
                 self.done.push(totals);
-            } else {
-                // Behind `tail` the line with the announcement is gone. Its numbers prove nothing then, but nobody says
-                // green about a run that says FAILED.
-                self.is_red |= self.open.is_empty() && !totals.is_ok;
+            } else if !totals.is_ok && self.doubts.last() != Some(&self.open.len()) {
+                // Behind `tail`, or in an output that was cut, the line with the announcement is gone. Its numbers prove
+                // nothing then, but nobody says green about a run that says FAILED.
+                self.doubts.push(self.open.len());
             }
         }
     }
@@ -87,9 +90,9 @@ impl Programs {
         &self.done
     }
 
-    /// Whether a line said FAILED without anything before it that it could be held to.
+    /// Whether a line said FAILED that fits no program, and no program that ended later can have printed it.
     pub fn is_red(&self) -> bool {
-        self.is_red
+        !self.doubts.is_empty()
     }
 }
 
@@ -97,7 +100,7 @@ impl Programs {
 mod tests {
     use super::*;
 
-    /// What passed and failed in each program of an output, and whether a line without an announcement said FAILED.
+    /// What passed and failed in each program of an output, and whether a line that fits none of them said FAILED.
     fn read(lines: &[&str]) -> (Vec<(usize, usize)>, bool) {
         let mut programs = Programs::default();
         for line in lines {
@@ -122,8 +125,23 @@ mod tests {
         assert_eq!(read(&[red]), (vec![], true), "red it is all the same");
         assert_eq!(
             read(&["running 3 tests", red]),
-            (vec![], false),
-            "invented by a test of a program that is still running"
+            (vec![], true),
+            "the program never said how it ended, so this may be another one's"
+        );
+        let three = "test result: ok. 3 passed; 0 failed; 0 ignored";
+        assert_eq!(
+            read(&["running 3 tests", red, three]),
+            (vec![(3, 0)], false),
+            "invented by a test of a program that ended well"
+        );
+        assert_eq!(
+            read(&["running 9 tests", red, "running 3 tests", three]),
+            (vec![(3, 0)], true),
+            "said before the program that ended well"
+        );
+        assert_eq!(
+            read(&["running 9 tests", "running 3 tests", red, red, three]),
+            (vec![(3, 0)], false)
         );
         assert_eq!(
             read(&["running 2 tests", red, red]),

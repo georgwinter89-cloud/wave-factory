@@ -1,10 +1,11 @@
 //! The numbers of the test runs on the board. What an agent's command printed can be cut off, or made up by a test; the
 //! records say what ran. So an answer gets the numbers of the records that were written during its call, and keeps those of its
-//! text only when there are none. A record that no such call covers, as of a run in the background, is an event of its own.
+//! text only when there are none. A record that no such call covers, as of a run in the background, is an event of its own,
+//! unless an own script of the agent ran there.
 
 use super::{Log, Run};
 use crate::changes::Writer;
-use crate::model::{Agent, Dir, Event, Kind, State};
+use crate::model::{Agent, Dir, Event, Kind};
 use crate::say::{Key, Say};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -12,30 +13,37 @@ use std::sync::Arc;
 /// Goes through a wave's events once, in their order; a live wave comes in pieces.
 #[derive(Default)]
 pub struct Bench {
-    /// The calls that wait for their answer, by actor and call, with their beginning. Those in the background are not here:
-    /// their answer comes at once and covers nothing.
-    open: HashMap<(String, String), i64>,
+    /// The calls that wait for their answer, by actor and call.
+    open: HashMap<(String, String), Open>,
+    /// The runs in the background, by actor, in their order: their answer comes at once and covers nothing.
+    jobs: HashMap<String, Vec<Job>>,
     /// The runs that are counted already.
     told: HashSet<(i64, Arc<str>, Arc<str>)>,
     /// Those of them that became events of their own: whose they are, and when they began.
     apart: Vec<(String, i64)>,
 }
 
-/// The agents of a run that have their times: whose label a record bears is one of them.
-pub fn writers(agents: &[Agent]) -> Vec<Writer> {
+struct Open {
+    since: i64,
+    bg: bool,
+}
+
+struct Job {
+    since: i64,
+    /// When a wait for it came back because it was over.
+    until: Option<i64>,
+    is_test: bool,
+    /// Of the agent's own script.
+    is_script: bool,
+}
+
+/// The agents whose label a record can bear, with the times that their transcripts gave them already: one that has none is of an
+/// earlier run.
+pub fn writers_by_transcript(agents: &[Agent], live: bool) -> Vec<Writer> {
     let known = agents.iter().filter(|a| a.start > 0);
-    let one = |a: &Agent| Writer {
-        id: a.id.clone(),
-        label: a.label.clone(),
-        lane: a.lane.clone(),
-        start: a.start,
-        end: if matches!(a.state, State::Running | State::Idle) {
-            i64::MAX
-        } else {
-            a.end
-        },
-    };
-    known.map(one).collect()
+    known
+        .map(|a| Writer::of(a, (a.start, a.end), live))
+        .collect()
 }
 
 impl Bench {
@@ -56,25 +64,46 @@ impl Bench {
             let first = &call[0];
             let id = (first.who.clone(), first.call.clone());
             if first.dir == Dir::Out {
-                if !first.bg {
-                    self.open.insert(id, first.t);
-                }
+                let (since, bg) = (first.t, first.bg);
+                self.open.insert(id, Open { since, bg });
                 continue;
             }
             let is_test = call
                 .iter()
                 .any(|e| matches!(e.kind, Kind::Test | Kind::Device));
-            let since = self.open.remove(&id);
-            let Some(since) = since.filter(|_| is_test) else {
+            // An own script judges its runs itself: it may plant the faults on purpose.
+            let is_script = first.say.key == Key::OwnScript;
+            let Some(Open { since, bg }) = self.open.remove(&id) else {
                 continue;
             };
+            let jobs = self.jobs.entry(id.0.clone()).or_default();
+            if first.kind == Kind::Wait {
+                // It does not say for which run it is: as everywhere, for the newest one.
+                let newest = jobs.iter_mut().rfind(|j| j.until.is_none());
+                if let Some(job) = newest.filter(|_| first.over) {
+                    job.until = Some(first.t);
+                }
+                continue;
+            }
+            if bg {
+                let until = first.over.then_some(first.t);
+                jobs.push(Job {
+                    since,
+                    until,
+                    is_test,
+                    is_script,
+                });
+                continue;
+            }
+            if !is_test {
+                continue;
+            }
             let mine = runs.get_mut(&*id.0).into_iter();
             let its: Vec<&Run> = mine
                 .flat_map(|its| its.extract_if(.., |r| (since..=first.t).contains(&r.start)))
                 .collect();
             self.told.extend(its.iter().map(|r| key(r)));
-            // An own script judges its runs itself: it may plant the faults on purpose.
-            if first.say.key == Key::OwnScript {
+            if is_script {
                 continue;
             }
             if its.is_empty() {
@@ -99,8 +128,17 @@ impl Bench {
         for (who, its) in runs {
             for r in its {
                 let mut calls = self.open.iter().filter(|((a, _), _)| a == who);
-                if is_over || !calls.any(|(_, since)| *since <= r.start) {
+                if is_over || !calls.any(|(_, c)| c.since <= r.start) {
                     self.told.insert(key(r));
+                    // It is taken to be of the newest test run that went on in the background then.
+                    let mut jobs = self.jobs.get(who).into_iter().flatten().rev();
+                    let of = jobs.find(|j| {
+                        let is_there = j.since <= r.start && j.until.is_none_or(|t| r.start <= t);
+                        j.is_test && is_there
+                    });
+                    if of.is_some_and(|j| j.is_script) {
+                        continue;
+                    }
                     self.apart.push((who.into(), r.start));
                     events.extend(event(who, r));
                 }

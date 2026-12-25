@@ -54,6 +54,22 @@ fn lines() -> Vec<Value> {
         result(81, "c6", "ok", false),
         bash(82, "c7", "bash /tmp/faults.sh"),
         result(90, "c7", "all faults were found", false),
+        // The same script in the background, a build beside it, until the second wait is over. Then the tests of 50 go on, and a
+        // run that counts begins.
+        bash(
+            100,
+            "c8",
+            "setsid nohup timeout 20m sh -c 'bash /tmp/faults.sh > f.log 2>&1' > /dev/null 2>&1 & echo $!",
+        ),
+        result(101, "c8", "4712", false),
+        bash(102, "b1", "setsid nohup cargo build > b.log 2>&1 & echo $!"),
+        result(103, "b1", "4714", false),
+        bash(107, "b2", "tail --pid=4714 -f /dev/null"),
+        result(110, "b2", "", false),
+        bash(111, "c9", "tail --pid=4712 -f /dev/null"),
+        result(130, "c9", "", false),
+        bash(140, "c10", "setsid nohup cargo test > t.log 2>&1 & echo $!"),
+        result(141, "c10", "4713", false),
     ]
 }
 
@@ -71,6 +87,10 @@ fn records() -> Vec<Value> {
         record(55, "build PA", &[ok, ok]),
         record(65, "build PA", &[ok, red]),
         record(85, "build PA", &[red, red, red]),
+        record(105, "build PA", &[red, red, red]),
+        record(115, "build PA", &[ok, red]),
+        record(135, "build PA", &[ok]),
+        record(145, "build PA", &[ok, red]),
     ]
 }
 
@@ -95,6 +115,15 @@ fn builder(lines: Vec<Value>, answer: Option<Value>) -> Agent {
         lines,
         answer,
     }
+}
+
+/// The bench of a wave that is over, in which one builder left these lines and records.
+fn told_by(lines: Vec<Value>, records: &[Value]) -> Told {
+    let d = disk();
+    d.run(&d.root(), RUN, &[builder(lines, None)]);
+    d.finished(&d.root(), RUN, 5);
+    write(&d, records);
+    bench(&replay(&d)).1
 }
 
 fn replay(d: &Disk) -> Vec<Event> {
@@ -137,16 +166,20 @@ fn the_records_say_how_many_tests_ran_and_the_text_only_without_them() {
             (55, Some(2), Some(0), false),
             (65, Some(1), Some(1), true),
             (90, None, None, false),
+            (101, None, None, false),
+            (135, Some(1), Some(0), false),
+            (141, None, None, false),
+            (145, Some(1), Some(1), true),
         ]
     );
-    assert_eq!(sum, (16, 2));
+    assert_eq!(sum, (18, 3));
 
     // Without any record the lines tell that fit their program; what cannot be true still breaks no sum.
     fs::remove_dir_all(d.project().results()).unwrap();
     let (_, told) = bench(&replay(&d));
     assert_eq!(told[0], (20, None, None, false), "cut off");
     assert_eq!(told[2].1, Some(7));
-    assert_eq!(told.len(), 5);
+    assert_eq!(told.len(), 7);
 }
 
 /// A live wave comes in pieces, and a record can be there before the line that begins its call.
@@ -164,13 +197,62 @@ fn the_live_board_adds_up_the_same_as_the_replay() {
     let file = dir.join("agent-a0000001.jsonl");
     for (i, line) in lines[1..].iter().enumerate() {
         append(&file, &format!("{line}\n"));
-        // The others appear when their time has come, the last one while its call has no answer yet.
+        // The others appear when their time has come, the one at 85 while its call has no answer yet.
         let until = |r: &&Value| r["start"].as_i64() <= crate::lines::line_time(&line.to_string());
         let due: Vec<Value> = records.iter().filter(until).cloned().collect();
         write(&d, &due);
         p.look(1 + i % 5);
     }
+    write(&d, &records);
     p.look(4);
     let (sum, told) = bench(&p.state().events);
-    assert_eq!(sum, (16, 2), "{told:?}");
+    assert_eq!(sum, (18, 3), "{told:?}");
+}
+
+/// A program that was killed has no number of failures, and what is left of its output can look green.
+#[test]
+fn a_program_that_ended_early_makes_its_call_red() {
+    let ok = ("finds", "ok", "");
+    let mut killed = record(11, "build PA", &[ok, ok]);
+    (killed["exit"], killed["failed"]) = (json!(134), json!(null));
+    let lines = vec![
+        told(0, "none", "ITEM PA: Lists"),
+        bash(10, "c1", "cargo test 2>&1 | tail -1"),
+        result(20, "c1", "test a ... ok", false),
+    ];
+    assert_eq!(told_by(lines, &[killed]), [(20, Some(2), Some(0), true)]);
+}
+
+/// The agent was cut off in the middle of a run: its call gets no answer any more, and what ran still counts.
+#[test]
+fn the_runs_of_a_call_without_an_answer_count() {
+    let lines = vec![
+        told(0, "none", "ITEM PA: Lists"),
+        bash(10, "c1", "cargo test"),
+    ];
+    let records = [record(11, "build PA", &[("finds", "ok", "")])];
+    assert_eq!(told_by(lines, &records), [(11, Some(1), Some(0), false)]);
+}
+
+/// Then the record is an event of its own already when the answer comes with the same numbers in its text.
+#[test]
+fn a_record_that_is_read_before_its_call_counts_once() {
+    let d = disk();
+    let first = told(0, "none", "ITEM PA: Lists");
+    let dir = d.run(&d.root(), RUN, &[builder(vec![first], None)]);
+    changed_at(&dir, now_ms());
+    let mut p = Page::new(&d, None);
+    write(&d, &[record(11, "build PA", &[("finds", "ok", "")])]);
+    p.look(5);
+    assert_eq!(bench(&p.state().events).0, (1, 0), "told by itself");
+    let answer = "running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured";
+    for line in [
+        bash(10, "c1", "cargo test -p store"),
+        result(20, "c1", answer, false),
+    ] {
+        append(&dir.join("agent-a0000001.jsonl"), &format!("{line}\n"));
+        p.look(4);
+    }
+    let (sum, told) = bench(&p.state().events);
+    assert_eq!((sum, told.len()), ((1, 0), 2), "{told:?}");
 }

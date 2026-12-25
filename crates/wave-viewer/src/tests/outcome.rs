@@ -54,6 +54,12 @@ fn a_result_that_does_not_fit_its_program_is_none() {
     );
     // Behind `tail` the announcement is gone: red it is, but nobody knows how much of it.
     assert_eq!(of(&result("FAILED", 6, 1)), (false, None, None));
+    // The same when the first program was cut off, or the middle of the output is gone.
+    for between in ["", "... [900 lines truncated] ...\n", "test a ... ok\n"] {
+        let cut = format!("running 300 tests\n{between}{}", result("FAILED", 19, 1));
+        assert_eq!(of(&cut), (false, None, None), "{cut}");
+        assert_eq!(of(&format!("{cut}{inner}")), (false, Some(1), Some(0)));
+    }
     let program = format!("running 4294967295 tests\n{huge}");
     assert_eq!(
         of(&format!("{program}{program}")),

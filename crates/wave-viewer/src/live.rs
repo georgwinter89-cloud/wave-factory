@@ -220,10 +220,10 @@ impl Watch {
         if let Some((info, plan)) = &self.info {
             let answered =
                 |e: &Event| e.dir == Dir::Back && matches!(e.kind, Kind::Test | Kind::Device);
-            // Its record was written before the answer: it is there now.
+            // The record of a run was written before its answer: it is there now.
             if let Some(rd) = &self.run
                 && !plan.wave.is_empty()
-                && new.iter().any(answered)
+                && (self.tick.is_multiple_of(4) || new.iter().any(answered))
             {
                 self.tests = Files { ctx: &self.ctx, rd }.tests(&plan.wave);
             }
@@ -280,7 +280,7 @@ impl Watch {
             sums.add(parser);
         }
         runs::complete(&mut run, &mut agents, sums, now);
-        self.writers = bench::writers(&agents);
+        self.writers = bench::writers_by_transcript(&agents, run.live);
         if run.live {
             run.end = 0; // it moves with every look and says nothing yet
         }
@@ -294,9 +294,6 @@ impl Watch {
             s.run = Some(run.clone());
         }
         drop(s);
-        if !plan.wave.is_empty() {
-            self.tests = src.tests(&plan.wave);
-        }
         self.info = Some((run, plan));
     }
 

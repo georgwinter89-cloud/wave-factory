@@ -287,7 +287,12 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
     if !run.wave.is_empty() {
         let log = src.tests(&plan.wave);
         skipped += log.broken();
-        Bench::default().count(&log, &bench::writers(&agents), true, &mut events);
+        Bench::default().count(
+            &log,
+            &bench::writers_by_transcript(&agents, run.live),
+            true,
+            &mut events,
+        );
     }
     events.retain(|e| (from..=to).contains(&e.t));
     let mut calls = Calls::default();

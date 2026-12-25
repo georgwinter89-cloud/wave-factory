@@ -125,6 +125,16 @@ test('a call with two targets is told once', () => {
   assert.equal(b.ticker.length, 2, 'the same again later')
 })
 
+test('a program of a run in the background is counted and told only when it is red', () => {
+  const b = board(), end = (t, over) => b.apply(event({ t, dir: 'back', call: '', pass: 5, fail: 0, ok: null, ...over }))
+  end(1000)
+  assert.deepEqual([b.machines.tests.pass, b.ticker.length], [5, 0])
+  end(2000, { fail: 1, ok: false })
+  assert.deepEqual([b.machines.tests.pass, b.machines.tests.fail, b.ticker.length], [10, 1, 1])
+  end(3000, { call: 'c1' })
+  assert.equal(b.ticker.length, 2, 'the answer of a call is told, green or red')
+})
+
 test('an agent’s list has a call with two targets once', () => {
   const b = board()
   b.apply(event({ kind: 'device', target: 'm:dev-device0' }))
