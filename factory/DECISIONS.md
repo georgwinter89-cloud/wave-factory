@@ -78,7 +78,6 @@ when a decision changes, replace its entry. Git keeps the old one.
 - Only protected projects record their tests. In the others the empty list says why, and a button leads to the setting.
 
 ## Answers to what waited (2026-12-24)
-- The repository is not made public yet, and there is no first release yet.
 - Builds of protected projects get no swap, and their commands run in bash: that is fine.
 - Other users who are logged in on the same computer may read Wellenblick's page while it runs, but save nothing: it stays so.
 - Wave Factory gets a specification of its own by a walk through it, but later.
@@ -86,3 +85,10 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## The live view's name (2026-12-24)
 - Wellenblick is called Wave Factory Viewer now, and its command is `wave-viewer`. The old command is gone. Past waves and
   decisions keep the old name.
+
+## Setting up installs what is missing (2026-12-25)
+- When Wave Factory is set up, everything it needs is downloaded and installed right there, after the user's yes.
+
+## The wave before the first release (2026-12-25)
+- What the three reviews found is built in, in a full wave; it shall be the last one before the first release.
+- Making the repository public and the release itself still need the owner's yes, given then.

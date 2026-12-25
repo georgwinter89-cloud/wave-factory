@@ -30,9 +30,8 @@ These five groups have a meaning, and the owner can switch their points in the v
 
 ## Later
 
-
 - `wave-factory release` raises the version in `Cargo.toml` alone; the one of the plugin is raised by hand.
-- Making the repository public, and the first release: the owner said not yet, 2026-12-24.
+- Making the repository public, and the first release 0.1.0: after wave 005, with the owner's yes.
 - A specification of Wave Factory itself, by a walk through it: the owner wants it later, 2026-12-24.
 - No release has gone to the real GitHub yet, only to a local remote with a stand-in for `gh`, since 2026-12-22.
 - factory/UPKEEP.md is not fixed for a wave as the build rules are: a change reaches the later checkers only, since 2026-12-25.
