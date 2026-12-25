@@ -2,6 +2,29 @@
 
 Newest first. A version that needs something from you in your projects says so under **In your project**.
 
+## Unreleased
+
+**The plugin for Claude Code**
+
+- The agents of a wave can ask each other and the desk while they work, and tell each other what has changed. The messages reach them by themselves, through a hook of the plugin. It runs after each tool call in every session in which the plugin is on, and does nothing outside of a wave.
+- The desk is woken by a question that is for it. It answers from what is decided and written down, and asks you about the rest.
+- Before `accept` finishes a wave, an agent that only reads looks at the entries in `factory/`: right place, one matter, words you understand, still open.
+
+**The program `wave-factory`**
+
+- `wave-factory talk` sends, answers and shows the messages of a wave. `wave-factory talk show --wave <wave>` has them all, also afterwards.
+- A point in `factory/OPEN.md` may have a line `For agents: <files, names, causes>`.
+
+**The program `wave-viewer`**
+
+- Words behind `For agents:` are folded away, so that you read the rest alone.
+- The project's documents can be read before the first wave.
+
+**In your project**
+
+- Update the programs together with the plugin: an earlier `wave-factory` does not know the messages, and then none arrive.
+- Run `wave-factory permissions --add` once more. The messages need a new rule, `wave-factory talk:*`; without it Claude Code asks you about each one.
+
 ## 0.1.0
 
 The first public version. For Rust projects on Linux, with Claude Code. [The README](https://github.com/georgwinter89-cloud/wave-factory/blob/main/README.md) says how to install it, what it costs and what it does not do.

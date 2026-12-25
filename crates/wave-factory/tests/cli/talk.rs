@@ -1,7 +1,8 @@
 //! The messages of a wave: `talk ask`, `answer`, `tell` and `show`. Whoever waits is in `wait`; what the hook delivers is in
-//! `deliver`, and when it says nothing in `silent`.
+//! `deliver`, through the plugin's script in `hook`, and when it says nothing in `silent`.
 
 mod deliver;
+mod hook;
 mod silent;
 mod wait;
 

@@ -49,6 +49,8 @@ enum Commands {
         words: Words,
     },
     /// Answer a question to your lane; the desk may answer each
+    // By itself clap names a group first, and whoever types that order is refused.
+    #[command(override_usage = "wave-factory talk answer [OPTIONS] <NUMBER> <TEXT|--file <PATH>>")]
     Answer {
         /// The question's number
         number: u64,

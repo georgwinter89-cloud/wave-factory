@@ -55,7 +55,10 @@ pub fn left_out(command: &str, path: usize, help: &str) -> Option<String> {
         }
     }
     let optional = Regex::new(r"\[[^\]]*\]").unwrap();
-    let usage = optional.replace_all(usage, "").into_owned();
+    let usage = optional.replace_all(usage, "");
+    // `<TEXT|--file <PATH>>` is one thing, too: the value of the option goes, or its space would make two of it.
+    let own_value = Regex::new(r"(\|--[a-z-]+) <[^<>]*>").unwrap();
+    let usage = own_value.replace_all(&usage, "$1").into_owned();
     let mut wanted = usage.split_whitespace().skip(path);
     while let Some(word) = wanted.next() {
         if word == "--" {

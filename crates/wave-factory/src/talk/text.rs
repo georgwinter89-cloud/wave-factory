@@ -2,7 +2,6 @@
 
 use super::record::MOST_TEXT;
 use crate::fail::{OrBroken, Res, broken, refused};
-use crate::merge::secret_in;
 use crate::project::Project;
 use std::fs::File;
 use std::io::Read;
@@ -31,7 +30,7 @@ impl Words {
         check(text).map_err(broken)?;
         // A lane's worktree may carry a changed config; what must not be told is up to main's.
         let config = p.main_config.as_ref().unwrap_or(&p.config);
-        if let Some(name) = secret_in(&config.patterns()?, text) {
+        if let Some(name) = config.patterns()?.in_text(text) {
             return Err(refused(format!(
                 "the text holds something that must not be told ({name}): say where it is, not what it is"
             )));
