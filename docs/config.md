@@ -107,6 +107,7 @@ Without this table, `wave-factory release` is an error.
 | Key | Default | Meaning |
 |---|---|---|
 | `version_file` | `"Cargo.toml"` | The manifest with the version, in `[workspace.package]` or `[package]`. A path inside the project that git tracks and that is no link, like `notes`. |
+| `more_version_files` | `[]` | Further files with the same version, which a release raises in the same commit: a `.toml` manifest like `version_file`, or a `.json` file with a text `version` at its top level, such as the `plugin.json` of a plugin for Claude Code. Paths like that of `version_file`, each file once. |
 | `notes` | `"CHANGELOG.md"` | The text under `## <version>` becomes the release's text. A date may follow the version on that line. |
 | `build` | `""` | A line for `sh` that makes the files to attach. It runs after the version was set. |
 | `artifacts` | `[]` | The files to attach. `*` and `?` stand inside a name, `**` for any depth of folders. A pattern that matches nothing is an error. |
@@ -121,6 +122,9 @@ Besides the known shapes of tokens it finds assignments like `password = ...` wh
 letter and a digit among them and no space. A password of letters alone is not found; name it in `forbid`. In source code
 such a value counts only in quotes. The name may end in an environment or a number: `DB_PASSWORD_PROD`, `API_KEY_2`. In every other file (scripts, settings, a Dockerfile, documents) and in commit messages
 it counts without quotes too, so an example in a README can be a false alarm: write `<your-token>` there, or use `allow`.
+
+All version files must hold the same version before a release; one that has the new version already is left as it is. When two
+differ, the release names both and stops. Only the version changes in them, and a tracked `Cargo.lock` follows its manifests.
 
 The remote of the main branch, else `origin`, is where a release goes. It must push to one address of the form
 host/owner/name, because `gh` is told that repository.

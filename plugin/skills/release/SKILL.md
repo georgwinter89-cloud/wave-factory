@@ -17,6 +17,9 @@ What the owner switched in Wave Factory Viewer lies uncommitted in `factory/` of
 are switches: read it there. Commit these first and by themselves, without another question, and name each of them to the owner. Ask
 about everything else in the diff, and about whatever else is not committed, before you commit or remove it.
 
+Does the version stand in another file than `version_file`, such as a plugin's `plugin.json`? Then that file belongs into
+`more_version_files` of `[release]`, or its users never hear of the new version. Show the line, and enter and commit it after a yes.
+
 Suggest the version number from what changed since the last tag: something that breaks users, something new, only repairs.
 Let the owner choose. Write the section `## <version>` into the notes file (`CHANGELOG.md`): what a user notices, in their
 words, not a list of commits. Show it, and commit it after a yes.
@@ -44,7 +47,7 @@ Show the version, the notes, the files with their sizes, where it goes, and ever
     wave-factory release publish <version> --owner-said '<the owner'\''s own words>'
 
 Single quotes, always, and every `'` inside written as `'\''`: between double quotes the shell would run what stands in
-backticks or `$(...)` in the owner's words. It repeats the checks, commits the version, tags, pushes the main branch and
+backticks or `$(...)` in the owner's words. It repeats the checks, raises the version in every version file by one commit, tags, pushes the main branch and
 the tag, and makes the GitHub release. If it stops halfway, do not repair by hand: show what it printed, say what is
 public already, and ask.
 

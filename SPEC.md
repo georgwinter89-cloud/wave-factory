@@ -115,6 +115,7 @@ command = "blender"               # as it is called, by the last part of its pat
 
 [release]
 version_file = "Cargo.toml"       # [workspace.package] or [package] version
+more_version_files = []           # others with the same version: .toml likewise, or .json with "version" at its top level
 notes = "CHANGELOG.md"            # the section "## <version>" becomes the release's text
 artifacts = []                    # globs, made by `build`
 build = ""
@@ -313,12 +314,15 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 
 - Both commands ask: main clean and gate-green (whatever wave the record names; here a commit with the same files counts
   too, because a merge commit itself is never gated); the version newer than the last tag `v...`; a text in the notes
-  under a line `## <version>`, which a date may follow; version file and notes tracked by git and no links; one address that git pushes to, of the form
+  under a line `## <version>`, which a date may follow; version files and notes tracked by git and no links; the same version in all
+  version files, but for those that have the new one already; one address that git pushes to, of the form
   host/owner/name; the secret scan clean over the tracked files and every commit since the last tag; the artifacts
   built.
-- `publish` then sets the version (also in a tracked `Cargo.lock`), builds, commits, tags `v<version>`, pushes main and the
-  tag together (`--atomic`, to main's remote or `origin`), and runs `gh release create` for the repository it pushed to. A
-  version file that has the version already needs no commit.
+- The version files are `version_file` and `more_version_files`: TOML manifests, and JSON files whose top-level `version` is a
+  text. Only the bytes of the version change in them. `dry` names each one it would set.
+- `publish` then sets the version in all of them (and in a tracked `Cargo.lock` when a manifest is among them), builds, commits, tags `v<version>`, pushes main and the
+  tag together (`--atomic`, to main's remote or `origin`), and runs `gh release create` for the repository it pushed to. When
+  every version file has the version already, there is no commit.
 - Only what was checked goes out: a commit, or a change to the version files, that comes while it runs is refused, and so is
   a commit that does not hold the new version.
 - The push is rehearsed first (`--dry-run`), so that a missing connection or right, or a hook's no, ends it with nothing sent.

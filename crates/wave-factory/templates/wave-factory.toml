@@ -60,6 +60,7 @@ run = "{{cargo}} test --workspace"
 # Releases on GitHub; needs the program gh.
 # [release]
 # version_file = "Cargo.toml"     # [workspace.package] or [package] version
+# more_version_files = []         # others with the same version: .toml likewise, or .json with "version" at its top level
 # notes = "CHANGELOG.md"          # its section "## <version>" becomes the release's text
 # artifacts = []                  # files to attach, as globs; made by `build`
 # build = ""

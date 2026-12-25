@@ -2,7 +2,8 @@
 
 use super::remote::Remote;
 use super::scan;
-use super::version::{Version, VersionFile};
+use super::version::Version;
+use super::version_file::{self, VersionFile};
 use crate::config::FILE;
 use crate::desk;
 use crate::doctor;
@@ -13,10 +14,16 @@ use crate::project::Project;
 use crate::steps::record;
 use std::path::{Path, PathBuf};
 
+/// It holds the versions of the project's own packages, too.
+pub const LOCK_FILE: &str = "Cargo.lock";
+
 /// A version that may go out.
 pub struct Plan {
     pub version: Version,
-    pub version_file: VersionFile,
+    /// All that hold the version of the project, also those that have the new one already.
+    pub version_files: Vec<VersionFile>,
+    /// Whether Cargo.lock has to follow them.
+    pub sets_lock_file: bool,
     /// The text of the release.
     pub notes: String,
     pub main: String,
@@ -30,6 +37,11 @@ pub struct Plan {
 impl Plan {
     pub fn tag(&self) -> String {
         format!("v{}", self.version)
+    }
+
+    /// The files that do not have the version yet.
+    pub fn to_set(&self) -> impl Iterator<Item = &VersionFile> {
+        self.version_files.iter().filter(|f| !f.is(&self.version))
     }
 
     /// The first line of the release's commit and tag.
@@ -64,7 +76,7 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
             keys.notes
         ))
     })?;
-    for path in [&keys.version_file, &keys.notes] {
+    for path in keys.version_files().chain([&keys.notes]) {
         // Behind a link lies a file the release would change or publish without git noticing.
         if let Some(link) = link_in(&p.root, path)? {
             return Err(refused(format!(
@@ -79,7 +91,15 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
             )));
         }
     }
-    let version_file = VersionFile::read(&p.root, &keys.version_file)?;
+    let version_files = keys
+        .version_files()
+        .map(|name| VersionFile::read(&p.root, name))
+        .collect::<Res<Vec<_>>>()?;
+    version_file::agree(&version_files, &version)?;
+    let sets_lock_file = version_files
+        .iter()
+        .any(|f| f.is_manifest() && !f.is(&version))
+        && !git::read(&p.root, &["ls-files", "--", LOCK_FILE])?.is_empty();
     let remote = Remote::of(p)?;
     if doctor::starts("gh", &["--version"]).is_none() {
         return Err(refused(
@@ -94,7 +114,8 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
     )?;
     Ok(Plan {
         version,
-        version_file,
+        version_files,
+        sets_lock_file,
         notes,
         main: p.config.project.main.clone(),
         head,

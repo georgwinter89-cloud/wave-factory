@@ -1,9 +1,9 @@
 //! `release publish`: the version, the tag, the push, the release on GitHub. Until the push is through, everything
 //! can be and is taken back; after it, nothing is.
 
-use super::checks::{self, Plan};
+use super::checks::{self, LOCK_FILE, Plan};
 use super::undo::Work;
-use super::version;
+use super::version_file;
 use crate::fail::{Fail, OrBroken, Res, refused, stopped};
 use crate::git;
 use crate::locks::Lock;
@@ -14,8 +14,6 @@ use crate::shell;
 use crate::signals;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-
-const LOCK_FILE: &str = "Cargo.lock";
 
 pub fn publish(p: &Project, version: &str, owner_said: &str) -> Res<u8> {
     let what = "wave-factory release publish";
@@ -55,12 +53,11 @@ struct Ready {
 
 /// Sets the version, builds, commits and tags. The build comes after the version, so that the files carry it.
 fn prepare(p: &Project, plan: &Plan, said: &str, lock: &Lock, work: &mut Work) -> Res<Ready> {
-    if !plan.version_file.is(&plan.version) {
-        let name = plan.version_file.shown();
-        work.write(p, name, || plan.version_file.set(&plan.version))?;
-        if !git::read(&p.root, &["ls-files", "--", LOCK_FILE])?.is_empty() {
-            work.write(p, LOCK_FILE, || update_lock_file(p))?;
-        }
+    for file in plan.to_set() {
+        work.write(p, file.shown(), || file.set(&plan.version))?;
+    }
+    if plan.sets_lock_file {
+        work.write(p, LOCK_FILE, || update_lock_file(p))?;
     }
     signals::go_on()?;
     let artifacts = super::build(p, plan, lock)?;
@@ -121,18 +118,20 @@ fn is_ours(p: &Project, plan: &Plan, commit: &str) -> Res<bool> {
     Ok(git::read(&p.root, &words)? == format!("tag {}", plan.title()))
 }
 
-/// Commits the version and nothing else, on exactly the commit that was checked. Gives the commit to publish, which
+/// Commits the versions and nothing else, on exactly the commit that was checked. Gives the commit to publish, which
 /// holds the version.
 fn commit(p: &Project, plan: &Plan, said: &str, work: &mut Work) -> Res<String> {
     let commit = commit_changes(p, plan, said, work)?;
-    let name = plan.version_file.shown();
-    let text = git::read(&p.root, &["show", &format!("{commit}:{name}")])?;
-    if !version::of(name, &text)?.is(&plan.version) {
-        // git does not look at a file that is marked with --skip-worktree or --assume-unchanged.
-        return Err(refused(format!(
-            "git did not take the new version in {name} into the commit: `git ls-files -v {name}` says whether the file \
-             is marked as one to pass over"
-        )));
+    for file in &plan.version_files {
+        let name = file.shown();
+        let text = git::read(&p.root, &["show", &format!("{commit}:{name}")])?;
+        if !version_file::of(name, &text)?.is(&plan.version) {
+            // git does not look at a file that is marked with --skip-worktree or --assume-unchanged.
+            return Err(refused(format!(
+                "git did not take the new version in {name} into the commit: `git ls-files -v {name}` says whether the \
+                 file is marked as one to pass over"
+            )));
+        }
     }
     Ok(commit)
 }
