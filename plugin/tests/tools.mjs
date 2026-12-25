@@ -1,10 +1,11 @@
-// Runs scripts/tools.sh, which looks for what Wave Factory needs and installs it, on the computers of tools-computer.mjs:
-// node plugin/tests/tools.mjs
+// Runs scripts/tools.sh, which looks for what Wave Factory needs and installs it, on the computers of tools-computer.mjs, and
+// the script of the plugin's hook (hook.mjs): node plugin/tests/tools.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { check, equal, failures } from './harness.mjs'
 import { BASH, BESIDE, CARGO_INSTALL, Computer, FETCH, IDENTITY, PROGRAMS, REPOSITORY, RUST, SCRIPTS, SETUP, VERSION, constant, exported, find, last, read, sh, top } from './tools-computer.mjs'
+import { hookCases } from './hook.mjs'
 import { pathCases } from './tools-path.mjs'
 
 const cases = {
@@ -280,6 +281,7 @@ const cases = {
   },
 
   ...pathCases,
+  ...hookCases,
 
   'wrong use'() {
     const c = new Computer('use').complete().programs('0.0.9')

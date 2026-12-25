@@ -1,0 +1,14 @@
+{
+  "description": "Hands the agents of a running wave the messages of other lanes and of the desk. In every other session it does nothing.",
+  "hooks": {
+    "PostToolUse": [
+      { "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/deliver.sh\" 2>/dev/null || cat >/dev/null", "timeout": 5 }] }
+    ],
+    "PostToolUseFailure": [
+      { "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/deliver.sh\" 2>/dev/null || cat >/dev/null", "timeout": 5 }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "StructuredOutput", "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/deliver.sh\" 2>/dev/null || cat >/dev/null", "timeout": 5 }] }
+    ]
+  }
+}
