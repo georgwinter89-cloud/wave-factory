@@ -1,6 +1,6 @@
 // Holds the plugin's files and the project templates together: node plugin/tests/files.mjs
 // What it checks breaks silently otherwise: a version forgotten at a release, a template nobody lists, a skill whose name
-// is not its folder's, an example that no longer fits SPEC.md.
+// is not its folder's, a link that leads nowhere, an example that no longer fits SPEC.md.
 import fs from 'node:fs'
 import { BUSY, argsOf, misfits, run } from './harness.mjs'
 
@@ -14,6 +14,39 @@ const plugin = JSON.parse(read('plugin/.claude-plugin/plugin.json'))
 same('the version of plugin.json, the workspace\'s being expected', plugin.version, workspace)
 if (!read('CHANGELOG.md').includes(`\n## ${workspace}\n`)) wrong.push(`CHANGELOG.md has no section for ${workspace}`)
 same('the plugin in marketplace.json', JSON.parse(read('.claude-plugin/marketplace.json')).plugins.map(p => [p.name, p.source]), [[plugin.name, './plugin']])
+
+// What a stranger reads first: the lines that install fetch this version, and every link leads somewhere.
+const filesIn = (folder, end) => fs.readdirSync(new URL(folder, root)).filter(f => f.endsWith(end)).map(f => folder + f)
+const TEXTS = ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'SPEC.md', ...filesIn('docs/', '.md'), ...filesIn('.github/', '.md'), ...filesIn('.github/ISSUE_TEMPLATE/', '.yml')]
+const installs = TEXTS.filter(f => f === 'README.md' || f.startsWith('docs/')).flatMap(f => read(f).split('\n').filter(l => /--tag|cargo install .*--git/.test(l)).map(l => [f, l]))
+if (!installs.some(([f, l]) => f === 'README.md' && /^cargo install .* wave-factory wave-viewer$/.test(l))) wrong.push('README.md does not say how to install both programs by hand')
+// `--tag v<version>` in words, as CONTRIBUTING.md has it, is no line that installs.
+for (const [f, l] of installs) same(`the version that ${f} installs with "${l.trim()}"`, l.match(/--tag[ =]v?([\w.+-]+)/)?.[1], workspace)
+// GitHub makes the anchor of a heading so; the second one with the same words ends in -1.
+const anchorsOf = text => {
+  const seen = new Map()
+  return [...text.replace(/^```[\s\S]*?^```/gm, '').matchAll(/^#{1,6} (.+)$/gm)].map(([, title]) => {
+    const words = title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replace(/ /g, '-')
+    const before = seen.get(words) || 0
+    seen.set(words, before + 1)
+    return before ? `${words}-${before}` : words
+  })
+}
+const HOME = plugin.repository + '/blob/main/'
+for (const file of TEXTS) {
+  // A link's words can hold code and run over the end of a line, so only whole blocks of code are taken out.
+  const text = read(file).replace(/^```[\s\S]*?^```/gm, '')
+  const links = [...text.matchAll(/(!?)\[((?:[^\[\]]|\\.)*)\]\(([^()\s]+)\)/g)].map(m => [m[1], m[2], m[3]])
+  if (file.endsWith('.yml')) links.push(...[...text.matchAll(/^ +url: (\S+)$/gm)].map(m => ['', '', m[1]]))
+  for (const [picture, words, link] of links) {
+    if (picture && words.trim().length < 20) wrong.push(`${file}: the picture ${link} has no text for somebody who does not see it`)
+    if (/^[a-z]+:/.test(link) && !link.startsWith(HOME)) continue
+    const url = link.startsWith(HOME) ? new URL(link.slice(HOME.length), root) : new URL(link, new URL(file, root))
+    const [path, anchor] = [new URL(url.pathname, url), decodeURIComponent(url.hash.slice(1))]
+    if (!fs.existsSync(path)) wrong.push(`${file}: the link ${link} leads to no file`)
+    else if (anchor && !anchorsOf(fs.readFileSync(path, 'utf8')).includes(anchor)) wrong.push(`${file}: the link ${link} leads to no heading`)
+  }
+}
 
 const spec = read('SPEC.md')
 const section = (from, to) => spec.slice(spec.indexOf(from), spec.indexOf(to))

@@ -12,6 +12,9 @@ lane, area, lens and gate are explained in [chapter 1 of the guide](guide.md#1-t
 Only `[project] name` is required. A gate step is not required to start, but without one nothing can be merged or
 released, because nothing says that the result works.
 
+**The `run` and `build` lines are commands, and they run with your rights.** Read the file before you use Wave Factory in a project of
+somebody else.
+
 ## The keys
 
 ### `[project]`

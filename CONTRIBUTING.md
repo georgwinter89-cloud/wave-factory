@@ -23,11 +23,14 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 cargo test --workspace --locked          # needs Node 20 or newer: a plan is run through the workflow
 node plugin/tests/wave-mock.mjs          # the workflow against fake agents
-node plugin/tests/files.mjs              # versions, skills and templates fit together
+node plugin/tests/files.mjs              # versions, links, skills and templates fit together
+node plugin/tests/tools.mjs              # the setup's script against stand-ins for the tools
 claude plugin validate --strict .        # if you changed the plugin; also for ./plugin
 ```
 
-Before a release, raise the version in `Cargo.toml` and in `plugin/.claude-plugin/plugin.json` by one commit, together with
-the section in `CHANGELOG.md`: `wave-factory release` would set the first alone, and `files.mjs` is red while they differ.
+Before a release, raise the version everywhere by one commit: in `Cargo.toml` (a build then brings `Cargo.lock` in line), in
+`plugin/.claude-plugin/plugin.json`, in every `--tag v<version>` of the README and `docs/`, and in the section of `CHANGELOG.md`.
+`files.mjs` is red until they fit. Do not leave it to `wave-factory release`: it does not know the tags in the texts. When the version
+is there already, it makes no commit of its own.
 
 By contributing you agree that your work is licensed like the project, under MIT or Apache 2.0.

@@ -4,11 +4,15 @@ Newest first. A version that needs something from you in your projects says so u
 
 ## 0.1.0
 
-The first public version.
+The first public version. For Rust projects on Linux, with Claude Code.
+[The README](https://github.com/georgwinter89-cloud/wave-factory/blob/main/README.md) says how to install it, what it costs and what it
+does not do.
 
 **The plugin for Claude Code**
 
 - Seven skills: `setup`, `spec`, `plan`, `wave`, `look`, `accept` and `release`. You can call them by name or say what you want.
+- `setup` installs what is missing after one yes: Rust with rustfmt and clippy, the two programs in the version that fits the plugin,
+  and the line for the `PATH`. What needs a password it shows as one command. Later it updates the programs in the same way.
 - The workflow `wave` in the sizes small, lean and full: agents build in parallel, check each other with one question each, answer
   every finding, and join the result.
 - `factory/SPEC.md` says how the finished program shall be: points that are fixed or open, built or not. No wave builds an open point.
@@ -20,9 +24,11 @@ The first public version.
 
 - Sets up a project, checks a wave's plan, makes the worktrees, runs the quick checks and the full tests, keeps a list of known red
   tests, and merges exactly the commit that was tested.
+- `wave-factory doctor` names what is missing on the computer and in the project, and whether programs and plugin fit together.
+- `wave-factory permissions` shows which permissions of Claude Code the agents of a wave need. With `--add` you add them.
 - `wave-factory resume` goes on with a wave that was interrupted. An agent that had finished does not start again.
 - One memory limit and one queue for all protected projects of a computer: when memory runs out a build is ended, and not Claude
-  Code. `wave-factory machine` shows and sets it.
+  Code. `wave-factory machine` shows and sets it, and `wave-factory machine unprotect --all` takes it back everywhere.
 - One user at a time for a shared test device, with a time limit.
 - Releases on GitHub, with a scan for secrets and a dry run first.
 

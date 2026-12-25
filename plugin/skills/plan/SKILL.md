@@ -10,6 +10,8 @@ to start. Speak the owner's language in plain words. A question is not an order.
 
 ## 1. Read before you ask
 
+- `wave-factory doctor --plugin "${CLAUDE_PLUGIN_ROOT}"`: when it cannot run, or says that the versions differ or a tool is missing,
+  go to the skill `wave-factory:setup` first, which installs it.
 - `factory/SPEC.md` first: how the finished program shall be. A point that is `fixed` is decided. One that is `open` has to be
   asked about before a wave builds it. Without the file `wave-factory init` writes it; offer the walk (skill `wave-factory:spec`).
 - `wave-factory.toml`, `AGENTS.md`, `factory/DECISIONS.md`, `factory/OPEN.md`, `factory/CONTRACTS.md`.

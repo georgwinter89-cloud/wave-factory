@@ -24,6 +24,8 @@ Only the newest release gets repairs.
 - **It is no sandbox.** Agents run cargo, and cargo runs what is in the project: build scripts, tests, macros. The rules that
   keep agents from merging or releasing guard against mistakes. What agents may run at all is decided by Claude Code's permissions.
 - **The secret scan knows shapes.** It can miss one. Look at what a release contains.
-- **Gate steps are commands** from `wave-factory.toml`, and they run with your rights. Read that file before you use Wave Factory in a
-  project of somebody else.
+- **Every `run` and `build` line in `wave-factory.toml` is a command,** and it runs with your rights: the quick checks, the gate, the
+  files of a release. Read that file before you use Wave Factory in a project of somebody else.
+- **The setup downloads programs and starts them,** after your yes: Rust's own installer from https://sh.rustup.rs, and the source of
+  Wave Factory from GitHub, with the crates it needs. It never asks for your password.
 - **Other users of the same computer** can read the viewer's page while it runs, but not change anything there.

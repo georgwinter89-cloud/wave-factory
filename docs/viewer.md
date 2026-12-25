@@ -14,7 +14,8 @@ does](#what-it-reads-and-what-it-never-does)
 
 ## Starting it
 
-See it first without a project or a wave:
+`/wave-factory:setup` installs it; the [README](../README.md#look-first-without-a-wave) shows how to get it alone. See it first without
+a project or a wave:
 
 ```
 wave-viewer --demo
@@ -81,16 +82,16 @@ how full its context was over time, and when Claude Code summed it up.
 
 **Changes** open with a click on the machine "Files": the wave's changed files, each with who changed it, when it last changed
 and the change itself; also what an agent has not committed yet, and what the desk itself committed to the main branch while
-the wave ran. The choice above the list shows the changes of one agent, of the desk, or those of nobody known. Sort them by folder, name, changed lines, time or who
-changed them; the arrow turns the order around. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB;
-a click shows it in full size. Of a
-picture that Git LFS keeps elsewhere only the size is known.
+the wave ran. The choice above the list shows the changes of one agent, of the desk, or those of nobody known. Sort them by folder,
+name, changed lines, time or who changed them; the arrow turns the order around. A changed picture is there before and after, up to
+20 MB, and an SVG up to 1 MB; a click shows it in full size. Of a picture that Git LFS keeps elsewhere only the size is known.
 
 ![The changes of a wave, file by file](images/changes.png)
 
-**Tests** open with a click on the machine "Test bench": every test by name, with its latest result and how often it was red; a click on
-the head of a column sorts by it. **Only a protected project writes its tests down;** in another one the list stays empty. Protected means
-that its builds share the memory limit of this computer; [chapter 14 of the guide](guide.md#14-several-projects-at-once) says how.
+**Tests** open with a click on the machine "Test bench": every test by name, with its latest result and how often it was red; a click
+on the head of a column sorts by it. **Only a protected project writes its tests down;** in another one the list stays empty.
+Protected means that its builds share the memory limit of this computer, after `wave-factory machine protect <folder>`;
+[chapter 14 of the guide](guide.md#14-several-projects-at-once) says more.
 
 ![The tests of a wave, and the file of one of them](images/tests.png)
 
@@ -112,7 +113,8 @@ fills all of it.
 
 **Replay.** Switch to "Replay" and choose a wave. The slider and the phase buttons jump, the space bar plays and stops,
 and the speed goes from 1x to 1000x. "Then" adds hours after the wave's end, in which the gate, the merge and the
-release happen. The page's address names the run; add `&at=600` to it to open the replay ten minutes into the wave.
+release happen. Which locks were held is worked out from the runs of the gate and the devices; nobody writes them down. The page's address
+names the run; add `&at=600` to it to open the replay ten minutes into the wave.
 
 **Links.** The address also says which large view is open, so you can keep it as a bookmark: `#open=changes`, `#open=tests`,
 `#open=settings`, or `#open=doc&key=spec` for the specification.
@@ -139,8 +141,8 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
 - A click is saved at once, in your main checkout, and changes that entry only. If the desk writes in the same file, nothing of its
   work is lost. If it changed the very same entry, your click is refused, and the page shows how the entry stands now.
 - "Your changes" lists what differs from the last commit, and takes each of it back, except to a text of which a part is hidden here:
-  the last commit still has it. Nothing is committed: the desk reads the files
-  when it plans the next time, and commits them. After that the list is empty.
+  the last commit still has it. Nothing is committed: the desk reads the files when it plans the next time, and commits them. After
+  that the list is empty.
 - Taking a lane out also takes out the lanes that build on it. A lane comes in only after the one it builds on.
 - The build rules of a wave are those of the commit it started from. One that you switch while it runs holds from the next wave on;
   the page says so while a wave has started and is not merged.
@@ -149,7 +151,7 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
   Once it has started, its plan still lists a lane that you took out, as "Out" and without its task.
 - **No switch says yes for you.** You start a wave, and allow a merge, a release or a push, in the chat.
 - What you type is committed later. A text that looks like a secret, or that `forbid` matches, is refused.
-- An entry of another form than docs/formats.md describes is named with its line. It cannot be switched; the others can.
+- An entry of another form than [formats.md](formats.md) describes is named with its line. It cannot be switched; the others can.
 
 ## Settings
 
@@ -159,7 +161,7 @@ The page "Settings" changes two files. What belongs to **this computer** is in `
 the shared memory, how many compilers and test programs run at once, the reserve, and which projects are protected. What
 belongs to **this project** is in its `wave-factory.toml`: the usual size of a wave, the scouts' model, jobs, the free space the
 gate wants, the steps of the quick checks and of the gate, the test devices and the programs. Protecting a project does what
-`wave-factory machine protect` does: it also puts an entry into that project's `.claude/settings.local.json`.
+`wave-factory machine protect <folder>` does: it also puts an entry into that project's `.claude/settings.local.json`.
 
 - In `wave-factory.toml` only the value you changed is written. Your comments and everything else stay.
 - That change is not committed. Tell the desk, which commits it.
@@ -189,7 +191,7 @@ not at all when an agent started the viewer.
 | "Somebody changed this entry" at a switch | the desk changed the same entry, or two entries say exactly the same: then change one of them in the file. The program's own reason stands behind it |
 | no switches for the next wave | its file is broken, which the page says, or the wave has a branch or a gate already |
 | a test's file that is not the one of the test's run | its commit is gone, perhaps rebased away, or the run had changes that were not committed. The page says so |
-| a project that cannot be protected or freed here | several projects look the same on the page because `forbid` hides their names. Use `wave-factory machine protect` or `unprotect` with the folder |
+| a project that cannot be protected or freed here | several projects look the same on the page because `forbid` hides their names. Use `wave-factory machine protect <folder>` or `wave-factory machine unprotect <folder>` |
 | an agent that waits for long | nothing came from it for a while: a long build, or it hangs. The desk can tell |
 | "cannot listen on 127.0.0.1:8790" | the port is taken, perhaps by a viewer you started before; use `--port 0` |
 
