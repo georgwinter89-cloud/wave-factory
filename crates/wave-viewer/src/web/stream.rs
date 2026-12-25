@@ -2,7 +2,6 @@
 
 use super::{S, Stage};
 use crate::live::Shared;
-use crate::locks::Lock;
 use crate::machine::Machine;
 use crate::sse::{frame, ping};
 use crate::standing::Standing;
@@ -24,7 +23,7 @@ const LOOK: Duration = Duration::from_secs(2);
 pub async fn live(State(app): S) -> Response {
     let live = match &app.stage {
         Stage::Project(live) => live,
-        Stage::Demo(wave) => return events(of_demo(app.standing.clone(), wave.locks())),
+        Stage::Demo(_) => return events(of_demo(app.standing.clone())),
     };
     // Subscribed under the lock: no event is both in the snapshot and in the stream.
     let hides = app.standing.ctx().hides;
@@ -52,15 +51,11 @@ pub async fn live(State(app): S) -> Response {
 }
 
 /// The demo's wave is over, but its computer is told live: what is saved in its settings shows there.
-fn of_demo(
-    standing: Arc<Standing>,
-    locks: Vec<Lock>,
-) -> impl Stream<Item = String> + Send + 'static {
+fn of_demo(standing: Arc<Standing>) -> impl Stream<Item = String> + Send + 'static {
     let machine = Machine::read(&standing.ctx());
     let told = standing.version();
     let first = Shared {
         machine: machine.clone(),
-        locks,
         ..Shared::default()
     };
     let first = frame(

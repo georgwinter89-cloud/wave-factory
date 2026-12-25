@@ -188,8 +188,8 @@ const PANELS = {
         WV.el('i', { style: 'background:' + WV.PADLOCK[l.state] }),
         WV.el('div', {}, WV.el('b', {}, WV.lockName(l)), ' · ', ...state,
           since ? WV.el('span', { class: 's' }, since) : null,
-          ...past.slice(0, 8).map((r) => WV.el('span', { class: 's' }, pastRun(board, r))),
-          past.length > 8 ? WV.el('span', { class: 's' }, WV.t('lock.more', { n: past.length - 8 })) : null));
+          ...past.slice(0, PAST_RUNS).map((r) => WV.el('span', { class: 's' }, pastRun(board, r))),
+          past.length > PAST_RUNS ? WV.el('span', { class: 's' }, WV.t('lock.more', { n: past.length - PAST_RUNS })) : null));
     };
     return [
       ...head(WV.label(p), WV.sub(p)), ...(all.length ? all.map(row) : [WV.dim(WV.t('lock.none'))]),
@@ -227,6 +227,9 @@ const PANELS = {
     return [...head(WV.label(p), WV.sub(p)), WV.el('div', {}, line)];
   },
 };
+
+// The latest of each lock are listed, the others only counted.
+const PAST_RUNS = 8;
 
 // `from 10:02 to 10:14 · Builder PA`
 const pastRun = (board, r) => {

@@ -46,22 +46,19 @@ function connect() {
   on('reload', () => again(300));
 }
 
-// The demo is a replay, but its computer, its locks and what is saved in its settings are told live, as they would be of a real
-// wave: those parts of the stream alone. Its locks are invented and stay as the snapshot has them.
+// The demo is a replay, but its computer and what is saved in its settings are told live, as they would be of a real wave:
+// those parts of the stream alone.
 function connectDemo() {
   const es = new EventSource('/api/live');
   const on = (name, act) => es.addEventListener(name, (m) => act(JSON.parse(m.data)));
-  on('snapshot', (s) => { setMachine(s.machine); setLocks(s.locks || []); });
+  on('snapshot', (s) => setMachine(s.machine));
   on('info', setProject);
   on('machine', setMachine);
 }
 
-// The locks as they are now; nothing in a replay, where the runs of that time tell of them.
-const locksNow = () => (A.mode === 'live' || (A.info.demo && A.live.locks.length) ? A.live.locks : null);
-
 function setLocks(locks) {
   A.live.locks = locks;
-  if (A.board) A.board.heldLocks = locksNow();
+  if (A.board) A.board.heldLocks = locks;
 }
 
 // The stream tells of wave-factory.toml only when it changes while the stream is open. An answer that something newer has
@@ -184,7 +181,7 @@ function buildLive() {
   const old = A.board, info = projectNow();
   A.order = info.programs.map((p) => p.key);
   A.board = new WV.Board(A.live.agents, A.live.run, info, !!machineNow());
-  A.board.heldLocks = locksNow();
+  A.board.heldLocks = A.live.locks;
   for (const e of A.live.events) A.board.apply(e, false);
   A.board.t = Date.now();
   keepFocus(old);

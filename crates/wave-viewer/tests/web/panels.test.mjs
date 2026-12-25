@@ -126,15 +126,16 @@ test('in a replay a lock that no run shows is not known, and those of today are 
   assert.doesNotMatch(said, /held by/)
 })
 
-test('the invented wave of the demo has locks of its own, when its server tells them', async () => {
-  const p = await serve({ demo: true, hash: '' })
-  assert.match(focus(p, 'locks'), /Worked out from the runs/)
-  p.streams[0].say('snapshot', { machine: null, locks: [lock('dev-device0', 'held', { who: 'build', since: 2000 })] })
-  assert.match(focus(p, 'locks'), /device0 · held by Builder PAsince/)
-  assert.doesNotMatch(focus(p, 'locks'), /Worked out/)
-  p.get('seek(A.replay.data.from)')
-  p.get('A.replay.t = 9e9; seek(1000)')
-  assert.match(focus(p, 'locks'), /device0 · held by/, 'also after the wave began again')
+test('the demo works its locks out of its runs like every replay, whatever its stream tells', async () => {
+  const { run, agents } = wave({ size: 'small', lanes: 1 })
+  const hold = { who: 'a0', kind: 'device', target: 'm:dev-device0', say: say('act.device', { name: 'device0' }) }
+  const events = [step(1, hold), step(1, { ...hold, t: 2000, dir: 'back', ok: true })]
+  const p = await serve({ demo: true, hash: '', say: { '/api/replay': () => ({ run, agents, events, from: 1000, to: 5000, skipped: 0, notes: [] }) } })
+  p.get('setPlaying(false); seek(1500)')
+  p.streams[0].say('snapshot', { machine: null, locks: [lock('gate', 'free'), lock('dev-device0', 'held', { who: 'alice', since: 900 })] })
+  assert.match(focus(p, 'locks'), /Gate · unknown.*device0 · held by Builder PAsince.*Worked out from the runs/)
+  p.get('seek(3000)')
+  assert.match(focus(p, 'locks'), /device0 · freeheld from/)
 })
 
 test('a program saved in the settings of the demo gets its card at once, and the wave stays at its moment', async () => {
