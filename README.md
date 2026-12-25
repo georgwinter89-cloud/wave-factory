@@ -146,7 +146,7 @@ can be replayed. The page speaks English and German. [docs/viewer.md](docs/viewe
   Claude Code's own permissions are the lock.
 - It does not decide for you, and no setting makes it merge or publish by itself.
 - Its two programs send nothing anywhere, with one exception: a release goes to GitHub after your yes. Claude Code talks to Anthropic
-  as always, and cargo fetches crates as always.
+  as always, and cargo fetches crates as always. The setup downloads what you said yes to.
 
 **Use it only in projects you trust.** The `run` and `build` lines in `wave-factory.toml` are commands, and they run with your rights.
 Read that file before you use Wave Factory in a project of somebody else. [SECURITY.md](SECURITY.md) says more.
@@ -209,8 +209,8 @@ claude plugin marketplace remove wave-factory
 cargo uninstall wave-factory wave-viewer
 ```
 
-The first line comes first because Claude Code runs the commands of a protected project through a script of Wave Factory. That line takes
-the script out of the projects' settings, and only `wave-factory` can do it.
+The first line comes first because Claude Code runs the commands of a protected project through a script of Wave Factory. It takes that
+script out of the settings of all your projects, and after the last line there is no `wave-factory` left to do it.
 
 Then restart Claude Code. After that, and not before, you can delete `~/.config/wave-factory` and `~/.local/state/wave-factory`. The second
 one holds that script and the records of your waves.
