@@ -25,7 +25,7 @@ No switch starts a wave, merges, releases or pushes: for that the owner tells yo
 - An agent of a wave does not start Wave Factory Viewer: then nothing can be saved on the page.
 - The port is in use: maybe Wave Factory Viewer runs already, so try the link first. Otherwise start it with `--port <another>`.
 - A certain run: `--run <the run's id>`, which begins with `wf_`.
-- The command is missing: the skill `wave-factory:setup` has the line that installs it.
+- The command is missing: the skill `wave-factory:setup` installs it.
 - Nothing to see: a wave appears once its first agent has started, and only waves started from this project's folder. An owner who
   wants to see the board before the first wave gets the invented one: `wave-viewer --demo --port 0`.
 
