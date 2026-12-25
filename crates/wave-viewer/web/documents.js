@@ -68,13 +68,46 @@ function decisions(blocks, key, fresh) {
   ];
 }
 
+// The line of a point that is for agents, as `wave-factory` reads it.
+const FOR_AGENTS = 'For agents:', AGENTS_LINE = /^[ \t]+For agents:/;
+// The groups in which the owner's words can stand behind that line, or in which it is a part of a rule. Only the notes tell
+// what is what there.
+const OWN_FORM = ['Waiting for the owner', 'To try by hand', 'Proposed build rules'];
+
+// The blocks of a group with what is for agents in one block for each point: it goes from its line to the point's end.
+function foldAgents({ title: group, blocks }) {
+  const out = [], seen = new Map();
+  let point = null, words = null;
+  for (const b of blocks) {
+    if (!b.inside) {
+      point = b.type === 'item' ? b.text : null;
+      words = null;
+      if (point !== null) seen.set(point, (seen.get(point) || 0) + 1);
+    }
+    if (words) words.push(b);
+    else if (b.own && point !== null) {
+      const text = b.text.slice(FOR_AGENTS.length).trim();
+      words = text ? [{ ...b, text }] : [];
+      // By the point's words and not by its line, so that it stays open when somebody writes above it.
+      out.push({ type: 'agents', key: `agents:${group}:${seen.get(point)}:${point}`, blocks: words });
+    } else out.push(b);
+  }
+  return out;
+}
+
+// The groups of a text of points: what stands above the first one, and the groups.
+function groupsIn(text) {
+  const [intro, list] = chapters(WV.blocks(text, AGENTS_LINE));
+  return [intro, list.map((c) => (OWN_FORM.includes(c.title) ? c : { ...c, blocks: foldAgents(c) }))];
+}
+
 // Groups of points, each with their number. Other text in a group stands between them.
 const groupsOfPoints = (list, key) => someChapters(list, key, (c, body) => [
   WV.el('h3', {}, WV.inline(c.title), WV.el('small', {}, String(c.blocks.filter((b) => b.type === 'item').length))),
   ...(c.blocks.length ? body : [WV.dim(WV.t('docs.no_points'))])]);
 
-function points(blocks, key) {
-  const [intro, list] = chapters(blocks);
+function points(text, key) {
+  const [intro, list] = groupsIn(text);
   return list.length ? [...groupsOfPoints(list, key), introOf(intro, key)] : null;
 }
 
@@ -112,8 +145,8 @@ function plan(text, key) {
 WV.document = function (doc, text, added) {
   const key = 'doc.' + doc;
   if (doc === 'wave') return plan(text, key);
-  const open = (b) => points(b, key), own = { decisions: (b) => decisions(b, key, (name) => added.has('## ' + name)), open, try: open }[doc];
-  return (own && own(WV.blocks(text))) || WV.markdown(text, key);
+  const open = () => points(text, key), own = { decisions: () => decisions(WV.blocks(text), key, (name) => added.has('## ' + name)), open, try: open }[doc];
+  return (own && own()) || WV.markdown(text, key);
 };
 
 const addedLines = (changes) => new Set(changes.flatMap((c) => (c.patch ? WV.readDiff(c.patch) : [])).filter((r) => r.look === 'add').map((r) => r.text.trim()));
@@ -134,38 +167,35 @@ VIEWS.doc = {
   opened: openNotes,
   build: () => [WV.el('div', { class: 'lst' }), WV.el('div', { class: 'main md' }), WV.el('div', { class: 'side' })],
   draw(o, columns, info) {
-    // Without a wave on the board, the documents are read through the newest one there was: they are the project's own. The
-    // switches need none.
-    const run = (A.board && A.board.run) || A.runs[0] || null, name = WV.t('docs.title'), [, main] = columns;
-    const doc = DOCS.includes(o.key) ? o.key : DOCS[0];
-    if (!run && !DOCS.some(switchesOf)) {
-      onlyCard([...columns, info], main, 'no wave', WV.el('div', { class: 'card' }, WV.t('large.no_wave')));
-      return name;
-    }
-    this.fill(doc, run, columns, info);
-    return name;
+    // Without a wave on the board, what the newest one there was did to the documents stands beside them. They are the
+    // project's own, and can be read before there was any.
+    const run = (A.board && A.board.run) || A.runs[0] || null;
+    this.fill(DOCS.includes(o.key) ? o.key : DOCS[0], run, columns, info);
+    return WV.t('docs.title');
   },
   fill(doc, run, [list, main, side], info) {
     const switches = switchesOf(doc), waits = !!NOTES[doc] && N.status === null;
-    // Without a run nothing but the notes can be asked for. A click changes the files, so all of it is asked for again then.
-    const get = (place, url, args) => (run ? want(place, ofRun(url, run.id, args), stampOfAll() + '|' + N.version) : NOT_ASKED);
-    // The plan of a wave that has not started is not the one of the wave on the board, which the document would be.
-    const planned = doc === 'wave' && (waits || !!switches);
-    const text = planned ? NOT_ASKED : get('view:doc', '/api/document', { key: doc === 'try' ? 'open' : doc });
-    const files = get('view:files', '/api/changes');
+    // A click changes the files, so all of it is asked for again then.
+    const get = (place, url) => want(place, url, stampOfAll() + '|' + N.version);
+    const ofWave = (place, args) => (run ? get(place, ofRun('/api/changes', run.id, args)) : NOT_ASKED);
+    // The plan of a wave that has not started is not the one of the wave on the board, which the document would be. Without a
+    // wave there is none.
+    const planned = doc === 'wave' && (waits || !!switches || !run), key = { key: doc === 'try' ? 'open' : doc };
+    const text = planned ? NOT_ASKED : get('view:doc', run ? ofRun('/api/document', run.id, key) : withArgs('/api/document', key));
+    const files = ofWave('view:files');
     const paths = files.status === 200 ? files.data.files.map((f) => f.path) : [];
     const known = text.status === 200, notes = NOTES[doc] ? N.rev : 0;
     WV.fill(info, [text.rev, doc], () => (known && text.data.changed ? [WV.el('span', {}, WV.t('docs.last_changed', { t: WV.day(text.data.changed) }))] : []));
     WV.fill(list, [files.rev, doc, run && run.wave, N.rev], () => DOCS.map((d) => docRow(d, { key: doc }, run, paths.includes(docFile(d, run)))));
     const file = known ? text.data.file : switches ? switches.file() : null;
-    const some = file && paths.includes(file) ? get('view:patches', '/api/changes', { file }) : null;
+    const some = file && paths.includes(file) ? ofWave('view:patches', { file }) : null;
     const changes = some && some.status === 200 ? some.data.changes : [];
     WV.fill(main, [text.rev, doc, some && some.rev, notes, !!run], () => {
       const heading = WV.el('h2', {}, docTitle(doc));
       if (waits) return [heading, WV.dim(WV.t('panel.loading'))];
       const cards = NOTES[doc] ? noteCards(doc, switches) : [];
       if (switches) return [heading, ...cards, ...switches.draw(known && !text.data.missing ? text.data.text : null)];
-      if (!run) return [heading, ...cards, WV.el('div', { class: 'card' }, WV.t('large.no_wave'))];
+      if (planned) return [heading, ...cards, WV.el('div', { class: 'card' }, WV.t('large.no_wave'))];
       const body = !known ? [noAnswer('view:doc', text)]
         : text.data.missing ? [WV.el('div', { class: 'card' }, WV.t('docs.missing', { file: text.data.file }))]
           : WV.document(doc, text.data.text, addedLines(changes));

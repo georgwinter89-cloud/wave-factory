@@ -1,12 +1,14 @@
 //! What a wave left behind: its agents' reports, its changes and tests, and the project's documents.
 
-use super::{AgentQ, S, in_turn, json, on_run, with_run};
+use super::{AgentQ, S, Stage, in_turn, json, off_thread, on_run, with_run};
 use crate::changes::{self, Wave, writers};
+use crate::ctx::Ctx;
 use crate::discover::valid_agent;
 use crate::documents;
 use crate::live::now_ms;
 use crate::report as reports;
 use crate::runs;
+use crate::source::Source;
 use crate::testfile;
 use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
@@ -130,18 +132,36 @@ pub async fn testfile(State(app): S, Query(q): Query<TestQ>) -> Response {
 
 #[derive(Deserialize)]
 pub struct DocumentQ {
-    run: String,
+    /// None before the first wave: the documents are the project's own, and a wave only adds its plan to them.
+    run: Option<String>,
     key: String,
 }
 
 pub async fn document(State(app): S, Query(q): Query<DocumentQ>) -> Response {
-    on_run(app, q.run, move |ctx, src| {
-        let red = &ctx.rules.red;
-        let wave = runs::describe(red, src, now_ms()).plan.wave;
-        match documents::opened(src, &q.key, &wave) {
-            Some(file) => json(&documents::read(red, src, file)),
-            None => StatusCode::NOT_FOUND.into_response(),
-        }
+    let DocumentQ { run, key } = q;
+    let Some(run) = run else {
+        return off_thread(&app.clone(), move || {
+            let ctx = app.standing.ctx();
+            match &app.stage {
+                Stage::Demo(wave) => opened(&ctx, &|file| wave.document(file), &key, ""),
+                Stage::Project(_) => {
+                    let root = &ctx.project.root;
+                    opened(&ctx, &|file| documents::open(root, file), &key, "")
+                }
+            }
+        })
+        .await;
+    };
+    on_run(app, run, move |ctx, src| {
+        let wave = runs::describe(&ctx.rules.red, src, now_ms()).plan.wave;
+        opened(ctx, &|file| src.document(file), &key, &wave)
     })
     .await
+}
+
+fn opened(ctx: &Ctx, open: documents::Open, key: &str, wave: &str) -> Response {
+    match documents::opened(open, key, wave) {
+        Some(file) => json(&documents::read(&ctx.rules.red, open, file)),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
