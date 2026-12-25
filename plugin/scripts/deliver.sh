@@ -7,9 +7,14 @@
 # says no error, and passes on what was printed only when the program ended with 0.
 exec 2>/dev/null
 
-# A session that no shell has started may lack cargo's folder in its PATH. Last, so that it changes nothing for the others; and
-# without an empty part, which would mean the folder that the session works in.
-PATH="${PATH:+$PATH:}${CARGO_INSTALL_ROOT:-${CARGO_HOME:-$HOME/.cargo}}/bin"
+# A session that no shell has started may lack cargo's folder in its PATH. Last, so that it changes nothing for the others. A
+# folder without a full path, or an empty PATH, would mean the folder that the session works in, and a program of that
+# project would run.
+bin=${CARGO_INSTALL_ROOT:-${CARGO_HOME:-$HOME/.cargo}}/bin
+case $bin in
+  /*) PATH=${PATH:+$PATH:}$bin ;;
+  *) PATH=${PATH:-/bin} ;;
+esac
 
 if said=$(wave-factory talk deliver) && [ -n "$said" ]; then
   printf '%s\n' "$said"

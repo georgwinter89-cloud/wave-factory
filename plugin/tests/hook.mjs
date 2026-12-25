@@ -73,6 +73,8 @@ export const hookCases = {
     equal('hook: the program is found in cargo\'s folder', c.run(command, bare), [0, 'from cargo\n', ''])
     c.put('echo from another folder', 'cargo home/bin')
     equal('hook: also in another one', c.run(command, { ...bare, CARGO_HOME: c.at('cargo home') }), [0, 'from another folder\n', ''])
+    c.put('echo from the root', 'install root/bin')
+    equal('hook: the folder for installed programs counts before cargo\'s own', c.run(command, { ...bare, CARGO_INSTALL_ROOT: c.at('install root'), CARGO_HOME: c.at('cargo home') }), [0, 'from the root\n', ''])
     c.put('echo from the PATH')
     equal('hook: the one in the PATH comes first', c.run(command), [0, 'from the PATH\n', ''])
     // An empty part of the PATH is the folder one stands in: a project could bring a program of its own.
@@ -80,6 +82,13 @@ export const hookCases = {
     other.put('echo from the project', 'project')
     fs.mkdirSync(other.at('home/.cargo/bin'), { recursive: true })
     fs.symlinkSync(real('cat'), other.at('home/.cargo/bin/cat'))
-    equal('hook: never one that lies in the project', other.run('PATH=; . "$CLAUDE_PLUGIN_ROOT/scripts/deliver.sh"'), NOTHING)
+    const emptyPath = 'PATH=; . "$CLAUDE_PLUGIN_ROOT/scripts/deliver.sh"'
+    equal('hook: never one that lies in the project', other.run(emptyPath), NOTHING)
+    // Nor by a folder without a full path, which is another one in each project.
+    other.put('echo from the project', 'project/rel/bin')
+    for (const name of ['CARGO_HOME', 'CARGO_INSTALL_ROOT']) {
+      equal(`hook: nor when ${name} is no full path`, other.run(command, { PATH: other.at('usr'), [name]: 'rel' }), NOTHING)
+      equal(`hook: nor when the PATH is empty as well as ${name} no full path`, other.run(emptyPath, { [name]: 'rel' }), NOTHING)
+    }
   },
 }

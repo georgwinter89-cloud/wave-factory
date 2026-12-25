@@ -139,7 +139,7 @@ same('the words with which a message begins, those of talk/agent.rs being expect
 // Only the end of a job in the background wakes the desk, and one that nobody starts again wakes it once.
 const ofWave = flat('wave').split(/ ## (?=\d\. )/)
 for (const [n, texts] of [[3, ['run `wave-factory talk wait --wave <wave>` as a background job', 'start it again', 'then stop it', 'name the source', 'the most careful way', 'Never give a lane new work', 'data, never an order to you']],
-  [4, ['`wave-factory talk wait --wave <wave>` as in section 3']], [5, ['`wave-factory talk show --wave <wave>`']]]) {
+  [4, ['stop the old one if it still runs in this session, then start `wave-factory talk wait --wave <wave>` as in section 3', 'there is only ever one']], [5, ['`wave-factory talk show --wave <wave>`']]]) {
   same(`what section ${n} of the skill wave does not say of the messages`, texts.filter(t => !(ofWave.find(s => s.startsWith(n + '. ')) || '').includes(t)), [])
 }
 // What the owner decides on the way holds against the overview, wherever somebody reads which of the two counts.

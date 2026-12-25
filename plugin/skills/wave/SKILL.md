@@ -95,9 +95,11 @@ is the call to make, with no args, because they are in the script:
 
     Workflow({ scriptPath: "<the path it printed>" })
 
-The messages of the wave survive the stop, and an agent that takes over gets those of its lane again. After this call start the job
-`wave-factory talk wait --wave <wave>` as in section 3: the old one may be gone, and two of them share what comes. What you have read
-it does not print again; `wave-factory talk show --open --wave <wave>` has the questions that still wait.
+The messages of the wave survive the stop, and an agent that takes over gets those of its lane again. The waiting job does not
+end with the run. So after this call stop the old one if it still runs in this session, then start
+`wave-factory talk wait --wave <wave>` as in section 3: there is only ever one, because two share what comes, and one that is
+forgotten goes on after the wave. What you have read it does not print again; `wave-factory talk show --open --wave <wave>` has the
+questions that still wait.
 
 - Do not use the tool's own `resumeFromRunId` for a wave. It goes by the order of the calls, which is another one each time
   when lanes run side by side, so agents that had finished are started again.
