@@ -194,8 +194,9 @@ impl Project {
             program: &c.program,
             release: c.release.as_ref().map(|r| config::ReleaseKeys {
                 version_file: self.absolute(&r.version_file),
+                more_version_files: self.all_absolute(&r.more_version_files),
                 notes: self.absolute(&r.notes),
-                artifacts: r.artifacts.iter().map(|a| self.absolute(a)).collect(),
+                artifacts: self.all_absolute(&r.artifacts),
                 ..r.clone()
             }),
         }
@@ -203,13 +204,17 @@ impl Project {
 
     fn full_area(&self, area: &config::Area) -> config::Area {
         config::Area {
-            paths: area.paths.iter().map(|p| self.absolute(p)).collect(),
+            paths: self.all_absolute(&area.paths),
             ports: area.ports,
         }
     }
 
     fn absolute(&self, path: &str) -> String {
         self.root.join(path).display().to_string()
+    }
+
+    fn all_absolute(&self, paths: &[String]) -> Vec<String> {
+        paths.iter().map(|p| self.absolute(p)).collect()
     }
 }
 

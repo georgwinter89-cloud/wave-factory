@@ -4,6 +4,7 @@ use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+use wave_factory::fail::broken;
 use wave_factory::files::{self, Beside};
 
 /// The most bytes of such a file. A larger one is none.
@@ -48,12 +49,8 @@ pub fn replace(path: &Path, old: &str, new: &str) -> Result<bool, String> {
 
 /// Puts the new text in place when the file still says `old`; else it goes away and the answer is false.
 pub fn put_over(new: Beside, path: &Path, old: &str) -> Result<bool, String> {
-    let now = text(path);
-    if matches!(&now, Ok(Some(now)) if now == old) {
-        return new.put().map(|()| true).map_err(|e| e.to_string());
-    }
-    new.discard().map_err(|e| e.to_string())?;
-    now.map(|_| false)
+    let done = new.put_over(text(path).map_err(broken), Some(old));
+    done.map_err(|e| e.to_string())
 }
 
 /// Whether the file could be replaced, or made where there is none: asked without writing anything.

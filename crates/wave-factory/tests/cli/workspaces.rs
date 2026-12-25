@@ -88,7 +88,7 @@ fn lane_that_builds(w: &World, owned: &str) -> PathBuf {
 fn a_folder_with_quotes_in_its_name_gets_steps_that_work() {
     for folder in ["bob's", "it's \"o\\dd\""] {
         let w = with_packages(&[folder]);
-        w.run(&["init"]).expect(0, &["\"permissions\""]);
+        w.run(&["init"]).expect(0, &["`wave-factory permissions`"]);
         let config = w.run(&["config", "--json"]).expect(0, &[]);
         let config: Value = serde_json::from_str(&config.out).unwrap();
         let quoted = folder.replace('\'', r"'\''");

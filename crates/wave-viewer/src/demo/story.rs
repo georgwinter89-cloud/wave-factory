@@ -8,7 +8,6 @@ use super::reports::{cl_report, ht_report, pa_report};
 use super::{Demo, ROOT, in_state};
 use crate::computer::Computer;
 use crate::labels::LENSES;
-use crate::live::now_ms;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -137,7 +136,6 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
         start: at(GO),
         end: at(joined.end),
         after: at(desk.actor.t + 0.3) - at(joined.end),
-        taken: now_ms() - 4 * 60_000,
         desk: desk.actor,
     }
 }

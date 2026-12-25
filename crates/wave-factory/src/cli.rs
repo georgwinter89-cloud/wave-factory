@@ -1,18 +1,21 @@
 //! The command line.
 
-use crate::config::Part;
+use crate::config::{self, Part};
 use crate::fail::{Fail, Res, broken};
 use crate::project::Project;
 use crate::{
-    device, doctor, gate, init, machine, merge, out, precheck, reds, release, resume, shapes,
-    wavefile, worktree,
+    device, doctor, gate, init, machine, merge, out, permissions, precheck, reds, release, resume,
+    shapes, wavefile, worktree,
 };
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// Builds a Rust project with waves of parallel agents.
+///
+/// You rarely type these commands yourself: the plugin for Claude Code does. Begin there with `/wave-factory:setup`, or here with
+/// `wave-factory doctor`. The guide: https://github.com/georgwinter89-cloud/wave-factory
 ///
 /// Exit codes: 0 good, 1 red or refused by a check, 2 wrong use or a broken setup, 128 and more stopped by a signal.
 /// `shell` and `slot` end as their command does.
@@ -32,11 +35,25 @@ enum Commands {
         name: Option<String>,
     },
     /// Check that the machine and the project have what the factory needs
-    Doctor,
-    /// Print the config with every default filled in and absolute paths
+    Doctor {
+        /// The plugin's folder: also check that its version is that of this program
+        #[arg(long, value_name = "DIR")]
+        plugin: Option<PathBuf>,
+    },
+    /// Show as JSON what is missing in .claude/settings.local.json so that the agents of a wave need not ask
+    Permissions {
+        /// Add it to the file, after the owner's yes; what stands there stays
+        #[arg(long)]
+        add: bool,
+        /// Also what a wave needs while nobody is there and your permission mode asks about every command without a rule:
+        /// setsid, kill, reds rerun and device hold. Know that they run any command: this allows everything, git push too
+        #[arg(long)]
+        unattended: bool,
+    },
+    /// Check wave-factory.toml, or print all of it
     Config {
-        /// The only form there is
-        #[arg(long, required = true)]
+        /// Print it with every default filled in and absolute paths
+        #[arg(long)]
         json: bool,
     },
     /// Check a wave file and print the arguments for the workflow
@@ -46,6 +63,7 @@ enum Commands {
     },
     /// Take up a wave whose run stopped: write the script that goes on with the answers it already has
     Resume {
+        /// The wave's name, such as 001-parser
         wave: String,
         /// The run to go on from, instead of the wave's last one
         #[arg(long, value_name = "wf_ID")]
@@ -121,7 +139,13 @@ enum MachineCommands {
     /// Put a project's commands under the limit, after the owner's yes: one line in its .claude/settings.local.json
     Protect { folder: PathBuf },
     /// Take that back; its commands run free from now on
-    Unprotect { folder: PathBuf },
+    #[command(group(ArgGroup::new("which").required(true).args(["folder", "all"])))]
+    Unprotect {
+        folder: Option<PathBuf>,
+        /// Every protected project: before you remove Wave Factory or its state folder
+        #[arg(long)]
+        all: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -222,10 +246,20 @@ fn check(done: Res<u8>) -> Res<u8> {
 fn run(command: Commands) -> Res<u8> {
     match command {
         Commands::Init { name } => init::init(name.as_deref()),
-        Commands::Doctor => doctor::doctor(),
-        Commands::Config { json: _ } => {
+        Commands::Doctor { plugin } => doctor::doctor(plugin.as_deref()),
+        Commands::Permissions { add, unattended } => {
+            permissions::command(&Project::here()?, add, unattended)
+        }
+        Commands::Config { json } => {
             let p = Project::here()?;
-            out::plain(serde_json::to_string_pretty(&p.full_config()).expect("plain data"));
+            if json {
+                out::plain(serde_json::to_string_pretty(&p.full_config()).expect("plain data"));
+            } else {
+                // Read only by the scan, which would be the first to say that an expression is broken.
+                p.config.patterns()?;
+                let file = p.here.join(config::FILE);
+                out::say(format!("{} is good", file.display()));
+            }
             Ok(0)
         }
         Commands::Plan { file } => {
@@ -341,7 +375,11 @@ fn run(command: Commands) -> Res<u8> {
                     reserve_gb,
                 }),
                 Some(MachineCommands::Protect { folder }) => machine::protect(&folder),
-                Some(MachineCommands::Unprotect { folder }) => machine::unprotect(&folder),
+                Some(MachineCommands::Unprotect { folder, all: _ }) => match folder {
+                    Some(folder) => machine::unprotect(&folder),
+                    // One of the two is there: clap sees to it.
+                    None => return machine::unprotect_all(),
+                },
             };
             said?.iter().for_each(out::say);
             Ok(0)

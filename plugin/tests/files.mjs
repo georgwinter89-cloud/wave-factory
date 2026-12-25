@@ -1,6 +1,6 @@
 // Holds the plugin's files and the project templates together: node plugin/tests/files.mjs
 // What it checks breaks silently otherwise: a version forgotten at a release, a template nobody lists, a skill whose name
-// is not its folder's, an example that no longer fits SPEC.md.
+// is not its folder's, a link that leads nowhere, an example that no longer fits SPEC.md.
 import fs from 'node:fs'
 import { BUSY, argsOf, misfits, run } from './harness.mjs'
 
@@ -13,9 +13,55 @@ const workspace = read('Cargo.toml').match(/^\[workspace\.package\]\n(?:(?!\[).*
 const plugin = JSON.parse(read('plugin/.claude-plugin/plugin.json'))
 same('the version of plugin.json, the workspace\'s being expected', plugin.version, workspace)
 if (!read('CHANGELOG.md').includes(`\n## ${workspace}\n`)) wrong.push(`CHANGELOG.md has no section for ${workspace}`)
-same('the plugin in marketplace.json', JSON.parse(read('.claude-plugin/marketplace.json')).plugins.map(p => [p.name, p.source]), [[plugin.name, './plugin']])
+same('the plugin in marketplace.json', JSON.parse(read('.claude-plugin/marketplace.json')).plugins.map(p => [p.name, p.source, p.description]), [[plugin.name, './plugin', plugin.description]])
+
+// What a stranger reads first: the lines that install fetch this version, and every link leads somewhere.
+const filesIn = (folder, end) => fs.readdirSync(new URL(folder, root)).filter(f => f.endsWith(end)).map(f => folder + f)
+const TEXTS = [...filesIn('', '.md'), ...filesIn('docs/', '.md'), ...filesIn('.github/', '.md'), ...filesIn('.github/ISSUE_TEMPLATE/', '.yml')]
+// `--tag v<version>` in words, as CONTRIBUTING.md has it, is no line that installs.
+const installs = TEXTS.filter(f => f === 'README.md' || f.startsWith('docs/')).flatMap(f => read(f).split('\n').filter(l => /--tag|cargo install .*--git/.test(l)).map(l => [f, l]))
+if (!installs.some(([f, l]) => f === 'README.md' && /^cargo install .* wave-factory wave-viewer$/.test(l))) wrong.push('README.md does not say how to install both programs by hand')
+for (const [f, l] of installs) same(`the tag that ${f} installs with "${l.trim()}"`, l.match(/--tag[ =]([^\s`]+)/)?.[1], `v${workspace}`)
+const rusts = [...read('README.md').matchAll(/\bRust (\d+\.\d+)/g)].map(m => m[1])
+const oldestRust = (read('Cargo.toml').match(/^rust-version = "(.+)"$/m) || [])[1]
+if (!oldestRust) wrong.push('Cargo.toml has no rust-version')
+same('the oldest Rust in README.md, the one of Cargo.toml being expected', [...new Set(rusts)], [oldestRust])
+const withoutBlocks = text => text.replace(/^```[\s\S]*?^```/gm, '')
+// GitHub makes the anchor of a heading so; the second one with the same words ends in -1.
+const anchorsOf = text => {
+  const seen = new Map()
+  return [...withoutBlocks(text).matchAll(/^#{1,6} (.+)$/gm)].map(([, title]) => {
+    const words = title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replace(/ /g, '-')
+    const before = seen.get(words) || 0
+    seen.set(words, before + 1)
+    return before ? `${words}-${before}` : words
+  })
+}
+const HOME = plugin.repository + '/blob/main/'
+for (const file of TEXTS) {
+  // A link's words can hold code and run over the end of a line, so only whole blocks of code are taken out.
+  const text = withoutBlocks(read(file))
+  // A backslash fits only one of the two ways, or the time doubles with each one that stands in no link.
+  const links = [...text.matchAll(/(!?)\[((?:[^\[\]\\]|\\[\s\S])*)\]\(([^()\s]+)\)/g)].map(m => [m[1], m[2], m[3]])
+  if (file.endsWith('.yml')) links.push(...[...text.matchAll(/^ +url: (\S+)$/gm)].map(m => ['', '', m[1]]))
+  for (const [picture, words, link] of links) {
+    if (picture && words.trim().length < 20) wrong.push(`${file}: the picture ${link} has no text for somebody who does not see it`)
+    if (/^[a-z]+:/.test(link) && !link.startsWith(HOME)) continue
+    const url = link.startsWith(HOME) ? new URL(link.slice(HOME.length), root) : new URL(link, new URL(file, root))
+    const [path, anchor] = [new URL(url.pathname, url), decodeURIComponent(url.hash.slice(1))]
+    if (!fs.existsSync(path)) wrong.push(`${file}: the link ${link} leads to no file`)
+    else if (anchor && !anchorsOf(fs.readFileSync(path, 'utf8')).includes(anchor)) wrong.push(`${file}: the link ${link} leads to no heading`)
+  }
+}
+
+// A tag can be moved to other code, a commit cannot. Behind it stands the version, for whoever raises it.
+const uses = [...read('.github/workflows/ci.yml').matchAll(/uses: *(.*)$/gm)].map(m => m[1])
+if (!uses.length) wrong.push('ci.yml uses no action, or the check for it no longer finds them')
+same('the actions in ci.yml that no commit with its version pins', uses.filter(u => !/^[\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(u)), [])
+same('the actions in ci.yml that have two different pins', [...new Set(uses)].map(u => u.split('@')[0]).filter((name, i, all) => all.indexOf(name) !== i), [])
 
 const spec = read('SPEC.md')
+same('the oldest Rust in SPEC.md, the one of Cargo.toml being expected', (spec.match(/Rust ([\d.]+) or newer/) || [])[1], oldestRust)
 const section = (from, to) => spec.slice(spec.indexOf(from), spec.indexOf(to))
 const SKILLS = ['accept', 'look', 'plan', 'release', 'setup', 'spec', 'wave']
 same('the skills', fs.readdirSync(new URL('plugin/skills/', root)).sort(), SKILLS)
@@ -77,6 +123,12 @@ same('what section 6 of the skill accept does not say', ['wave-viewer --programs
 if (!/New programs go into `wave-factory\.toml`.*: section 6\./.test(skill('accept').split(/^## 6\. /m)[0].replace(/\s+/g, ' '))) wrong.push('the skill accept does not lead from its notes to the new programs')
 if (!/`wave-factory:accept` says in section 6/.test(flat('plan'))) wrong.push('the skill plan does not enter new programs')
 if (!skill('setup').includes('`[[program]]`')) wrong.push('the skill setup does not enter the programs of a project')
+// Everything is installed after one yes, and Claude never widens its own permissions: the user types that.
+same('what the skill setup does not say', ['/scripts/tools.sh" check\n', '/scripts/tools.sh" install\n', 'Shall I install all of this now?', '\n    ! wave-factory permissions --add\n'].filter(t => !skill('setup').includes(t)), [])
+// The programs and Rust are shared by all projects, and only this skill replaces them.
+if (!flat('setup').includes('While a wave runs on this computer, in this project or another, let no other version be installed.') || !/when a program or `rust` is `old`.*?ask whether a wave runs in any of them/.test(flat('setup'))) wrong.push('the skill setup replaces programs without asking whether a wave runs')
+// Programs and plugin that do not fit are noticed only here, before a wave is planned or taken in.
+same('the skills that do not begin with doctor and lead to setup', ['plan', 'accept'].filter(s => !/`wave-factory doctor --plugin "\$\{CLAUDE_PLUGIN_ROOT\}"`.{0,200}`wave-factory:setup`/.test(flat(s))), [])
 // The rules of a wave are frozen, and the owner must hear so before the start and while it runs.
 if (!flat('plan').includes('All agents of the wave get the ones of `base`, to its end.')) wrong.push('the skill plan does not say whose build rules the agents get')
 if (!flat('wave').includes("all agents get those of the wave's base commit, also after a stop.")) wrong.push('the skill wave does not say whose build rules the agents get')

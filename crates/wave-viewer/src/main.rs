@@ -74,9 +74,9 @@ usage: wave-viewer [--project DIR] [--port N] [--run wf_ID] [--lang en|de] [--cl
   --project DIR     the project to show (default: the current folder)
   --port N          the port on 127.0.0.1 (default 8790; 0 takes a free one)
   --run wf_ID       follow this run instead of the newest wave
-  --lang en|de      the page's language (default: the browser's)
+  --lang en|de      the page's language (default: your last choice there, else the browser's)
   --claude-dir DIR  Claude Code's folder (default: $CLAUDE_CONFIG_DIR or ~/.claude)
-  --demo            play an invented wave; needs no project
+  --demo            play an invented wave; needs no project and no Claude Code
   --programs        list as JSON which programs the newest wave (or --run) called again and again that
                     wave-factory.toml does not name, and end";
 

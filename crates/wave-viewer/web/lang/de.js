@@ -68,7 +68,8 @@ WV.words.de = {
 
   'lock.gate': 'Tor', 'lock.free': 'frei', 'lock.held': 'belegt', 'lock.unknown': 'unbekannt', 'lock.held_by': 'belegt: {who}',
   'lock.more': 'und {n} weitere', 'lock.by': 'belegt von', 'lock.none': 'Noch sind keine Schlösser bekannt.',
-  'lock.replay': 'Welche Schlösser in dieser Welle belegt waren, hat niemand aufgeschrieben. Die von jetzt zeigt die Live-Ansicht.',
+  'lock.was': 'belegt von {from} bis {to}', 'lock.was_open': 'belegt ab {from}, zuletzt gesehen um {to}, das Ende ist nicht bekannt',
+  'lock.replay': 'Aus den Läufen dieser Welle berechnet. Ein Schloss, das keiner davon zeigt, ist nicht bekannt, und was andere belegt hatten, auch nicht.',
 
   'station.g.A': 'Tor Teil A', 'station.g.A.sub': 'schnelle Tests',
   'station.g.B': 'Tor Teil B', 'station.g.B.sub': 'langsame Tests, nur der Leitstand',
@@ -114,7 +115,8 @@ WV.words.de = {
   // The side panel.
   'panel.loading': 'Wird geladen …', 'panel.not_loaded': 'Diese Welle ließ sich nicht lesen.', 'panel.no_wave': 'Keine Welle',
   'panel.about': 'Oben sitzen der Besitzer und der Leitstand, links liegt das Wissen des Projekts, in der Mitte steht je Spur ein Gestell mit ihren Agenten, rechts stehen die Maschinen. Darunter laufen die Zweige der Spuren zusammen, durchs Tor, nach main und hinaus. Die langen Leitungen am Rand führen zur nächsten Welle.',
-  'panel.hint': 'Klick auf ein Gestell oder einen Agenten zoomt hinein. Das Mausrad zoomt, Ziehen verschiebt die Tafel, Esc führt zurück.',
+  'panel.demo': 'Diese Welle ist erfunden. Die Leiste unten spielt sie ab und hält sie an.',
+  'panel.hint': 'Klick auf eine Karte: Gestell und Agent kommen näher, die anderen sagen mehr. Das Mausrad zoomt, Ziehen verschiebt die Tafel, Esc führt zurück.',
   'panel.integrator': 'Führt die fertigen Spuren zusammen, danach sehen Prüfer das Ganze an.',
   'panel.began': 'Beginn', 'panel.state': 'Zustand', 'panel.size': 'Größe', 'panel.agents': 'Agenten', 'panel.lanes': 'Spuren',
   'panel.agent_counts': '{active} aktiv · {done} fertig · {lost} abgebrochen',
@@ -166,7 +168,7 @@ WV.words.de = {
   'out.verdicts_open.one': '1 Urteil, nicht fertig', 'out.done': 'fertig', 'out.not_done': 'nicht fertig', 'out.map': 'die Karte ist fertig',
   'out.branch': 'der Zweig ist da', 'out.no_branch': 'der Zweig fehlt', 'out.table': 'die Dateitabelle ist fertig',
 
-  'note.no_config': 'Hier gibt es keine wave-factory.toml, deshalb gelten die Vorgaben. „wave-factory init“ richtet ein Projekt ein.',
+  'note.no_config': 'Hier gibt es keine wave-factory.toml, deshalb gelten die Vorgaben. In Claude Code richtet „/wave-factory:setup“ das Projekt ein.',
   'note.bad_config': 'Die wave-factory.toml lässt sich nicht lesen, deshalb gelten die Vorgaben: {error}',
   'note.old_config': 'Die wave-factory.toml lässt sich gerade nicht lesen, deshalb gilt weiter, was vorher darin stand: {error}',
   'note.bad_pattern': 'Eintrag {n} von „forbid“ unter [release] in der wave-factory.toml ist kein gültiger regulärer Ausdruck und verbirgt nichts.',

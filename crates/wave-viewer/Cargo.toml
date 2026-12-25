@@ -3,6 +3,7 @@ name = "wave-viewer"
 description = "A wave of parallel AI agents, shown live as a circuit board"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

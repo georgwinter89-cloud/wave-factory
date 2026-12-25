@@ -1,11 +1,20 @@
 # wave-factory.toml
 
 The file lies at the root of the project and is committed. `wave-factory init` writes a first version. Every command
-reads it; an unknown key is an error that names the key. `wave-factory config --json` prints the whole config with every
-default filled in and absolute paths (`ports` and `command` are `null` where there are none), and `wave-factory doctor` says whether it can be read.
+reads it; an unknown key is an error that names the key. `wave-factory config` checks the file and says that it is good.
+`wave-factory config --json` prints the whole config with every default filled in and absolute paths (`ports` and `command` are
+`null` where there are none), and `wave-factory doctor` says whether it can be read.
+
+This page has three parts: [the keys](#the-keys), three examples ([a single crate](#a-single-crate), [a workspace](#a-workspace),
+[slow tests and a device](#slow-end-to-end-tests-and-a-device)), and [machine.toml](#machinetoml), the settings of the computer. The setup
+fills in the file with you, and the viewer's page "Settings" changes the usual values, so you rarely start from nothing. The words
+lane, area, lens and gate are explained in [chapter 1 of the guide](guide.md#1-the-idea).
 
 Only `[project] name` is required. A gate step is not required to start, but without one nothing can be merged or
 released, because nothing says that the result works.
+
+**The `run` and `build` lines are commands, and they run with your rights.** Read the file before you use Wave Factory in a project of
+somebody else.
 
 ## The keys
 
@@ -101,7 +110,8 @@ Without this table, `wave-factory release` is an error.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `version_file` | `"Cargo.toml"` | The manifest with the version, in `[workspace.package]` or `[package]`. A path inside the project that git tracks and that is no link, like `notes`. |
+| `version_file` | `"Cargo.toml"` | The file with the version: a `.toml` manifest with it in `[workspace.package]` or `[package]`, or a `.json` file with a text `version` at its top level. A path inside the project that git tracks and that is no link, like `notes`. |
+| `more_version_files` | `[]` | Further files with the same version, which a release raises in the same commit, in the same two forms, such as the `plugin.json` of a plugin for Claude Code. Paths like that of `version_file`, each file once. |
 | `notes` | `"CHANGELOG.md"` | The text under `## <version>` becomes the release's text. A date may follow the version on that line. |
 | `build` | `""` | A line for `sh` that makes the files to attach. It runs after the version was set. |
 | `artifacts` | `[]` | The files to attach. `*` and `?` stand inside a name, `**` for any depth of folders. A pattern that matches nothing is an error. |
@@ -116,6 +126,14 @@ Besides the known shapes of tokens it finds assignments like `password = ...` wh
 letter and a digit among them and no space. A password of letters alone is not found; name it in `forbid`. In source code
 such a value counts only in quotes. The name may end in an environment or a number: `DB_PASSWORD_PROD`, `API_KEY_2`. In every other file (scripts, settings, a Dockerfile, documents) and in commit messages
 it counts without quotes too, so an example in a README can be a false alarm: write `<your-token>` there, or use `allow`.
+
+All version files must hold the same version before a release; one that has the new version already is left as it is. When two
+differ, the release names both and stops. Only the version changes in them, and the tracked
+`Cargo.lock` of the workspace that a raised manifest belongs to follows, also when that is a tool with a workspace of its own.
+
+A workspace of its own that only depends on a raised package, as `fuzz/` often does, keeps its lock file with the old version. Is
+there one that git tracks? Then set the version and all lock files yourself, commit that and run the gate: the release finds the
+version set and makes no commit.
 
 The remote of the main branch, else `origin`, is where a release goes. It must push to one address of the form
 host/owner/name, because `gh` is told that repository.

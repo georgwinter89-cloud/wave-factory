@@ -1,14 +1,20 @@
 //! `doctor`: whether this machine and this project have what the factory needs, one line each.
 
+mod programs;
+
 use crate::config::FILE;
 use crate::fail::{Fail, Res};
+use crate::git;
 use crate::machine;
 use crate::out;
+use crate::permissions;
 use crate::project::{Project, folder_with_config};
 use crate::shapes;
 use crate::space;
 use crate::workspaces;
-use std::process::{Command, Stdio};
+use programs::program;
+pub use programs::starts;
+use std::path::Path;
 
 /// How a line ends: what to do about it, and whether the factory works without.
 pub enum State {
@@ -18,27 +24,19 @@ pub enum State {
     Note(String),
 }
 
-pub fn doctor() -> Res<u8> {
-    let mut lines = vec![
-        git_line(),
-        program(
-            "cargo",
-            &["--version"],
-            "install Rust from https://rustup.rs",
-        ),
-        program(
-            "cargo clippy",
-            &["clippy", "--version"],
-            "run: rustup component add clippy",
-        ),
-        program(
-            "rustfmt",
-            &["fmt", "--version"],
-            "run: rustup component add rustfmt",
-        ),
-    ];
+/// `plugin` is the folder of the plugin that asks, whose version must be ours.
+pub fn doctor(plugin: Option<&Path>) -> Res<u8> {
     let folder = std::env::current_dir()
         .map_err(|e| Fail::Broken(format!("cannot read the current folder: {e}")))?;
+    let git = starts("git", &["--version"]);
+    let has_git = git.is_some();
+    let mut lines = vec![("git", git_line(git))];
+    // Without git its own line says enough.
+    if has_git {
+        lines.push(("git identity", identity(&folder)));
+    }
+    lines.extend(programs::toolchain());
+    lines.extend(plugin.map(|plugin| ("versions", programs::fits(plugin))));
     let mut broken = false;
     if folder_with_config(&folder).is_none() {
         lines.push((
@@ -60,15 +58,7 @@ pub fn doctor() -> Res<u8> {
     let machine = machine::doctor();
     broken |= machine.broken;
     lines.extend(machine.lines);
-    lines.push(match program("wave-viewer", &["--version"], "") {
-        (name, State::Missing(_)) => (
-            name,
-            State::Note(format!(
-                "the live view: `cargo install --locked --git {REPOSITORY} wave-viewer`"
-            )),
-        ),
-        found => found,
-    });
+    lines.push(("wave-viewer", programs::viewer()));
     let mut missing = false;
     for (name, state) in &lines {
         let (word, text) = match state {
@@ -82,23 +72,19 @@ pub fn doctor() -> Res<u8> {
     Ok(if broken { 2 } else { u8::from(missing) })
 }
 
-/// Where the programs are installed from.
-const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
-
 /// The oldest git that can merge without a checkout (`merge-tree --write-tree`), which `merge` needs.
 const GIT: (u32, u32) = (2, 38);
 
-fn git_line() -> (&'static str, State) {
-    let repair = "install git with your distribution's package manager";
-    let (name, state) = program("git", &["--version"], repair);
-    let state = match state {
-        State::Ok(said) if git_is_old(&said) => State::Missing(format!(
-            "{said} is too old: the factory needs {}.{} or newer",
+/// `said` is what git says about its version, None when it does not start.
+fn git_line(said: Option<String>) -> State {
+    match said {
+        None => State::Missing("install git with your distribution's package manager".into()),
+        Some(said) if git_is_old(&said) => State::Missing(format!(
+            "{said} is too old: the factory needs {}.{} or newer; install a newer one with your distribution's package manager",
             GIT.0, GIT.1
         )),
-        state => state,
-    };
-    (name, state)
+        Some(said) => State::Ok(said),
+    }
 }
 
 /// `git version 2.45.1`; words of another form are let pass.
@@ -115,24 +101,22 @@ fn git_is_old(said: &str) -> bool {
     }
 }
 
-/// `cargo clippy` and `rustfmt` are asked through cargo, as the steps of a project call them.
-fn program(name: &'static str, args: &[&str], repair: &str) -> (&'static str, State) {
-    let file = if args.len() > 1 { "cargo" } else { name };
-    let state = starts(file, args).map_or(State::Missing(repair.into()), State::Ok);
-    (name, state)
-}
-
-/// The first line the program says, None when it is missing or fails.
-pub fn starts(file: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(file)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()
-        .filter(|out| out.status.success())?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    Some(text.lines().next().unwrap_or("").into())
+/// Who the commits are by. git's own words are not shown: they hold an address, a set one or a guessed one.
+fn identity(folder: &Path) -> State {
+    match git::read(folder, &["var", "GIT_COMMITTER_IDENT"]) {
+        Ok(_) => State::Ok("git knows who makes the commits".into()),
+        // git fails alike when it cannot read its settings. This question tells the two apart: no answer is no failure, and the
+        // words of a failure name the file and the line and no address.
+        Err(_) => match git::answer(folder, &["config", "--get", "user.email"]) {
+            Ok(_) => State::Missing(
+                "run git config --global user.name \"...\" and git config --global user.email \"...\""
+                    .into(),
+            ),
+            Err(e) => State::Missing(format!(
+                "git cannot read its settings, repair what it names: {e}"
+            )),
+        },
+    }
 }
 
 fn of_project(p: &Project) -> Vec<(&'static str, State)> {
@@ -140,6 +124,7 @@ fn of_project(p: &Project) -> Vec<(&'static str, State)> {
         ("state folder", state_folder(p)),
         ("worktrees", worktrees(p)),
         ("builds", builds(p)),
+        ("permissions", allowed(p)),
     ];
     let wanted = p.config.gate.min_free_gb;
     for (name, path) in [("space, project", &p.here), ("space, state", &p.state)] {
@@ -159,7 +144,6 @@ fn of_project(p: &Project) -> Vec<(&'static str, State)> {
     if p.config.release.is_some() {
         lines.push(program(
             "gh",
-            &["--version"],
             "install the GitHub CLI, then `gh auth login`: `release` needs it",
         ));
     }
@@ -204,6 +188,17 @@ fn worktrees(p: &Project) -> State {
         "{shown} is not there yet: `wave-factory init` makes it, or set `[wave] worktrees` in {FILE} to a folder you may \
          write in. Then start a new Claude Code session, or agents may have to ask before they write there"
     ))
+}
+
+fn allowed(p: &Project) -> State {
+    match permissions::note(p) {
+        Ok(None) => State::Ok(format!(
+            "{} has what the agents of a wave need",
+            machine::SETTINGS
+        )),
+        Ok(Some(note)) => State::Note(note),
+        Err(e) => State::Note(e.to_string()),
+    }
 }
 
 fn builds(p: &Project) -> State {

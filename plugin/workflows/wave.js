@@ -172,7 +172,7 @@ const BRANCH = obj({ commit: { type: 'string', description: 'the commit the firs
 
 // Claude Code holds a command against the owner's permissions letter by letter, quotes included: a plain word stays bare.
 const quote = s => /^[\w@%+=:,./-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'"
-// Every command an agent shall type stands in backticks; tests hold them against the permissions that init proposes.
+// Every command an agent shall type stands in backticks; tests hold them against what "wave-factory permissions" shows.
 const cmd = s => '`' + s + '`'
 const LANES = 'THE LANES OF THIS WAVE.\n' + A.lanes.map(l => `- ${l.id}, ${l.title}. Areas: ${l.areas.join(', ')}. Owns: ${l.owned.join(', ')}.` +
   (l.shared.length ? ` Edited together with other lanes: ${l.shared.join(', ')}.` : '') + (l.after ? ` Starts from the finished branch of ${l.after}.` : '')).join('\n')
@@ -213,7 +213,7 @@ const DESK_FILES = 'wave-factory.toml, every AGENTS.md and CLAUDE.md, everything
 const isDeskFile = f => /^wave-factory\.toml$|(^|\/)((AGENTS|CLAUDE)\.md|\.?(clippy|rustfmt)\.toml|rust-toolchain(\.toml)?)$|(^|\/)\.(claude|cargo)(\/|$)|^factory\/(BUILD-RULES|UPKEEP|DECISIONS|SPEC|OPEN)\.md$/.test(f)
 
 // Who runs a command and for which wave: a test program's record says so. The agent stands first, because the permission
-// that init proposes is "export WAVE_FACTORY_AGENT=*".
+// that "wave-factory permissions" shows is "export WAVE_FACTORY_AGENT=*".
 const whoami = label => `export WAVE_FACTORY_AGENT=${quote(label)} WAVE_FACTORY_WAVE=${A.wave}`
 const building = (folder, label, target) => `cd ${folder} && ${whoami(label)} CARGO_BUILD_JOBS=${A.jobs} CARGO_TARGET_DIR=${target}`
 const start = (ctx, label, kind) => kind === 'read' ? `cd ${quote(P.root)} && ${whoami(label)}`

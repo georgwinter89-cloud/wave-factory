@@ -64,15 +64,17 @@ impl Turn {
         be_interrupted().or_broken(|| "cannot wait for a slot".into())?;
         // The file it blocks on, 0 while it does not.
         let on = Arc::new(AtomicU64::new(0));
+        // As a plain number: with musl it is a pointer, which may not go to another thread.
         // SAFETY: it only asks for this thread's own number.
-        let thread = unsafe { libc::pthread_self() };
+        let thread = unsafe { libc::pthread_self() } as usize;
         let (line, board, blocked_on) = (self.line.clone(), self.board.clone(), on.clone());
         let _watch = Watch::start(move || {
             board.look(&line);
             let on = blocked_on.load(Ordering::Acquire);
             if on != 0 && board.is_another(on) {
-                // SAFETY: the thread is there: it ends this one before it leaves the function.
-                unsafe { libc::pthread_kill(thread, WAKE) };
+                // SAFETY: it is the number that pthread_self gave, whole, and the thread is there: it waits for the end of
+                // this one before it leaves the function.
+                unsafe { libc::pthread_kill(thread as libc::pthread_t, WAKE) };
             }
         });
         loop {

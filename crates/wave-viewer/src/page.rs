@@ -39,6 +39,7 @@ pub const FILES: &[(&str, &str, &str)] = files! {
     "balls.js": JS,
     "state.js": JS,
     "ticker.js": JS,
+    "held.js": JS,
     "panels.js": JS,
     "camera.js": JS,
     "focus.js": JS,
@@ -66,6 +67,7 @@ pub const FILES: &[(&str, &str, &str)] = files! {
     "live.js": JS,
     "replay.js": JS,
     "input.js": JS,
+    "head.js": JS,
     "app.js": JS,
 };
 

@@ -177,7 +177,7 @@ fn the_rules_that_the_wave_does_not_get_are_named() {
 }
 
 /// The command that agents are told prints the rules of the base, wherever the project lies and whatever lies in it by now, and
-/// what `init` proposes lets it run without a question.
+/// what `wave-factory permissions` shows lets it run without a question.
 #[test]
 fn the_command_for_the_rules_prints_those_of_the_base() {
     for folder in ["parser", "the parser"] {
@@ -199,7 +199,7 @@ fn the_command_for_the_rules_prints_those_of_the_base() {
         assert!(out.status.success(), "{command}: {out:?}");
         assert_eq!(String::from_utf8(out.stdout).unwrap(), RULES);
 
-        let proposed = w.run(&["init"]).expect(0, &[]);
+        let proposed = w.run(&["permissions"]).expect(0, &[]);
         let (start, _) = command.split_once(" show ").unwrap();
         let rule = serde_json::to_string(&format!("Bash({start} show:*)")).unwrap();
         assert!(

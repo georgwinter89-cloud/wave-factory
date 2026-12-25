@@ -27,7 +27,8 @@ fn worktrees_inside_the_project_are_refused() {
 #[test]
 fn the_config_is_printed_with_defaults_and_absolute_paths() {
     let w = World::new(&format!(
-        "{PLAIN}[[program]]\nname = \"blender\"\n[release]\nartifacts = [\"dist/*.gz\"]\n"
+        "{PLAIN}[[program]]\nname = \"blender\"\n[release]\nartifacts = [\"dist/*.gz\"]\n\
+         more_version_files = [\"plugin/plugin.json\"]\n"
     ));
     let ran = w.run(&["config", "--json"]).expect(0, &[]);
     let c: Value = serde_json::from_str(&ran.out).unwrap();
@@ -50,6 +51,8 @@ fn the_config_is_printed_with_defaults_and_absolute_paths() {
         json!([{ "name": "blender", "note": "", "command": null }])
     );
     assert_eq!(c["release"]["version_file"], below("Cargo.toml"));
+    let more = &c["release"]["more_version_files"];
+    assert_eq!(more, &json!([below("plugin/plugin.json")]));
     assert_eq!(c["release"]["artifacts"][0], below("dist/*.gz"));
 }
 
@@ -371,4 +374,17 @@ fn every_key_is_documented_with_its_table() {
             assert!(section.contains(&format!("| `{key}` | ")), "{table}: {key}");
         }
     }
+}
+
+/// Whoever has changed the file asks in this way whether it can stay so.
+#[test]
+fn without_json_the_file_is_checked_and_one_line_says_that_it_is_good() {
+    let w = World::new("[release]\nforbid = ['staging']\n");
+    let ran = w.run(&["config"]).expect(0, &[]);
+    let file = w.root.join("wave-factory.toml");
+    assert_eq!(ran.out, format!("factory: {} is good\n", file.display()));
+    let w = World::new("[wave]\nsise = \"small\"\n");
+    w.run(&["config"]).expect(2, &["wave-factory.toml", "sise"]);
+    let w = World::new("[release]\nforbid = ['staging', '(']\n");
+    w.run(&["config"]).expect(2, &["forbid, entry 2"]);
 }

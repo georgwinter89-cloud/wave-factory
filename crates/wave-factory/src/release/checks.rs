@@ -1,8 +1,10 @@
 //! What must hold before a version can go out. Both `dry` and `publish` ask all of it.
 
+use super::lock_files;
 use super::remote::Remote;
 use super::scan;
-use super::version::{Version, VersionFile};
+use super::version::Version;
+use super::version_file::{self, VersionFile};
 use crate::config::FILE;
 use crate::desk;
 use crate::doctor;
@@ -16,7 +18,10 @@ use std::path::{Path, PathBuf};
 /// A version that may go out.
 pub struct Plan {
     pub version: Version,
-    pub version_file: VersionFile,
+    /// All that hold the version of the project, also those that have the new one already.
+    pub version_files: Vec<VersionFile>,
+    /// The lock files of cargo that have to follow them.
+    pub lock_files: Vec<String>,
     /// The text of the release.
     pub notes: String,
     pub main: String,
@@ -30,6 +35,11 @@ pub struct Plan {
 impl Plan {
     pub fn tag(&self) -> String {
         format!("v{}", self.version)
+    }
+
+    /// The files that do not have the version yet.
+    pub fn to_set(&self) -> impl Iterator<Item = &VersionFile> {
+        self.version_files.iter().filter(|f| !f.is(&self.version))
     }
 
     /// The first line of the release's commit and tag.
@@ -64,22 +74,24 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
             keys.notes
         ))
     })?;
-    for path in [&keys.version_file, &keys.notes] {
-        // Behind a link lies a file the release would change or publish without git noticing.
-        if let Some(link) = link_in(&p.root, path)? {
-            return Err(refused(format!(
-                "{path} leads through the link {}: name the file itself",
-                link.display()
-            )));
-        }
+    for path in keys.version_files().chain([&keys.notes]) {
+        no_link(&p.root, path, "name the file itself")?;
         // git would neither show nor publish a change to it.
-        if !git::asks(&p.root, &["ls-files", "--error-unmatch", "--", path])? {
+        if !git::tracks(&p.root, path)? {
             return Err(refused(format!(
                 "git does not track {path}, so it would not be part of the release: commit it first"
             )));
         }
     }
-    let version_file = VersionFile::read(&p.root, &keys.version_file)?;
+    let version_files = keys
+        .version_files()
+        .map(|name| VersionFile::read(&p.root, name))
+        .collect::<Res<Vec<_>>>()?;
+    version_file::agree(&version_files, &version)?;
+    let lock_files = lock_files::of(&p.root, &version_files, &version)?;
+    for path in &lock_files {
+        no_link(&p.root, path, "put the file itself in its place")?;
+    }
     let remote = Remote::of(p)?;
     if doctor::starts("gh", &["--version"]).is_none() {
         return Err(refused(
@@ -94,7 +106,8 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
     )?;
     Ok(Plan {
         version,
-        version_file,
+        version_files,
+        lock_files,
         notes,
         main: p.config.project.main.clone(),
         head,
@@ -104,14 +117,23 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
     })
 }
 
+/// Refuses a file behind a link: the release would change or publish it without git noticing.
+fn no_link(root: &Path, path: &str, instead: &str) -> Res<()> {
+    let link = link_in(root, path).or_broken(|| format!("cannot read {path}"))?;
+    link.map_or(Ok(()), |link| {
+        Err(refused(format!(
+            "{path} leads through the link {}: {instead}",
+            link.display()
+        )))
+    })
+}
+
 /// The first symbolic link on the way to `path` below `root`.
-fn link_in(root: &Path, path: &str) -> Res<Option<PathBuf>> {
+pub fn link_in(root: &Path, path: &str) -> std::io::Result<Option<PathBuf>> {
     let mut at = root.to_path_buf();
     for part in Path::new(path) {
         at.push(part);
-        let meta =
-            std::fs::symlink_metadata(&at).or_broken(|| format!("cannot read {}", at.display()))?;
-        if meta.is_symlink() {
+        if std::fs::symlink_metadata(&at)?.is_symlink() {
             return Ok(Some(at));
         }
     }

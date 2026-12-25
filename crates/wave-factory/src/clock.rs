@@ -43,7 +43,8 @@ pub fn local_time(seconds: u64) -> String {
 }
 
 fn local(seconds: u64) -> libc::tm {
-    let at = seconds as libc::time_t;
+    // Without its name, which libc calls deprecated with musl.
+    let at = seconds as _;
     // SAFETY: tm is plain numbers and a pointer, for which zero is valid; both references outlive the call.
     unsafe {
         let mut t: libc::tm = std::mem::zeroed();

@@ -31,6 +31,7 @@ fn one_key_is_enough_and_the_rest_has_defaults() {
         (r.version_file.as_str(), r.notes.as_str()),
         ("Cargo.toml", "CHANGELOG.md")
     );
+    assert!(r.more_version_files.is_empty());
 }
 
 #[test]
@@ -124,6 +125,26 @@ fn values_that_cannot_work_are_refused() {
         (
             "[release]\nnotes = \"/etc/notes.md\"\n",
             "[release] notes: the path",
+        ),
+        (
+            "[release]\nmore_version_files = [\"a.json\", \"../b.json\"]\n",
+            "[release] more_version_files: the path \"../b.json\" leaves",
+        ),
+        (
+            "[release]\nversion_file = \"VERSION\"\n",
+            "[release] version_file: \"VERSION\" is neither a .toml nor a .json file",
+        ),
+        (
+            "[release]\nmore_version_files = [\"VERSION\"]\n",
+            "[release] more_version_files: \"VERSION\" is neither a .toml nor a .json file",
+        ),
+        (
+            "[release]\nmore_version_files = [\"a/b.json\", \"./a//b.json\"]\n",
+            "more_version_files: \"a/b.json\" is there twice",
+        ),
+        (
+            "[release]\nmore_version_files = [\"./Cargo.toml\"]\n",
+            "more_version_files: \"Cargo.toml\" is there twice",
         ),
         ("[[gate.b]]\nname = \"x\"\nrun = \" \"\n", "run line"),
     ] {

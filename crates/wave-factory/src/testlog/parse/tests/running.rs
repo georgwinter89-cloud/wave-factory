@@ -26,7 +26,7 @@ fn runs(text: &str, name: Option<&str>) {
 fn with_one_thread_the_test_that_had_begun_is_named() {
     runs("test a ... ok\ntest b ... ", Some("b"));
     runs("test a - should panic ... ", Some("a"));
-    runs("test a ... hello\nok\ntest b ... look\nmore\n", Some("b"));
+    runs("test a ... hello\nok\ntest b ... words\nmore\n", Some("b"));
     // libtest ends the line behind an outcome, so this is the test's own word.
     runs("test a ... it is ok", Some("a"));
     runs("test a ... ok\ntest b ... ignored, slow\n", None);
@@ -72,6 +72,55 @@ fn a_test_that_has_ended_is_not_named_when_the_next_name_is_hidden() {
         "test a ... hi\nok\n.test b ... starting test \nmore\n",
         None,
     );
+}
+
+/// The outcome of a test may stand in any line since its name, not only in the last one: a thread that it has left behind
+/// goes on printing.
+#[test]
+fn a_test_that_may_have_ended_is_not_named_whatever_comes_after() {
+    runs("test a ... hi\nok\nmore\n", None);
+    runs("test a ... hi ok\nmore\nand more", None);
+    // `lo`, printed without a line end, and the outcome.
+    runs("test a ... look\nmore\n", None);
+    runs("test a ... hi\nFAILED\nmore\nok", None);
+    // The next one has its own lines.
+    runs("test a ... it is\nok\nok\ntest b ... words\n", Some("b"));
+    runs(
+        "test a ... it is\nok\nmore\nok\ntest b ... words\nit is ok",
+        Some("b"),
+    );
+}
+
+/// Behind the kept part of an endless line can stand an outcome and the next name.
+#[test]
+fn a_line_that_was_cut_names_nobody() {
+    let long = "x".repeat(LINE);
+    runs(&format!("test a ... {long}ok\n"), None);
+    runs(
+        &format!("test a ... hi\nok\n{long}test b ... words\n"),
+        None,
+    );
+    // What is kept ends like an outcome, by chance: it is none.
+    let ok = &format!("test a ... {}ok", &long[..LINE - 13]);
+    assert_eq!(ok.len(), LINE);
+    runs(&format!("{ok}{long}\ntest b ... words\n"), None);
+    runs(&format!("test a ... {}\n", &long[..LINE - 20]), Some("a"));
+}
+
+/// libtest ends the line behind an outcome, so an endless line holds none until it ends.
+#[test]
+fn a_cut_line_without_an_end_is_the_test_s_own() {
+    let long = "x".repeat(LINE);
+    runs(&format!("test a ... {long}ok"), Some("a"));
+    runs(&format!("test a ... hi\n{long}ok"), Some("a"));
+    runs(&format!("test a ... hi\nok\n{long}"), None);
+}
+
+/// A thread of the test before it printed the word right in front of the next name.
+#[test]
+fn a_name_that_is_not_one_word_is_not_given() {
+    runs("test a ... hi\nok\ntest test b ... ", None);
+    runs("test a ... hi\nok\ntest my words test b ... look\n", None);
 }
 
 #[test]

@@ -30,9 +30,11 @@ pub use settings::{Change, InForce, Protected, Settings, check, set};
 pub use slice::Share;
 pub use state::{State, Work, state};
 
+pub(crate) use claude::{SETTINGS, edit, read as read_settings};
 pub(crate) use command::{print, propose, said};
 pub(crate) use doctor::doctor;
 pub(crate) use enter::{enter, shell};
 pub(crate) use owner::state_folder;
+pub(crate) use projects::{change_settings, unprotect_all};
 pub(crate) use runtime::{forget, note_once};
 pub(crate) use slot::{called_as_link, slot};

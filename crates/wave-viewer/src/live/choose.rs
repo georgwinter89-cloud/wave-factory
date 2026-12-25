@@ -5,9 +5,10 @@ use crate::discover::{self, RunDir};
 use crate::programs::Calls;
 use crate::runs;
 use crate::tail::Tail;
+use crate::testlog::bench::Bench;
 use crate::transcript::Parser;
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::broadcast;
 
 /// How much of the desk's large transcript is read at the start.
@@ -59,7 +60,9 @@ impl Watch {
         self.run = chosen;
         self.info = None;
         self.no_git = None;
-        self.bad_tests = 0;
+        self.tests = Arc::default();
+        self.bench = Bench::default();
+        self.writers.clear();
         self.tails.clear();
         self.seen.clear();
         self.calls = Calls::default();

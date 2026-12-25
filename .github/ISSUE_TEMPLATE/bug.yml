@@ -1,0 +1,58 @@
+name: Something does not work
+description: A command, a wave, the setup or the viewer did something wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Chapter 13 of [the guide](https://github.com/georgwinter89-cloud/wave-factory/blob/main/docs/guide.md#13-when-something-goes-wrong) and
+        [the viewer's list](https://github.com/georgwinter89-cloud/wave-factory/blob/main/docs/viewer.md#when-something-looks-wrong) answer the usual cases.
+        A security problem does not belong here: see [SECURITY.md](https://github.com/georgwinter89-cloud/wave-factory/blob/main/SECURITY.md).
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where
+      options:
+        - Installation or setup
+        - Planning a wave
+        - A running wave
+        - Gate, merge or release
+        - The viewer
+        - Memory limit and queue
+        - The documents
+        - I do not know
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what happened?
+      description: The command or what you said to Claude, the message word for word, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: The output of these commands.
+      value: |
+        wave-factory --version:
+        claude --version:
+        cargo --version:
+        git --version:
+        Linux distribution:
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `wave-factory doctor`
+      description: Run it in your project. It names folders of your computer. Take out what nobody should read.
+      render: text
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you send it
+      options:
+        - label: I looked through the text and the pictures. They hold no password, no token and no private code.
+          required: true

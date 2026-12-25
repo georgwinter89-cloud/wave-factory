@@ -3,6 +3,7 @@
 
 mod agents;
 mod args;
+mod bench;
 mod changes;
 mod changes_desk;
 mod changes_git;
@@ -339,7 +340,7 @@ pub fn agent(n: usize, label: &str, phase: &str, from: i64, to: i64) -> Agent {
             result(
                 to,
                 "toolu_1",
-                "test result: ok. 7 passed; 0 failed; 0 ignored",
+                "running 7 tests\ntest result: ok. 7 passed; 0 failed; 0 ignored",
                 false,
             ),
         ],

@@ -4,13 +4,14 @@
 mod choose;
 mod config;
 
+use crate::changes::Writer;
 use crate::ctx::Ctx;
 use crate::discover::{self, RunDir};
 use crate::gates;
 use crate::gitlog;
 use crate::locks::{self, Lock};
 use crate::machine::Machine;
-use crate::model::{Agent, Event, RunInfo};
+use crate::model::{Agent, Dir, Event, Kind, RunInfo};
 use crate::plan::Plan;
 use crate::programs::{Calls, Seen};
 use crate::runs;
@@ -18,6 +19,8 @@ use crate::say::{Key, Say};
 use crate::source::{Files, Source};
 use crate::standing::Standing;
 use crate::tail::Tail;
+use crate::testlog::Log;
+use crate::testlog::bench::{self, Bench};
 use crate::transcript::Parser;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -136,8 +139,11 @@ pub struct Watch {
     tick: u64,
     /// The watch before this one broke.
     broke: bool,
-    /// Records of test runs that could not be read.
-    bad_tests: u32,
+    /// The wave's test runs, and what of them is in the events already sent.
+    tests: Arc<Log>,
+    bench: Bench,
+    /// The agents by whose labels the records of test runs name them.
+    writers: Vec<Writer>,
     /// Why git has no commits to show.
     no_git: Option<Say>,
 }
@@ -157,7 +163,9 @@ impl Watch {
             seen: HashSet::new(),
             tick: 0,
             broke: false,
-            bad_tests: 0,
+            tests: Arc::default(),
+            bench: Bench::default(),
+            writers: Vec::new(),
             no_git: None,
         }
     }
@@ -208,7 +216,21 @@ impl Watch {
             self.commits(now, &mut new);
         }
         self.tell(shared, tx);
-        if let Some((info, _)) = &self.info {
+        new.sort_by_key(|e| e.t);
+        if let Some((info, plan)) = &self.info {
+            let answered =
+                |e: &Event| e.dir == Dir::Back && matches!(e.kind, Kind::Test | Kind::Device);
+            // The record of a run was written before its answer: it is there now.
+            if let Some(rd) = &self.run
+                && !plan.wave.is_empty()
+                && (self.tick.is_multiple_of(4) || new.iter().any(answered))
+            {
+                self.tests = Files { ctx: &self.ctx, rd }.tests(&plan.wave);
+            }
+            if self.tick.is_multiple_of(4) || !new.is_empty() {
+                self.bench
+                    .count(&self.tests, &self.writers, !info.live, &mut new);
+            }
             let since = runs::since(info.start);
             new.retain(|e| e.t >= since);
         }
@@ -216,7 +238,7 @@ impl Watch {
         let devices: Vec<String> = project.devices.iter().map(|d| d.name.clone()).collect();
         let locks = locks::read(&self.ctx.rules.red, &project.locks(), &devices);
         let parsers = self.tails.values().chain(&self.desk);
-        let skipped = self.bad_tests + parsers.map(|(_, p)| p.skipped).sum::<u32>();
+        let skipped = self.tests.broken() + parsers.map(|(_, p)| p.skipped).sum::<u32>();
         let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
         if s.locks != locks {
             send(tx, "locks", &locks);
@@ -227,7 +249,6 @@ impl Watch {
             s.skipped = skipped;
         }
         if !new.is_empty() {
-            new.sort_by_key(|e| e.t);
             self.calls.add(&self.ctx.rules, &mut new);
             send(tx, "events", &new);
             s.events.extend(new);
@@ -259,6 +280,7 @@ impl Watch {
             sums.add(parser);
         }
         runs::complete(&mut run, &mut agents, sums, now);
+        self.writers = bench::writers_by_transcript(&agents, run.live);
         if run.live {
             run.end = 0; // it moves with every look and says nothing yet
         }
@@ -272,11 +294,6 @@ impl Watch {
             s.run = Some(run.clone());
         }
         drop(s);
-        self.bad_tests = if plan.wave.is_empty() {
-            0
-        } else {
-            src.tests(&plan.wave).broken()
-        };
         self.info = Some((run, plan));
     }
 

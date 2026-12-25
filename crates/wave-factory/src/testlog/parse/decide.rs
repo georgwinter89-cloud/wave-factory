@@ -70,10 +70,13 @@ impl Parser {
         let is_told = self.call.has_one_thread && !self.call.is_quiet && !self.is_unclear;
         // Another program that a test ran was cut off as well, and later names may have counted as its own.
         let is_own = self.inner.is_none() && self.part == Part::Results;
-        // The last line ended like an outcome: that of the test, or a word that it printed.
-        let is_open = self.ending.is_none();
-        let index = self.running.filter(|_| is_told && is_own && is_open)?;
-        Some(self.seen[index].name.clone())
+        // Had a line ended like an outcome, it could be that of the test, or a word that it printed.
+        let index = self
+            .running
+            .filter(|_| is_told && is_own && !self.may_be_over)?;
+        // Only doc tests have a name of several words, and of them the number of threads is not known.
+        let name = &self.seen[index].name;
+        (!name.contains(' ')).then(|| name.clone())
     }
 
     fn tests(&self, places: &[At], outcome: impl Fn(&Seen) -> Option<Outcome>) -> Vec<Test> {

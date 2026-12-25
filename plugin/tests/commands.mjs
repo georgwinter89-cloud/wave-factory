@@ -1,6 +1,6 @@
 // Prints every command that agents of a wave are told to type, one JSON line { label, command } each: what stands in
 // backticks in their texts. The program's tests pipe args into it and hold each command against the permissions that
-// "wave-factory init" proposes: node plugin/tests/commands.mjs < args.json
+// "wave-factory permissions" shows: node plugin/tests/commands.mjs < args.json
 import fs from 'node:fs'
 import { BUSY, run } from './harness.mjs'
 

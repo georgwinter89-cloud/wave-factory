@@ -88,6 +88,10 @@ fn a_program_of_its_own_is_found_behind_what_starts_it() {
             "blender",
         ),
         ("render()(blender -b a.blend); render", "blender"),
+        // One definition right inside of another.
+        ("f(){ g(){ blender -b x; }; g; }; f", "blender"),
+        ("function f { g (){ blender -b x; }; g; }; f", "blender"),
+        ("f () { function g { blender -b x; }; g; }; f", "blender"),
         ("$HOME/apps/godot --headless", "godot"),
         ("\"${HOME}/apps/godot\" --headless", "godot"),
         ("g++ -o x x.cpp", "g++"),
@@ -104,6 +108,41 @@ fn a_program_of_its_own_is_found_behind_what_starts_it() {
         ),
     ] {
         assert_eq!(shown(cmd).as_deref(), Some(name), "{cmd}");
+    }
+}
+
+/// Such a name would hide the program that has it.
+#[test]
+fn brackets_in_an_argument_define_no_function() {
+    assert_eq!(crate::bash::functions("grep 'main()' x.rs"), [""; 0]);
+    assert_eq!(
+        crate::bash::functions("f(){ function g { h; }; }"),
+        ["f", "g"]
+    );
+}
+
+/// Every way to write a function shows what it runs, and hides its own name.
+#[test]
+fn the_programs_in_a_function_are_seen_however_it_is_written() {
+    for form in [
+        "render (){ BODY; }",
+        "function render (){ BODY; }",
+        "render ()( BODY )",
+        "render ()(BODY)",
+        "render ( ) { BODY; }",
+        "function render ( ) { BODY; }",
+        "render ()\n{\n  BODY\n}",
+        "render()\n{\n  BODY\n}",
+        "function render ()\n{\n  BODY\n}",
+        "function render()\n{\n  BODY\n}",
+        "function render\n{\n  BODY\n}",
+        "function render () {\n  BODY\n}",
+    ] {
+        let run = |body: &str| format!("{}\nrender a; render b", form.replace("BODY", body));
+        let cmd = run("blender -b \"$1\"");
+        assert_eq!(shown(&cmd).as_deref(), Some("blender"), "{cmd}");
+        let cmd = run("cat \"$1\"");
+        assert_eq!(shown(&cmd), None, "{cmd}");
     }
 }
 

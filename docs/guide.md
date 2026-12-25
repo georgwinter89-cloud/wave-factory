@@ -1,8 +1,10 @@
 # The guide: building a Rust project in waves
 
 This is the whole method: who does what, what happens in a wave and why, and what to do when something goes wrong.
-[config.md](config.md) explains the settings, [viewer.md](viewer.md) the live view, and `SPEC.md` holds every
-name and format exactly.
+[config.md](config.md) explains the settings, [viewer.md](viewer.md) the live view, [formats.md](formats.md) the form of every file,
+and [SPEC.md](../SPEC.md) holds every name exactly.
+
+In a hurry? Read chapters 1 to 3 before your first wave, chapter 11 before your second, and chapter 13 when something is wrong.
 
 1. [The idea](#1-the-idea)
 2. [The desk](#2-the-desk)
@@ -42,8 +44,10 @@ The people and things in it:
 | **desk** | the Claude Code session you talk to; it plans, starts waves and takes in their work |
 | **wave** | one run of agents that builds one or more pieces of work and joins them |
 | **lane** | one of these pieces, with its own worktree, branch and files |
+| **worktree** | a second folder of the same git repository with another branch in it, so that lanes do not get in each other's way |
 | **area** | a part of the code base that a lane may own, listed in `wave-factory.toml` |
 | **lens** | the one question a checker asks |
+| **finding** | something a checker found wrong; it always gets an answer, the **verdict** |
 | **gate** | the full test run: part A fast, part B slow |
 | **red** | a test or a step that fails |
 
@@ -53,7 +57,7 @@ The desk is an ordinary Claude Code session in your project's folder. Its skills
 
 | Skill | When |
 |---|---|
-| `/wave-factory:setup` | once per project |
+| `/wave-factory:setup` | once per project, and after an update |
 | `/wave-factory:spec` | you want to say how the finished program shall be |
 | `/wave-factory:plan` | you want something built |
 | `/wave-factory:wave` | you said go |
@@ -122,7 +126,8 @@ A `SPEC.md` at the root of your project is a file of your own, and nothing here 
 
 ### Deciding with a click
 
-What you would else have to type to the desk, you can switch in Wave Factory Viewer (`/wave-factory:look`), in the project's documents:
+What you would else have to type to the desk, you can switch in Wave Factory Viewer (`/wave-factory:look`), in the project's documents
+([a picture](viewer.md#switches)):
 
 - a point of the specification, fixed or open, and the answer to a question;
 - what is still to do: for the next wave, or later;
@@ -179,7 +184,11 @@ prints the numbers for your wave.
 
 **Which one?** Small for one piece of work, and until you know the method. Lean when two or more pieces do not touch. Full
 when a mistake would be expensive: data, money, security, a public interface. The price is real. Every agent reads the
-rules and the code anew, and a full wave can use a large part of a week's limits.
+rules and the code anew, and a full wave can use a large part of a week's limits. With API access you pay for its tokens.
+
+Claude Code has a say of its own. Depending on its permission mode it asks once more before it starts the workflow, and it warns
+of a large workflow, as a rule when more than 25 agents are planned. It only warns: nothing is stopped. It runs at most 16 agents at the same time,
+and fewer on a computer with few cores, so in a large wave some wait for others.
 
 The workflow itself, `plugin/workflows/wave.js`, is an ordinary script. It has no judgement: it decides who runs when, with
 which text, and what counts as done.
@@ -206,6 +215,7 @@ there are, what the task leaves open. If it is lost, the lane goes on without th
 
 **The builder** makes the worktree, builds the item with its tests, runs the tests it touches and `wave-factory precheck`
 (format, lints, no warnings), commits, and reports. It does not run the gate, unless its branch is the result of the wave.
+Every commit of an agent ends with a line that names it, such as `Wave-Agent: build PA`, so that you can see later who made it.
 
 **Done** means: the item is built and committed, and its tests ran. A red that the lane did not cause does not keep it
 from done; it is proven by running it alone, and reported. (If a builder had to answer for every red in the project, it
@@ -272,9 +282,13 @@ The gate is the full test run, in two parts, both in `wave-factory.toml`:
   it alone, when nothing else keeps the computer busy.
 
 Every step runs, also after a red one. A warning is red. Steps that your main branch has and the wave's branch changed or
-dropped run too. What a step calls, a script for example, comes from the branch: read a change there like one in the settings. The gate takes a lock, so that two never run side by side; it
-refuses a worktree with uncommitted changes, and a disk that is too full, because both give reds that say nothing about
-your code. Each run is recorded with the commit it tested.
+dropped run too. What a step calls, a script for example, comes from the branch: read a change there like one in the settings.
+
+The steps are commands, and they run with your rights. So use Wave Factory only in projects you trust, and read their
+`wave-factory.toml` first when somebody else wrote it.
+
+The gate takes a lock, so that two never run side by side; it refuses a worktree with uncommitted changes, and a disk that is
+too full, because both give reds that say nothing about your code. Each run is recorded with the commit it tested.
 
 `wave-factory merge` asks for a green record of **exactly** the commit it merges. After any repair the gate runs again.
 
@@ -343,8 +357,9 @@ the viewer what works and what does not. What does not is proposed for the next 
 
 Merging publishes nothing. A **release** has two steps. `wave-factory release dry 0.2.0` checks everything, scans for
 secrets, builds the files, and shows what would happen. After another yes, `release publish` repeats the checks, commits the
-version, tags, pushes, and makes the GitHub release. If the line breaks in the middle of the push, it says that nobody knows
-whether the version is out, keeps commit and tag, and shows the commands to look and to go on.
+version, tags, pushes, and makes the GitHub release. When the version stands in more files than `Cargo.toml`, name them as
+`more_version_files` in [`[release]`](config.md#release): one commit then raises all of them. If the line breaks in the middle of
+the push, it says that nobody knows whether the version is out, keeps commit and tag, and shows the commands to look and to go on.
 
 `gate b`, `gate all`, `resume`, `merge`, `release` and `init` refuse to run for an agent of a wave. That guards against
 mistakes. It is no sandbox: an agent that wanted to get around it could. What agents may run at all is decided by Claude
@@ -394,9 +409,20 @@ The reasons behind the method stand in the chapters before. Three more shaped th
 
 ## 13. When something goes wrong
 
-**There is no Workflow tool, or the wave does not start.** Dynamic workflows need a paid Claude plan. On Pro, turn on the row
-*Dynamic workflows* in `/config`. They can also be switched off by `disableWorkflows` in a settings file, by the variable
-`CLAUDE_CODE_DISABLE_WORKFLOWS`, or by your organization. An old Claude Code does not have them: run `claude update`.
+`wave-factory doctor`, run in your project, names most of what can be wrong, and what to do about it.
+
+**`wave-factory` is not found.** Type `/wave-factory:setup`: it installs what is missing. If it was installed a moment ago, start
+Claude Code again, because a session keeps the `PATH` it was started with. cargo puts programs into `~/.cargo/bin`, and that folder must
+be in it.
+
+**A command or an option is unknown, or the desk speaks of one that is not there.** The programs and the plugin have different
+versions. Type `/wave-factory:setup`: it installs the programs that fit the plugin. How to update the plugin itself, the
+[README](../README.md#update-and-remove) says.
+
+**There is no Workflow tool, or the wave does not start.** Dynamic workflows need a paid Claude plan or access through the API.
+On Pro, turn on the row *Dynamic workflows* in `/config`. They can also be switched off by `disableWorkflows` in a settings file,
+by the variable `CLAUDE_CODE_DISABLE_WORKFLOWS`, or by your organization. An old Claude Code does not have them: run
+`claude update`. Wave Factory was built and used with version 2.1.337 and later.
 
 **The name `wave-factory:wave` is not found.** Run `/reload-plugins` after installing the plugin, or restart Claude Code.
 The skill also knows the script's path and uses that instead.
@@ -404,12 +430,25 @@ The skill also knows the script's path and uses that instead.
 **It stops at once with `wave: args.…`.** The message names the field. Correct the wave file and run `wave-factory plan` again;
 start with exactly the args it prints.
 
-**Agents are lost, or wait for ever.** Mostly a permission: nobody is there to press the button. `wave-factory init` prints
-the settings a wave needs (it changes nothing that exists, so you can run it again). Add them yourself to
-`.claude/settings.local.json`, start a new session, and begin with a small wave. A few things stay a question on purpose,
-in every permission mode: pushing, publishing, and merging into the main branch. An `ask` list with more than these, as earlier
-versions proposed it, stops a wave at every long job: take the others out. The other common reason is a used-up limit; then
-wait and let the wave go on, as below.
+**Agents are lost, or wait for ever.** Mostly a permission: nobody is there to press the button. `wave-factory permissions` shows
+which ones a wave needs and your project does not have yet, and changes nothing. To add them, type this in the chat; with the
+exclamation mark it is you who runs it, and not Claude, which never widens its own permissions:
+
+```
+! wave-factory permissions --add
+```
+
+It only adds, to `.claude/settings.local.json` in your project, and everything that stands there stays. Know what you allow: cargo and
+the gate run code of the project, which the agents write. Then start a new session, and begin with a small wave.
+
+A few things stay a question on purpose, in every permission mode: pushing, publishing, and merging into the main branch. An `ask`
+list of your own with more than these can stop a wave at every long job. What no rule names is up to the permission mode of your
+session. If that one asks about every command and a wave shall run while nobody is there, `wave-factory permissions --add --unattended`
+also allows long jobs, red tests run alone and test devices. These run any command, so whoever allows them allows everything.
+
+**The limit of your subscription is used up.** A recent Claude Code pauses the wave and goes on by itself when the limit is
+reset, as long as that is within 24 hours and the session stays open. It does so only a few times in one wave. In every other case
+the wave stops: wait for the reset, and let it go on as the next paragraph says.
 
 **The wave was interrupted.** Tell the desk to go on, in the same session or in a new one. It runs
 `wave-factory resume <wave>`, which reads from Claude Code's transcripts who had finished, commits what an agent left half
@@ -434,6 +473,8 @@ worktrees away, except those with work that is not merged or with files of their
 **Two lanes changed the same thing.** The integrator joins it, and the file table shows it. If it happens often, the areas in
 `wave-factory.toml` do not fit the code: cut them anew.
 
+**The viewer shows nothing, or something odd.** [viewer.md](viewer.md#when-something-looks-wrong) has a list.
+
 **It takes too much of your limits.** Take a smaller size, fewer lanes, and a cheaper `scout_model` for the read-only helpers.
 Do not save on checkers: finding a mistake later costs more.
 
@@ -448,7 +489,9 @@ every command they run shares **one memory limit** with those of all other prote
 and not the app. And their compilers and test programs share **one queue**: when all slots are taken or the memory gets short,
 the next one waits for its turn. When all that have a slot do nothing for ten seconds, perhaps because they wait for that very
 one, it starts beside them. Nobody has to do anything for it, a build only takes longer. The command adds one line to the
-project's `.claude/settings.local.json`, nothing else in it changes, and `wave-factory machine unprotect <folder>` takes it back.
+project's `.claude/settings.local.json`, nothing else in it changes. `wave-factory machine unprotect <folder>` takes it back, and
+`wave-factory machine unprotect --all` does so for every project. Do that before you remove Wave Factory, and go on only when none is
+left: the line names a script in its state folder.
 
 - **Who builds?** `wave-factory machine` shows the limit, what is used, who holds a slot and who waits. The desk looks there
   before it starts a wave.

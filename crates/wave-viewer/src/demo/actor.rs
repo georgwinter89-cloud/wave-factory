@@ -231,8 +231,11 @@ impl Actor {
     }
 }
 
-/// Cargo's line about a test run.
+/// What cargo prints of a test run.
 fn tests(pass: u32, fail: u32) -> String {
     let word = if fail == 0 { "ok" } else { "FAILED" };
-    format!("test result: {word}. {pass} passed; {fail} failed; 0 ignored; finished in 0.41s")
+    let count = pass + fail;
+    format!(
+        "running {count} tests\n\ntest result: {word}. {pass} passed; {fail} failed; 0 ignored; finished in 0.41s"
+    )
 }
