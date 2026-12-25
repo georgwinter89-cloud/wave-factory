@@ -5,7 +5,7 @@ use super::labels;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -95,19 +95,11 @@ pub fn run_dirs(folders: &[Folder]) -> Vec<RunDir> {
     for f in folders {
         for s in fs::read_dir(&f.path).into_iter().flatten().flatten() {
             let session = s.file_name().to_string_lossy().into_owned();
-            for r in fs::read_dir(s.path().join("subagents/workflows"))
-                .into_iter()
-                .flatten()
-                .flatten()
-            {
-                let id = r.file_name().to_string_lossy().into_owned();
-                if !valid_run(&id) || !r.path().is_dir() {
-                    continue;
-                }
+            for (id, dir) in runs_of(&s.path()) {
                 let record = s.path().join("workflows").join(format!("{id}.json"));
                 out.push(RunDir {
                     id,
-                    dir: r.path(),
+                    dir,
                     record: record.exists().then_some(record),
                     session_file: f.path.join(format!("{session}.jsonl")),
                     own: f.own,
@@ -116,6 +108,52 @@ pub fn run_dirs(folders: &[Folder]) -> Vec<RunDir> {
         }
     }
     out
+}
+
+/// The runs in a session's folder, by id.
+fn runs_of(session: &Path) -> impl Iterator<Item = (String, PathBuf)> {
+    let all = fs::read_dir(session.join("subagents/workflows"));
+    let all = all.into_iter().flatten().flatten();
+    all.map(|r| (r.file_name().to_string_lossy().into_owned(), r.path()))
+        .filter(|(id, dir)| valid_run(id) && dir.is_dir())
+}
+
+/// An agent of a workflow, as Claude Code notes it before the agent's first tool call.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Started {
+    pub run: String,
+    pub label: String,
+    /// When that was written, in unix milliseconds.
+    pub at: i64,
+}
+
+/// The agent with this id in one of the workflows of a session, which is named by its transcript.
+pub fn started(session_file: &Path, agent: &str) -> Option<Started> {
+    if !valid_agent(agent) || session_file.extension()? != "jsonl" {
+        return None;
+    }
+    runs_of(&session_file.with_extension("")).find_map(|(run, dir)| {
+        Some(Started {
+            run,
+            label: label_in(&dir, agent)?,
+            at: mtime_ms(&own_file(&dir, agent)),
+        })
+    })
+}
+
+fn own_file(run: &Path, agent: &str) -> PathBuf {
+    run.join(format!("agent-{agent}.meta.json"))
+}
+
+/// The label in the agent's own file, empty when it has none; None without such a file.
+fn label_in(run: &Path, agent: &str) -> Option<String> {
+    /// Claude Code writes some hundred bytes.
+    const MOST: u64 = 1 << 20;
+    let mut meta = Vec::new();
+    let file = fs::File::open(own_file(run, agent)).ok()?;
+    file.take(MOST).read_to_end(&mut meta).ok()?;
+    let meta: Value = serde_json::from_slice(&meta).ok()?;
+    Some(text(&meta, "description").into())
 }
 
 /// Run ids and agent ids go into paths: only the shapes Claude Code writes are accepted.
@@ -174,9 +212,7 @@ pub fn journal(run: &Path) -> io::Result<String> {
         if text(&v, "type") != "started" || !text(&v, "label").is_empty() || !valid_agent(id) {
             return None;
         }
-        let meta = fs::read(run.join(format!("agent-{id}.meta.json"))).ok()?;
-        let meta: Value = serde_json::from_slice(&meta).ok()?;
-        v["label"] = text(&meta, "description").into();
+        v["label"] = label_in(run, id)?.into();
         Some(v.to_string())
     };
     let lines = String::from_utf8_lossy(&bytes);

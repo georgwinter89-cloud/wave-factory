@@ -39,6 +39,7 @@ mod signals;
 mod space;
 mod steps;
 mod supervise;
+mod talk;
 mod testlog;
 mod workspaces;
 mod worktree;

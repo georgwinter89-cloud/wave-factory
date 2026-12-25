@@ -233,6 +233,29 @@ the gate's.
 }
 ```
 
+### The messages of a wave
+
+`results/<wave>/talk.jsonl` in the project's state folder: what the lanes and the desk said to each other while the wave ran
+(`wave-factory talk`). One JSON object on each line, in their order. A line is never changed; one that cannot be read is
+passed over.
+
+| Field | What it holds |
+|---|---|
+| `n` | the message's number, from 1 on; none is there twice |
+| `at` | when it was sent, in unix milliseconds |
+| `kind` | `ask` for a question, `answer`, or `tell` for information that wants no answer |
+| `from` | the agent's label, such as `build PA`, or `desk` |
+| `to` | a lane's id, `IN` for the integrator, `desk`, or `all`, which only a `tell` has |
+| `re` | the number of the question that an `answer` belongs to, else `null` |
+| `text` | at most 2000 characters |
+
+```json
+{"n":1,"at":1798012345678,"kind":"ask","from":"build PA","to":"RE","re":null,"text":"What is the state of an undefined label called?"}
+{"n":2,"at":1798012399012,"kind":"answer","from":"build RE","to":"PA","re":1,"text":"State::Undefined"}
+```
+
+A question can have several answers. The folder `talk/` beside the file is the program's own: who has got which message.
+
 ## The agent in a commit
 
 Every commit of a wave's agent ends with the line `Wave-Agent: <label>`, a git trailer. It stands in the last paragraph, with
