@@ -9,7 +9,9 @@ You are the desk. Part B of the gate, the decision about its result, and the mer
 run by the wave's last agent already.
 
 Begin with `wave-factory doctor --plugin "${CLAUDE_PLUGIN_ROOT}"`: when it cannot run, or says that the versions differ or a tool is
-missing, go to the skill `wave-factory:setup` first, which installs it.
+missing, go to the skill `wave-factory:setup` first, which installs it. Only a release needs `gh`: when nothing
+else is missing, go on without the setup. And while a wave runs on this computer, in this project or another, let no other version
+be installed: say so, and wait for its end.
 
 ## 1. What the wave changed in its own rules
 

@@ -489,8 +489,8 @@ and not the app. And their compilers and test programs share **one queue**: when
 the next one waits for its turn. When all that have a slot do nothing for ten seconds, perhaps because they wait for that very
 one, it starts beside them. Nobody has to do anything for it, a build only takes longer. The command adds one line to the
 project's `.claude/settings.local.json`, nothing else in it changes. `wave-factory machine unprotect <folder>` takes it back, and
-`wave-factory machine unprotect --all` does so for every project. Do that before you remove Wave Factory: the line names a script in its
-state folder.
+`wave-factory machine unprotect --all` does so for every project. Do that before you remove Wave Factory, and go on only when none is
+left: the line names a script in its state folder.
 
 - **Who builds?** `wave-factory machine` shows the limit, what is used, who holds a slot and who waits. The desk looks there
   before it starts a wave.
