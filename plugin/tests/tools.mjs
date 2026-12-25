@@ -85,7 +85,7 @@ const cases = {
   },
 
   'an old git, and no identity'() {
-    const c = new Computer('old git', { release: 'ID="cachyos"\nID_LIKE="arch"\n', manager: 'pacman' }).complete().git('2.37.9', false)
+    const c = new Computer('old git', { release: 'ID="endeavouros"\nID_LIKE="arch"\n', manager: 'pacman' }).complete().git('2.37.9', false)
     c.sees('old git', 1, ['old git: 2.37.9, needed is 2.38 or newer', 'missing identity: git has no name and no mail address for commits, so agents cannot commit'], [
       '  you git: sudo pacman -Syu --needed git', '     when git is still older than 2.38 after that: https://git-scm.com/downloads/linux', ...IDENTITY,
     ])
