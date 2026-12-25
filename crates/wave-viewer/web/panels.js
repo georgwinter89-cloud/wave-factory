@@ -34,7 +34,8 @@ function eventRow(e, who) {
 // The way back into the large view, for a part that opens one.
 const opener = (p) => (viewOf(p) ? WV.button('large.open', () => openLarge(viewOf(p))) : null);
 
-const about = () => ['panel.about', 'panel.hint'].map((key) => WV.el('div', { class: 'sub about' }, WV.t(key)));
+// What the board shows, and what a visitor can do. The demo's wave says first that nobody built it.
+const about = () => [...(A.info.demo ? ['panel.demo'] : []), 'panel.about', 'panel.hint'].map((key) => WV.el('div', { class: 'sub about' }, WV.t(key)));
 
 // What an agent did, step by step, and the numbers about it.
 function agentHistory(board, a, all, live) {

@@ -67,6 +67,7 @@ pub const FILES: &[(&str, &str, &str)] = files! {
     "live.js": JS,
     "replay.js": JS,
     "input.js": JS,
+    "head.js": JS,
     "app.js": JS,
 };
 

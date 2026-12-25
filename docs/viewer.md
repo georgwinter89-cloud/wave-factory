@@ -108,7 +108,10 @@ your checkout now. The specification is `factory/SPEC.md`, or the `SPEC.md` in t
 
 A wave from before these records existed opens as before, with less to show: the tests come from what `wave-factory slot`
 wrote down, and who made a commit is then told by the time it was made. In a window of at most 1000 pixels the large view
-fills all of it.
+fills all of it, and on a phone the panel lies below the board.
+
+**The head of the page** is one line from 1280 pixels up. When it gets narrow there, long names are cut, with the whole one
+as the tooltip; then the tokens go and the connection, unless it is lost.
 
 **Replay.** Switch to "Replay" and choose a wave. The slider and the phase buttons jump, the space bar plays and stops,
 and the speed goes from 1x to 1000x. "Then" adds hours after the wave's end, in which the gate, the merge and the
@@ -177,7 +180,7 @@ not at all when an agent started the viewer.
 | You see | It means |
 |---|---|
 | "No wave yet" | no wave of this project was found; it appears once one starts. Check that you started the viewer in the right project, and Claude Code too: a wave started from a session in another folder is not found |
-| a note that `wave-factory.toml` is missing or cannot be read | the board works with defaults: no devices, no gate part B, no release. If the file could be read before, what it said then goes on holding |
+| a note that `wave-factory.toml` is missing or cannot be read | the board works with defaults: no devices, no gate part B, no release. `/wave-factory:setup` in Claude Code sets a project up. If the file could be read before, what it said then goes on holding |
 | a note that your `forbid` patterns cannot be read, or that one entry is no valid regex | what they should hide is **not** hidden. Repair `wave-factory.toml`; that holds by itself |
 | a note that Git shows no commits | Git cannot read the project; its own reason stands in the note. Everything else is shown |
 | a note that the address names no wave | the run in the page's address does not exist here; the live board is shown instead |

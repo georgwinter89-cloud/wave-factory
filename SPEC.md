@@ -738,6 +738,9 @@ or a relative `XDG_STATE_HOME`.
   comes from the runs. A lock that no run of the wave shows is unknown, and so is one after a run whose end nobody wrote down,
   until the next run takes it. Tokens: the run's record once there is
   one, before it the sum of the agents' answers, each answer counted once.
+- The head of the page is one line in every window from 1280 pixels up. What does not fit is given up in one order: names are
+  cut, with the whole one as the title, then the tokens go, the connection unless it is lost, and the program's own name last.
+  Up to 700 pixels the panel lies below the board. The panel of the demo says that its wave is invented.
 - Live over Server-Sent Events: the newest wave, which stays on the board for 12 hours after its last change. Replay of any
   past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and the page
   says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the view has

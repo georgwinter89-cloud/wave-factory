@@ -9,12 +9,12 @@ async function loadRuns() {
   listRuns();
 }
 
+const runName = (r) => `${r.wave || r.id} · ${WV.day(r.start || r.end)} · ${WV.word('status', r.status)}`;
+
 // The list of runs; built again when the language changes.
 function listRuns() {
   const pick = $('run-pick'), chosen = pick.value;
-  pick.replaceChildren(...A.runs.map((r) => WV.el(
-    'option', { value: r.id }, `${r.wave || r.id} · ${WV.day(r.start || r.end)} · ${WV.word('status', r.status)}`,
-  )));
+  pick.replaceChildren(...A.runs.map((r) => WV.el('option', { value: r.id }, runName(r))));
   if (A.runs.some((r) => r.id === chosen)) pick.value = chosen;
   pick.disabled = !A.runs.length;
   $('mode-replay').disabled = !A.runs.length;
