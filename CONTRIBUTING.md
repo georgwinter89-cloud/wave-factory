@@ -1,6 +1,10 @@
 # Contributing
 
-Bug reports and small, clear changes are welcome. For something bigger, open an issue first.
+Bug reports and small, clear changes are welcome. For something bigger, open an issue first. A security problem goes the way
+that [SECURITY.md](SECURITY.md) describes, not into an issue.
+
+Wave Factory is built with itself: `AGENTS.md` and `factory/` are this project's own rules, decisions and plans. You need neither a
+wave nor the plugin to contribute.
 
 - [SPEC.md](SPEC.md) is the contract between all parts. A change to a name, a path, a flag or a format changes it in the
   same commit.
@@ -8,6 +12,7 @@ Bug reports and small, clear changes are welcome. For something bigger, open an 
   400 lines. Comments say why.
 - What an agent reads (`plugin/workflows/wave.js`, the skills, `crates/wave-factory/templates/`) speaks of Rust and of the
   project it works on, never of another project. Examples are invented.
+- The pictures in `docs/images/` show the invented wave of `wave-viewer --demo`, never a real project.
 - Every new part has a test that fails without it. No test is skipped or weakened. Zero warnings.
 
 Before a pull request:

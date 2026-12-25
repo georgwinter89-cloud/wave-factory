@@ -1,0 +1,22 @@
+name: An idea
+description: Something Wave Factory should do, or do differently
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is in your way today?
+      description: What you wanted to do, and where it got hard. An example helps more than a solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like instead?
+  - type: checkboxes
+    id: limits
+    attributes:
+      label: Two things are fixed
+      description: Wave Factory is for Rust, on Linux, with Claude Code. And nothing merges or publishes without the owner's yes.
+      options:
+        - label: My idea fits into that.

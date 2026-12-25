@@ -1,5 +1,8 @@
 # The forms of what agents and people write
 
+You need this page only to write such a file by hand, or to write a program that reads one. To use Wave Factory,
+[the guide](guide.md) is enough.
+
 What a program reads is JSON. What people read is Markdown with a fixed shape, so that it can be searched, shown and checked
 as well. This document describes every one of these forms; `docs/config.md` describes the settings.
 
@@ -182,7 +185,8 @@ the gate's.
 | `tests` | each test with its `name`, its `outcome` (`ok`, `failed` or `ignored`) and the `message`: the first lines of a failure, at most 2000 bytes, else `""`. A secret in it is hidden, also a private key whose first line is missing |
 | `running` | the names of the tests that had begun and have no outcome, at most 100; `[]` when the program got through or nobody can say it. New: a record from before lacks it, which means the same as `[]` |
 
-- `running` names a test only when the output holds it. libtest names a test before it runs only with one thread
+- `running` names a test only when the output holds it. libtest, the test harness that comes with Rust, names a test before it
+  runs only with one thread
   (`--test-threads=1`, `RUST_TEST_THREADS=1`, or a computer with one core), and then it is one test. With several threads it says
   nothing until a test has ended, with `-q` it names none, and of doc tests the number of threads is not known: `[]`. So it is
   when a test's own output could be taken for an outcome or for another test.

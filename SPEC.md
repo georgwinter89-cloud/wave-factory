@@ -46,7 +46,8 @@ crates/wave-viewer/                 the program `wave-viewer` (section 7); its t
 wave-factory.toml AGENTS.md CLAUDE.md factory/   this repository is built with Wave Factory itself
 docs/                               guide.md (the whole method), config.md, formats.md (the form of every answer, record and
                                     text), viewer.md, images
-README.md CONTRIBUTING.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-APACHE .github/workflows/ci.yml
+README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-APACHE .github/workflows/ci.yml
+.github/ISSUE_TEMPLATE/ .github/PULL_REQUEST_TEMPLATE.md   the forms on GitHub
 ```
 
 One Cargo workspace, edition 2024, version 0.1.0, license "MIT OR Apache-2.0", repository

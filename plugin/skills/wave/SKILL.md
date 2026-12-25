@@ -37,7 +37,8 @@ again.
 **There is no Workflow tool?** Then no wave can run here. Tell the owner what can be the reason, and do not imitate a wave
 by hand with single agents: the checks that make it worth the effort would be missing.
 
-- Dynamic workflows need a paid Claude plan. On Pro they are turned on in `/config`, row **Dynamic workflows**.
+- Dynamic workflows need a paid Claude plan or access through the API. On Pro they are turned on in `/config`, row
+  **Dynamic workflows**.
 - They can be switched off: by `disableWorkflows` in the settings, by the variable `CLAUDE_CODE_DISABLE_WORKFLOWS`, or by
   an organization's rules. Name the reason if you find it; the owner changes it.
 - Claude Code may be too old: `claude update`, then a new session.
@@ -53,6 +54,9 @@ it holds from the next wave on. The same goes for the build rules: all agents ge
 rule that the owner switches now is committed like any switch, and reaches the first wave whose `base` has it.
 
 ## 4. After a stop
+
+A run that Claude Code paused because a usage limit is used up is not stopped: it goes on by itself after the reset. Tell the owner,
+and leave it alone.
 
 If the run was stopped or broke off, ask the owner whether to go on. Then, in this session or in a new one:
 

@@ -14,6 +14,9 @@ use std::process::ExitCode;
 
 /// Builds a Rust project with waves of parallel agents.
 ///
+/// You rarely type these commands yourself: the plugin for Claude Code does. Begin there with `/wave-factory:setup`, or here with
+/// `wave-factory doctor`. The guide: https://github.com/georgwinter89-cloud/wave-factory
+///
 /// Exit codes: 0 good, 1 red or refused by a check, 2 wrong use or a broken setup, 128 and more stopped by a signal.
 /// `shell` and `slot` end as their command does.
 #[derive(Parser)]
@@ -46,6 +49,7 @@ enum Commands {
     },
     /// Take up a wave whose run stopped: write the script that goes on with the answers it already has
     Resume {
+        /// The wave's name, such as 001-parser
         wave: String,
         /// The run to go on from, instead of the wave's last one
         #[arg(long, value_name = "wf_ID")]

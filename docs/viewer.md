@@ -4,7 +4,13 @@ Wave Factory Viewer draws a wave as a circuit board: the owner and the desk at t
 agents use on the right. It shows a running wave live and replays past ones. It is a small program that serves one page
 to your own browser. You can always do without it; a wave runs the same whether anybody looks or not.
 
+**On this page:** [starting it](#starting-it) · [reading the board](#reading-the-board) · [switches](#switches) ·
+[settings](#settings) · [when something looks wrong](#when-something-looks-wrong) · [what it reads, and what it never
+does](#what-it-reads-and-what-it-never-does)
+
 ![A running wave of three lanes](images/viewer.png)
+
+*All pictures here show the invented wave of `wave-viewer --demo`, in which a small Markdown program called inkwell is built.*
 
 ## Starting it
 
@@ -14,7 +20,8 @@ See it first without a project or a wave:
 wave-viewer --demo
 ```
 
-It prints an address, `http://127.0.0.1:8790/`. Open it in a browser. An invented wave plays in a loop.
+It prints an address, `http://127.0.0.1:8790/`. Open it in a browser. An invented wave plays in a loop. Everything can be
+clicked and switched; what you change there is kept in memory only and gone when you stop it.
 
 For your own project, start it in the project's folder, or ask the desk for `/wave-factory:look`:
 
@@ -60,32 +67,44 @@ its machine once a wave has called it three times. The viewer sees the commands 
 by itself it does not see.
 
 The lights: green is working, orange waits, blue is done, red was cut off, dark has not started. A lane that starts
-after another says so in its title bar.
+after another says so in its title bar. The bar at the foot of an agent shows how full its context is, that is, how much of what it
+read it still has in view; it is orange when that gets close to the limit.
 
 **Going closer.** Click a rack, an agent or a machine; the panel on the right then tells about it, for an agent with every
 step. The wheel zooms, dragging moves the board, Esc goes one step back.
 
 **An agent's report** is what it answered at its end: a scout's map, a builder's summary and tests, a checker's findings,
-a fixer's verdict on each of them. At a checker's finding stands which fixer answered it, and how. Its panel also shows
-how full its context is, and when Claude Code summed it up.
+a fixer's verdict on each of them. At a checker's finding stands which fixer answered it, and how. The panel's page "Context" shows
+how full its context was over time, and when Claude Code summed it up.
 
-**Changes.** The wave's changed files, each with who changed it, when it last changed and the change itself; also what an
-agent has not committed yet, and what the desk itself committed to the main branch while the wave ran. The choice above the list
-shows the changes of one agent, of the desk, or those of nobody known. Sort them by folder, name, changed lines, time or who
-changed them; the arrow turns the order around. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB; a click shows it in full size. Of a
+![A lane from close by, and the report of its fixer](images/report.png)
+
+**Changes** open with a click on the machine "Files": the wave's changed files, each with who changed it, when it last changed
+and the change itself; also what an agent has not committed yet, and what the desk itself committed to the main branch while
+the wave ran. The choice above the list shows the changes of one agent, of the desk, or those of nobody known. Sort them by folder, name, changed lines, time or who
+changed them; the arrow turns the order around. A changed picture is there before and after, up to 20 MB, and an SVG up to 1 MB;
+a click shows it in full size. Of a
 picture that Git LFS keeps elsewhere only the size is known.
 
-**Tests.** Every test by name, with its latest result and how often it was red; a click on the head of a column sorts by it.
+![The changes of a wave, file by file](images/changes.png)
+
+**Tests** open with a click on the machine "Test bench": every test by name, with its latest result and how often it was red; a click on
+the head of a column sorts by it. **Only a protected project writes its tests down;** in another one the list stays empty. Protected means
+that its builds share the memory limit of this computer; [chapter 14 of the guide](guide.md#14-several-projects-at-once) says how.
+
+![The tests of a wave, and the file of one of them](images/tests.png)
+
+A click on a test shows its file as it was when the test ran, at the test's first line.
+"Only the test" and "The whole file" choose how much of it; for a test that a macro makes it is the whole test program.
+
 A test program that ended before all its tests had a result is red there too, with its exit code, although none of its tests may
 be. It stays red until a later run comes to its end and tells of as many tests as the program had announced, or runs the whole
 program without arguments: a run of a few other tests does not show that anything was repaired. A red test in that later run
 stands under its own name. With it stands how many tests the program had announced and, where that is known, which one
-ran when it ended. A click on a test shows its file as it was when the test ran, at the test's first line.
-"Only the test" and "The whole file" choose how much of it; for a test that a macro makes it is the whole test program.
-Only a protected project writes its tests down; in another one the list stays empty.
+ran when it ended.
 
-**Documents.** The project's knowledge files and its specification, as they are in your checkout now: `factory/SPEC.md`, or
-the `SPEC.md` in the project's folder when there is no such file.
+**Documents** open with a click on a card of the knowledge: the project's knowledge files and its specification, as they are in
+your checkout now. The specification is `factory/SPEC.md`, or the `SPEC.md` in the project's folder when there is no such file.
 
 A wave from before these records existed opens as before, with less to show: the tests come from what `wave-factory slot`
 wrote down, and who made a commit is then told by the time it was made. In a window of at most 1000 pixels the large view
@@ -95,12 +114,17 @@ fills all of it.
 and the speed goes from 1x to 1000x. "Then" adds hours after the wave's end, in which the gate, the merge and the
 release happen. The page's address names the run; add `&at=600` to it to open the replay ten minutes into the wave.
 
+**Links.** The address also says which large view is open, so you can keep it as a bookmark: `#open=changes`, `#open=tests`,
+`#open=settings`, or `#open=doc&key=spec` for the specification.
+
 **A wave that went on after a stop** is two runs of the same wave. In the second one, agents that finished in the first are done
 from the beginning and say "in an earlier run"; their steps and times are in the replay of that run.
 
 ## Switches
 
 Some documents are yours to decide on. The viewer shows them entry by entry, with switches:
+
+![The specification: each point is fixed or open](images/spec.png)
 
 | Page | What you switch | File |
 |---|---|---|
@@ -109,6 +133,8 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
 | Things to try | it works or it does not, with your words | `factory/OPEN.md` |
 | Build rules | a proposed rule comes into force, or goes back to the proposals | `factory/BUILD-RULES.md` and `factory/OPEN.md` |
 | The next wave | a lane is in or out, and the size of the wave | `factory/waves/<wave>.json` |
+
+![The next wave: lanes in or out, its size, and what keeps it from starting](images/plan.png)
 
 - A click is saved at once, in your main checkout, and changes that entry only. If the desk writes in the same file, nothing of its
   work is lost. If it changed the very same entry, your click is refused, and the page shows how the entry stands now.
@@ -126,6 +152,8 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
 - An entry of another form than docs/formats.md describes is named with its line. It cannot be switched; the others can.
 
 ## Settings
+
+![The settings of this computer: one memory limit for all protected projects](images/settings.png)
 
 The page "Settings" changes two files. What belongs to **this computer** is in `machine.toml` and holds for all projects:
 the shared memory, how many compilers and test programs run at once, the reserve, and which projects are protected. What

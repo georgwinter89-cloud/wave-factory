@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up Wave Factory in a Rust project - check the tools, write the project's rules and settings, agree with the owner on how to work. Use when the user wants to start using Wave Factory in a project, asks to set it up, or when wave-factory.toml is missing and they want to plan a wave.
+description: Set up Wave Factory in a Rust project - check the tools, write the project's rules and settings, agree with the owner on how to work. Use when the user wants to start using Wave Factory in a project, asks to set it up, has updated Wave Factory in a project that uses it, wants builds kept under a memory limit, or when wave-factory.toml is missing and they want to plan a wave.
 ---
 
 # Set up a project
