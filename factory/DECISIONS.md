@@ -91,7 +91,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 
 ## The wave before the first release (2026-12-25)
 - What the three reviews found is built in, in a full wave; it shall be the last one before the first release.
-- Making the repository public and the release itself still need the owner's yes, given then.
+- The owner said go for the first public version, 0.1.0, after it.
 
 ## This repository's own checks (2026-12-25)
 - The gate runs the test of the setup's script, too.

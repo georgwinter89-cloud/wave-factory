@@ -21,9 +21,7 @@ These five groups have a meaning, and the owner can switch their points in the v
 
 - `wave-factory release` could raise the version in `--tag v<version>` of named texts as well; until then this repository's version is
   raised by hand.
-- Making the repository public, and the first release 0.1.0: with the owner's yes, which is not given yet.
 - A specification of Wave Factory itself, by a walk through it: the owner wants it later, 2026-12-24.
-- No release has gone to the real GitHub yet, only to a local remote with a stand-in for `gh`, since 2026-12-22.
 - factory/UPKEEP.md is not fixed for a wave as the build rules are: a change reaches the later checkers only, since 2026-12-25.
 - `merge --owner-said` reads the owner's words line by line: a private key without its first line would pass there.
 - `git::exclude` could return what it appended, so that undoing a failed protection need not work it out again.
