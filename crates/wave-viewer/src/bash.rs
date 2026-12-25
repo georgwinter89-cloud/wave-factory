@@ -83,42 +83,41 @@ pub fn functions(cmd: &str) -> Vec<String> {
     for (seg, _) in segments(&drop_heredocs(cmd)) {
         let w = with_brackets_apart(words(&seg));
         for (i, x) in w.iter().enumerate() {
-            match defined(x) {
-                Some((name, _)) => names.push(name.to_string()),
-                None if x == "()" && i > 0 => names.push(w[i - 1].clone()),
-                // With brackets the next word tells it itself.
-                None if x == "function" => {
-                    let next = w.get(i + 1).filter(|x| defined(x).is_none());
-                    names.extend(next.cloned());
-                }
-                None => {}
+            if x == "()" && i > 0 {
+                names.push(w[i - 1].clone());
+            } else if x == "function" {
+                names.extend(w.get(i + 1).cloned());
             }
         }
     }
     names
 }
 
-/// A definition with its brackets as one word of their own: `render (){`, `render ()(blender …)` and `render ( ) {` become
-/// what `render () {` is. Only the beginning of a command can be one.
+/// A definition with its brackets as one word of their own: `render(){`, `render ()(blender …)` and `render ( ) {` become what
+/// `render () {` is. Only the beginning of a command can be one.
 fn with_brackets_apart(mut w: Vec<String>) -> Vec<String> {
-    for i in 1..=2 {
-        if w.get(i).is_some_and(|x| x == "(") && w.get(i + 1).is_some_and(|x| x == ")") {
-            w.splice(i..=i + 1, ["()".to_string()]);
-        } else if let Some(rest) = w.get(i).and_then(|x| x.strip_prefix("()"))
-            && rest.starts_with(['{', '('])
-        {
-            let rest = rest.to_string();
-            w.splice(i..=i, ["()".to_string(), rest]);
+    let is_before = |x: &String| x == "function" || OPENERS.contains(&x.as_str());
+    let Some(name) = w.iter().position(|x| !is_before(x)) else {
+        return w;
+    };
+    let i = name + 1;
+    if w.get(i).is_some_and(|x| x == "(") && w.get(i + 1).is_some_and(|x| x == ")") {
+        w.splice(i..=i + 1, ["()".to_string()]);
+    }
+    for i in [name, i] {
+        if let Some((name, rest)) = w.get(i).and_then(|x| defined(x)) {
+            let parts = [name, "()", rest].map(String::from);
+            w.splice(i..=i, parts.into_iter().filter(|x| !x.is_empty()));
+            break;
         }
     }
     w
 }
 
-/// The function that a word such as `render()` or `render(){` begins, and what stands right behind the brackets.
+/// What stands before and right behind the brackets of a definition, in a word such as `render()`, `render(){` or `(){`.
 fn defined(x: &str) -> Option<(&str, &str)> {
     let (name, rest) = x.split_once("()")?;
-    let is_name = !name.is_empty()
-        && !name.contains(|c: char| c.is_whitespace() || "'\"`$=;(){}".contains(c))
+    let is_name = !name.contains(|c: char| c.is_whitespace() || "'\"`$=;(){}".contains(c))
         && (rest.is_empty() || rest.starts_with(['{', '(']));
     is_name.then_some((name, rest))
 }
@@ -170,18 +169,12 @@ fn peel_words(w: Vec<String>, bg: bool, out: &mut Vec<Simple>, depth: u8) {
             i += 1;
         } else if OPENERS.contains(&x) {
             i += 1;
-        } else if let Some((_, rest)) = defined(x) {
-            // `render(){` and, without a space, `render()(blender …)`.
-            if rest.starts_with('(') {
-                w[i] = rest.to_string();
-            } else {
-                i += 1;
-            }
         } else if x == "function" {
-            // With brackets, right behind the name or as a word of their own, the arms beside this one take the name.
-            let is_bare = w.get(i + 1).is_some_and(|x| defined(x).is_none())
-                && w.get(i + 2).is_none_or(|x| x != "()");
-            i += if is_bare { 2 } else { 1 };
+            i += if w.get(i + 2).is_some_and(|x| x == "()") {
+                3
+            } else {
+                2
+            };
         } else if w.get(i + 1).is_some_and(|x| x == "()") {
             i += 2;
         } else if x.starts_with('(') && !x.starts_with("((") {

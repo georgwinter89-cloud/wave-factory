@@ -28,6 +28,8 @@ test('a document\'s mark and its number stand in one piece at the end of the row
   assert.deepEqual(row('contracts'), ['B', ['changed']])
   assert.deepEqual(row('spec'), ['B', [p.waits('spec')]])
   assert.deepEqual(row('upkeep'), ['B'])
+  // Without these 16 pixels more than before, "To try by hand" and its two marks do not fit in English.
+  assert.equal(+read('style.css').match(/#large-body\.doc \{ grid-template-columns: (\d+)px/)[1], 266)
   const css = read('notes.css')
   assert.match(css, /\.doc \.f \.n \{ flex-wrap: nowrap; \}/)
   assert.match(css, /\.f \.n > \.marks \{ display: flex; flex: none;/)

@@ -11,6 +11,8 @@ const caps = [...css.matchAll(/#top\.([\w-]+) \{ --name: (\d+)px/g)].map(([, nam
 // What each step takes away: [step, element, the class that keeps it].
 const gone = [...css.matchAll(/#top\.([\w-]+) #([\w-]+)(?::not\(\.([\w-]+)\))?(?=[^{}]*\{ display: none)/g)].map((m) => m.slice(1))
 const NAMES = css.match(/([^{}]*)\{ max-width: var\(--name\); overflow: hidden; text-overflow: ellipsis/)[1].match(/[\w-]+/g)
+// Those whose own rule caps them; a list needs no dots.
+const CAPPED = [...NAMES, ...[...css.matchAll(/#([\w-]+) \{ max-width: var\(--name\); \}/g)].map((m) => m[1])]
 const WIDTHS = [1280, 1440, 1600, 1920]
 
 // Gives the head the width that its texts have in the page's font, in a window of `width`. For the demo the sum
@@ -20,11 +22,15 @@ function layOut(p, width) {
   const cap = () => caps.reduce((px, [name, to]) => (has('top', name) ? to : px), first)
   const text = (id, px) => {
     const full = p.$(id).textContent.length * px * 0.57
-    return NAMES.includes(id) ? Math.min(cap(), full) : full
+    return CAPPED.includes(id) ? Math.min(cap(), full) : full
   }
   const isGone = (id) => has(id, 'hidden') || gone.some(([step, at, keep]) => at === id && has('top', step) && !(keep && has(id, keep)))
   const button = (id) => (isGone(id) ? 0 : text(id, 13) + 28)
-  const pick = () => (isGone('run-pick') ? 0 : 6 + Math.min(cap(), Math.max(0, ...p.$('run-pick').children.map((o) => o.textContent.length * 8 + 40))))
+  const pick = () => {
+    if (isGone('run-pick')) return 0
+    const full = Math.max(0, ...p.$('run-pick').children.map((o) => o.textContent.length * 8 + 40))
+    return 6 + (CAPPED.includes('run-pick') ? Math.min(cap(), full) : full)
+  }
   const stat = (id, box) => (box && isGone(box) ? 0 : Math.max(64, text(id, 13)) + 16)
   const wide = width > 1500 ? 19 : 14
   p.get('window').innerWidth = width
@@ -58,6 +64,8 @@ test('the style and the page agree from where on the head is one line', async ()
   assert.equal(+from, p.get('ONE_LINE'))
   // As precise as the rule for narrower windows, or that one would win.
   assert.match(rules, /header#top, #top \.stats \{ flex-wrap: nowrap; \}/)
+  // Nothing in it shrinks or breaks, so that the page can measure whether it fits.
+  assert.match(rules, /#top > \*, #top > \* > \* \{ flex: none; white-space: nowrap; \}/)
   // Every step of the page does something in the style.
   const known = new Set([...caps.map(([name]) => name), ...gone.map(([name]) => name)])
   assert.deepEqual([...p.get('GIVES_UP')].filter((s) => !known.has(s)), [])
@@ -95,6 +103,23 @@ test('long names are cut, their whole text is the title, and the rest goes in on
     assert.ok(p.$('st-phase').attrs.title.includes(p.get("WV.t('phase.integrate')")))
     assert.ok(p.$('run-pick').attrs.title.startsWith(LONG.wave))
   }
+})
+
+test('another wave or another language begins the steps anew', async () => {
+  // Everything was given up: that stays as long as the wave and the words are the same.
+  const anew = (p, change) => {
+    layOut(p, 1920)
+    p.get("$('top').classList.add(...GIVES_UP); fitted.steps = GIVES_UP.length")
+    assert.equal(layOut(p, 1920).steps.length, p.get('GIVES_UP.length'))
+    change()
+    return layOut(p, 1920).steps
+  }
+  const p = await open(longServer(), { hash: '#replay=wf_1' })
+  p.get('setPlaying(false);seek(500000)')
+  assert.deepEqual(anew(p, () => p.get("A.board.run.wave = '001'")), [])
+  // Without a wave no name tells the language.
+  const idle = await open((url) => (url === '/api/info' ? project() : undefined))
+  assert.deepEqual(anew(idle, () => idle.$('lang-de').onclick()), [])
 })
 
 test('a lost connection stays in the head, and what grows never makes it jump back', async () => {

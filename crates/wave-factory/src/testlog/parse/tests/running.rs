@@ -100,7 +100,20 @@ fn a_line_that_was_cut_names_nobody() {
         &format!("test a ... hi\nok\n{long}test b ... words\n"),
         None,
     );
+    // What is kept ends like an outcome, by chance: it is none.
+    let ok = &format!("test a ... {}ok", &long[..LINE - 13]);
+    assert_eq!(ok.len(), LINE);
+    runs(&format!("{ok}{long}\ntest b ... words\n"), None);
     runs(&format!("test a ... {}\n", &long[..LINE - 20]), Some("a"));
+}
+
+/// libtest ends the line behind an outcome, so an endless line holds none until it ends.
+#[test]
+fn a_cut_line_without_an_end_is_the_test_s_own() {
+    let long = "x".repeat(LINE);
+    runs(&format!("test a ... {long}ok"), Some("a"));
+    runs(&format!("test a ... hi\n{long}ok"), Some("a"));
+    runs(&format!("test a ... hi\nok\n{long}"), None);
 }
 
 /// A thread of the test before it printed the word right in front of the next name.

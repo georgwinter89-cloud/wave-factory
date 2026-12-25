@@ -358,9 +358,9 @@ impl Parser {
     /// The program has ended with this code.
     pub fn finish(mut self, exit: i32) -> Found {
         if !self.line.is_empty() {
-            let (before, may_be_over) = (self.running, self.may_be_over || self.is_cut);
+            let (before, may_be_over) = (self.running, self.may_be_over);
             self.end_line();
-            // libtest ends the line behind an outcome.
+            // libtest ends the line behind an outcome, so this one holds none, however long it is.
             self.ending = None;
             self.may_be_over = may_be_over && self.running == before;
         }
