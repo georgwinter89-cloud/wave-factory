@@ -25,6 +25,10 @@ by_you() {
     todos+="     when Rust is still older than $RUST or lacks a part after that, or instead of it, rustup's Rust beside this one:"$'\n'
     todo here rustup "$(command_line bash "$folder/tools.sh" install rustup)"
   fi
+  if [ -n "$rust_gone" ]; then
+    todo you rust "rustup toolchain install $rust_gone"
+    todos+="     or, when it is a toolchain of your own, bring its folder back; or take stable for every project: rustup default stable"$'\n'
+  fi
   if [ -n "$identity_fix" ]; then
     todo you identity 'git config --global user.name "..."'
     todo you identity 'git config --global user.email "..."'
@@ -49,7 +53,8 @@ find_manager() {
     esac
     break
   done
-  if [ -e /run/ostree-booted ] || ! there "${manager:-none}"; then manager=''; fi
+  # By `cat`, like the files above, so that the tests can answer for the system.
+  if cat /run/ostree-booted >/dev/null 2>&1 || ! there "${manager:-none}"; then manager=''; fi
 }
 
 # The package that brings a tool, or nothing when it is not known.

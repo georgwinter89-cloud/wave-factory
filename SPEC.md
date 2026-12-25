@@ -39,7 +39,7 @@ plugin/tests/journal.mjs            prints the journal of a full wave, for the p
 plugin/tests/desk-files.json        what is one of the desk's files (4.5) and what is not; holds program and script together
 plugin/tests/files.mjs              versions, skills and templates fit together: node plugin/tests/files.mjs
 plugin/tests/tools.mjs              runs tools.sh on computers of stand-ins, without network: node plugin/tests/tools.mjs (with
-                                    tools-computer.mjs)
+                                    tools-computer.mjs, tools-path.mjs)
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which the viewer uses for
                                     finding the project, its state, locks, secret patterns, Claude Code's transcripts, the
                                     entries of the notes in factory/ and their changes, the check of a wave file, the two

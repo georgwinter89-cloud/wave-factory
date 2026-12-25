@@ -111,10 +111,22 @@ look_git() {
   identity_fix=1
 }
 
-# rust_fix is empty, or how Rust gets ready: `installer`, `rustup` with rust_steps, or `packages`.
+# Whether wget can fetch Rust's installer without following a redirect that could leave https. busybox's wget cannot.
+wget_does() { there wget && wget --help 2>&1 </dev/null | grep -q -e --max-redirect; }
+
+# What the Rust in the PATH does not have, each with a space before it.
+rust_lacks() {
+  [ -n "$(version_of 2 rustc --version)" ] || printf ' rustc'
+  [ -n "$(version_of 2 cargo --version)" ] || printf ' cargo'
+  [ -n "$(version_of 1 cargo fmt --version)" ] || printf ' rustfmt'
+  [ -n "$(version_of 1 cargo clippy --version)" ] || printf ' clippy'
+}
+
+# rust_fix is empty, or how Rust gets ready: `installer`, `rustup` with rust_steps, or `packages`. toolchain is set when the
+# programs are built with another toolchain than the default, and rust_gone names a chosen default that does not run.
 look_rust() {
-  local found stable part lacks='' rustc rustup
-  rust_fix='' rust_steps='' toolchain=''
+  local found said stable lacks old='' rustc rustup
+  rust_fix='' rust_steps='' toolchain='' rust_gone=''
   rustc=$(type -P rustc)
   rustup=$(type -P rustup)
   if [ -z "$rustc$rustup" ] && ! there cargo; then
@@ -122,7 +134,7 @@ look_rust() {
     line missing rust 'not installed'
     if there curl; then
       line ok curl "$(version_of 2 curl --version)"
-    elif there wget; then
+    elif wget_does; then
       line ok curl 'not installed, but wget is'
     else
       line missing curl "it fetches Rust's installer"
@@ -131,57 +143,74 @@ look_rust() {
     return
   fi
   found=$(version_of 2 rustc --version)
-  [ -n "$found" ] || lacks+=' rustc'
-  [ -n "$(version_of 2 cargo --version)" ] || lacks+=' cargo'
-  [ -n "$(version_of 1 cargo fmt --version)" ] || lacks+=' rustfmt'
-  [ -n "$(version_of 1 cargo clippy --version)" ] || lacks+=' clippy'
+  said=$found
+  lacks=$(rust_lacks)
 
   # rustup's rustc is rustup itself under another name. Its folder tells nothing: distributions have rustup, too.
   if [ -n "$rustup" ] && { [ -z "$rustc" ] || [ "$rustc" -ef "$rustup" ]; }; then
     if [ -z "$found" ]; then
-      rust_fix=rustup rust_steps='default update parts'
-      line missing rust 'rustup is there, but it has no toolchain to run'
-      return
+      rust_gone=$(version_of 1 rustup default)
+      case $rust_gone in
+        '')
+          rust_fix=rustup rust_steps='default update parts'
+          line missing rust 'rustup is there, but it has no toolchain to run'
+          return
+          ;;
+        stable | stable-*)
+          rust_fix=rustup rust_steps='update parts'
+          line missing rust "rustup is there, but its default toolchain $rust_gone does not run"
+          rust_gone=''
+          return
+          ;;
+      esac
     fi
-    if ! new_enough "$found" "$RUST"; then
+    # The default that the user has chosen stays, also when it is too old or does not run.
+    if [ -n "$rust_gone" ] || ! new_enough "$found" "$RUST"; then
       stable=$(version_of 2 rustup run stable rustc --version)
       if [ -n "$stable" ] && new_enough "$stable" "$RUST"; then
         toolchain=stable
-        found="$stable as the toolchain stable; your default stays $found"
+        said="$stable as the toolchain stable; your default stays $found"
       else
         rust_steps+=' update'
+        old=1
       fi
     fi
+    if [ -n "$rust_gone" ]; then
+      rust_fix=${rust_steps:+rustup}
+      line missing rust "your default toolchain $rust_gone does not run${toolchain:+; stable does, and is $stable}"
+      return
+    fi
     [ -z "$lacks" ] || rust_steps+=' parts'
-    [ -z "$rust_steps" ] || rust_fix=rustup
+    rust_fix=${rust_steps:+rustup}
   else
     if ! new_enough "$found" "$RUST"; then
       wanted+=' rustc cargo rustfmt clippy'
-      upgrade=1 rust_fix=packages
+      upgrade=1 old=1 rust_fix=packages
     elif [ -n "$lacks" ]; then
       wanted+=$lacks rust_fix=packages
     fi
-    found="${found:+$found, }${rustc:-$(type -P cargo)}, not from rustup"
+    said="${found:+$found, }${rustc:-$(type -P cargo)}, not from rustup"
   fi
-  part=${lacks:+", without$(printf '%s' "$lacks" | sed 's/\([a-z]\) /\1, /g')"}
-  if ! new_enough "$found" "$RUST"; then
-    line old rust "$found$part; needed is $RUST or newer"
+  [ -z "$lacks" ] || said+=", without$(printf '%s' "$lacks" | sed 's/\([a-z]\) /\1, /g')"
+  if [ -n "$old" ]; then
+    line old rust "$said; needed is $RUST or newer"
   elif [ -n "$lacks" ]; then
-    line missing rust "$found$part"
+    line missing rust "$said"
   else
-    line ok rust "$found"
+    line ok rust "$said"
   fi
 }
 
 # Each program has exactly the version of the plugin. The line names its full path: a session that began before the
-# programs were there does not find them without.
+# programs were there does not find them without. unfound has those of which the caller's PATH has no copy, or the wrong one.
 look_programs() {
   local program at found
-  programs_fix=''
+  programs_fix='' unfound=''
   for program in wave-factory wave-viewer; do
     at=$(for_caller "$program")
     found=''
     [ -z "$at" ] || found=$(version_of 2 "$at" --version)
+    [ "$found" = "$version" ] || unfound+=" $program"
     if [ "$found" != "$version" ] && [ -x "$bin/$program" ]; then
       # A copy that comes first in the PATH is not what an installation would replace.
       at=$bin/$program
@@ -200,33 +229,44 @@ look_programs() {
   done
 }
 
-# path_fix is empty, or `file`: then path_line has to go into start_file.
-look_path() {
-  local program at off='' front='' shell uid
-  path_fix=''
-  case :$caller_path: in
-    *":$bin:"* | *":$bin/:"*) ;;
-    *) off=1 ;;
-  esac
-  for program in wave-factory wave-viewer; do
-    at=$(for_caller "$program")
-    if [ -n "$at" ] && [ "$(version_of 2 "$at" --version)" = "$version" ]; then continue; fi
-    [ -z "$off" ] || path_fix=file
-    if [ -z "$off" ] && [ -n "$at" ] && [ -x "$bin/$program" ] && ! [ "$at" -ef "$bin/$program" ]; then front+=" $program"; fi
-  done
-  # The agents need cargo as well, and a new rustup lies in the same folder.
-  if [ -n "$off" ] && [ -x "$bin/cargo" ] && ! [ "$(for_caller cargo)" -ef "$bin/cargo" ]; then path_fix=file; fi
+in_path() { case :$caller_path: in *":$1:"* | *":$1/:"*) ;; *) return 1 ;; esac; }
 
-  if [ -n "$front" ]; then
-    line old path "another$(printf '%s' "$front" | sed 's/\([a-z]\) /\1 and /') comes before the one in $bin"
-    for program in $front; do
-      at=$(for_caller "$program")
-      todo you path "$(command_line mv "$at" "$at.old")"
-    done
-    return
+# Whether the Rust that the caller finds is new enough and complete.
+caller_rust_does() (
+  PATH=$caller_path
+  [ -z "$(rust_lacks)" ] && new_enough "$(version_of 2 rustc --version)" "$RUST"
+)
+
+# path_fix is empty, `file`: then path_line has to go into start_file, or `you`: then path_todo has what the user does, one
+# thing in each line.
+look_path() {
+  local program at first='' front='' moves='' folders=() place start_files uid shell
+  path_fix='' path_todo=''
+  for program in $unfound; do
+    at=$(for_caller "$program")
+    if ! in_path "$bin"; then
+      folders=("$bin")
+    elif [ -n "$at" ] && [ -x "$bin/$program" ] && ! [ "$at" -ef "$bin/$program" ]; then
+      front+=" $program"
+      moves+="$(command_line mv "$at" "$at.old")"$'\n'
+    fi
+  done
+  # The agents need cargo as well. Another one than rustup's will do when it is good enough, and rustup's comes to the front
+  # only when that makes it better.
+  at=$(for_caller cargo)
+  if [ -x "$cargo_home/bin/cargo" ] && ! [ "$at" -ef "$cargo_home/bin/cargo" ] &&
+    { [ -z "$at" ] || [ -z "$rust_fix$toolchain$rust_gone" ]; } && ! caller_rust_does; then
+    if in_path "$cargo_home/bin"; then first=$at; fi
+    if [ ${#folders[@]} = 0 ] || [ "$bin" != "$cargo_home/bin" ]; then folders+=("$cargo_home/bin"); fi
   fi
-  if [ -z "$path_fix" ]; then
-    line ok path 'the programs are found, or will be'
+
+  if [ ${#folders[@]} = 0 ]; then
+    if [ -n "$front" ]; then
+      path_fix=you path_todo=$moves
+      line old path "another$(printf '%s' "$front" | sed 's/\([a-z]\) /\1 and /') comes before the one in $bin"
+    else
+      line ok path 'the programs are found, or will be'
+    fi
     return
   fi
 
@@ -235,58 +275,70 @@ look_path() {
   shell=$({ getent passwd "$uid" || cat /etc/passwd; } 2>/dev/null | awk -F: -v uid="$uid" '$3 == uid { print $7; exit }')
   shell=${shell:-${SHELL:-}}
   shell=${shell##*/}
+  path_line=''
+  for place in "${folders[@]}"; do path_line+="$(quote "$place"):"; done
   # SC2016: PATH is for the shell that reads the line one day.
   # shellcheck disable=SC2016
-  path_line="export PATH=$(quote "$bin"):"'"$PATH" # for Wave Factory'
+  path_line="export PATH=$path_line"'"$PATH" # for Wave Factory'
+  start_file=''
   case $shell in
     bash)
       start_file=$HOME/.bashrc
-      has_line "$start_file"
+      start_files=("$start_file")
       ;;
     zsh)
       start_file=${ZDOTDIR:-$HOME}/.zshrc
-      has_line "$start_file" "${ZDOTDIR:-$HOME}/.zshenv" "$HOME/.zshenv"
+      start_files=("$start_file" "${ZDOTDIR:-$HOME}/.zshenv" "$HOME/.zshenv")
       ;;
     fish)
       start_file=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/wave-factory.fish
+      start_files=("${XDG_CONFIG_HOME:-$HOME/.config}"/fish/config.fish "${XDG_CONFIG_HOME:-$HOME/.config}"/fish/conf.d/*.fish)
+      path_line=''
       # In fish a quote and a backslash inside of quotes have a backslash before them.
+      for place in "${folders[@]}"; do path_line+=" '$(printf '%s' "$place" | sed "s/[\\\\']/\\\\&/g")'"; done
       # shellcheck disable=SC2016
-      path_line="set -gx PATH '$(printf '%s' "$bin" | sed "s/[\\\\']/\\\\&/g")'"' $PATH # for Wave Factory'
-      has_line "${XDG_CONFIG_HOME:-$HOME/.config}"/fish/config.fish "${XDG_CONFIG_HOME:-$HOME/.config}"/fish/conf.d/*.fish
-      ;;
-    *)
-      path_fix=''
-      line missing path "$bin is not in it"
-      todo you path "add this line to the start file of your shell${shell:+ $shell}: $path_line"
-      return
+      path_line="set -gx PATH$path_line"' $PATH # for Wave Factory'
       ;;
   esac
-  if [ -n "$has_line" ]; then
-    path_fix=''
-    line note path "your start file has $bin, but this session does not. Open a new terminal and start Claude Code there; until then use the full paths above"
+  if [ -n "$start_file" ] && has_line "${start_files[@]}"; then
+    if [ -n "$first" ]; then
+      line note path "your start file puts $cargo_home/bin in front, but in this session $first still comes first. Open a new terminal and start Claude Code there; if it stays so, a later line of your start files changes the PATH again"
+    else
+      line note path "your start file has ${folders[*]}, but this session does not. Open a new terminal and start Claude Code there; until then use the full paths above"
+    fi
     return
   fi
-  line missing path "$bin is not in it"
-  if ! in_home "$start_file"; then
-    path_fix=''
-    todo you path "$start_file lies outside of your home, so this is for you: printf '%s\\n' $(quote "$path_line") >> $(quote "$start_file")"
+  if [ -n "$first" ]; then
+    line old path "another cargo ($first), too old or not complete, comes before the one in $cargo_home/bin"
+  else
+    for place in "${folders[@]}"; do line missing path "$place is not in it"; done
+  fi
+  if [ -z "$start_file" ]; then
+    path_fix=you path_todo="add this line to the start file of your shell${shell:+ $shell}: $path_line"
+  elif in_home "$start_file"; then
+    path_fix=file
+  else
+    path_fix=you path_todo="$start_file lies outside of your home, so this is for you: printf '%s\\n' $(quote "$path_line") >> $(quote "$start_file")"
   fi
 }
 
-# Sets has_line when one of the files puts the folder into the PATH already: by this script's line, by the user's own, or by
-# rustup's, which reads the file env (env.fish) in cargo's folder.
+# Whether one of the files puts every one of look_path's folders into the PATH already: by this script's line, by the user's
+# own, or by rustup's, which reads the file env (env.fish) in cargo's folder.
 has_line() {
-  local below=${bin#"$HOME"/} live
-  has_line=''
+  local place below live
   live=$(grep -hsv '^[[:space:]]*#' "$@")
+  if printf '%s\n' "$live" | grep -Fq -e "$path_line"; then return 0; fi
+  # The folder is in the PATH, but too far behind: whatever put it there is not enough.
+  [ -z "$first" ] || return 1
   # SC2016, SC2088: these are the words as they stand in the file.
   # shellcheck disable=SC2016,SC2088
-  if printf '%s\n' "$live" | grep -F -e "$path_line" -e "$bin" -e '$HOME/'"$below" -e '${HOME}/'"$below" -e "~/$below" | grep -Eq 'PATH|path'; then
-    has_line=1
-  elif [ "$bin" = "$cargo_home/bin" ] && [ -e "$cargo_home/env" ] &&
-    printf '%s\n' "$live" | grep -Fq -e "$cargo_home/env" -e '$HOME/'"${cargo_home#"$HOME"/}/env"; then
-    has_line=1
-  fi
+  for place in "${folders[@]}"; do
+    below=${place#"$HOME"/}
+    if printf '%s\n' "$live" | grep -F -e "$place" -e '$HOME/'"$below" -e '${HOME}/'"$below" -e "~/$below" | grep -Eq 'PATH|path'; then continue; fi
+    if [ "$place" = "$cargo_home/bin" ] && [ -e "$cargo_home/env" ] &&
+      printf '%s\n' "$live" | grep -Fq -e "$cargo_home/env" -e '$HOME/'"${cargo_home#"$HOME"/}/env"; then continue; fi
+    return 1
+  done
 }
 
 # Whether a file lies in the home when all links are followed. What is not there yet lies where its folder does.

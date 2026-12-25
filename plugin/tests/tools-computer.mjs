@@ -18,10 +18,25 @@ export const VERSION = JSON.parse(read('plugin/.claude-plugin/plugin.json')).ver
 export const REPOSITORY = constant('REPOSITORY')
 export const RUST = constant('RUST')
 
-export const real = name => process.env.PATH.split(':').map(f => path.join(f, name)).find(f => fs.existsSync(f)) || check(`${name} is on this computer`, false)
+export const find = name => process.env.PATH.split(':').map(f => path.join(f, name)).find(f => fs.existsSync(f))
+export const real = name => find(name) || check(`${name} is on this computer`, false)
 export const BASH = real('bash')
 export const top = fs.mkdtempSync(path.join(os.tmpdir(), 'wave-factory tools '))
 export const sh = word => `'${word.replaceAll("'", `'\\''`)}'`
+
+// ---- What the script says and calls
+
+export const CARGO_INSTALL = `cargo install --locked --git ${REPOSITORY} --tag v${VERSION} wave-factory wave-viewer`
+export const PROGRAMS = `  here wave-factory, wave-viewer: ${CARGO_INSTALL}`
+export const IDENTITY = ['  you identity: git config --global user.name "..."', '  you identity: git config --global user.email "..."']
+export const FETCH = to => `curl --proto '=https' --tlsv1.2 -sSfL -o ${to} https://sh.rustup.rs`
+export const SETUP = '-y --no-modify-path --profile minimal --component rustfmt --component clippy'
+export const BESIDE = [
+  `     when Rust is still older than ${RUST} or lacks a part after that, or instead of it, rustup's Rust beside this one:`,
+  `  here rustup: bash ${/^[\w./-]+$/.test(TOOLS) ? TOOLS : sh(TOOLS)} install rustup`,
+]
+export const exported = c => `export PATH=${sh(c.bin)}:"$PATH" # for Wave Factory`
+export const last = got => got.out.trimEnd().split('\n').pop()
 
 // ---- A computer
 
@@ -45,6 +60,7 @@ need() {
 part() { need; [ -e "$S/parts-$T" ] || { echo "error: not installed for the toolchain '$T'" >&2; exit 1; }; }
 case \${0##*/}:$* in
   rustup:--version) echo 'rustup 1.29.3' ;;
+  rustup:default) [ -e "$S/default" ] || { echo 'error: no default toolchain is configured' >&2; exit 1; }; echo "$(<"$S/default") (default)" ;;
   'rustup:default stable') echo stable >"$S/default"; [ -e "$S/is-stable" ] || echo 1.95.0 >"$S/is-stable" ;;
   'rustup:update stable') [ ! -e "$S/no-network" ] || { echo 'error: could not download' >&2; exit 1; }; echo 1.95.0 >"$S/is-stable" ;;
   'rustup:component add rustfmt clippy') need; : >"$S/parts-$T" ;;
@@ -66,7 +82,7 @@ const INSTALL = `
   done`
 
 export class Computer {
-  constructor(name, { release = 'ID=ubuntu\nID_LIKE=debian\n', shell = '/usr/bin/bash', passwd = '/bin/not-in-getent', manager = 'apt' } = {}) {
+  constructor(name, { release = 'ID=ubuntu\nID_LIKE=debian\n', shell = '/usr/bin/bash', passwd = '/bin/not-in-getent', manager = 'apt', ostree = false } = {}) {
     this.name = name
     this.folder = path.join(top, `${name} it's $HOME`)
     for (const f of ['home', 'usr', 'tmp', 'project', 'state']) fs.mkdirSync(path.join(this.folder, f), { recursive: true })
@@ -77,8 +93,8 @@ export class Computer {
     this.env = {}
     for (const tool of ALLOWED) fs.symlinkSync(real(tool), path.join(this.folder, 'usr', tool))
     fs.writeFileSync(path.join(this.folder, 'os-release'), release)
-    // The two files of the system, and nothing else, are answered from here.
-    this.put('cat', `case $1 in /etc/os-release) exec ${sh(real('cat'))} ${sh(path.join(this.folder, 'os-release'))} ;; /etc/passwd) echo 'you:x:1000:1000::/:${passwd}' ;; *) exec ${sh(real('cat'))} "$@" ;; esac`)
+    // The files of the system that the script asks for, and nothing else, are answered from here.
+    this.put('cat', `case $1 in /etc/os-release) exec ${sh(real('cat'))} ${sh(path.join(this.folder, 'os-release'))} ;; /etc/passwd) echo 'you:x:1000:1000::/:${passwd}' ;; /run/ostree-booted) exit ${ostree ? 0 : 1} ;; *) exec ${sh(real('cat'))} "$@" ;; esac`)
     this.put('getent', `[ "$1" = passwd ] && echo "you:x:$2:1000::/:${shell}"`)
     this.put('id', 'echo 1000')
     this.put('uname', '[ "$1" = -s ] && echo Linux || echo x86_64')
@@ -106,6 +122,14 @@ export class Computer {
 [ "$1" != --version ] || { echo 'curl 8.9.0 (x)'; exit 0; }
 while [ "$1" != -o ]; do shift; done
 ${what || this.installer('"$2"')}`)
+  }
+  // GNU's wget, or one like busybox's, which does not know the option.
+  wget(redirect = true) {
+    return this.put('wget', `
+[ "$1" != --help ] || { echo ' -q, --quiet'; ${redirect ? "echo '     --max-redirect=NUM  maximum redirections'; " : ''}exit 0; }
+${redirect ? '' : 'echo "wget: unrecognized option: max-redirect=0" >&2; exit 1'}
+while [ "$1" != -O ]; do shift; done
+${this.installer('"$2"')}`)
   }
   // Rust's installer as a file: it puts rustup into cargo's folder.
   installer(to) {
@@ -166,8 +190,8 @@ ${what || this.installer('"$2"')}`)
     const env = { HOME: this.home, PATH: this.path.join(':'), TMPDIR: path.join(this.folder, 'tmp'), SHELL: '/bin/not-the-login-shell', LANG: 'de_DE.UTF-8', ...this.env }
     const { status, stdout, stderr } = spawnSync(BASH, [this.script || TOOLS, ...args], { cwd, env, encoding: 'utf8', timeout: 60000 })
     const log = (fs.existsSync(this.log) ? fs.readFileSync(this.log, 'utf8') : '').slice(before).split('\n').filter(Boolean)
-    // What only looks: a version, an identity, the state of systemd, the user's shell, a file of the system.
-    const calls = log.filter(l => !/( --version|^git var GIT_COMMITTER_IDENT|^systemctl --user is-system-running|^(id|uname|getent|cat)( .*)?)$/.test(l))
+    // What only looks: a version, the options of wget, the default of rustup, an identity, the state of systemd, the user's shell, a file of the system.
+    const calls = log.filter(l => !/( --version|^git var GIT_COMMITTER_IDENT|^wget --help|^rustup default|^systemctl --user is-system-running|^(id|uname|getent|cat)( .*)?)$/.test(l))
     check(`${this.name}: ${args.join(' ')}: nothing asked for root rights`, !log.some(l => ROOTS.includes(l.split(' ')[0])), log)
     equal(`${this.name}: ${args.join(' ')}: no temporary folder is left`, fs.readdirSync(path.join(this.folder, 'tmp')), [])
     check(`${this.name}: ${args.join(' ')}: the script calls nothing that is not there`, !/command not found|unbound variable|syntax error/.test(stderr), stderr)

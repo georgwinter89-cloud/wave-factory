@@ -4,19 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { check, equal, failures } from './harness.mjs'
-import { BASH, Computer, REPOSITORY, RUST, SCRIPTS, TOOLS, VERSION, constant, read, real, sh, top } from './tools-computer.mjs'
-
-const CARGO_INSTALL = `cargo install --locked --git ${REPOSITORY} --tag v${VERSION} wave-factory wave-viewer`
-const PROGRAMS = `  here wave-factory, wave-viewer: ${CARGO_INSTALL}`
-const IDENTITY = ['  you identity: git config --global user.name "..."', '  you identity: git config --global user.email "..."']
-const FETCH = to => `curl --proto '=https' --tlsv1.2 -sSfL -o ${to} https://sh.rustup.rs`
-const SETUP = '-y --profile minimal --component rustfmt --component clippy'
-const BESIDE = [
-  `     when Rust is still older than ${RUST} or lacks a part after that, or instead of it, rustup's Rust beside this one:`,
-  `  here rustup: bash ${/^[\w./-]+$/.test(TOOLS) ? TOOLS : sh(TOOLS)} install rustup`,
-]
-const exported = c => `export PATH=${sh(c.bin)}:"$PATH" # for Wave Factory`
-const last = got => got.out.trimEnd().split('\n').pop()
+import { BASH, BESIDE, CARGO_INSTALL, Computer, FETCH, IDENTITY, PROGRAMS, REPOSITORY, RUST, SCRIPTS, SETUP, VERSION, constant, exported, find, last, read, sh, top } from './tools-computer.mjs'
+import { pathCases } from './tools-path.mjs'
 
 const cases = {
   'the script and the rest of the repository fit together'() {
@@ -25,7 +14,7 @@ const cases = {
       equal(`${file} is bash`, [status, stderr], [0, ''])
     }
     // Only what is wrong for sure: the versions of shellcheck differ in their advice.
-    if (process.env.PATH.split(':').some(f => fs.existsSync(path.join(f, 'shellcheck')))) {
+    if (find('shellcheck')) {
       const { status, stdout } = spawnSync('shellcheck', ['--severity=error', ...fs.readdirSync(SCRIPTS).map(f => path.join(SCRIPTS, f))], { encoding: 'utf8' })
       equal('shellcheck finds no error', [status, stdout], [0, ''])
     }
@@ -102,8 +91,15 @@ const cases = {
       '  you git: sudo pacman -Syu --needed git', '     when git is still older than 2.38 after that: https://git-scm.com/downloads/linux', ...IDENTITY,
     ])
     c.git('2.38.0').sees('just new enough', 0, ['ok git: 2.38.0'], [])
+    // The first number counts before the second.
+    c.git('3.0.1').sees('a new first number', 0, ['ok git: 3.0.1'], [])
+    c.git('1.99.0').sees('an old first number', 1, ['old git: 1.99.0, needed is 2.38 or newer'])
     // The settings may hold a name that nobody can ask for yet.
     c.without('git').file('.gitconfig', '[user]\n').sees('settings but no git', 1, ['note identity: whether git has a name and an address for commits shows when git is there'])
+    c.env.XDG_CONFIG_HOME = path.join(c.home, 'settings')
+    fs.rmSync(path.join(c.home, '.gitconfig'))
+    c.sees('no settings and no git', 1, ['missing identity: git has no name and no mail address for commits, so agents cannot commit'])
+    c.file('settings/git/config', '[user]\n').sees('settings in XDG_CONFIG_HOME but no git', 1, ['note identity: whether git has a name and an address for commits shows when git is there'])
     const shown = c.git().run('check').out
     check('old git: the address of the user is not shown', !shown.includes('pat@'), shown)
   },
@@ -116,6 +112,15 @@ const cases = {
     c.packaged('1.75.0', ['rustfmt', 'clippy']).sees('too old', 1, [`old rust: 1.75.0, ${c.folder}/usr/rustc, not from rustup, without rustfmt, clippy; needed is ${RUST} or newer`], [
       '  you rust: sudo apt update && sudo apt install rustc cargo rustfmt rust-clippy', ...BESIDE,
     ])
+    // rustc and cargo are packages of their own there, so one may be alone.
+    c.without('cargo').sees('rustc alone', 1, [`old rust: 1.75.0, ${c.folder}/usr/rustc, not from rustup, without cargo, rustfmt, clippy; needed is ${RUST} or newer`])
+    c.packaged('1.94.0').without('cargo').sees('a new rustc alone', 1, [`missing rust: 1.94.0, ${c.folder}/usr/rustc, not from rustup, without cargo, rustfmt, clippy`], [
+      '  you rust: sudo apt update && sudo apt install cargo rustfmt rust-clippy', ...BESIDE,
+    ])
+    c.packaged('1.94.0', ['rustfmt', 'clippy']).without('rustc').sees('cargo alone', 1, [`missing rust: ${c.folder}/usr/cargo, not from rustup, without rustc, rustfmt, clippy`], [
+      '  you rust: sudo apt update && sudo apt install rustc rustfmt rust-clippy', ...BESIDE,
+    ])
+    c.packaged('1.75.0', ['rustfmt', 'clippy'])
     // The programs are built with it, so they wait.
     c.programs('0.0.1')
     const stopped = c.run('install')
@@ -126,35 +131,44 @@ const cases = {
     equal('packaged: rustup by its name', beside.calls.slice(1), [`installer ${SETUP}`])
     equal('packaged: then the rest', [c.run('install').status, c.run('check').lines.find(l => l.includes(' rust:'))], [0, 'ok rust: 1.95.0'])
 
+    // A rustup that is there but comes later in the PATH is not fetched a second time.
+    const later = new Computer('rustup later').complete().without('rustup', 'rustc', 'cargo').packaged('1.75.0').curl()
+    later.path.push(path.join(later.folder, 'later'))
+    fs.mkdirSync(path.join(later.folder, 'later'))
+    const unchanged = later.rustup({ stable: '1.95.0' }, 'stable', true, path.join(later.folder, 'later')).run('install', 'rustup')
+    equal('rustup later: nothing is done', [unchanged.status, unchanged.calls], [1, []])
+    equal('rustup later: and it says why', last(unchanged), `stopped: rustup is there already (${later.folder}/later/rustup), but ${later.folder}/usr/rustc comes before it in the PATH. Remove that one, or put rustup's folder in front.`)
+
     c.packaged('1.94.0')
     fs.rmSync(path.join(c.bin, 'rustup')), fs.rmSync(path.join(c.bin, 'rustc')), fs.rmSync(path.join(c.bin, 'cargo'))
     c.sees('complete', 0, [`ok rust: 1.94.0, ${c.folder}/usr/rustc, not from rustup`], [])
   },
 
   'the packages of the distributions'() {
-    for (const [release, manager, command, rust] of [
-      ['ID=debian\n', 'apt', 'sudo apt update && sudo apt install git build-essential', 'rustc cargo rustfmt rust-clippy'],
-      ['ID=linuxmint\nID_LIKE="ubuntu debian"\n', 'apt', 'sudo apt update && sudo apt install git build-essential', 'rustc cargo rustfmt rust-clippy'],
-      ['ID=fedora\n', 'dnf', 'sudo dnf install git gcc', 'rust cargo rustfmt clippy'],
-      ['ID="rocky"\nID_LIKE="rhel centos fedora"\n', 'dnf', 'sudo dnf install git gcc', 'rust cargo rustfmt clippy'],
-      ['ID=arch\n', 'pacman', 'sudo pacman -S --needed git gcc', 'rust'],
-      ['ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\n', 'zypper', 'sudo zypper install git gcc', 'rust cargo'],
-      ['ID=alpine\n', 'apk', 'sudo apk add git build-base', 'rust cargo rustfmt rust-clippy'],
+    const byHand = parts => `  you rust: install with the package manager of your distribution: ${parts}`
+    // The command for git and a linker, and the one when Rust is too old as well, which has to bring newer packages.
+    for (const [release, manager, command, withRust, ...more] of [
+      ['ID=debian\n', 'apt', 'sudo apt update && sudo apt install git build-essential', 'sudo apt update && sudo apt install git build-essential rustc cargo rustfmt rust-clippy'],
+      ['ID=linuxmint\nID_LIKE="ubuntu debian"\n', 'apt', 'sudo apt update && sudo apt install git build-essential', 'sudo apt update && sudo apt install git build-essential rustc cargo rustfmt rust-clippy'],
+      ['ID=fedora\n', 'dnf', 'sudo dnf install git gcc', 'sudo dnf install git gcc rust cargo rustfmt clippy'],
+      ['ID="rocky"\nID_LIKE="rhel centos fedora"\n', 'dnf', 'sudo dnf install git gcc', 'sudo dnf install git gcc rust cargo rustfmt clippy'],
+      ['ID=arch\n', 'pacman', 'sudo pacman -S --needed git gcc', 'sudo pacman -Syu --needed git gcc rust'],
+      ['ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\n', 'zypper', 'sudo zypper install git gcc', 'sudo zypper install git gcc rust cargo', byHand('rustfmt, clippy')],
+      ['ID=alpine\n', 'apk', 'sudo apk add git build-base', 'sudo apk add --upgrade git build-base rust cargo rustfmt rust-clippy'],
     ]) {
-      const id = release.split('\n')[0]
-      const c = new Computer(id.replaceAll('"', ''), { release, manager }).complete().without('git', 'cc')
+      const c = new Computer(release.split('\n')[0].replaceAll('"', ''), { release, manager }).complete().without('git', 'cc')
       c.sees('one command for all', 1, ['missing git: not installed'], [`  you git, cc: ${command}`, ...IDENTITY])
       c.without('rustup', 'rustc', 'cargo').packaged('1.75.0')
-      const todo = c.run('check').todo[0].replace('-Syu', '-S').replace(' --upgrade', '')
-      equal(`${id}: Rust's packages stand in it too`, todo, `  you git, cc, rust: ${command} ${rust}`)
+      c.sees("Rust's packages stand in it too", 1, ['missing git: not installed'], [`  you git, cc, rust: ${withRust}`, ...more, ...BESIDE, ...IDENTITY])
     }
     const fresh = name => new Computer(name).complete().without('cc')
     fresh('doas').without('sudo').sees('doas instead of sudo', 1, [], ['  you cc: doas apt update && doas apt install build-essential'])
     fresh('su').without('sudo', 'doas').sees('neither of them', 1, [], ["  you cc: su -c 'apt update && apt install build-essential'"])
     fresh('is root').put('id', 'echo 0').sees('root already', 1, [], ['  you cc: apt update && apt install build-essential'])
     // An unknown one, one whose system stays as it is, and one that only calls itself so.
-    for (const [name, release, manager] of [['unknown', 'ID=mine\n', 'apt'], ['steam', 'ID=steamos\nID_LIKE=arch\n', 'pacman'], ['no apt', 'ID=debian\n', null], ['hostile', 'ID=$(touch hurt)\nID_LIKE=`touch hurt`\n', null]]) {
-      const c = new Computer(name, { release, manager }).complete().without('git', 'cc')
+    for (const [name, release, manager, ostree] of [['unknown', 'ID=mine\n', 'apt'], ['steam', 'ID=steamos\nID_LIKE=arch\n', 'pacman'],
+      ['microos', 'ID="opensuse-microos"\nID_LIKE="suse opensuse"\n', 'zypper'], ['silverblue', 'ID=fedora\n', 'dnf', true], ['no apt', 'ID=debian\n', null], ['hostile', 'ID=$(touch hurt)\nID_LIKE=`touch hurt`\n', null]]) {
+      const c = new Computer(name, { release, manager, ostree }).complete().without('git', 'cc')
       c.sees('what is needed, without a command', 1, [], ['  you git, cc: install with the package manager of your distribution: git, a C compiler (cc)', ...IDENTITY])
       check(`${name}: nothing of the file is run`, !fs.existsSync(path.join(c.folder, 'project/hurt')))
     }
@@ -189,6 +203,18 @@ const cases = {
     equal('old default: built with stable', [built.status, built.calls.filter(l => l.startsWith('built'))], [0, ['built with 1.95.0 in /']])
     equal('old default: the default is the same', fs.readFileSync(path.join(pinned.folder, 'state/default'), 'utf8'), '1.80\n')
 
+    // A default that does not run is still the user's choice: it is named, never replaced.
+    const LATER = '     or, when it is a toolchain of your own, bring its folder back; or take stable for every project: rustup default stable'
+    const gone = without('default gone', {}, 'nightly-2026-11-01').programs('0.0.1')
+    gone.sees('the default does not run', 1, ['missing rust: your default toolchain nightly-2026-11-01 does not run'], ['  you rust: rustup toolchain install nightly-2026-11-01', LATER, ...here('update'), PROGRAMS])
+    const beside = gone.run('install')
+    equal('default gone: stable builds the programs, and the default stays', [beside.calls, fs.readFileSync(path.join(gone.folder, 'state/default'), 'utf8')],
+      [[step.update, `rustup run stable ${CARGO_INSTALL}`, CARGO_INSTALL, 'built with 1.95.0 in /'], 'nightly-2026-11-01\n'])
+    gone.sees('what is left is for the user', 1, ['missing rust: your default toolchain nightly-2026-11-01 does not run; stable does, and is 1.95.0', `ok wave-factory: ${VERSION}, ${gone.bin}/wave-factory`], ['  you rust: rustup toolchain install nightly-2026-11-01', LATER])
+    const lost = without('stable gone', {}, 'stable')
+    lost.sees('stable is the default and does not run', 1, ['missing rust: rustup is there, but its default toolchain stable does not run'], here('update', 'parts'))
+    equal('stable gone: installed', [lost.run('install').calls, lost.run('check').status], [[step.update, step.parts], 0])
+
     // The choice of a project or of a session is not asked, and looking downloads no toolchain.
     const project = new Computer('a project').complete()
     fs.writeFileSync(path.join(project.folder, 'project/rust-toolchain.toml'), '')
@@ -198,14 +224,23 @@ const cases = {
 
   'the installer of Rust'() {
     const fresh = name => new Computer(name).complete().without('rustup', 'rustc', 'cargo')
-    const wget = fresh('wget')
-    wget.put('wget', `while [ "$1" != -O ]; do shift; done; ${wget.installer('"$2"')}`)
+    const wget = fresh('wget').wget()
     wget.sees('wget will do', 1, ['ok curl: not installed, but wget is'])
     const got = wget.run('install')
     check('wget: the same installer, and no redirect that could leave https', got.status === 0 && /^wget --max-redirect=0 -O .*\/rustup.sh https:\/\/sh\.rustup\.rs$/.test(got.calls[0]) && got.calls[1] === `installer ${SETUP}`, got)
 
+    const simple = fresh('a simple wget').wget(false)
+    simple.sees('one that cannot keep to https does not count', 1, ["missing curl: it fetches Rust's installer"])
+    equal('a simple wget: curl is among the packages', simple.run('check').todo[0], '  you curl: sudo apt update && sudo apt install curl ca-certificates')
+    const refused = simple.run('install')
+    check('a simple wget: it is not started', refused.status === 1 && !refused.calls.length && /^stopped: .*curl is missing/.test(last(refused)), refused)
+
     const page = fresh('a page').curl('echo "<html>please log in</html>" >"$2"').run('install')
     check('a page: something else than a script is not started', page.status === 1 && page.calls.length === 1 && /^stopped: .* is not Rust's installer/.test(last(page)), page)
+    const failing = fresh('a failing installer').curl(`printf '#!/bin/sh\\nexit 3\\n' >"$2"`).run('install')
+    check('a failing installer: it is the end', failing.status === 1 && failing.calls.length === 1 && /^stopped: Rust's installer failed\./.test(last(failing)), failing)
+    const full = fresh('no room').curl().put('mktemp', 'exit 1').run('install')
+    check('no room: without a temporary folder nothing is fetched', full.status === 1 && !full.calls.some(l => /^(curl|installer)/.test(l)) && /^stopped: no temporary folder can be made in /.test(last(full)), full)
     const cut = fresh('no network').curl('echo "echo hurt" >"$2"; echo "curl: (6) Could not resolve host" >&2; exit 6').run('install')
     check('no network: what came of it is not started', cut.status === 1 && cut.calls.length === 1 && cut.err.includes('Could not resolve host') && /^stopped: .*could not be fetched/.test(last(cut)), cut)
   },
@@ -225,6 +260,8 @@ const cases = {
     const got = tag.run('install')
     equal('no release: tried once, with this version alone', [got.status, got.calls], [1, [CARGO_INSTALL]])
     check('no release: cargo\'s words and ours', got.out.includes('failed to find tag') && last(got).includes(`version ${VERSION} of Wave Factory has no release yet`) && tag.file('.bashrc') === null, got.out)
+    tag.put('cargo', `case $1 in install) echo "fatal: couldn't find remote ref refs/tags/v${VERSION}" >&2; exit 101 ;; *) echo 'cargo 1.95.0' ;; esac`)
+    check('no release: the same in the words of git', last(tag.run('install')).includes(`version ${VERSION} of Wave Factory has no release yet`))
     tag.put('cargo', 'case $1 in install) echo "error: could not compile" >&2; exit 101 ;; *) echo "cargo 1.95.0" ;; esac')
     check('no release: another failure is not called that', /^stopped: cargo could not install the programs/.test(last(tag.run('install'))))
 
@@ -241,88 +278,7 @@ const cases = {
     elsewhere.sees('another folder', 0, [`ok wave-factory: ${VERSION}, ${elsewhere.folder}/other/wave-factory`, 'ok path: the programs are found, or will be'], [])
   },
 
-  'the PATH'() {
-    // All is installed, but the PATH does not have cargo's folder.
-    const hidden = (name, shell) => {
-      const c = new Computer(name, { shell }).complete()
-      c.path.shift()
-      return c
-    }
-    // What the shell itself finds with that start file, when it is on this computer.
-    const finds = (c, shell, file) => {
-      if (!process.env.PATH.split(':').some(f => fs.existsSync(path.join(f, shell)))) return
-      const { stdout } = spawnSync(real(shell), ['-c', `. ${shell === 'fish' ? `"${path.join(c.home, file).replaceAll('$', '\\$')}"` : sh(path.join(c.home, file))}; command -v wave-factory`], { env: { HOME: c.home, PATH: '/usr/bin:/bin' }, encoding: 'utf8' })
-      equal(`${c.name}: ${shell} finds the program then`, stdout.trim(), path.join(c.bin, 'wave-factory'))
-    }
-    const fishLine = c => `set -gx PATH '${c.bin.replaceAll("'", "\\'")}' $PATH # for Wave Factory`
-    for (const [shell, file, line] of [['bash', '.bashrc', exported], ['zsh', '.zshrc', exported], ['fish', '.config/fish/conf.d/wave-factory.fish', fishLine]]) {
-      const c = hidden(shell, `/usr/bin/${shell}`)
-      // The last line has no end, and the bytes before are no text.
-      const before = Buffer.concat([Buffer.from('# mine\r\n'), Buffer.from([0xff, 0xfe]), Buffer.from('\nalias a=b')])
-      c.file(file, before)
-      const got = c.sees('not in the PATH', 1, [`missing path: ${c.bin} is not in it`, `ok wave-factory: ${VERSION}, ${c.bin}/wave-factory`], [`  here path: add to ${c.home}/${file}: ${line(c)}`])
-      const after = Buffer.concat([before, Buffer.from(`\n${line(c)}\n`)])
-      for (const time of ['once', 'twice']) {
-        const { status } = c.run('install')
-        check(`${shell}: ${time}: every other byte is kept, and the line stands there once`, status === 0 && after.equals(fs.readFileSync(path.join(c.home, file))), c.file(file))
-      }
-      check(`${shell}: then it is a note`, got.status === 1 && c.run('check').lines.some(l => l.startsWith('note path: ')))
-      fs.writeFileSync(path.join(c.home, file), `${line(c)}\n`)
-      finds(c, shell, file)
-    }
-
-    const zdotdir = hidden('zdotdir', '/bin/zsh')
-    zdotdir.env.ZDOTDIR = path.join(zdotdir.home, 'zsh')
-    zdotdir.run('install', 'path')
-    equal('zdotdir: the file lies there', [zdotdir.file('zsh/.zshrc'), zdotdir.file('.zshrc')], [exported(zdotdir) + '\n', null])
-
-    // What is there already, by rustup or by the user. A comment, or a program of that folder, is not it.
-    for (const [name, shell, file, content, there] of [
-      ['by rustup', 'bash', '.bashrc', '. "$HOME/.cargo/env"\n', true],
-      ['by rustup in zshenv', 'zsh', '.zshenv', '. "$HOME/.cargo/env"\n', true],
-      ['by rustup for fish', 'fish', '.config/fish/conf.d/rustup.fish', 'source "$HOME/.cargo/env.fish"\n', true],
-      ['by the user', 'bash', '.bashrc', 'export PATH="$HOME/.cargo/bin:$PATH"\n', true],
-      ['by the user for fish', 'fish', '.config/fish/config.fish', 'fish_add_path ~/.cargo/bin\n', true],
-      ['in a comment', 'bash', '.bashrc', '  # export PATH="$HOME/.cargo/bin:$PATH"\n', false],
-      ['an alias', 'bash', '.bashrc', 'alias w=~/.cargo/bin/wave-factory\n', false],
-    ]) {
-      const c = hidden(name, `/usr/bin/${shell}`).file(file, content).file('.cargo/env', '')
-      equal(`${name}: ${there ? 'is enough' : 'is not enough'}`, c.run('check').status, there ? 0 : 1)
-      c.run('install')
-      equal(`${name}: the file after an install`, c.file(file), there ? content : `${content}${exported(c)}\n`)
-    }
-    const gone = hidden('rustup is gone', '/usr/bin/bash').file('.bashrc', '. "$HOME/.cargo/env"\n')
-    equal('rustup is gone: its line without its file does nothing', gone.run('check').status, 1)
-
-    const other = hidden('another shell', '/bin/ash')
-    other.sees('its line is for the user', 1, [`missing path: ${other.bin} is not in it`], [`  you path: add this line to the start file of your shell ash: ${exported(other)}`])
-    equal('another shell: nothing is written', [other.run('install').status, fs.readdirSync(other.home)], [1, ['.cargo']])
-
-    // A start file may be a link: inside of the home it is followed, outside of it the user decides.
-    const inside = hidden('a link inside', '/usr/bin/bash').file('dotfiles/bashrc', '# mine\n')
-    fs.symlinkSync('dotfiles/bashrc', path.join(inside.home, '.bashrc'))
-    inside.run('install')
-    check('a link inside: the file behind it has the line, the link stays', fs.lstatSync(path.join(inside.home, '.bashrc')).isSymbolicLink() && inside.file('dotfiles/bashrc') === `# mine\n${exported(inside)}\n`)
-    const outside = hidden('a link outside', '/usr/bin/bash')
-    const shared = path.join(outside.folder, 'shared')
-    fs.writeFileSync(shared, '# of all\n')
-    fs.symlinkSync(shared, path.join(outside.home, '.bashrc'))
-    const [todo] = outside.sees('it is for the user', 1, [`missing path: ${outside.bin} is not in it`]).todo
-    equal('a link outside: nothing is written', [outside.run('install').status, fs.readFileSync(shared, 'utf8')], [1, '# of all\n'])
-    spawnSync(BASH, ['-c', todo.slice(todo.indexOf('printf '))])
-    equal('a link outside: the command for the user does it', [fs.readFileSync(shared, 'utf8'), outside.run('check').status], [`# of all\n${exported(outside)}\n`, 0])
-  },
-
-  'cargo\'s folder in another place'() {
-    const c = new Computer('moved').complete()
-    fs.renameSync(path.join(c.home, '.cargo'), path.join(c.home, 'rust'))
-    c.path.shift()
-    c.env.CARGO_HOME = path.join(c.home, 'rust')
-    c.sees('CARGO_HOME', 1, [`ok wave-factory: ${VERSION}, ${c.home}/rust/bin/wave-factory`, `missing path: ${c.home}/rust/bin is not in it`])
-    c.env.CARGO_INSTALL_ROOT = path.join(c.home, 'mine')
-    c.sees('CARGO_INSTALL_ROOT', 1, ['missing wave-factory: not installed', `missing path: ${c.home}/mine/bin is not in it`])
-    equal('moved: found where cargo puts them', c.run('install').status, 0)
-  },
+  ...pathCases,
 
   'wrong use'() {
     const c = new Computer('use').complete().programs('0.0.9')

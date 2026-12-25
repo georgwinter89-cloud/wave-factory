@@ -91,26 +91,27 @@ fresh_folder() {
 
 # ---- The parts, in their order. `check` goes through them too, to name the commands.
 
-# rustup by its official installer: over https alone, and into a file first, so that a download that breaks off never runs.
+# rustup by its official installer: over https alone, and into a file first, so that a download that breaks off never runs. It
+# leaves the start files alone: the part `path` adds the one line that `check` has named.
 fetch_rustup() {
-  local part=$1 to='<temporary folder>'
+  local to='<temporary folder>'
   if [ -z "$showing" ]; then
     fresh_folder
     to=$tmp
   fi
   to+=/rustup.sh
-  if there wget && ! there curl; then
+  if ! there curl && wget_does; then
     # wget has no option that keeps a redirection on https, so it follows none.
-    run "$part" wget --max-redirect=0 -O "$to" "$INSTALLER"
+    run rust wget --max-redirect=0 -O "$to" "$INSTALLER"
   elif there curl || [ -n "$showing" ]; then
-    run "$part" curl --proto '=https' --tlsv1.2 -sSfL -o "$to" "$INSTALLER"
+    run rust curl --proto '=https' --tlsv1.2 -sSfL -o "$to" "$INSTALLER"
   else
     stop "Rust's installer is fetched with curl, and curl is missing. Install it first, then run this again."
   fi || stop "Rust's installer could not be fetched from $INSTALLER. Look at the message above and at your network, then run this again."
   if [ -z "$showing" ] && [ "$(head -c 2 "$to")" != '#!' ]; then
     stop "what came from $INSTALLER is not Rust's installer, so it was not started. Something in your network may have answered instead."
   fi
-  run "$part" sh "$to" -y --profile minimal --component rustfmt --component clippy ||
+  run rust sh "$to" -y --no-modify-path --profile minimal --component rustfmt --component clippy ||
     stop "Rust's installer failed. Its message is above; https://rustup.rs tells other ways. Then run this again."
   hash -r
 }
@@ -118,7 +119,7 @@ fetch_rustup() {
 do_rust() {
   local step
   case $rust_fix in
-    installer) fetch_rustup rust ;;
+    installer) fetch_rustup ;;
     rustup)
       for step in $rust_steps; do
         case $step in
@@ -138,7 +139,7 @@ do_rustup() {
     [ "$rust_fix" != packages ] || stop "rustup is there already ($at), but $(type -P rustc cargo | head -n 1) comes before it in the PATH. Remove that one, or put rustup's folder in front."
     return 0
   fi
-  fetch_rustup rustup
+  fetch_rustup
 }
 
 do_programs() {
@@ -166,6 +167,10 @@ do_programs() {
 }
 
 do_path() {
+  local step
+  if [ "$path_fix" = you ] && [ -n "$showing" ]; then
+    while IFS= read -r step; do todo you path "$step"; done <<<"${path_todo%$'\n'}"
+  fi
   [ "$path_fix" = file ] || return 0
   if [ -n "$showing" ]; then
     todo here path "add to $start_file: $path_line"
