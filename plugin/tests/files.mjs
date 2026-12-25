@@ -15,6 +15,11 @@ same('the version of plugin.json, the workspace\'s being expected', plugin.versi
 if (!read('CHANGELOG.md').includes(`\n## ${workspace}\n`)) wrong.push(`CHANGELOG.md has no section for ${workspace}`)
 same('the plugin in marketplace.json', JSON.parse(read('.claude-plugin/marketplace.json')).plugins.map(p => [p.name, p.source]), [[plugin.name, './plugin']])
 
+// A tag can be moved to other code, a commit cannot. Behind it stands the version, for whoever raises it.
+const uses = [...read('.github/workflows/ci.yml').matchAll(/uses: *(.*)$/gm)].map(m => m[1])
+if (!uses.length) wrong.push('ci.yml uses no action, or the check for it no longer finds them')
+same('the actions in ci.yml that no commit with its version pins', uses.filter(u => !/^[\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(u)), [])
+
 const spec = read('SPEC.md')
 const section = (from, to) => spec.slice(spec.indexOf(from), spec.indexOf(to))
 const SKILLS = ['accept', 'look', 'plan', 'release', 'setup', 'spec', 'wave']
