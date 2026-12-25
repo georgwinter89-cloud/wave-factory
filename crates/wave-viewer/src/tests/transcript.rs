@@ -58,6 +58,26 @@ fn a_call_and_its_result_are_a_pair_of_events() {
 }
 
 #[test]
+fn an_agent_begins_with_its_task_and_not_with_the_owners_request() {
+    let request = "[Workflow harness — user request] The harness relays:\n  Go.";
+    let task =
+        "[Workflow harness — computed task] The task follows:\n  Rules.\n  ITEM PA: Find notes";
+    let lines = text(&[told(0, "x", request), told(90, "x", task)]);
+    let (p, ev) = feed(false, &lines);
+    assert_eq!((p.first, p.skipped), (Some(T0 + 90_000), 0));
+    assert_eq!(ev.len(), 1);
+    assert_eq!(
+        (ev[0].t, ev[0].detail.as_str()),
+        (T0 + 90_000, "Find notes")
+    );
+
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("agent-a1.jsonl");
+    std::fs::write(&file, lines.join("\n")).unwrap();
+    assert_eq!(crate::source::first_time(&file), Some(T0 + 90_000));
+}
+
+#[test]
 fn odd_lines_are_counted_only_when_they_matter() {
     let (p, ev) = feed(
         false,

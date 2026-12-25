@@ -4,7 +4,7 @@
 use crate::classify::{Call, classify, judge};
 use crate::context::Context;
 use crate::json;
-use crate::lines::{is_message_line, parse_time, result_text};
+use crate::lines::{is_message_line, is_relayed_request, parse_time, result_text};
 use crate::model::{Dir, Event, Kind};
 use crate::rules::Rules;
 use crate::say::{Key, Say};
@@ -144,6 +144,9 @@ impl Parser {
         }
         if !self.desk {
             self.context.sum_up(raw);
+        }
+        if !self.desk && is_relayed_request(raw) {
+            return;
         }
         if !is_message_line(raw) {
             self.skipped += u32::from(!(raw.starts_with('{') && raw.ends_with('}')));
