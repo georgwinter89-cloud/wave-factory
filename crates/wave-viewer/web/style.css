@@ -13,6 +13,8 @@ header#top {
 }
 .brand { font-weight: 700; font-size: 19px; letter-spacing: .5px; display: flex; align-items: center; gap: 8px; }
 .brand small { color: var(--dim); font-weight: 400; font-size: 12px; }
+/* So that the head keeps to one line. */
+@media (max-width: 1500px) { .brand { font-size: 14px; letter-spacing: 0; } }
 .logo { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(#fff, var(--acc) 40%, transparent 70%);
   box-shadow: 0 0 12px var(--acc); animation: pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity: .55; } }
