@@ -342,8 +342,8 @@ point that is moved goes into the first.
   the rest alone. The word stays English whatever the owner speaks, like the others here, and something must stand behind it. It may
   hold a list or a block of code, set in. A point moves with it.
 - `Options:` needs at least two options with `|` between them. In `Waiting for the owner` a line that only looks like
-  `Options` or `Answer`, `Answer (soon): ...` for example, is a part of what stands above it and no error: the group is older than
-  these lines.
+  `Options` or `Answer`, `Answer (soon): ...` for example, is a part of the point's text and no error, below `For agents:` too: the
+  group is older than these lines, and the owner has to see such words.
 - An entry has each of these lines at most once, set in, in any order. What is set in below such a line belongs to it.
 - Nobody follows a proposed rule before the owner's yes. Then it moves to the end of `BUILD-RULES.md`, with
   the highest number of all rules and all lines `Was:` plus one.

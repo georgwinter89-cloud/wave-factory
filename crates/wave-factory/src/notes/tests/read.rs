@@ -201,6 +201,40 @@ fn the_words_for_agents_are_a_value_of_their_own() {
     assert_eq!(try_it, (Some("run it"), Some("fine")));
 }
 
+/// The viewer folds the words for agents away, and an answer among them would be seen by nobody.
+#[test]
+fn an_answer_of_another_form_is_not_taken_for_words_for_agents() {
+    for answer in [
+        "Answer: keep it",
+        "Answer (soon): keep it",
+        "Answer 2027-03-04: keep it",
+        "Answer(2027-03-04): keep it",
+        "Answer: keep it,\n  all of it",
+    ] {
+        let text = format!(
+            "## Waiting for the owner\n- Keep it?\n  For agents: src/a.rs,\n  Answers.rs\n  {answer}\n  Options: a | b\n"
+        );
+        let read = open(&text);
+        assert_eq!(read.wrong, []);
+        let point = &read.groups[0].points[0];
+        let want = format!("Keep it?\n{}", answer.replace("\n  ", "\n"));
+        assert_eq!(point.text, want);
+        assert_eq!(point.for_agents.as_deref(), Some("src/a.rs,\nAnswers.rs"));
+        assert_eq!((&point.answer, point.options.len()), (&None, 2));
+        // The other groups have no answers, so there it is a line like any other.
+        let read = open(&text.replace("Waiting for the owner", "Later"));
+        let point = &read.groups[0].points[0];
+        assert_eq!(point.text, "Keep it?");
+        assert!(
+            point
+                .for_agents
+                .as_ref()
+                .unwrap()
+                .contains(answer.split(' ').next().unwrap())
+        );
+    }
+}
+
 #[test]
 fn the_words_for_agents_stand_there_once_and_are_not_empty() {
     for group in [

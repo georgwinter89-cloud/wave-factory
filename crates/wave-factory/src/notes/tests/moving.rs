@@ -96,3 +96,13 @@ fn a_point_with_a_form_of_its_own_stays() {
     let new = move_point(text, 2, Target::Later).unwrap();
     assert_eq!(texts(&new, "Later"), ["z", "Plain"]);
 }
+
+/// In the other groups these words would be read as words for agents, which the viewer folds away.
+#[test]
+fn an_answer_of_another_form_does_not_move_behind_the_words_for_agents() {
+    let text = "## Waiting for the owner\n- Keep it?\n  For agents: a.rs\n  Answer: yes\n";
+    for to in [Target::Next, Target::Later] {
+        let new = move_point(text, 2, to);
+        assert!(matches!(new, Err(Refusal::Unfit(_))), "{new:?}");
+    }
+}

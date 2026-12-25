@@ -107,6 +107,14 @@ pub fn value_in<'a>(line: &Line<'a>, word: Word) -> Option<(Option<String>, &'a 
     is_date(date).then(|| (Some(date.to_string()), text))
 }
 
+/// Whether the line is an answer that somebody wrote in another form, `Answer: yes` for example. In the specification such a
+/// line is an error, so its reader looks for less; here it only keeps the words in the owner's sight.
+fn is_nearly_an_answer(line: &Line) -> bool {
+    let behind = line.text().trim_start().strip_prefix(Word::Answer.text());
+    let is_the_word = behind.is_some_and(|b| b.is_empty() || b.starts_with([' ', ':', '(']));
+    is_the_word && line.is_shown() && line.is_set_in
+}
+
 /// The options of a value `<a> | <b>`; none when it is only a sentence.
 pub fn options(text: &str) -> Vec<String> {
     let all: Vec<String> = text.split('|').map(|o| o.trim().to_string()).collect();
@@ -118,7 +126,7 @@ pub fn options(text: &str) -> Vec<String> {
 
 /// The text of an entry or one of its values, by the indexes of its lines.
 struct Part<'a> {
-    /// None for the text.
+    /// None for the text, which can go on behind a value.
     start: Option<(Word, Option<String>)>,
     /// What stands in its first line.
     rest: &'a str,
@@ -149,7 +157,21 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
                 first: i,
                 last: i,
             }),
-            None => parts.last_mut().expect("the first line's").last = i,
+            None => {
+                let part = parts.last_mut().expect("the first line's");
+                let is_for_agents = matches!(part.start, Some((Word::ForAgents, _)));
+                // Folded away with the words for agents, the owner's answer would be missed by everybody.
+                if is_for_agents && words.contains(&Word::Answer) && is_nearly_an_answer(line) {
+                    parts.push(Part {
+                        start: None,
+                        rest: line.text(),
+                        first: i,
+                        last: i,
+                    });
+                } else {
+                    part.last = i;
+                }
+            }
         }
     }
     let mut text = String::new();
@@ -186,7 +208,12 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
                     last,
                 });
             }
-            None => text += &joined(rest, further, '\n'),
+            None => {
+                if first > span.first {
+                    text.push('\n');
+                }
+                text += &joined(rest, further, '\n');
+            }
         }
     }
     Body { text, fields }
