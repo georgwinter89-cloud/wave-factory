@@ -20,6 +20,8 @@ These five groups have a meaning, and the owner can switch their points in the v
 - At the end of a wave an agent that only reads looks at the entries in `factory/`: does each stand in the right file and the right
   group, does it hold one matter, can the owner understand it, is it still open? `wave-factory notes` checks the form alone. What it
   finds goes to the desk, which writes the notes; the skill `accept` asks for it before the wave is finished, 2026-12-25.
+- An entry may have a line for the agents, `For agents: <files, names, causes>`: the viewer shows it folded away, so that the owner
+  reads the rest alone. Today such words stand in the middle of the text, 2026-12-25.
 
 ## Later
 
