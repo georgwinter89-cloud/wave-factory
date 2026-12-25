@@ -42,7 +42,8 @@ crates/wave-factory/                the program `wave-factory` (section 3) and i
                                     lines in which libtest sums up, and what all projects on the computer share (3.5)
 crates/wave-factory/templates/      what `init` puts into a project (section 6), embedded by build.rs through files.txt
 crates/wave-viewer/                 the program `wave-viewer` (section 7); its tests also run both programs together and hold
-                                    every command that a text names against the programs' help
+                                    every command that a text names against the programs' help,
+                                    also for what it leaves out
 wave-factory.toml AGENTS.md CLAUDE.md factory/   this repository is built with Wave Factory itself
 docs/                               guide.md (the whole method), config.md, formats.md (the form of every answer, record and
                                     text), viewer.md, images
