@@ -242,6 +242,10 @@ file, for the `PATH`. It ends with `# for Wave Factory` and stands in `~/.bashrc
 - [docs/formats.md](docs/formats.md): the form of every file and record, for programs that read them
 - [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md)
 
+## Support
+
+Wave Factory is free. If it saves you time, you can [buy me a coffee on Ko-fi](https://ko-fi.com/georgwinter89).
+
 ## Licence
 
 [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), as you like.
