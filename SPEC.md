@@ -20,7 +20,7 @@ path, a flag or a format changes this file in the same commit.
 6. The factory never widens permissions itself. It prints the settings it needs; the owner adds them. The one line it writes
    into Claude Code's settings after the owner's yes (3.5) allows nothing: it sends the project's commands through a memory
    limit.
-7. Linux only, and it says so (locks are read from /proc). Claude Code only, and it says so.
+7. Linux only, and it says so, also when somebody builds it elsewhere (locks are read from /proc). Claude Code only, and it says so.
 
 ## 2. Repository
 
@@ -51,7 +51,7 @@ README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-A
 .github/ISSUE_TEMPLATE/ .github/PULL_REQUEST_TEMPLATE.md   the forms on GitHub
 ```
 
-One Cargo workspace, edition 2024, version 0.1.0, license "MIT OR Apache-2.0", repository
+One Cargo workspace, edition 2024, Rust 1.91 or newer, version 0.1.0, license "MIT OR Apache-2.0", repository
 https://github.com/georgwinter89-cloud/wave-factory. Both programs install with
 `cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wave-viewer`.
 Everything in the repository is English; only the viewer's page also speaks German.
