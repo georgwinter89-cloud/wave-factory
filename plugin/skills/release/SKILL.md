@@ -12,7 +12,7 @@ What is public cannot be taken back. Two steps, and the owner's yes between them
 `wave-factory.toml` needs a `[release]` table, and `gh` must be signed in; the owner does that. The main branch must be
 clean and its gate green, and its remote must push to one address of the form host/owner/name.
 
-What the owner switched in Wellenblick lies uncommitted in `factory/` of the main checkout. Look with `git status` and
+What the owner switched in Wave Factory Viewer lies uncommitted in `factory/` of the main checkout. Look with `git status` and
 `git diff HEAD -- factory/`, before the gate and before you write the notes. The skill `wave-factory:plan` says in section 1 which lines
 are switches: read it there. Commit these first and by themselves, without another question, and name each of them to the owner. Ask
 about everything else in the diff, and about whatever else is not committed, before you commit or remove it.

@@ -27,7 +27,7 @@ pub struct Listed {
     pub building_outside: bool,
 }
 
-/// The main checkouts of the protected projects and of those that the factory or Wellenblick has seen. Folders that are gone
+/// The main checkouts of the protected projects and of those that the factory or the viewer has seen. Folders that are gone
 /// are left out.
 pub(super) fn roots(settings: &Settings) -> Res<Vec<PathBuf>> {
     let mut roots: Vec<PathBuf> = settings

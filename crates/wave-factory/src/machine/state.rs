@@ -1,4 +1,4 @@
-//! What Wellenblick and `wave-factory machine` show: read from the kernel and from the queue's files, without a lock and
+//! What the viewer and `wave-factory machine` show: read from the kernel and from the queue's files, without a lock and
 //! without a program, so that it can be asked every second.
 
 use super::memory;

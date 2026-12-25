@@ -25,7 +25,7 @@ impl Display for Undecided {
         let text: Vec<&str> = self.text.split_whitespace().collect();
         write!(
             f,
-            "{word} {} {verb} {}, which is open: {:?}. The owner decides it, in the chat or in Wellenblick",
+            "{word} {} {verb} {}, which is open: {:?}. The owner decides it, in the chat or in the viewer",
             self.lanes.join(" and "),
             self.id,
             text.join(" ")
@@ -100,7 +100,7 @@ mod tests {
     use super::*;
     use crate::notes;
 
-    /// Wellenblick shows the open points by themselves, each once, with the lanes that wait for it.
+    /// The viewer shows the open points by themselves, each once, with the lanes that wait for it.
     #[test]
     fn an_open_point_is_told_apart_from_what_is_wrong() {
         let spec = notes::spec(
@@ -131,7 +131,7 @@ mod tests {
         );
         assert_eq!(
             open.to_string(),
-            "the lanes PA and PB build S1, which is open: \"Größe? Now?\". The owner decides it, in the chat or in Wellenblick"
+            "the lanes PA and PB build S1, which is open: \"Größe? Now?\". The owner decides it, in the chat or in the viewer"
         );
         // Of S3 the check of the form tells; it is not unknown.
         assert_eq!(

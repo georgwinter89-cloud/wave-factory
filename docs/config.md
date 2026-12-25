@@ -87,7 +87,7 @@ connection and not the program at the other end, so give that one a limit of its
 ### `[[program]]`
 
 Programs that agents use for this project and that are no shared test devices, such as Blender. Nobody has to wait for one.
-Wellenblick shows each as a card with a wire to the agents that use it.
+The viewer shows each as a card with a wire to the agents that use it.
 
 | Key | Default | Meaning |
 |---|---|---|

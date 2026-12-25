@@ -21,7 +21,7 @@ No `wave-factory.toml`? Use the skill `wave-factory:setup` first.
 
 A change of a few lines needs no wave. Say so and offer to do it yourself on a branch.
 
-**The owner's switches.** What the owner clicked in Wellenblick lies uncommitted in `factory/` of the main checkout. Look for it
+**The owner's switches.** What the owner clicked in Wave Factory Viewer lies uncommitted in `factory/` of the main checkout. Look for it
 before you edit a file there yourself, because a commit takes the whole file. The second command shows what is staged as well:
 
     git status
@@ -123,7 +123,7 @@ them and take that commit as `base`.
 ## 5. Show and ask
 
 Show the owner: the goal, one plain sentence per lane with the points it builds, the size and the number of agents, what is left
-out, and what they will be able to try afterwards. Say that they can take out a lane or change the size in Wellenblick until they
+out, and what they will be able to try afterwards. Say that they can take out a lane or change the size in Wave Factory Viewer until they
 say go. Then ask: "Shall I commit this plan to the main branch and start the wave?"
 
 **Stop here.** Only a clear yes starts it. After the yes write the owner's decisions into `factory/DECISIONS.md`, each in
@@ -153,7 +153,7 @@ else; git knows the new file only after the first command:
     git commit -m 'Plan wave <wave>' -- factory/waves/<wave>.json <those of factory/DECISIONS.md, factory/SPEC.md, factory/OPEN.md and wave-factory.toml that changed>
 
 What `git status` still shows outside of `factory/`, staged or not, is the owner's own work: ask about it before the start, and
-never commit it along. In `wave-factory.toml` only the lines you entered yourself are yours: when it holds others, which Wellenblick's
+never commit it along. In `wave-factory.toml` only the lines you entered yourself are yours: when it holds others, which Wave Factory Viewer's
 settings page may have written, ask before you commit the file.
 
 **The last step is `plan`, after the commit.** Until then git did not know the wave file, so neither look above shows a click in it

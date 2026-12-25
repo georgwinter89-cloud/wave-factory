@@ -159,7 +159,7 @@ impl World {
         ran.out.trim_end().to_string()
     }
 
-    /// The agent that the last commit names, read as Wellenblick reads it.
+    /// The agent that the last commit names, read as the viewer reads it.
     pub fn agent_of_head(&self, folder: &Path) -> String {
         let key = wave_factory::git::WAVE_AGENT;
         let format = format!("--format=%(trailers:key={key},valueonly)");

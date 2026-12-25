@@ -82,3 +82,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 - Builds of protected projects get no swap, and their commands run in bash: that is fine.
 - Other users who are logged in on the same computer may read Wellenblick's page while it runs, but save nothing: it stays so.
 - Wave Factory gets a specification of its own by a walk through it, but later.
+
+## The live view's name (2026-12-24)
+- Wellenblick is called Wave Factory Viewer now, and its command is `wave-viewer`. The old command is gone. Past waves and
+  decisions keep the old name.

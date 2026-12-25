@@ -2,7 +2,7 @@
 
 Wave Factory is an open-source Claude Code plugin plus two Rust programs. It lets one person (the **owner**) build
 any Rust project with one long-lived Claude Code session (the **desk**) that plans work and runs **waves**: scripted
-runs of parallel agents that build, check, fix and join code. **Wellenblick** shows a wave live as a circuit board.
+runs of parallel agents that build, check, fix and join code. **Wave Factory Viewer** (below: the viewer) shows a wave live as a circuit board.
 
 This file is the contract between everything in this repository. Code and documents follow it; a change to a name, a
 path, a flag or a format changes this file in the same commit.
@@ -36,23 +36,23 @@ plugin/tests/accepts.mjs            runs the args on its standard input, a real 
 plugin/tests/journal.mjs            prints the journal of a full wave, for the program's tests of `resume`
 plugin/tests/desk-files.json        what is one of the desk's files (4.5) and what is not; holds program and script together
 plugin/tests/files.mjs              versions, skills and templates fit together: node plugin/tests/files.mjs
-crates/wave-factory/                the program `wave-factory` (section 3) and its library, which Wellenblick uses for
+crates/wave-factory/                the program `wave-factory` (section 3) and its library, which the viewer uses for
                                     finding the project, its state, locks, secret patterns, Claude Code's transcripts, the
                                     entries of the notes in factory/ and their changes, the check of a wave file, the two
                                     lines in which libtest sums up, and what all projects on the computer share (3.5)
 crates/wave-factory/templates/      what `init` puts into a project (section 6), embedded by build.rs through files.txt
-crates/wellenblick/                 the program `wellenblick` (section 7); its tests also run both programs together and hold
+crates/wave-viewer/                 the program `wave-viewer` (section 7); its tests also run both programs together and hold
                                     every command that a text names against the programs' help
 wave-factory.toml AGENTS.md CLAUDE.md factory/   this repository is built with Wave Factory itself
 docs/                               guide.md (the whole method), config.md, formats.md (the form of every answer, record and
-                                    text), wellenblick.md, images
+                                    text), viewer.md, images
 README.md CONTRIBUTING.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-APACHE .github/workflows/ci.yml
 ```
 
 One Cargo workspace, edition 2024, version 0.1.0, license "MIT OR Apache-2.0", repository
 https://github.com/georgwinter89-cloud/wave-factory. Both programs install with
-`cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wellenblick`.
-Everything in the repository is English; only Wellenblick's page also speaks German.
+`cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wave-viewer`.
+Everything in the repository is English; only the viewer's page also speaks German.
 
 ## 3. The program `wave-factory`
 
@@ -162,7 +162,7 @@ the output of a test program, these rules hold:
   reason, such as a full disk, one line on standard error says so, and a program that ended with 0 counts as 1.
 - A record that cannot be written changes neither the output nor the end of the program; one line on standard error says so, once.
 
-Beside these folders lie `projects.json`, the main checkouts where `init`, `plan`, `machine protect` or Wellenblick has run,
+Beside these folders lie `projects.json`, the main checkouts where `init`, `plan`, `machine protect` or the viewer has run,
 and `machine.lock`, held while that list or `machine.toml` changes.
 
 ### 3.3 Commands
@@ -170,7 +170,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | Command | What it does |
 |---|---|
 | `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, prints the permission proposal, offers the protection of 3.5 |
-| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wellenblick`, and `gh` when a release is configured, and the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wellenblick`, worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `doctor` | checks git (2.38 or newer), cargo, clippy, rustfmt, the config, the state folder, the worktrees' folder, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, and `gh` when a release is configured, and the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a missing `wave-viewer`, worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
 | `plan <wave.json>` | checks a wave before it starts and prints the args for the workflow (4.1) |
 | `resume <wave> [--run wf_ID] [--claude-dir DIR]` | writes the script that goes on with a wave whose run stopped (4.6) |
@@ -217,7 +217,7 @@ knows which of them a step builds.
 - Part A of the gate is red for an entry of another form only in a file that the branch has changed since it left main. The
   others stood so before, and a wave's agents may not touch most of them; the gate says how many there are.
 - The library reads the entries of `factory/SPEC.md`, `OPEN.md` and `BUILD-RULES.md` with the same reader, and makes the changes
-  that a click in Wellenblick stands for. Every byte outside the entry stays; the result is read again, and when it says
+  that a click in the viewer stands for. Every byte outside the entry stays; the result is read again, and when it says
   anything else than what was wanted, or lacks a comment, nothing changes. An entry of another form cannot be changed, and nothing
   can in a file with a comment or a block of code that is never closed: the entry above it would reach to the file's end. In
   `SPEC.md`, `OPEN.md`, `BUILD-RULES.md` and `UPKEEP.md` such a one is itself an entry of another form, named with the line it
@@ -452,7 +452,7 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
 - `unprotect` takes the project off the list and our own entry out of the file; from then on also a running session's commands
   run free.
 
-**In the library**, for Wellenblick: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
+**In the library**, for the viewer: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
 waiters without a lock and without starting a program; what cannot be read is None and never 0. Each `Share` of the use has the
 `id` that the project's part of the slice carries, the project's name, and its main checkout as `root`: None when the part belongs
 to no project that is protected or known, or their list cannot be read. `machine::projects()` gives the
@@ -562,7 +562,7 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
   what is not done, findings left for later, second-look points, reds that still stand, changed files of the desk's, and
   change requests nobody took over.
 
-### 4.4 Labels (Wellenblick reads them; do not change one without the other)
+### 4.4 Labels (the viewer reads them; do not change one without the other)
 
 `scout ID`, `build ID`, `check ID <lens>`, `fix ID`, `second ID <lens>`, `scope IN`, `branch <name>`,
 `check IN post <lens>`, `fix IN post`, `second IN post <lens>`; a repeat adds ` retry`. Lens keys: `correctness`,
@@ -595,8 +595,8 @@ removed again, never in one that agents share, and never run a file there that y
 obvious file name, and one then runs the other's script); git with `-C <worktree>` in a command without `cd`, because Claude
 Code asks a person about the two together; a throwaway copy is made with `git -C <root> worktree add --detach` in that folder
 of one's own, with a target folder beside it; commit on your branch, with the message in a file (3.3) and `Wave-Agent: <label>` as its last line, a
-git trailer, in merges too (builders, fixers and the integrator; Wellenblick's log of the changes reads it); the integrator merges
-each lane by its own command, whose message `Merge lane/<id>-<wave>` Wellenblick reads; report reds as rows; the report
+git trailer, in merges too (builders, fixers and the integrator; the viewer's log of the changes reads it); the integrator merges
+each lane by its own command, whose message `Merge lane/<id>-<wave>` the viewer reads; report reds as rows; the report
 claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, programs, devices
 and waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).
 
@@ -658,16 +658,16 @@ as in section 7), or from the one `--run` names:
 |---|---|
 | `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, the devices and programs the project needs, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
-| `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in Wellenblick, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
-| `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers Wellenblick, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
-| `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS; enters in `wave-factory.toml` the programs of the project that `wellenblick --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
+| `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in the viewer, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
+| `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers the viewer, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
+| `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS; enters in `wave-factory.toml` the programs of the project that `wave-viewer --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
 | `release` | commits the owner's switches first; dry, shows it, asks, publish |
-| `look` | starts `wellenblick` for this project in the background and gives the address |
+| `look` | starts `wave-viewer` for this project in the background and gives the address |
 
 Each skill's description says when to use it. The desk speaks the owner's language in plain words, asks before every wave
 which size, never derives a standing rule without the owner's yes, never treats a question as an order.
 
-What the owner switches in Wellenblick (section 7) lies uncommitted in `factory/` of the main checkout. A click is their yes to
+What the owner switches in the viewer (section 7) lies uncommitted in `factory/` of the main checkout. A click is their yes to
 exactly this change: `plan`, `wave`, `accept` and `release` look for these lines before they need a clean checkout and commit them by themselves
 without another question, on the main branch only, and name each to the owner. Anything else that is uncommitted there is asked
 about. Which lines a click can change, the skill `plan` lists in its section 1, and the other skills send the desk there; docs/formats.md, "What a click changes", is the
@@ -688,17 +688,17 @@ with its reason in one general sentence), `factory/UPKEEP.md` (the maintainabili
 other `{{word}}` is an error. Files that exist keep their content, and an existing `wave-factory.toml` gives name, main
 branch and worktrees.
 
-## 7. The program `wellenblick`
+## 7. The program `wave-viewer`
 
-`wellenblick [--project DIR] [--port 8790] [--run wf_ID] [--lang en|de] [--claude-dir DIR]`, or
-`wellenblick --demo [--port N] [--lang en|de]`, or `wellenblick --programs [--project DIR] [--run wf_ID] [--claude-dir DIR]`, or
+`wave-viewer [--project DIR] [--port 8790] [--run wf_ID] [--lang en|de] [--claude-dir DIR]`, or
+`wave-viewer --demo [--port N] [--lang en|de]`, or `wave-viewer --programs [--project DIR] [--run wf_ID] [--claude-dir DIR]`, or
 `--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into the program. It writes in two places, the settings page and the switches of the project's notes, and the library remembers the project for
 the first of them. Everything else only reads. `--port 0` takes a free port; the address is the one line it prints. Exit
 2: wrong use, a port in use, a `--project` or `--claude-dir` that is no folder, a `--run` that is no wave of the project,
 or a relative `XDG_STATE_HOME`.
 
 - Finds the project, its state folder and its locks, and asks git, with the library of `wave-factory`, so that both always
-  mean the same. Only the config is read by code of its own, because it is forgiving: Wellenblick also works without
+  mean the same. Only the config is read by code of its own, because it is forgiving: the viewer also works without
   `wave-factory.toml` or with a broken one (defaults, a note on the page; when `forbid` cannot be read, one that says so).
   A change of it holds without a new start: for the next answer, for the live board and for every open page. When it can no
   longer be read, what it said before goes on holding, and a note gives the reason. A new `forbid` hides at once; one that is
@@ -805,7 +805,7 @@ or a relative `XDG_STATE_HOME`.
   something hidden can still be switched, but the page offers no way back to a text that it cannot show whole: the last
   commit has it. The same refusals as for settings: another page or user, an agent, a file that cannot be written.
 - "Your changes" is what differs from the last commit in the values that a switch can change, each with its way back; nothing
-  is kept in Wellenblick, and the desk's commit empties it. Without a commit it is empty.
+  is kept in the viewer, and the desk's commit empties it. Without a commit it is empty.
 - `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
   tests, documents, notes with the wave of the replay and one that has not started, and a computer of its own. It has a program of
   the config and one that the wave calls again and again, a device that is held, and a test program that crashed. It reads no project and no transcripts;

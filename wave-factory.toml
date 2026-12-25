@@ -16,8 +16,8 @@ scout_model = ""                  # a cheaper model for read-only helpers, such 
 [areas.wave-factory]
 paths = ["crates/wave-factory/"]
 
-[areas.wellenblick]
-paths = ["crates/wellenblick/"]
+[areas.wave-viewer]
+paths = ["crates/wave-viewer/"]
 
 [areas.plugin]
 paths = ["plugin/", ".claude-plugin/"]

@@ -4,7 +4,7 @@ What is still to do. The desk keeps it: it takes in what waves leave open and wh
 done. An entry is one bullet below its group, a line `## <group>`: what, where (file or symptom), since when, and who must
 decide. For example: `- The writer drops empty comments (src/writer.rs), since 2027-03-04, the owner: keep them?`
 
-These five groups have a meaning, and the owner can switch their points in Wellenblick. Others may stand beside them.
+These five groups have a meaning, and the owner can switch their points in the viewer. Others may stand beside them.
 
 * `For the next wave` and `Later`: what is to be built.
 * `Waiting for the owner`: questions. Below a point there may be the lines `Options: <a> | <b>`, answers to choose from, and
@@ -17,16 +17,13 @@ These five groups have a meaning, and the owner can switch their points in Welle
 
 ## For the next wave
 
-- Wellenblick gets the name Wave Factory Viewer, and its command `wave-viewer` (the owner's wish), since 2026-12-24: after wave 004
-  is merged and before anything is public, by the desk on a branch, without a wave. Program, crate, area, documents, skills, pictures
-  and what the page keeps in the browser; the old command goes without a stand-in. Past waves and decisions keep the old name.
 - The permission proposal of `init` was never tried in a session, since 2026-12-22; which questions remain is not known.
 - In a replay the card of the locks says free or held, worked out from the gate's and the devices' runs, while their panel says
   that nobody wrote the locks down: they seem to contradict each other, since 2026-12-25.
 - `running` in a test record can still name a test that has passed, when the hidden line of the next one holds `test ` once more
   (crates/wave-factory/src/testlog/), since 2026-12-25; look whether the joining of wave 004 covers it.
 - `function name () { ... }` with a space before the brackets hides the program inside from the board
-  (crates/wellenblick/src/bash.rs), since 2026-12-25; look whether the joining of wave 004 covers it.
+  (crates/wave-viewer/src/bash.rs), since 2026-12-25; look whether the joining of wave 004 covers it.
 
 ## Later
 
@@ -41,9 +38,9 @@ These five groups have a meaning, and the owner can switch their points in Welle
 - Very many test devices can overflow the machine hall of the board; programs share a card there, devices do not.
 - A project that is renamed while its commands run shows its memory without a folder until they end.
 - A cargo of another name is not recognised when the variable CARGO points to yet another one already.
-- crates/wellenblick/src/long.rs has a reader of its own for private keys, broader on purpose than the library's.
+- crates/wave-viewer/src/long.rs has a reader of its own for private keys, broader on purpose than the library's.
 - The page test "no HTML ever" has a limit of 20 s, which is close on a very busy computer.
-- Parts that no test holds, named by the second looks of wave 004: nested quotes in crates/wellenblick/src/quotes.rs, `told` in
+- Parts that no test holds, named by the second looks of wave 004: nested quotes in crates/wave-viewer/src/quotes.rs, `told` in
   live.rs, `hallChanged` in web/live.js, `is_ours_alone` in crates/wave-factory/src/machine/projects.rs, a first line with shared
   dashes in secrets/keys.rs.
 
@@ -56,7 +53,7 @@ These five groups have a meaning, and the owner can switch their points in Welle
   How: `/wave-factory:spec` in a session of that project
 - [new] A program that the project uses has a card on the board, with its wires and the mark "new". Is it the right one, and is
   nothing there that is no program of the project?
-  How: start Wellenblick anew for a project whose wave uses such a program, then click the card
+  How: start the viewer anew for a project whose wave uses such a program, then click the card
 - [new] The desk and the locks: does a click tell what the desk did last, and who holds which lock?
   How: the parts "Desk" and "Locks" at the top of the board
 - [new] Take a build rule back and put it in force again: does it keep its number and its place?

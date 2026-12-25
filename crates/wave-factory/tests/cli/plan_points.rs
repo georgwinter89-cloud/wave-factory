@@ -99,7 +99,7 @@ fn a_wave_that_would_build_an_open_or_unknown_point_does_not_start() {
         &["S1", "S2"],
         &[
             "S2, which is open: \"Into `site`.\"",
-            "The owner decides it, in the chat or in Wellenblick",
+            "The owner decides it, in the chat or in the viewer",
         ],
     );
     one(

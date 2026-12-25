@@ -5,9 +5,9 @@ once. You talk to one Claude Code session; it plans the work with you, cuts it i
 **wave**: agents that build the parts in parallel, check each other, repair what was found, and join the result. Nothing
 reaches your main branch, a release or the public before you say yes.
 
-![Wellenblick shows a running wave as a circuit board](docs/images/wellenblick.png)
+![Wave Factory Viewer shows a running wave as a circuit board](docs/images/viewer.png)
 
-*Wellenblick, the live view of a wave: one rack per part, with its agents, tests and locks.*
+*Wave Factory Viewer, the live view of a wave: one rack per part, with its agents, tests and locks.*
 
 ## Install
 
@@ -17,7 +17,7 @@ Pro plan, turn on the row *Dynamic workflows* in `/config`.
 In a shell:
 
 ```sh
-cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wellenblick
+cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory wave-factory wave-viewer
 ```
 
 In Claude Code, opened in your project:
@@ -43,14 +43,14 @@ you about the other first.
    decide, and shows the lanes (the parts), the size and the number of agents.
 2. **Go.** Say yes. The wave runs by itself; you can keep talking to Claude. How long it takes depends on
    the work and on how long your project builds; a full wave is a matter of hours.
-3. **Watch,** if you like: `/wave-factory:look` opens Wellenblick at http://127.0.0.1:8790/.
+3. **Watch,** if you like: `/wave-factory:look` opens Wave Factory Viewer at http://127.0.0.1:8790/.
 4. **Accept.** `/wave-factory:accept` runs your full tests on the result, explains what is red, and tells you what to try
    by hand. It merges after your yes.
 5. **Release,** if the project has releases: `/wave-factory:release` does a dry run, shows it, and publishes after your
    yes.
 
 [The guide](docs/guide.md) explains the whole method, [docs/config.md](docs/config.md) the settings, and
-[docs/wellenblick.md](docs/wellenblick.md) the live view.
+[docs/viewer.md](docs/viewer.md) the live view.
 
 ## Sizes, and what they cost
 

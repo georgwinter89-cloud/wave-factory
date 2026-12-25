@@ -1,7 +1,7 @@
 # The guide: building a Rust project in waves
 
 This is the whole method: who does what, what happens in a wave and why, and what to do when something goes wrong.
-[config.md](config.md) explains the settings, [wellenblick.md](wellenblick.md) the live view, and `SPEC.md` holds every
+[config.md](config.md) explains the settings, [viewer.md](viewer.md) the live view, and `SPEC.md` holds every
 name and format exactly.
 
 1. [The idea](#1-the-idea)
@@ -122,7 +122,7 @@ A `SPEC.md` at the root of your project is a file of your own, and nothing here 
 
 ### Deciding with a click
 
-What you would else have to type to the desk, you can switch in Wellenblick (`/wave-factory:look`), in the project's documents:
+What you would else have to type to the desk, you can switch in Wave Factory Viewer (`/wave-factory:look`), in the project's documents:
 
 - a point of the specification, fixed or open, and the answer to a question;
 - what is still to do: for the next wave, or later;
@@ -320,7 +320,7 @@ Write into the device's `note` and into `AGENTS.md` what is allowed there and wh
 for good, say so, or do not list it.
 
 **A program is no device.** What agents call and nobody has to wait for, such as Blender or a converter, is listed as `[[program]]`
-with a note of what it is for. The agents that build and check are told of it, and Wellenblick shows it as a card. You need not enter
+with a note of what it is for. The agents that build and check are told of it, and the viewer shows it as a card. You need not enter
 one yourself: when agents used a program that is not listed, the desk enters it with the notes after a merge or with the next plan,
 and tells you. Say so if you do not want it there.
 
@@ -339,7 +339,7 @@ branches conflict. There is no switch to get past that, and none that merges by 
 
 **Try things yourself** before you say yes. Agents see whether a test is green. Whether a message is understandable, or
 whether it feels right, only you see. After the merge the list stands in `factory/OPEN.md` under `To try by hand`: say there or in
-Wellenblick what works and what does not. What does not is proposed for the next wave, in your words.
+the viewer what works and what does not. What does not is proposed for the next wave, in your words.
 
 Merging publishes nothing. A **release** has two steps. `wave-factory release dry 0.2.0` checks everything, scans for
 secrets, builds the files, and shows what would happen. After another yes, `release publish` repeats the checks, commits the

@@ -32,7 +32,7 @@ Programs read the file, so each point has exactly this form, below a line `## <a
 ## 2. Read before you ask
 
 The README, `factory/DECISIONS.md`, `factory/OPEN.md`, the files in `factory/waves/`, `factory/SPEC.md` as it is, and the code.
-What the owner switched in Wellenblick may lie there uncommitted: commit it first, as the skill `wave-factory:plan` says in
+What the owner switched in Wave Factory Viewer may lie there uncommitted: commit it first, as the skill `wave-factory:plan` says in
 section 1.
 
 For a program that exists, in part or whole, write a draft of the points from that:
@@ -91,7 +91,7 @@ Run this until it is green; it names file and line of what has another form:
 ## 5. Show and commit
 
 Tell the owner in a few sentences what the program will be, how many points are fixed and how many open, and which open ones
-matter first. They can switch each point in Wellenblick (skill `wave-factory:look`), or say it here.
+matter first. They can switch each point in Wave Factory Viewer (skill `wave-factory:look`), or say it here.
 
 Ask whether to commit it, and commit after a yes. When the setup called this skill, its own commit takes the file along.
 

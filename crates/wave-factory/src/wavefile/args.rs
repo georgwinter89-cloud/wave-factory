@@ -38,7 +38,7 @@ fn yes() -> bool {
     true
 }
 
-/// A program of the project, as agents are told of it. How it is called is for Wellenblick.
+/// A program of the project, as agents are told of it. How it is called is for the viewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProgramArgs {
     pub name: String,

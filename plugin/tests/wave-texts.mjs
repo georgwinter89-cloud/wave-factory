@@ -77,7 +77,7 @@ for (const size of SIZES) {
   has('scout RE', a.lanes[2].text, a.lanes[0].worktree, HEAD['fix PA'])
   has('build RE', a.lanes[2].text, `git -C ${a.lanes[2].worktree} merge-base --is-ancestor ${HEAD['fix PA']} HEAD`, `git -C ${a.lanes[2].worktree} merge -m 'Merge the new start of RE' -m 'Wave-Agent: build RE' ${HEAD['fix PA']}\``)
   has('build IN', `worktree add IN 001-parser ${a.base} --integrator`, 'summary of fix PA', 'summary of build FE', 'summary of build RE', HEAD['fix PA'],
-    // Wellenblick reads from the message whose work a merge brought in.
+    // The viewer reads from the message whose work a merge brought in.
     ...a.lanes.map((l, i) => `git -C ${a.integrator.worktree} merge --no-ff -m 'Merge ${l.branch}' -m 'Wave-Agent: build IN' ${HEAD[['fix PA', 'build FE', 'build RE'][i]]}\``), 'Apply the lanes\' change requests (for_lanes)', 'the ones you refuse go into your own for_lanes', 'at every red', 'factory/KNOWN-REDS.md')
   has('check IN post wiring', 'summary of build IN', 'WIRING.', `${a.base}..${HEAD['build IN']}`)
   has('check IN post integration', 'summary of build IN', 'INTEGRATION.', `git -C ${a.integrator.worktree} log ${a.base}..int/001-parser`)
