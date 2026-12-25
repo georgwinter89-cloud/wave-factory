@@ -105,7 +105,8 @@ stands under its own name. With it stands how many tests the program had announc
 ran when it ended.
 
 **Documents** open with a click on a card of the knowledge: the project's knowledge files and its specification, as they are in
-your checkout now. The specification is `factory/SPEC.md`, or the `SPEC.md` in the project's folder when there is no such file.
+your checkout now. A project can read them here before its first wave; only the plan of a wave, and who changed and who read a
+document, need one. The specification is `factory/SPEC.md`, or the `SPEC.md` in the project's folder when there is no such file.
 
 A wave from before these records existed opens as before, with less to show: the tests come from what `wave-factory slot`
 wrote down, and who made a commit is then told by the time it was made. In a window of at most 1000 pixels the large view
@@ -152,6 +153,8 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
 - While a wave is being built, its goal and the tasks of its lanes stand there beside those of the next one.
 - Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
   Once it has started, its plan still lists a lane that you took out, as "Out" and without its task.
+- What a point says to agents alone, files, names and causes, is folded away under "For agents". A click opens it. The desk writes it
+  into `factory/OPEN.md` behind the words `For agents:`.
 - **No switch says yes for you.** You start a wave, and allow a merge, a release or a push, in the chat.
 - What you type is committed later. A text that looks like a secret, or that `forbid` matches, is refused.
 - An entry of another form than [formats.md](formats.md) describes is named with its line. It cannot be switched; the others can.

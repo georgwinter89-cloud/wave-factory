@@ -241,6 +241,9 @@ line.
   can in a file with a comment or a block of code that is never closed: the entry above it would reach to the file's end. In
   `SPEC.md`, `OPEN.md`, `BUILD-RULES.md` and `UPKEEP.md` such a one is itself an entry of another form, named with the line it
   begins in by `notes`, `doctor`, `plan` and the gate.
+- A point of `OPEN.md` may have a line `For agents: <files, names, causes>`, set in below it, at most once and not empty, in every
+  group but the proposed build rules. The reader gives it apart from the text, a point moves with it, and no change of the owner's
+  words touches it.
 - A build rule keeps its number for ever. One that goes back to the proposals leaves a gap, and its proposal remembers the number in
   a line `Was: rule <n>`, with `, first of <group>` behind it when it was the first one of its group. Taken up again it gets the
   number and its old place; when somebody has given the number away meanwhile, it gets a new one. A group that the
@@ -703,7 +706,7 @@ as in section 7), or from the one `--run` names:
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
 | `plan` | turns wishes and open items into a wave: begins with `wave-factory doctor --plugin <folder>`, and with `setup` when a tool other than `gh` is missing or the versions differ; reads `factory/SPEC.md` and the code first, takes in what the owner switched in the viewer, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
 | `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers the viewer, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
-| `accept` | begins with `doctor` like `plan`; what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS; enters in `wave-factory.toml` the programs of the project that `wave-viewer --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
+| `accept` | begins with `doctor` like `plan`; what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules; what the owner reads first, files, names and causes behind `For agents:`), DECISIONS, KNOWN-REDS; after `wave-factory notes` is green and before the commit, starts one agent that only reads and looks at each new or changed entry and at all of OPEN: right place, one matter, words the owner understands, still open, no contradiction to a decision; puts right what is wording or place, asks the owner about whatever changes or removes an entry, never touches an `Answer` or `Says`, and runs `notes` again (when no agent can be started, the desk goes through the same questions and says so); enters in `wave-factory.toml` the programs of the project that `wave-viewer --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
 | `release` | commits the owner's switches first; dry, shows it, asks, publish |
 | `look` | starts `wave-viewer` for this project in the background and gives the address |
 
@@ -824,7 +827,10 @@ or a relative `XDG_STATE_HOME`.
   chooses among the records.
 - Documents are the banks' files and the specification from the project's own checkout, at most 1 MB of each:
   `factory/SPEC.md`, or the `SPEC.md` at the project's root when there is no such file; the page says when the rest is left
-  out. The page names one by a key. No path from the page is opened: one that names a change is compared with those git gave.
+  out. The page names one by a key. Without a run `/api/document` answers from the same checkout, by the same list and with the same
+  care, so that a project can read them before its first wave; only the plan needs a wave, and a run that does not exist is a 404.
+  What a point of `OPEN.md` says behind `For agents:` is folded away in every group, and stays open once the owner opened it. No path
+  from the page is opened: one that names a change is compared with those git gave.
 - This computer (3.5): the shared limit, what the projects use of it, who holds a slot and who waits, looked at every two
   seconds and sent when something changed. Other projects are named by their name, on the settings page also by their folder.
 - The settings page changes the values of machine.toml, which projects are protected (3.5, with all that `machine protect`

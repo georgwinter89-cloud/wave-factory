@@ -316,13 +316,14 @@ point that is moved goes into the first.
 | Group | A point in it |
 |---|---|
 | `For the next wave`, `Later` | any bullet |
-| `Waiting for the owner` | any bullet; it may have the two lines below |
+| `Waiting for the owner` | any bullet; it may have the lines `Options` and `Answer` below |
 | `To try by hand` | `- [new] <what to try and what to see>`, `- [works <yyyy-mm-dd>] ...` or `- [fails <yyyy-mm-dd>] ...` |
 | `Proposed build rules` | `- **<core>.** <more>. *Why: ...*`; it may have a line `Was: rule <n>` |
 
 ```markdown
 ## Waiting for the owner
 - Links inside comments are checked as well, since 2027-03-04: keep it so?
+  For agents: `src/scan.rs`, `links_in` takes a comment for text
   Options: keep it | leave them out | a setting
   Answer (2027-03-05): leave them out
 
@@ -336,8 +337,13 @@ point that is moved goes into the first.
   Was: rule 7
 ```
 
-- `Options:` needs at least two options with `|` between them. In `Waiting for the owner` a line that only looks like one of the
-  two, `Answer (soon): ...` for example, is a part of the point's text and no error: the group is older than these lines.
+- **`For agents: <files, names, causes>`** may stand below every point, in a project's own groups too, but not below a proposed build
+  rule: the whole rule is for agents, and there such a line is a part of its text. The viewer folds it away, so that the owner reads
+  the rest alone. The word stays English whatever the owner speaks, like the others here, and something must stand behind it. It may
+  hold a list or a block of code, set in. A point moves with it.
+- `Options:` needs at least two options with `|` between them. In `Waiting for the owner` a line that only looks like
+  `Options` or `Answer`, `Answer (soon): ...` for example, is a part of what stands above it and no error: the group is older than
+  these lines.
 - An entry has each of these lines at most once, set in, in any order. What is set in below such a line belongs to it.
 - Nobody follows a proposed rule before the owner's yes. Then it moves to the end of `BUILD-RULES.md`, with
   the highest number of all rules and all lines `Was:` plus one.
@@ -353,6 +359,7 @@ point that is moved goes into the first.
 The owner can switch these points in the viewer, with the library's module `notes`. A change writes only into its entry, and
 every other byte stays, line ends included.
 
+- The words behind `For agents:` are never changed, wherever they stand in the entry.
 - An answer or the owner's words become one paragraph of at most 2000 characters, wrapped so that no line can be taken for a
   heading, a bullet, a comment, a block of code or another value. Control characters are refused.
 - A question gets fixed with an answer. When it is opened again, the answer goes. No words at a point that was tried take out
