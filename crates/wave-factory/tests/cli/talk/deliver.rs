@@ -183,24 +183,26 @@ fn the_next_agent_of_the_lane_gets_the_messages_again() {
 /// The command has printed the answer, and the hook runs right behind it.
 #[test]
 fn an_answer_the_agent_has_waited_for_does_not_come_twice() {
-    let s = Session::new();
-    s.agent("a1", "build PA");
-    let args = ["ask", "--to", "PB", "--wait", "9", "What is it called?"];
-    let asker = spawn(&mut super::command(&s.w, "build PA", &args));
-    super::until_said(&s.w, 1);
-    s.say("build PB", &["answer", "1", "parse"]);
-    finish_within(asker, 30).expect(0, &["parse"]);
-    assert_eq!(s.news("a1"), "");
-    assert_eq!(s.held("a1"), "");
-    // One that `resume` starts later has the same label.
-    s.agent("a2", "build PA");
-    let meta = std::fs::File::options().write(true).open(s.meta("a2"));
-    let later = SystemTime::now() + Duration::from_secs(60);
-    meta.unwrap().set_modified(later).unwrap();
-    assert!(
-        s.news("a2").contains("> parse"),
-        "another agent has not read it"
-    );
+    for label in ["build PA", "build PA retry"] {
+        let s = Session::new();
+        s.agent("a1", label);
+        let args = ["ask", "--to", "PB", "--wait", "9", "What is it called?"];
+        let asker = spawn(&mut super::command(&s.w, label, &args));
+        super::until_said(&s.w, 1);
+        s.say("build PB", &["answer", "1", "parse"]);
+        finish_within(asker, 30).expect(0, &["parse"]);
+        assert_eq!(s.news("a1"), "", "{label}");
+        assert_eq!(s.held("a1"), "", "{label}");
+        // One that `resume` starts later has the same label.
+        s.agent("a2", label);
+        let meta = std::fs::File::options().write(true).open(s.meta("a2"));
+        let later = SystemTime::now() + Duration::from_secs(60);
+        meta.unwrap().set_modified(later).unwrap();
+        assert!(
+            s.news("a2").contains("> parse"),
+            "another agent has not read it: {label}"
+        );
+    }
 }
 
 #[test]
@@ -228,6 +230,21 @@ fn an_open_question_holds_a_report_back_once() {
     assert_eq!(s.held("a1"), "", "an answered one holds nobody back");
 }
 
+/// The question that holds the report back is older than what the agent has read since.
+#[test]
+fn a_report_held_back_brings_nothing_a_second_time() {
+    let s = Session::new();
+    s.agent("a1", "build PA");
+    s.say("build PB", &["ask", "--to", "PA", "What is it called?"]);
+    s.say("build PB", &["tell", "--to", "PA", "print is final"]);
+    let news = s.news("a1");
+    assert!(news.contains("What is it called?") && news.contains("print is final"));
+    let why = s.held("a1");
+    assert!(why.contains("What is it called?"), "{why}");
+    assert!(!why.contains("print is final"), "{why}");
+    assert_eq!(s.news("a1"), "");
+}
+
 #[test]
 fn an_agent_is_held_back_three_times_at_most() {
     let s = Session::new();
@@ -241,10 +258,10 @@ fn an_agent_is_held_back_three_times_at_most() {
     s.say("build PB", &["ask", "--to", "PA", "one more"]);
     assert_eq!(s.held("a1"), "");
     s.agent("a2", "fix PA");
-    assert!(
-        s.held("a2").contains("one more"),
-        "each agent counts by itself"
-    );
+    let why = s.held("a2");
+    // It is open and not read yet, but stands there once.
+    let count = why.matches("one more").count();
+    assert_eq!(count, 1, "each agent counts by itself: {why}");
 }
 
 #[test]
@@ -259,8 +276,9 @@ fn what_is_too_long_for_one_time_comes_with_the_next() {
         );
     }
     let mut seen = Vec::new();
-    for _ in 0..3 {
+    for is_last in [false, false, true] {
         let text = s.news("a1");
+        assert_eq!(text.contains("There is more"), !is_last);
         assert!(text.chars().count() <= 9000);
         assert!(text.starts_with("WAVE FACTORY MESSAGE"));
         seen.extend((1..=10).filter(|n| text.contains(&format!("> <{n}> {line}"))));

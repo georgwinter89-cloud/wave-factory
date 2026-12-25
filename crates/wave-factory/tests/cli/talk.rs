@@ -109,19 +109,26 @@ fn show_can_leave_out_what_is_answered_and_what_concerns_others() {
         ("desk", &["answer", "1", "third"]),
         ("desk", &["tell", "--to", "IN", "fourth"]),
         ("desk", &["ask", "--to", "PB", "fifth"]),
+        ("desk", &["tell", "--to", "all", "sixth"]),
     ] {
         talk(&w, who, args).expect(0, &[]);
     }
     let shown = |args: &[&str]| -> Vec<&str> {
         let out = talk(&w, "desk", args).expect(0, &[]).out;
-        let all = ["first", "second", "third", "fourth", "fifth"];
+        let all = ["first", "second", "third", "fourth", "fifth", "sixth"];
         all.into_iter().filter(|word| out.contains(word)).collect()
     };
     assert_eq!(shown(&["show", "--open"]), ["second", "fifth"]);
     // The desk's answer went to PA, but to a question that PB was asked.
-    assert_eq!(shown(&["show", "--to", "PB"]), ["first", "third", "fifth"]);
-    assert_eq!(shown(&["show", "--to", "PA"]), ["first", "second", "third"]);
-    assert_eq!(shown(&["show", "--to", "IN"]), ["fourth"]);
+    assert_eq!(
+        shown(&["show", "--to", "PB"]),
+        ["first", "third", "fifth", "sixth"]
+    );
+    assert_eq!(
+        shown(&["show", "--to", "PA"]),
+        ["first", "second", "third", "sixth"]
+    );
+    assert_eq!(shown(&["show", "--to", "IN"]), ["fourth", "sixth"]);
     assert_eq!(shown(&["show", "--open", "--to", "PB"]), ["fifth"]);
     talk(&w, "desk", &["show", "--open", "--to", "IN"])
         .expect(0, &["no question without an answer that concerns lane IN"]);
@@ -284,11 +291,14 @@ fn a_text_can_come_from_a_file() {
     assert_eq!(record(&w).len(), 2);
 }
 
+/// What the project forbids a text to hold, and what it lets through.
+const RELEASE: &str = "[release]\nversion_file = \"Cargo.toml\"\nnotes = \"CHANGELOG.md\"\nforbid = [\"alice's\"]\n\
+                       allow = [\"made up\", \"MADE UP\"]\n";
+
 /// The message goes to other agents and lies on the disk: the pattern is named, never the value.
 #[test]
 fn a_text_with_a_secret_is_refused() {
-    let release = "[release]\nversion_file = \"Cargo.toml\"\nnotes = \"CHANGELOG.md\"\nforbid = [\"alice's\"]\nallow = [\"made up\"]\n";
-    let w = World::new(&format!("{PLAIN}{release}"));
+    let w = World::new(&format!("{PLAIN}{RELEASE}"));
     w.plan(WAVE, "lean", &[("PA", "src/a.rs"), ("PB", "src/b.rs")])
         .expect(0, &[]);
     let token = format!("ghp_{}", "a1B2".repeat(10));
@@ -306,8 +316,34 @@ fn a_text_with_a_secret_is_refused() {
         assert!(!said.contains("alice"), "{said}");
     }
     assert!(!file(&w).exists());
-    let text = format!("made up: {token}");
-    talk(&w, "build PA", &["ask", "--to", "PB", &text]).expect(0, &[]);
+    // The project allows a whole key by its last line.
+    let allowed_key = key.replace("END ", "END MADE UP ");
+    for text in [format!("made up: {token}"), allowed_key] {
+        talk(&w, "build PA", &["ask", "--to", "PB", &text]).expect(0, &[]);
+    }
+}
+
+/// Agents call it in their lane's worktree, whose config the lane may have changed.
+#[test]
+fn what_a_text_may_hold_is_up_to_the_config_of_main() {
+    let w = World::new(&format!("{PLAIN}{RELEASE}"));
+    w.plan(WAVE, "lean", &[("PA", "src/a.rs"), ("PB", "src/b.rs")])
+        .expect(0, &[]);
+    w.run(&["worktree", "add", "PA", WAVE, "main"])
+        .expect(0, &[]);
+    let lane = w.worktree(WAVE, "PA");
+    let config = lane.join("wave-factory.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let changed = text.replace("alice's", "bob's").replace("made up", "notes");
+    assert_ne!(changed, text);
+    write(&config, &changed);
+    let ask = |text: &str| {
+        let mut ask = command(&w, "build PA", &["ask", "--to", "PB", text]);
+        Ran::of(ask.current_dir(&lane).output().unwrap())
+    };
+    ask("Look at alice's notes").expect(1, &["[release] forbid, entry 1"]);
+    assert!(!file(&w).exists());
+    ask("Look at bob's list").expect(0, &[]);
 }
 
 #[test]

@@ -36,7 +36,7 @@ pub fn written(m: &Message, is_open: bool) -> String {
 
 /// Whether it was sent to the lane or by it, or answers a question that was.
 fn concerns(record: &Record, m: &Message, lane: &str) -> bool {
-    let touches = |m: &Message| m.is_for(lane) || m.to == lane || m.sender() == lane;
+    let touches = |m: &Message| m.to == lane || m.is_to_all() || m.sender() == lane;
     let question = m.re.and_then(|n| record.question(n));
     touches(m) || question.is_some_and(touches)
 }
