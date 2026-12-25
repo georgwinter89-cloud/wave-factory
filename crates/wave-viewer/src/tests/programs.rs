@@ -107,6 +107,31 @@ fn a_program_of_its_own_is_found_behind_what_starts_it() {
     }
 }
 
+/// Every way to write a function shows what it runs, and hides its own name.
+#[test]
+fn the_programs_in_a_function_are_seen_however_it_is_written() {
+    for form in [
+        "render (){ BODY; }",
+        "function render (){ BODY; }",
+        "render ()( BODY )",
+        "render ()(BODY)",
+        "render ( ) { BODY; }",
+        "function render ( ) { BODY; }",
+        "render ()\n{\n  BODY\n}",
+        "render()\n{\n  BODY\n}",
+        "function render ()\n{\n  BODY\n}",
+        "function render()\n{\n  BODY\n}",
+        "function render\n{\n  BODY\n}",
+        "function render () {\n  BODY\n}",
+    ] {
+        let run = |body: &str| format!("{}\nrender a; render b", form.replace("BODY", body));
+        let cmd = run("blender -b \"$1\"");
+        assert_eq!(shown(&cmd).as_deref(), Some("blender"), "{cmd}");
+        let cmd = run("cat \"$1\"");
+        assert_eq!(shown(&cmd), None, "{cmd}");
+    }
+}
+
 #[test]
 fn a_word_that_is_no_program_of_its_own_gets_no_card() {
     for cmd in [

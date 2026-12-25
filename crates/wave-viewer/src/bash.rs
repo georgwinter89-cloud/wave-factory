@@ -81,7 +81,7 @@ fn heredoc_tag(line: &str) -> Option<String> {
 pub fn functions(cmd: &str) -> Vec<String> {
     let mut names = Vec::new();
     for (seg, _) in segments(&drop_heredocs(cmd)) {
-        let w = words(&seg);
+        let w = with_brackets_apart(words(&seg));
         for (i, x) in w.iter().enumerate() {
             match defined(x) {
                 Some((name, _)) => names.push(name.to_string()),
@@ -96,6 +96,22 @@ pub fn functions(cmd: &str) -> Vec<String> {
         }
     }
     names
+}
+
+/// A definition with its brackets as one word of their own: `render (){`, `render ()(blender …)` and `render ( ) {` become
+/// what `render () {` is. Only the beginning of a command can be one.
+fn with_brackets_apart(mut w: Vec<String>) -> Vec<String> {
+    for i in 1..=2 {
+        if w.get(i).is_some_and(|x| x == "(") && w.get(i + 1).is_some_and(|x| x == ")") {
+            w.splice(i..=i + 1, ["()".to_string()]);
+        } else if let Some(rest) = w.get(i).and_then(|x| x.strip_prefix("()"))
+            && rest.starts_with(['{', '('])
+        {
+            let rest = rest.to_string();
+            w.splice(i..=i, ["()".to_string(), rest]);
+        }
+    }
+    w
 }
 
 /// The function that a word such as `render()` or `render(){` begins, and what stands right behind the brackets.
@@ -118,7 +134,8 @@ fn peel(seg: &str, bg: bool, out: &mut Vec<Simple>, depth: u8) {
     peel_words(words(seg), bg, out, depth);
 }
 
-fn peel_words(mut w: Vec<String>, bg: bool, out: &mut Vec<Simple>, depth: u8) {
+fn peel_words(w: Vec<String>, bg: bool, out: &mut Vec<Simple>, depth: u8) {
+    let mut w = with_brackets_apart(w);
     let mut writes_to = None;
     if let Some(i) = w.iter().position(|x| x == ">" || x == ">>") {
         writes_to = w.get(i + 1).cloned();
