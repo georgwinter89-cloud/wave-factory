@@ -1,0 +1,176 @@
+//! The numbers on the test bench: from the records of the test runs where there are some, else from what a command printed.
+
+use super::live::Page;
+use super::testlog::record;
+use super::{Agent, Disk, RUN, T0, append, args, call, changed_at, result, told};
+use crate::live::now_ms;
+use crate::model::{Dir, Event};
+use crate::runs;
+use crate::source::Files;
+use serde_json::{Value, json};
+use std::fs;
+
+const HUGE: &str =
+    "running 4294967295 tests\ntest result: ok. 4294967295 passed; 0 failed; 0 ignored\n";
+
+fn bash(t: i64, id: &str, command: &str) -> Value {
+    call(t, id, "Bash", json!({ "command": command }))
+}
+
+/// A builder of whom everything is on record but the run at 40: `cargo nextest` leaves no records.
+fn lines() -> Vec<Value> {
+    vec![
+        told(0, "none", "ITEM PA: Lists"),
+        // Two programs, one of them red, behind a pipe that hides both.
+        bash(10, "c1", "cargo test 2>&1 | tail -1"),
+        result(
+            20,
+            "c1",
+            "test result: ok. 9 passed; 0 failed; 0 ignored",
+            false,
+        ),
+        // A test prints what looks like a result.
+        bash(30, "c2", "cargo test -p store"),
+        result(35, "c2", HUGE, false),
+        bash(40, "c3", "cargo nextest run"),
+        result(
+            45,
+            "c3",
+            "     Summary [   0.005s] 7 tests run: 7 passed, 0 skipped",
+            false,
+        ),
+        // In the background, while something else is built.
+        bash(50, "c4", "setsid nohup cargo test > t.log 2>&1 & echo $!"),
+        result(51, "c4", "4711", false),
+        bash(60, "c5", "cargo build"),
+        result(70, "c5", "Finished", false),
+        // A script that plants faults.
+        call(
+            80,
+            "c6",
+            "Write",
+            json!({ "file_path": "/tmp/faults.sh", "content": "#!/bin/bash\ncargo test -p store\n" }),
+        ),
+        result(81, "c6", "ok", false),
+        bash(82, "c7", "bash /tmp/faults.sh"),
+        result(90, "c7", "all faults were found", false),
+    ]
+}
+
+fn records() -> Vec<Value> {
+    let ok = ("finds", "ok", "");
+    let red = ("keeps", "failed", "left: 1");
+    vec![
+        // Of an agent of this name in an earlier run, of the gate, of a person: nobody here ran them.
+        record(-100, "build PA", &[ok, ok]),
+        record(12, "gate a", &[ok]),
+        record(13, "", &[ok]),
+        record(11, "build PA", &[ok, ok, ok]),
+        record(15, "build PA", &[ok, ok, red]),
+        record(31, "build PA", &[ok]),
+        record(55, "build PA", &[ok, ok]),
+        record(65, "build PA", &[ok, red]),
+        record(85, "build PA", &[red, red, red]),
+    ]
+}
+
+fn disk() -> Disk {
+    let d = Disk::configured();
+    d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
+    d
+}
+
+fn write(d: &Disk, records: &[Value]) {
+    let folder = d.project().results().join("002-search/tests");
+    for r in records {
+        d.write(&folder.join(format!("{}.json", r["start"])), &r.to_string());
+    }
+}
+
+fn builder(lines: Vec<Value>, answer: Option<Value>) -> Agent {
+    Agent {
+        id: "a0000001".into(),
+        label: "build PA".into(),
+        phase: "Build".into(),
+        lines,
+        answer,
+    }
+}
+
+fn replay(d: &Disk) -> Vec<Event> {
+    let ctx = d.ctx();
+    let rd = ctx.runs().remove(0);
+    runs::snapshot(&ctx.rules, &Files { ctx: &ctx, rd: &rd }, 0, T0 + 3_600_000).events
+}
+
+/// What the page adds up on the card, and the answers it comes from: when, passed, failed, and whether it was red.
+type Told = Vec<(i64, Option<u32>, Option<u32>, bool)>;
+
+fn bench(events: &[Event]) -> ((u64, u64), Told) {
+    let on_bench = |e: &&Event| e.target == "m:tests" && e.dir == Dir::Back;
+    let its: Vec<&Event> = events.iter().filter(on_bench).collect();
+    let sum = |of: fn(&Event) -> Option<u32>| its.iter().filter_map(|e| of(e)).map(u64::from).sum();
+    let told = its
+        .iter()
+        .map(|e| ((e.t - T0) / 1000, e.pass, e.fail, e.ok == Some(false)));
+    ((sum(|e| e.pass), sum(|e| e.fail)), told.collect())
+}
+
+#[test]
+fn the_records_say_how_many_tests_ran_and_the_text_only_without_them() {
+    let d = disk();
+    d.run(
+        &d.root(),
+        RUN,
+        &[builder(lines(), Some(json!({ "done": true })))],
+    );
+    d.finished(&d.root(), RUN, 5);
+    write(&d, &records());
+    let (sum, told) = bench(&replay(&d));
+    assert_eq!(
+        told,
+        [
+            (20, Some(5), Some(1), true),
+            (35, Some(1), Some(0), false),
+            (45, Some(7), Some(0), false),
+            (51, None, None, false),
+            (55, Some(2), Some(0), false),
+            (65, Some(1), Some(1), true),
+            (90, None, None, false),
+        ]
+    );
+    assert_eq!(sum, (16, 2));
+
+    // Without any record the lines tell that fit their program; what cannot be true still breaks no sum.
+    fs::remove_dir_all(d.project().results()).unwrap();
+    let (_, told) = bench(&replay(&d));
+    assert_eq!(told[0], (20, None, None, false), "cut off");
+    assert_eq!(told[2].1, Some(7));
+    assert_eq!(told.len(), 5);
+}
+
+/// A live wave comes in pieces, and a record can be there before the line that begins its call.
+#[test]
+fn the_live_board_adds_up_the_same_as_the_replay() {
+    let d = disk();
+    let lines = lines();
+    let dir = d.run(&d.root(), RUN, &[builder(lines[..1].to_vec(), None)]);
+    changed_at(&dir, now_ms());
+    let mut p = Page::new(&d, None);
+    p.look(5);
+    let records = records();
+    write(&d, &records[..4]);
+    p.look(4);
+    let file = dir.join("agent-a0000001.jsonl");
+    for (i, line) in lines[1..].iter().enumerate() {
+        append(&file, &format!("{line}\n"));
+        // The others appear when their time has come, the last one while its call has no answer yet.
+        let until = |r: &&Value| r["start"].as_i64() <= crate::lines::line_time(&line.to_string());
+        let due: Vec<Value> = records.iter().filter(until).cloned().collect();
+        write(&d, &due);
+        p.look(1 + i % 5);
+    }
+    p.look(4);
+    let (sum, told) = bench(&p.state().events);
+    assert_eq!(sum, (16, 2), "{told:?}");
+}

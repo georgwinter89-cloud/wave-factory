@@ -1,6 +1,8 @@
 //! Every test run of a wave: `wave-factory` writes one file for each into `results/<wave>/tests/`. A wave has hundreds
 //! of runs with thousands of tests, so each file is read once and only its sum is kept.
 
+pub mod bench;
+
 use crate::changes::Writer;
 use crate::long;
 use crate::redact::Redactor;
@@ -108,6 +110,12 @@ struct Run {
     names: bool,
     /// Without arguments, so that every test of the program ran.
     whole: bool,
+}
+
+impl Run {
+    fn is_red(&self) -> bool {
+        self.failed.is_some_and(|n| n > 0) || self.exit.is_some_and(|code| code != 0)
+    }
 }
 
 /// One test over all its runs, with its latest outcome.

@@ -720,8 +720,12 @@ or a relative `XDG_STATE_HOME`.
   wave script, one rack per lane with the agents that size has (a small wave has no empty slots for missing ones), the
   integrator, the gate (from `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`,
   each program, web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run`
-  lines. How many tests passed and failed is read from the result lines of cargo's test programs and from the summary of
-  cargo-nextest, so that a red run behind a pipe is red.
+  lines. How many tests passed and failed comes from the test records (3.2) that were written while the call ran; a record that
+  no such call covers, as of a run in the background, counts by itself, and one of the gate, of a person or of an agent's own
+  script does not count. A call without records has what it printed: the summary of cargo-nextest, and a line `test result`
+  whose numbers add up to what its own program announced before it (`running N tests`). A line that does not fit is no result,
+  because a test can print one itself; only when nothing was announced at all, as behind `tail`, a `FAILED` still makes the
+  call red, without numbers.
 - A program is each `[[program]]`, and any other that a wave called at least three times and that is neither an everyday
   command of Linux or the shell, nor a script, nor something of the project itself. It is found behind `nice`, `timeout`,
   `xvfb-run`, `flatpak run` and their like. What a build script or another script starts is not seen. `--programs` lists the
