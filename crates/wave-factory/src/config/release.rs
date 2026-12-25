@@ -44,13 +44,9 @@ impl ReleaseKeys {
         for path in &mut self.more_version_files {
             plain("more_version_files", path)?;
         }
+        can_be_read("version_file", &self.version_file)?;
         for (at, path) in self.more_version_files.iter().enumerate() {
-            let ending = Path::new(path).extension().and_then(|e| e.to_str());
-            if !matches!(ending, Some("toml" | "json")) {
-                return Err(format!(
-                    "[release] more_version_files: {path:?} is neither a .toml nor a .json file: no other form can be read"
-                ));
-            }
+            can_be_read("more_version_files", path)?;
             if self.version_files().take(at + 1).any(|p| p == path) {
                 return Err(format!(
                     "[release] more_version_files: {path:?} is there twice, counting version_file: name each file once"
@@ -59,6 +55,16 @@ impl ReleaseKeys {
         }
         Ok(())
     }
+}
+
+fn can_be_read(key: &str, path: &str) -> Result<(), String> {
+    let ending = Path::new(path).extension().and_then(|e| e.to_str());
+    if matches!(ending, Some("toml" | "json")) {
+        return Ok(());
+    }
+    Err(format!(
+        "[release] {key}: {path:?} is neither a .toml nor a .json file: no other form can be read"
+    ))
 }
 
 fn plain(key: &str, path: &mut String) -> Result<(), String> {

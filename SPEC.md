@@ -115,8 +115,8 @@ note = "renders the models"
 command = "blender"               # as it is called, by the last part of its path; missing = like `name`, in capitals or not
 
 [release]
-version_file = "Cargo.toml"       # [workspace.package] or [package] version
-more_version_files = []           # others with the same version: .toml likewise, or .json with "version" at its top level
+version_file = "Cargo.toml"       # .toml: version of [workspace.package] or [package]; .json: "version" at its top level
+more_version_files = []           # others with the same version, in the same two forms
 notes = "CHANGELOG.md"            # the section "## <version>" becomes the release's text
 artifacts = []                    # globs, made by `build`
 build = ""
@@ -321,14 +321,16 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
   built.
 - The version files are `version_file` and `more_version_files`: TOML manifests, and JSON files whose top-level `version` is a
   text. Only the bytes of the version change in them. `dry` names each one it would set.
-- `publish` then sets the version in all of them (and in a tracked `Cargo.lock` when a manifest is among them), builds, commits, tags `v<version>`, pushes main and the
-  tag together (`--atomic`, to main's remote or `origin`), and runs `gh release create` for the repository it pushed to. When
-  every version file has the version already, there is no commit.
+- `publish` then sets the version in all of them, and in the tracked `Cargo.lock` of each workspace that a raised `Cargo.toml`
+  belongs to (cargo says which), builds, commits, tags `v<version>`, pushes main and the tag together (`--atomic`, to main's
+  remote or `origin`), and runs `gh release create` for the repository it pushed to. When every version file has the version
+  already, there is no commit.
 - Only what was checked goes out: a commit, or a change to the version files, that comes while it runs is refused, and so is
   a commit that does not hold the new version.
 - The push is rehearsed first (`--dry-run`), so that a missing connection or right, or a hook's no, ends it with nothing sent.
 - What fails before the push is through is taken back: the run's own tag, commit and versions, never somebody else's
-  change, which is named and stays. After the push nothing is taken back, and the command that is left to run is shown.
+  change, which is named and stays. A file that cannot be put back keeps none of the others from it, and is named with the
+  command that restores it. After the push nothing is taken back, and the command that is left to run is shown.
 - When the push itself breaks off without the remote's no, and the remote does not show the tag, nobody knows whether the
   version is out or will be: commit and tag stay, and the commands for both cases are shown.
 

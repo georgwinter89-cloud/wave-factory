@@ -1,7 +1,8 @@
 //! `release publish`: the version, the tag, the push, the release on GitHub. Until the push is through, everything
 //! can be and is taken back; after it, nothing is.
 
-use super::checks::{self, LOCK_FILE, Plan};
+use super::checks::{self, Plan};
+use super::lock_files;
 use super::undo::Work;
 use super::version_file;
 use crate::fail::{Fail, OrBroken, Res, refused, stopped};
@@ -56,8 +57,8 @@ fn prepare(p: &Project, plan: &Plan, said: &str, lock: &Lock, work: &mut Work) -
     for file in plan.to_set() {
         work.write(p, file.shown(), || file.set(&plan.version))?;
     }
-    if plan.sets_lock_file {
-        work.write(p, LOCK_FILE, || update_lock_file(p))?;
+    for name in &plan.lock_files {
+        work.write(p, name, || lock_files::update(&p.root, name))?;
     }
     signals::go_on()?;
     let artifacts = super::build(p, plan, lock)?;
@@ -184,23 +185,6 @@ fn commit_changes(p: &Project, plan: &Plan, said: &str, work: &mut Work) -> Res<
     }
     work.unchanged(p)?;
     Ok(made)
-}
-
-/// Only the project's own packages change in it; the dependencies stay as the gate has tested them.
-fn update_lock_file(p: &Project) -> Res<()> {
-    let out = Command::new("cargo")
-        .args(["update", "--workspace", "--offline"])
-        .current_dir(&p.root)
-        .stdin(Stdio::null())
-        .output()
-        .or_broken(|| "cannot run cargo".into())?;
-    if out.status.success() {
-        return Ok(());
-    }
-    Err(refused(format!(
-        "cargo cannot bring {LOCK_FILE} to the new version (a package of the project may ask for the old one): {}",
-        String::from_utf8_lossy(&out.stderr).trim()
-    )))
 }
 
 /// How a push ended.

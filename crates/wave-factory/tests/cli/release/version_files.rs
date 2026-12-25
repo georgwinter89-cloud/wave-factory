@@ -1,8 +1,10 @@
 //! A version that stands in several files: all of them are raised by one commit, or none is.
 
-use super::{Site, gated, refused};
+use super::{Site, gated};
 use crate::harness::Ran;
+use crate::release_refusals::refused;
 use crate::release_safety::PUBLISH;
+use std::os::unix::fs::PermissionsExt;
 
 const PLUGIN: &str = "plugin/.claude-plugin/plugin.json";
 const TOOL: &str = "tool/Cargo.toml";
@@ -27,6 +29,7 @@ fn site(more: &str, in_plugin: &str, in_tool: &str) -> Site {
     ));
     s.w.write(PLUGIN, &plugin(in_plugin));
     s.w.write(TOOL, &tool(in_tool));
+    s.w.write("tool/src/lib.rs", "");
     s.w.commit("A plugin and a tool");
     gated(&s.w);
     s
@@ -121,9 +124,7 @@ fn what_fails_after_the_versions_were_set_takes_all_of_them_back() {
     let mark = ["update-index", "--skip-worktree", PLUGIN];
     marked.w.git(&marked.w.root, &mark);
     let no_lock_file = site("", "0.1.0", "0.1.0");
-    no_lock_file
-        .w
-        .fake("cargo", "echo 'error: no such package' >&2; exit 101");
+    no_lock_file.w.cargo_that_cannot_update("no such package");
     for (s, why) in [
         (red, "the release build is red"),
         (refused, "not today"),
@@ -141,6 +142,106 @@ fn what_fails_after_the_versions_were_set_takes_all_of_them_back() {
         assert_eq!(s.state(), before, "{why}");
         assert_eq!(text(&s, PLUGIN), plugin("0.1.0"), "{why}");
         assert_eq!(text(&s, TOOL), tool("0.1.0"), "{why}");
+    }
+}
+
+/// What stops one file from being put back stops none of the others.
+#[test]
+fn a_file_the_build_removes_or_blocks_does_not_keep_the_others_from_going_back() {
+    let back = "nothing was published, and the checkout is as it was";
+    let build = |line: &str| site(&format!("build = \"{line}\"\n"), "0.1.0", "0.1.0");
+    for (line, why) in [
+        ("rm Cargo.toml; false", "the release build is red"),
+        ("rm -r plugin; false", "the release build is red"),
+        (
+            &format!("rm {PLUGIN}"),
+            &format!("{PLUGIN} was removed while the release was made")[..],
+        ),
+    ] {
+        let s = build(line);
+        let before = s.state();
+        s.w.run(&PUBLISH).expect(1, &[back, why]);
+        assert_eq!(s.state(), before, "{line}");
+    }
+    let s = build("rm Cargo.toml; mkdir Cargo.toml; false");
+    let ran = s.w.run(&PUBLISH).expect(
+        2,
+        &[
+            "the release build is red",
+            "cannot read Cargo.toml",
+            "git restore -- Cargo.toml",
+        ],
+    );
+    assert!(!ran.err.contains(PLUGIN), "{}", ran.err);
+    s.w.git(&s.w.root, &["restore", "--", "Cargo.toml"]);
+    assert_eq!(s.w.git(&s.w.root, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_file_that_nobody_may_write_was_not_changed_and_is_no_trouble_to_put_back() {
+    let s = site("", "0.1.0", "0.1.0");
+    let path = s.w.root.join(PLUGIN);
+    std::fs::set_permissions(&path, PermissionsExt::from_mode(0o444)).unwrap();
+    let before = s.state();
+    s.w.run(&PUBLISH).expect(
+        2,
+        &[
+            "nothing was published, and the checkout is as it was",
+            "cannot write",
+            PLUGIN,
+        ],
+    );
+    assert_eq!(s.state(), before);
+}
+
+/// A tool beside the project's workspace has a lock file of its own; a member has the one of its workspace.
+#[test]
+fn the_lock_file_of_each_workspace_follows() {
+    let s =
+        Site::new("[release]\nmore_version_files = [\"core/Cargo.toml\", \"tool/Cargo.toml\"]\n");
+    let package = |name: &str| {
+        format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n")
+    };
+    let locked = |name: &str| format!("\n[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n");
+    let workspace = "\n[workspace]\nmembers = [\"core\"]\nexclude = [\"tool\"]\n";
+    s.w.write("Cargo.toml", &(package("parser") + workspace));
+    let both = format!("version = 4\n{}{}", locked("core"), locked("parser"));
+    s.w.write("Cargo.lock", &both);
+    s.w.write("core/Cargo.toml", &package("core"));
+    s.w.write("core/src/lib.rs", "");
+    s.w.write("tool/Cargo.toml", &(package("tool") + "\n[workspace]\n"));
+    s.w.write(
+        "tool/Cargo.lock",
+        &format!("version = 4\n{}", locked("tool")),
+    );
+    s.w.write("tool/src/lib.rs", "");
+    s.w.commit("A member and a tool");
+    gated(&s.w);
+    let ran = s.w.run(&["release", "dry", "0.2.0"]).expect(0, &[]);
+    assert_eq!(
+        steps(&ran)[3..],
+        [
+            "set the version in Cargo.lock",
+            "set the version in tool/Cargo.lock",
+            "commit that",
+        ]
+    );
+    let before = s.state();
+    s.w.hook("pre-push", "exit 1");
+    s.w.run(&PUBLISH)
+        .expect(1, &["the push failed", "the checkout is as it was"]);
+    assert_eq!(s.state(), before);
+    std::fs::remove_file(s.w.root.join(".git/hooks/pre-push")).unwrap();
+    s.w.run(&PUBLISH).expect(0, &["released v0.2.0"]);
+    for manifest in ["Cargo.toml", "tool/Cargo.toml"] {
+        let mut cargo = std::process::Command::new(std::env::var("CARGO").unwrap());
+        cargo.args(["metadata", "--locked", "--offline", "--format-version=1"]);
+        cargo
+            .args(["--manifest-path", manifest])
+            .current_dir(&s.w.root);
+        let out = cargo.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{manifest}: {said}");
     }
 }
 

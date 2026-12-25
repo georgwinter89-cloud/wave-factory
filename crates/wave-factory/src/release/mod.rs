@@ -3,6 +3,7 @@
 mod checks;
 mod glob;
 mod history;
+mod lock_files;
 mod publish;
 mod remote;
 mod scan;
@@ -52,8 +53,8 @@ pub fn dry(p: &Project, version: &str) -> Res<u8> {
             format!("  set the version in {}", file.shown())
         });
     }
-    if plan.sets_lock_file {
-        out::plain(format!("  set the version in {}", checks::LOCK_FILE));
+    for name in &plan.lock_files {
+        out::plain(format!("  set the version in {name}"));
     }
     out::plain(if plan.to_set().next().is_some() {
         "  commit that"

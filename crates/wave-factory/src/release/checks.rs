@@ -1,5 +1,6 @@
 //! What must hold before a version can go out. Both `dry` and `publish` ask all of it.
 
+use super::lock_files;
 use super::remote::Remote;
 use super::scan;
 use super::version::Version;
@@ -14,16 +15,13 @@ use crate::project::Project;
 use crate::steps::record;
 use std::path::{Path, PathBuf};
 
-/// It holds the versions of the project's own packages, too.
-pub const LOCK_FILE: &str = "Cargo.lock";
-
 /// A version that may go out.
 pub struct Plan {
     pub version: Version,
     /// All that hold the version of the project, also those that have the new one already.
     pub version_files: Vec<VersionFile>,
-    /// Whether Cargo.lock has to follow them.
-    pub sets_lock_file: bool,
+    /// The lock files of cargo that have to follow them.
+    pub lock_files: Vec<String>,
     /// The text of the release.
     pub notes: String,
     pub main: String,
@@ -85,7 +83,7 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
             )));
         }
         // git would neither show nor publish a change to it.
-        if !git::asks(&p.root, &["ls-files", "--error-unmatch", "--", path])? {
+        if !git::tracks(&p.root, path)? {
             return Err(refused(format!(
                 "git does not track {path}, so it would not be part of the release: commit it first"
             )));
@@ -96,10 +94,7 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
         .map(|name| VersionFile::read(&p.root, name))
         .collect::<Res<Vec<_>>>()?;
     version_file::agree(&version_files, &version)?;
-    let sets_lock_file = version_files
-        .iter()
-        .any(|f| f.is_manifest() && !f.is(&version))
-        && !git::read(&p.root, &["ls-files", "--", LOCK_FILE])?.is_empty();
+    let lock_files = lock_files::of(&p.root, &version_files, &version)?;
     let remote = Remote::of(p)?;
     if doctor::starts("gh", &["--version"]).is_none() {
         return Err(refused(
@@ -115,7 +110,7 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
     Ok(Plan {
         version,
         version_files,
-        sets_lock_file,
+        lock_files,
         notes,
         main: p.config.project.main.clone(),
         head,

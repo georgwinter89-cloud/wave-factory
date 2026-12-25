@@ -131,8 +131,12 @@ fn values_that_cannot_work_are_refused() {
             "[release] more_version_files: the path \"../b.json\" leaves",
         ),
         (
+            "[release]\nversion_file = \"VERSION\"\n",
+            "[release] version_file: \"VERSION\" is neither a .toml nor a .json file",
+        ),
+        (
             "[release]\nmore_version_files = [\"VERSION\"]\n",
-            "\"VERSION\" is neither a .toml nor a .json file",
+            "[release] more_version_files: \"VERSION\" is neither a .toml nor a .json file",
         ),
         (
             "[release]\nmore_version_files = [\"a/b.json\", \"./a//b.json\"]\n",

@@ -1,12 +1,11 @@
 mod keys;
-mod version_files;
 
 use crate::harness::Ran;
 use crate::release::{CHANGES, RELEASE, Site, gated};
 
 /// Refused by `dry` and by `publish` alike, with nothing changed here or at the remote.
 #[track_caller]
-fn refused(s: &Site, version: &str, words: &[&str]) -> Ran {
+pub fn refused(s: &Site, version: &str, words: &[&str]) -> Ran {
     let before = s.state();
     s.w.run(&["release", "publish", version, "--owner-said", "Yes"])
         .expect(1, words);

@@ -197,7 +197,7 @@ fn only_the_project_s_own_packages_move_in_the_lock_file() {
     s.w.run(&PUBLISH).expect(0, &[]);
     assert_eq!(
         std::fs::read_to_string(log).unwrap(),
-        "update --workspace --offline\n"
+        "locate-project --workspace --message-format plain\nupdate --workspace --offline\n"
     );
 }
 

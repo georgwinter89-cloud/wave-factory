@@ -58,9 +58,9 @@ impl VersionFile {
         self.value.is(version)
     }
 
-    /// Whether cargo reads it: then a new version there asks for one in Cargo.lock.
+    /// Whether cargo reads it: then a new version there asks for one in a Cargo.lock.
     pub fn is_manifest(&self) -> bool {
-        !is_json(&self.name)
+        self.path.file_name().is_some_and(|n| n == "Cargo.toml")
     }
 
     /// Writes the version in its place and leaves every other byte alone. Refuses when somebody has changed the file
