@@ -66,15 +66,15 @@ test('a gate record lights its station until it is over', () => {
   assert.equal(b.apply(event({ ...gate, say: say('act.gate_began', { part: 'A' }) }), true).length, 0, 'no ball from nowhere')
   b.apply(event({ ...gate, t: 2000, dir: 'back', ok: true, say: say('act.gate_step', { name: 'tests', seconds: 1, n: 0 }) }))
   assert.equal(b.stations.get('g:A').busy, true)
-  assert.equal(b.locks().find((l) => l.id === 'gate').state, 'held')
   b.apply(event({ ...gate, t: 3000, dir: 'back', ok: false, over: true, say: say('act.gate_red', { part: 'A' }) }))
   assert.deepEqual([b.stations.get('g:A').busy, b.stations.get('g:A').ok], [false, false])
-  assert.equal(b.locks().find((l) => l.id === 'gate').state, 'free')
 })
 
 test('a held device shows its lock, and the kernel has the last word', () => {
   const b = board()
-  b.apply(event({ kind: 'device', target: 'm:dev-device0', say: say('act.device', { name: 'device0' }) }))
+  const use = { kind: 'device', target: 'm:dev-device0', say: say('act.device', { name: 'device0' }) }
+  b.lockRuns = WV.lockRuns([event(use), event({ ...use, t: 2000, dir: 'back', ok: true })])
+  b.t = 1500
   const lock = b.locks().find((l) => l.id === 'dev-device0')
   assert.equal(lock.state, 'held')
   assert.match(lock.who, /PA$/)

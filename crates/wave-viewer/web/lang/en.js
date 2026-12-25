@@ -67,7 +67,8 @@ WV.words.en = {
 
   'lock.gate': 'Gate', 'lock.free': 'free', 'lock.held': 'held', 'lock.unknown': 'unknown', 'lock.held_by': 'held: {who}', 'lock.more': 'and {n} more',
   'lock.by': 'held by', 'lock.none': 'No locks are known yet.',
-  'lock.replay': 'Nobody wrote down which locks were held in that wave. The ones of now are shown with the live board.',
+  'lock.was': 'held from {from} to {to}', 'lock.was_open': 'held from {from}, last seen at {to}, its end is not known',
+  'lock.replay': 'Worked out from the runs of this wave. A lock that none of them shows is not known, and neither is what others held.',
 
   'station.g.A': 'Gate part A', 'station.g.A.sub': 'fast tests',
   'station.g.B': 'Gate part B', 'station.g.B.sub': 'slow tests, the desk alone',

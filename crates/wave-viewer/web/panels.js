@@ -173,20 +173,26 @@ const PANELS = {
     ];
   },
 
+  // As they are now, or in a replay as far as the runs of the wave show them.
   locks(board, p) {
-    // As they are now, or nothing where nobody knows them.
-    const locks = board.heldLocks;
+    const told = !!board.heldLocks, all = board.locks();
     const row = (l) => {
       // A lock file may name nobody: then only that it is held is known.
-      const held = l.state === 'held', who = held && l.who ? WV.who(board, null, l.who) : null;
+      const held = l.state === 'held', who = held && l.who ? WV.who(board, l.by, l.by ? null : l.who) : null;
       const state = who ? [WV.t('lock.by') + ' ', WV.person(who)] : [WV.t('lock.' + l.state)];
+      const since = held && l.since ? WV.t('computer.since', { t: WV.clock(l.since) }) : '';
+      const past = told ? [] : l.runs.filter((r) => !held || r.from !== l.since).reverse();
       return WV.el('div', { class: 'place' },
         WV.el('i', { style: 'background:' + WV.PADLOCK[l.state] }),
         WV.el('div', {}, WV.el('b', {}, WV.lockName(l)), ' · ', ...state,
-          held && l.since ? WV.el('span', { class: 's' }, WV.t('computer.since', { t: WV.clock(l.since) })) : null));
+          since ? WV.el('span', { class: 's' }, since) : null,
+          ...past.slice(0, 8).map((r) => WV.el('span', { class: 's' }, pastRun(board, r))),
+          past.length > 8 ? WV.el('span', { class: 's' }, WV.t('lock.more', { n: past.length - 8 })) : null));
     };
-    const all = locks || [];
-    return [...head(WV.label(p), WV.sub(p)), ...(all.length ? all.map(row) : [WV.dim(WV.t(locks ? 'lock.none' : 'lock.replay'))])];
+    return [
+      ...head(WV.label(p), WV.sub(p)), ...(all.length ? all.map(row) : [WV.dim(WV.t('lock.none'))]),
+      told ? null : WV.dim(WV.t('lock.replay')),
+    ];
   },
 
   bank(board, p) {
@@ -218,6 +224,12 @@ const PANELS = {
       : WV.t(WV.UNSEEN.has(p.id) ? 'panel.unseen' : 'panel.unused');
     return [...head(WV.label(p), WV.sub(p)), WV.el('div', {}, line)];
   },
+};
+
+// `from 10:02 to 10:14 · Builder PA`
+const pastRun = (board, r) => {
+  const when = WV.t(r.ends ? 'lock.was' : 'lock.was_open', { from: WV.clock(r.from), to: WV.clock(r.to) });
+  return when + (r.who ? ' · ' + WV.shortWho(board, r.who) : '');
 };
 
 const usedLine = (s) => WV.t('panel.used', { n: Math.max(1, s.count), t: WV.clock(s.t), what: WV.say(s.say) });

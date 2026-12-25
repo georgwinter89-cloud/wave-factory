@@ -68,7 +68,8 @@ WV.words.de = {
 
   'lock.gate': 'Tor', 'lock.free': 'frei', 'lock.held': 'belegt', 'lock.unknown': 'unbekannt', 'lock.held_by': 'belegt: {who}',
   'lock.more': 'und {n} weitere', 'lock.by': 'belegt von', 'lock.none': 'Noch sind keine Schlösser bekannt.',
-  'lock.replay': 'Welche Schlösser in dieser Welle belegt waren, hat niemand aufgeschrieben. Die von jetzt zeigt die Live-Ansicht.',
+  'lock.was': 'belegt von {from} bis {to}', 'lock.was_open': 'belegt ab {from}, zuletzt gesehen um {to}, das Ende ist nicht bekannt',
+  'lock.replay': 'Aus den Läufen dieser Welle berechnet. Ein Schloss, das keiner davon zeigt, ist nicht bekannt, und was andere belegt hatten, auch nicht.',
 
   'station.g.A': 'Tor Teil A', 'station.g.A.sub': 'schnelle Tests',
   'station.g.B': 'Tor Teil B', 'station.g.B.sub': 'langsame Tests, nur der Leitstand',

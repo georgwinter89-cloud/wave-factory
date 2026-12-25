@@ -115,22 +115,23 @@ test('a server from before tells no time, and the panel shows who holds a lock a
   assert.match(focus(p, 'locks'), /Gate · held by Desk$/)
 })
 
-test('in a replay nobody knows the locks of that time, and those of today are not shown', async () => {
+test('in a replay a lock that no run shows is not known, and those of today are not shown', async () => {
   const p = await serve({ live: true })
   p.streams[0].say('locks', [lock('gate', 'held', { who: 'desk' })])
   p.$('mode-replay').onclick()
   await settle()
   await settle()
   const said = focus(p, 'locks')
-  assert.match(said, /Nobody wrote down which locks were held/)
+  assert.match(said, /Gate · unknown.*device0 · unknown.*Worked out from the runs of this wave/)
   assert.doesNotMatch(said, /held by/)
 })
 
 test('the invented wave of the demo has locks of its own, when its server tells them', async () => {
   const p = await serve({ demo: true, hash: '' })
-  assert.match(focus(p, 'locks'), /Nobody wrote down/)
+  assert.match(focus(p, 'locks'), /Worked out from the runs/)
   p.streams[0].say('snapshot', { machine: null, locks: [lock('dev-device0', 'held', { who: 'build', since: 2000 })] })
   assert.match(focus(p, 'locks'), /device0 · held by Builder PAsince/)
+  assert.doesNotMatch(focus(p, 'locks'), /Worked out/)
   p.get('seek(A.replay.data.from)')
   p.get('A.replay.t = 9e9; seek(1000)')
   assert.match(focus(p, 'locks'), /device0 · held by/, 'also after the wave began again')

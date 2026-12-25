@@ -32,7 +32,7 @@ async function loadReplay(id, at) {
   if (mine !== A.loading || A.mode !== 'replay') return;
   if (!data) return WV.panelText('panel.not_loaded');
   if (info) takeProject(info);
-  A.replay = { data, next: 0, t: data.from, playing: false, speed: +$('rp-speed').value, ended: 0, at };
+  A.replay = { data, lockRuns: WV.lockRuns(data.events), next: 0, t: data.from, playing: false, speed: +$('rp-speed').value, ended: 0, at };
   setNotes(data.skipped, data.notes);
   rebuildReplay();
   if (at != null) seek(data.run.start + at * 1000);
@@ -57,6 +57,7 @@ function rebuildReplay() {
   const d = A.replay.data, old = A.board;
   A.board = new WV.Board(d.agents, d.run, projectNow(), !!machineNow());
   A.board.heldLocks = locksNow();
+  A.board.lockRuns = A.replay.lockRuns;
   A.board.t = d.from;
   A.replay.next = 0;
   A.balls.clear();

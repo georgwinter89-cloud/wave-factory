@@ -56,7 +56,7 @@ function connectDemo() {
   on('machine', setMachine);
 }
 
-// The locks as they are now; nothing where nobody knows them, as in a replay.
+// The locks as they are now; nothing in a replay, where the runs of that time tell of them.
 const locksNow = () => (A.mode === 'live' || (A.info.demo && A.live.locks.length) ? A.live.locks : null);
 
 function setLocks(locks) {

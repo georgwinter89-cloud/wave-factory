@@ -21,7 +21,9 @@ WV.Board = class {
     this.used = new Map();
     this.flashes = [];
     this.ticker = [];
+    // The locks as somebody tells them, else the runs that show them: see `locks`.
     this.heldLocks = null;
+    this.lockRuns = [];
     this.t = 0;
     this.phases = WV.phaseTimes(agents);
     this.activePhases = new Set();
@@ -248,15 +250,14 @@ WV.Board = class {
     return { uses: sum('uses'), bad: sum('bad'), flash: latest('flash'), badFlash: latest('badFlash') };
   }
 
-  // Live, the kernel says which locks are held, or that it cannot; in a replay the runs that take them do.
+  // Live, the kernel says which locks are held, or that it cannot; in a replay the runs that take them do. Whoever shows a
+  // lock asks here, so that all say the same.
   locks() {
     if (this.heldLocks) return this.heldLocks.slice();
-    const gate = ['g:A', 'g:B'].some((id) => this.stations.has(id) && this.stations.get(id).busy);
-    const devices = this.L.machines.filter((k) => k.startsWith('dev-')).map((id) => {
-      const [b] = this.busy(id);
-      return { id, state: b ? 'held' : 'free', who: b ? WV.shortWho(this, b.who) : '' };
+    return ['gate', ...this.L.machines.filter((k) => k.startsWith('dev-'))].map((id) => {
+      const lock = WV.lockAt(this.lockRuns, id, this.t);
+      return { ...lock, who: lock.by ? WV.shortWho(this, lock.by) : '' };
     });
-    return [{ id: 'gate', state: gate ? 'held' : 'free', who: '' }, ...devices];
   }
 
   // An agent's state at board time (replay) or from the server (live).
