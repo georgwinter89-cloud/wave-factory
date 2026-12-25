@@ -1,9 +1,14 @@
 //! Entries that change their place: a point goes into another group, a build rule from the proposals to those that hold and
 //! back.
 
-use super::change::{closed, edited, nothing_on, point_on, proven, unfit};
-use super::lines::{Kind, Line, Section, Span, ending, outline, scan};
-use super::rules::{numbered, ruled};
+use super::body::{Word, body};
+use super::change::{closed, comments_kept, edited, nothing_on, point_on, proven, unfit, valued};
+use super::lines::{Line, Section, Span, ending, outline, scan};
+use super::placing::{below, is_blank, rule_taken_out, with_rule};
+use super::read::words;
+use super::rules::{countable, groups, is_first_of_group, numbered, out_of_order, ruled};
+use super::was::{Was, highest};
+use super::words::{spaced, wrapped};
 use super::{Group, GroupKind, Open, OpenPoint, Place, Refusal, Rule, open, rules};
 use std::ops::Range;
 
@@ -29,32 +34,6 @@ fn taken_out(lines: &[Line], span: Span) -> Range<usize> {
         return lines[span.first - 1].content_end()..last.end();
     }
     start..last.end()
-}
-
-fn is_blank(line: &Line) -> bool {
-    line.kind == Kind::Blank
-}
-
-/// Puts an entry below the line `after`. An entry that was taken out left two empty lines there, or one at the end of the
-/// file, when entries have one between them (`has_gap`): it goes between the two, so that the way back gives the same file.
-fn below(lines: &[Line], after: usize, piece: &str, has_gap: bool) -> (Range<usize>, String) {
-    let blank = lines[after + 1..].iter().take_while(|l| is_blank(l));
-    let blank = blank.count();
-    let is_at_end = after + 1 + blank == lines.len();
-    let has_room = blank >= 2 || (blank == 1 && is_at_end);
-    let after = if has_gap && has_room {
-        after + 1
-    } else {
-        after
-    };
-    let line = &lines[after];
-    let ending = ending(&lines[..=after]);
-    let new = if line.ending.is_empty() {
-        format!("{ending}{piece}")
-    } else {
-        format!("{piece}{ending}")
-    };
-    (line.end()..line.end(), new)
 }
 
 /// Whether an empty line stands before the second of the last two entries that follow each other; None when there are no two.
@@ -227,25 +206,36 @@ fn marked_anew(lines: &[Line], span: Span, old: &str, new: &str) -> Result<Strin
     Ok(piece)
 }
 
-/// Puts a rule behind the last one, or behind everything when there is none yet.
-fn put_last(text: &str, piece: &str) -> String {
-    let lines = scan(text);
-    let all: Vec<Span> = numbered(&lines).into_iter().map(|(span, _)| span).collect();
-    if let Some(last) = all.last() {
-        let has_gap = gap_between(&lines, all.iter()).unwrap_or(true);
-        return edited(text, vec![below(&lines, last.last, piece, has_gap)]);
-    }
-    match lines.iter().rposition(|line| !is_blank(line)) {
-        None => format!("{text}{piece}{}", ending(&lines)),
-        Some(last) if last + 1 == lines.len() => {
-            let piece = format!("{}{piece}", ending(&lines));
-            edited(text, vec![below(&lines, last, &piece, true)])
-        }
-        Some(last) => edited(text, vec![below(&lines, last, piece, true)]),
+/// Refuses rules whose numbers do not go up: nobody can tell the place of one among them.
+fn in_order(lines: &[Line]) -> Result<(), Refusal> {
+    match out_of_order(lines, &numbered(lines)).first() {
+        None => Ok(()),
+        Some(wrong) => Err(unfit(format!(
+            "line {} of BUILD-RULES.md: {}: put that right first",
+            wrong.line, wrong.what
+        ))),
     }
 }
 
-/// Takes the proposed rule on this line of OPEN.md up: it becomes the last one of BUILD-RULES.md, with the next number.
+/// Refuses a rule whose group is not there; `line` is the one of OPEN.md that names it. It may be more than a name: words that
+/// somebody wrote behind it would go with the line.
+fn has_group(lines: &[Line], was: &Was, line: usize) -> Result<(), Refusal> {
+    let Some(name) = &was.first_of else {
+        return Ok(());
+    };
+    if groups(lines)
+        .iter()
+        .any(|(_, group)| spaced(group) == *name)
+    {
+        return Ok(());
+    }
+    Err(unfit(format!(
+        "line {line} of OPEN.md: BUILD-RULES.md has no line `**{name}**`: put the group's name right, or take it out"
+    )))
+}
+
+/// Takes the proposed rule on this line of OPEN.md up into BUILD-RULES.md. One that held before gets its number and its place
+/// again. A new one, or one whose number somebody has given away, becomes the last, with a number that no rule ever had.
 pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchanged, Refusal> {
     closed(open_text)?;
     closed(rules_text)?;
@@ -258,32 +248,65 @@ pub fn take_up(open_text: &str, line: usize, rules_text: &str) -> Result<Exchang
     remove_point(&mut wanted, line);
     let lines = scan(open_text);
     let span = Span::from(&lines, line - 1);
-
     let old = scan(rules_text);
-    let last = numbered(&old)
-        .last()
-        .and_then(|(s, _)| ruled(&old[s.first]));
-    let number = last.map_or(1, |(n, _)| n + 1);
-    let piece = marked_anew(&lines, span, "- ", &format!("{number}. "))?;
-    let new = put_last(rules_text, &piece);
+    let numbers = || numbered(&old).into_iter().map(|rule| rule.number);
+
+    let its = body(&lines, span, "", words(kind));
+    let was = its.field(Word::Was).and_then(|f| Was::read(&f.text));
+    let was = was.filter(|was| numbers().all(|number| number != was.number));
+    if was.is_some() {
+        in_order(&old)?;
+    }
+    let back = was.map(|was| was.coming_back(&lines, &numbered(&old)));
+    if let Some(back) = &back {
+        let own = lines[its.fields[0].first].n;
+        has_group(&old, &back.was, back.named_in.unwrap_or(own))?;
+    }
+    let number = match &back {
+        Some(back) => back.was.number,
+        None => {
+            let last = numbers().chain(highest(&lines)).max().unwrap_or(0);
+            let next = countable(&(last + 1).to_string());
+            next.ok_or_else(|| unfit(format!("there is no number behind {last}")))?
+        }
+    };
+    let without = valued(&lines, span, &its, Word::Was, None)?;
+    let without = edited(open_text, without.into_iter().collect());
+    let bare = scan(&without);
+    let bare_span = Span::from(&bare, line - 1);
+    // A comment beside the line `Was:` no longer belongs to the entry once that line is gone.
+    comments_kept(
+        &lines[span.first..=span.last],
+        &bare[bare_span.first..=bare_span.last],
+    )?;
+    let piece = marked_anew(&bare, bare_span, "- ", &format!("{number}. "))?;
+
+    let (range, piece, group) = with_rule(rules_text, &piece, back.as_ref());
     let mut wanted_rules = rules(rules_text);
-    let its_group = rules(&new).rules.pop().and_then(|rule| rule.group);
-    wanted_rules.rules.push(Rule {
+    let above = wanted_rules.rules.iter().rposition(|r| r.number < number);
+    let new_rule = Rule {
         place: Place::default(),
         number,
-        group: its_group,
+        group,
         core,
         text,
-    });
+    };
+    wanted_rules
+        .rules
+        .insert(above.map_or(0, |i| i + 1), new_rule);
     let rest = edited(open_text, vec![(taken_out(&lines, span), String::new())]);
     Ok(Exchanged {
         open: proven(rest, open, wanted)?,
-        rules: proven(new, rules, wanted_rules)?,
+        rules: proven(
+            edited(rules_text, vec![(range, piece)]),
+            rules,
+            wanted_rules,
+        )?,
     })
 }
 
-/// Makes the rule on this line of BUILD-RULES.md a proposal again, the last one in OPEN.md. The rules behind it get new
-/// numbers.
+/// Makes the rule on this line of BUILD-RULES.md a proposal again, the last one in OPEN.md. It remembers its number there, and
+/// the others keep theirs.
 pub fn put_back(rules_text: &str, line: usize, open_text: &str) -> Result<Exchanged, Refusal> {
     closed(rules_text)?;
     closed(open_text)?;
@@ -291,23 +314,27 @@ pub fn put_back(rules_text: &str, line: usize, open_text: &str) -> Result<Exchan
     let at = wanted.rules.iter().position(|r| r.place.line == line);
     let at = at.ok_or_else(|| nothing_on(line, &wanted.wrong))?;
     let rule = wanted.rules.remove(at);
-    for behind in &mut wanted.rules[at..] {
-        behind.number -= 1;
-    }
     let lines = scan(rules_text);
-    let all: Vec<Span> = numbered(&lines).into_iter().map(|(span, _)| span).collect();
-    let number_of = |span: &Span| ruled(&lines[span.first]).map(|(n, _)| n);
-    if !all.iter().map(number_of).eq((1..=all.len()).map(Some)) {
-        return Err(unfit(
-            "the numbers in BUILD-RULES.md do not go up one by one: put that right first",
-        ));
-    }
-    let span = all[rule.number - 1];
-    let piece = marked_anew(&lines, span, &format!("{}. ", rule.number), "- ")?;
-    let mut edits = vec![(taken_out(&lines, span), String::new())];
-    for (i, behind) in all.iter().enumerate().skip(rule.number) {
-        edits.push(renumbered(&lines, *behind, i + 1, i));
-    }
+    in_order(&lines)?;
+    let all = numbered(&lines);
+    let its = |i: &usize| lines[all[*i].span.first].n == line;
+    let i = (0..all.len()).find(its).expect("the reader has found it");
+    let span = all[i].span;
+    let first_of = all[i].group.filter(|_| is_first_of_group(&all, i));
+    let was = Was {
+        number: rule.number,
+        first_of: first_of.map(|(_, name)| spaced(name)),
+    };
+    let (mark, _) = ruled(&lines[span.first]).expect("as above");
+    let mut piece = marked_anew(&lines, span, mark, "- ")?;
+    let its_lines = scan(open_text);
+    let ending = match its_lines.iter().any(|line| !line.ending.is_empty()) {
+        true => ending(&its_lines),
+        false => ending(&lines[..=span.last]),
+    };
+    let start = format!("{}:", Word::Was.text());
+    piece += ending;
+    piece += &wrapped(&start, &was.text(), "  ", ending);
     let new_open = put_into(open_text, GroupKind::Rules, &piece);
     let mut wanted_open = open(open_text);
     group_of(&mut wanted_open, GroupKind::Rules)
@@ -321,21 +348,11 @@ pub fn put_back(rules_text: &str, line: usize, open_text: &str) -> Result<Exchan
             how: None,
             says: None,
             core: Some(rule.core),
+            was: Some(rule.number),
         });
+    let edits = vec![(rule_taken_out(&lines, &all, i), String::new())];
     Ok(Exchanged {
         open: proven(new_open, open, wanted_open)?,
         rules: proven(edited(rules_text, edits), rules, wanted)?,
     })
-}
-
-/// Another number for a rule that stays where it is. Its further lines stay in line with the first one; when one of them has
-/// not the space to give, only the number changes, because nothing has to be refused here.
-fn renumbered(lines: &[Line], span: Span, old: usize, new: usize) -> (Range<usize>, String) {
-    match marked_anew(lines, span, &format!("{old}. "), &format!("{new}. ")) {
-        Ok(piece) => (span.bytes(lines), piece),
-        Err(_) => {
-            let start = lines[span.first].start;
-            (start..start + old.to_string().len(), new.to_string())
-        }
-    }
 }

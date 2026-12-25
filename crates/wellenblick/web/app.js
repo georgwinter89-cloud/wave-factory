@@ -180,11 +180,15 @@ function listen() {
   window.addEventListener('hashchange', () => loadRuns().then(openAddress));
 }
 
+function showProject() {
+  document.title = 'Wellenblick – ' + A.info.project;
+  $('project').textContent = A.info.project;
+}
+
 async function start() {
   A.info = await getJson('/api/info');
   if (!A.info) return;
-  document.title = 'Wellenblick – ' + A.info.project;
-  $('project').textContent = A.info.project;
+  showProject();
   $('demo-mark').classList.toggle('hidden', !A.info.demo);
   $('mode-live').classList.toggle('hidden', A.info.demo);
   $('mode-replay').classList.toggle('hidden', A.info.demo);

@@ -3,6 +3,7 @@
 
 use super::memory;
 use super::owner::Owner;
+use super::projects::roots;
 use super::queue;
 use super::settings::Settings;
 use super::slice::{Share, Slice};
@@ -62,6 +63,13 @@ impl Work {
     }
 }
 
+/// The projects that memory can belong to. When their list cannot be read, the numbers are still worth showing without the
+/// folders; what is wrong with the list says [`super::projects()`] to whoever asks for it.
+fn owners() -> Vec<Owner> {
+    let roots = roots(&Settings::in_force().settings).unwrap_or_default();
+    roots.iter().map(|root| Owner::of(root)).collect()
+}
+
 /// How it is now. A machine.toml that cannot be read counts as the defaults, as it does for the commands.
 pub fn state() -> State {
     let slice = Slice::shared().ok();
@@ -74,7 +82,7 @@ pub fn state() -> State {
     State {
         limit: slice.and_then(Slice::limit),
         used: slice.and_then(Slice::used),
-        shares: slice.map(Slice::shares).unwrap_or_default(),
+        shares: slice.map(|s| s.shares(owners)).unwrap_or_default(),
         killed: slice.and_then(Slice::killed),
         total: memory::total(),
         available: memory::available(),

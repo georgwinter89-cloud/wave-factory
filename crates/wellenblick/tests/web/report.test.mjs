@@ -49,14 +49,28 @@ test('checkers, scouts, the table of files and the branch each have their form',
 test('an answer of another shape is shown as it came', async () => {
   has((await drawn({ kind: 'other', earlier: false, data: { weather: ['rain'] }, findings_for: null })).text, 'Answer', 'weather', 'rain')
   has((await drawn({ kind: 'other', earlier: false, data: 'just words', findings_for: null })).text, 'just words')
-  // The name of a kind alone does not make one.
-  has((await drawn({ kind: 'find', earlier: false, data: { findings: 'none' }, findings_for: null })).text, 'Answer', '"findings": "none"')
-  for (const data of [null, [], 7]) assert.ok((await drawn({ kind: 'build', earlier: false, data, findings_for: null })).text.startsWith('Answer'))
+  // A kind that only a later server knows, and names that every object has.
+  for (const kind of ['novel', 'toString', '__proto__']) has((await drawn({ kind, earlier: false, data: { weather: 'rain' }, findings_for: null })).text, 'Answer', 'rain')
   const odd = {
     summary: 's', files: [null, 3, { a: 1 }], shared_files: 'x', tests: [null, 'ran'], reds: [null, { test: 5 }], for_lanes: [null, 'x'],
     for_owner: [{ q: 1 }], later: {}, warnings: null, verdicts: [null, 'x', { n: 'one', verdict: 'maybe', reason: 4 }], head: 5,
   }
   for (const kind of ['build', 'fix']) has((await drawn({ kind, earlier: false, data: odd, findings_for: [null, 'text', {}] })).text, 'Summarys')
+})
+
+test('a report that breaks its server’s promise stops neither the panel nor the board', async () => {
+  const p = await serve({ say: { '/api/report': () => ({ kind: 'find', earlier: false, data: null, findings_for: null }) } })
+  const errors = []
+  p.onError = (e) => errors.push(e)
+  p.get("setFocus({ type: 'agent', id: 'a1' })")
+  await settle()
+  await settle()
+  assert.match(p.text('panel'), /This cannot be shown/)
+  p.frames(30)
+  assert.equal(errors.length, 1, 'the console hears of it once')
+  p.get("setFocus({ type: 'part', id: 'owner' })")
+  assert.match(p.text('panel'), /^The owner|^Owner/)
+  p.frames(3)
 })
 
 test('a report with HTML in it stays text', async () => {

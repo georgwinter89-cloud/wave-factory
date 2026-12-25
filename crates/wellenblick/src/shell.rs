@@ -5,12 +5,13 @@ use crate::bash::{Simple, simple_commands};
 use crate::classify::{Call, bank_of, base_name};
 use crate::factory;
 use crate::model::Kind;
+use crate::programs;
 use crate::python;
 use crate::rules::{Place, Rules};
 use crate::say::{Key, Say};
 use crate::secrets;
 
-const READERS: [&str; 22] = [
+pub const READERS: [&str; 22] = [
     "cat",
     "sed",
     "head",
@@ -34,7 +35,7 @@ const READERS: [&str; 22] = [
     "file",
     "readlink",
 ];
-const WRITERS: [&str; 8] = [
+pub const WRITERS: [&str; 8] = [
     "cp", "mv", "rm", "touch", "tee", "ln", "truncate", "install",
 ];
 
@@ -46,10 +47,12 @@ pub struct Pick {
 pub fn classify(rules: &Rules, cmd: &str, desk: bool) -> Call {
     let mut best: Option<Pick> = None;
     let (mut reads, mut writes) = (Vec::new(), Vec::new());
+    let own = crate::bash::functions(cmd);
     let commands = simple_commands(cmd);
     for sc in &commands {
         banks_of(sc, &mut reads, &mut writes);
-        if let Some(p) = pick(rules, sc, desk)
+        if !sc.words.first().is_some_and(|w| own.contains(w))
+            && let Some(p) = pick(rules, sc, desk)
             && best.as_ref().is_none_or(|b| p.prio > b.prio)
         {
             best = Some(p);
@@ -92,6 +95,10 @@ pub fn classify(rules: &Rules, cmd: &str, desk: bool) -> Call {
         rules.red.line(&crate::bash::drop_heredocs(cmd), 160)
     };
     call.secret = secrets::touches(cmd);
+    if call.secret && call.kind == Kind::App {
+        // The card of a program shows one of its calls as an example.
+        call.detail = secrets::HIDDEN.into();
+    }
     call
 }
 
@@ -164,6 +171,9 @@ fn sort(rules: &Rules, sc: &Simple, desk: bool) -> Option<(u8, Call)> {
     if head == "git" {
         return git(rules, w, desk);
     }
+    if let Some(name) = programs::configured(rules, head) {
+        return Some((66, programs::call(name)));
+    }
     if head == "gh" {
         return Some((70, Call::new(Kind::Web, "m:web", Key::GitHub)));
     }
@@ -173,6 +183,9 @@ fn sort(rules: &Rules, sc: &Simple, desk: bool) -> Option<(u8, Call)> {
     let waits_for_process = head == "tail" && w.iter().any(|x| x.starts_with("--pid"));
     if waits_for_process || matches!(head, "sleep" | "wait" | "until") {
         return Some((50, Call::new(Kind::Wait, "", Key::Waits)));
+    }
+    if let Some(name) = programs::of_its_own(rules, head) {
+        return Some((65, programs::call(&name)));
     }
     let store = |key: Key, file: String| {
         Call::new(Kind::Write, "m:files", Say::new(key).with("file", file))

@@ -4,6 +4,13 @@
 
 const jitter = (s, n) => ((WB.hash(s) % (2 * n + 1)) - n) * 3;
 
+// The part that an event's target stands for. A program without a card of its own lies in the one that holds several; a
+// target without any part, as a program that ran once, keeps its name and has no trace.
+WB.partFor = function (L, target) {
+  const id = WB.targetKey(target);
+  return L.gathered.has(id.slice(2)) ? 'm:apps' : id;
+};
+
 WB.route = function (L, a, b) {
   const key = a + '|' + b;
   let r = L.routes.get(key);
@@ -31,8 +38,11 @@ function straight(A, B) {
   return [[A.cx, y1], [A.cx, my], [B.cx, my], [B.cx, y2]];
 }
 
-// The channel left of the machine hall: one track per machine, closer together when there are many.
-const hallTrack = (L, idx) => 1720 + idx * Math.min(7, 42 / Math.max(1, L.machines.length - 1));
+// How far a machine's trace lies from the first one's: `step` for each machine, closer together when there are more than fit
+// into the `room` of that channel.
+const beside = (L, idx, step, room) => idx * Math.min(step, room / Math.max(1, L.cards - 1));
+// The channel left of the machine hall.
+const hallTrack = (L, idx) => 1720 + beside(L, idx, 7, 42);
 
 // Out of a slot to the gutter beside its rack: sideways, or over the top where slots sit side by side.
 function toGutter(A, rack, x, si) {
@@ -46,7 +56,7 @@ function fromSlot(L, A, B) {
   const si = Math.max(0, rack.slots.indexOf(A.id));
   const right = rack.x + rack.w + 3 + (si % 5) * 2, left = rack.x - 3 - (si % 5) * 2;
   if (B.type === 'machine') {
-    const bus = L.y.bus + B.idx * 3, track = hallTrack(L, B.idx), y = B.cy + jitter(A.id, 3);
+    const bus = L.y.bus + beside(L, B.idx, 3, 33), track = hallTrack(L, B.idx), y = B.cy + jitter(A.id, 3);
     return [...toGutter(A, rack, right, si), [right, bus], [track, bus], [track, y], [B.x, y]];
   }
   if (B.type === 'bank') {
@@ -116,8 +126,8 @@ WB.rail = rail;
 
 function fromDesk(L, A, B) {
   if (B.type === 'machine') {
-    const track = 2192 - B.idx * 2, y = B.cy - 12, y0 = A.y + 16 + B.idx * 6;
-    const bus = 172 + B.idx * 2;
+    const track = 2192 - beside(L, B.idx, 2, 18), y = B.cy - 12, y0 = A.y + 16 + beside(L, B.idx, 6, 84);
+    const bus = 172 + beside(L, B.idx, 2, 18);
     return [[A.x + A.w, y0], [1578, y0], [1578, bus], [track, bus], [track, y], [B.x + B.w, y]];
   }
   if (B.type === 'bank') {

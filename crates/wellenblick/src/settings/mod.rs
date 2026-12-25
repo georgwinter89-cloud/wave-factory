@@ -68,6 +68,8 @@ struct ProjectSettings {
     values: Map<String, Value>,
     /// The keys that only a hand in the file can change.
     locked: Vec<&'static str>,
+    /// How many cargo jobs an agent gets here when `jobs` is 0.
+    auto_jobs: usize,
 }
 
 /// What both files said when the page read them.
@@ -159,15 +161,14 @@ impl Desk<'_> {
         let (values, locked) = config::shown(self.red, config.as_deref());
         let settings = c.settings().unwrap_or_default();
         let state = c.state();
-        // A share has only a name. Where two projects or two shares have the same one, nobody can say whose it is.
-        let used = |name: &str| {
-            let mut shares = state.shares.iter().filter(|s| s.name == name);
-            let share = shares.next().filter(|_| shares.next().is_none())?;
-            let is_one = listed.iter().filter(|p| p.name == name).count() == 1;
-            is_one.then_some(share.bytes)
+        // By the folder: two projects can have the same name.
+        let used = |p: &Listed| {
+            let mut shares = state.shares.iter();
+            let share = shares.find(|s| s.root.as_ref() == Some(&p.path))?;
+            Some(share.bytes)
         };
         let info = |p: &Listed| ProjectInfo {
-            used: used(&p.name),
+            used: used(p),
             slots: state
                 .holding
                 .iter()
@@ -195,6 +196,7 @@ impl Desk<'_> {
                 name: self.red.line(self.name, 60),
                 values,
                 locked,
+                auto_jobs: c.automatic_jobs(),
             },
             seen,
             writable: why_not.is_none(),

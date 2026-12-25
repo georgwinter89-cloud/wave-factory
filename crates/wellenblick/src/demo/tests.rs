@@ -53,6 +53,7 @@ pub fn records(agents: &[Actor], gates: &[(String, Value)]) -> Vec<Value> {
                 end: start + 12_000,
                 pass,
                 fail: 0,
+                crashed: None,
             }));
         }
     }
@@ -107,7 +108,16 @@ fn record(r: &TestRun) -> Value {
     };
     json!({
         "format": "wave-factory/tests/1", "wave": WAVE, "agent": r.who, "commit": if is_open { "" } else { JOINED }, "dirty": is_open, "crate": r.krate,
-        "target": "lists", "args": [], "start": r.start, "end": r.end, "exit": if r.fail > 0 { 101 } else { 0 },
+        "target": "lists", "args": if r.crashed.is_some() { vec!["--test-threads=1"] } else { Vec::new() },
+        "start": r.start, "end": r.end,
+        "exit": match r.crashed {
+            // The signal of a program that ends itself.
+            Some(_) => 134,
+            None if r.fail > 0 => 101,
+            None => 0,
+        },
+        "total": r.crashed.unwrap_or(r.pass + r.fail),
+        "running": r.crashed.iter().map(|_| name(r.pass)).collect::<Vec<_>>(),
         "passed": r.pass, "failed": r.fail, "ignored": 0, "names": true,
         "tests": (0..r.pass + r.fail).map(one).collect::<Vec<_>>(),
     })

@@ -46,7 +46,7 @@ fn a_very_long_folder_name_is_found_by_its_beginning() {
     d.write(&long.join("wave-factory.toml"), "");
     let cut = format!("{}-1a2b3c", &slug(&long)[..200]);
     fs::create_dir_all(d.claude().join("projects").join(&cut)).unwrap();
-    let p = crate::project::Project::find(&long, &d.base()).unwrap();
+    let p = crate::project::Project::find(&long, &d.base()).unwrap().0;
     let found = folders(&d.claude(), &p.root, &p.checkout);
     assert_eq!(found.len(), 1);
     assert!(found[0].own && found[0].path.ends_with(&cut));

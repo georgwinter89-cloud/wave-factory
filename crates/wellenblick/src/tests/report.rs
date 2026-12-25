@@ -88,10 +88,37 @@ fn every_role_has_its_form() {
         }
         assert!(r["findings_for"].is_null(), "{label}: no checker answered");
     }
+}
+
+/// The page draws what a kind promises without looking again, so what an earlier version did not have is there as null.
+#[test]
+fn a_kind_promises_every_field_of_its_form() {
     let mut old = work();
-    old.as_object_mut().unwrap().remove("later");
+    for field in ["later", "head"] {
+        old.as_object_mut().unwrap().remove(field);
+    }
+    old["warnings"] = Value::Null;
+    old["tests"] = json!([{ "run": "cargo test" }]);
     let r = told(wave(), &[said(1, "build PA", old)], "a0000001").unwrap();
-    assert_eq!(r["kind"], "build", "an earlier version had fewer fields");
+    let mut want = work();
+    want["tests"] = json!([{ "run": "cargo test", "result": null }]);
+    for field in ["later", "head", "warnings"] {
+        want[field] = Value::Null;
+    }
+    assert_eq!((&r["kind"], &r["data"]), (&json!("build"), &want));
+
+    let mut fix = work();
+    fix["verdicts"] = json!([]);
+    let odd = json!({ "problem": ["a", 1], "file": "src/a.rs" });
+    let agents = [
+        said(1, "check PA safety", json!({ "findings": [odd] })),
+        said(2, "fix PA", fix),
+    ];
+    let r = told(wave(), &agents, "a0000002").unwrap();
+    assert_eq!(
+        r["findings_for"],
+        json!([{ "n": 1, "lens": "safety", "severity": null, "file": "src/a.rs", "problem": "[\"a\",1]", "fix": null }])
+    );
 }
 
 /// docs/formats.md is held to the workflow's schemas by `plugin/tests/files.mjs`. Here its examples hold this reader:
@@ -119,6 +146,15 @@ fn the_documented_answers_have_their_form() {
             let mut other = example.clone();
             other[field] = json!({ "a": 1 });
             assert_eq!(kind_of(&other), "other", "{heading}: {field}");
+            // So it does of what stands in a list.
+            let Some(first) = example[field].get(0).and_then(Value::as_object) else {
+                continue;
+            };
+            for inner in first.keys() {
+                let mut other = example.clone();
+                other[field][0][inner] = json!({ "a": 1 });
+                assert_eq!(kind_of(&other), "other", "{heading}: {field}.{inner}");
+            }
         }
     }
 }

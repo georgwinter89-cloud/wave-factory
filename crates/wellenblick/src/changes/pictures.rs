@@ -1,6 +1,7 @@
 //! The pictures of a wave's changes, before and after each. The page gets addresses, and an address names nothing: it
 //! holds a hash, which is compared with those of the pictures that git tells of.
 
+use super::addresses::Address;
 use super::commits::Commit;
 use super::folder::{Folder, opened};
 use super::{At, Change, Wave};
@@ -14,7 +15,7 @@ use std::io::Read;
 use std::path::Path;
 
 /// The most bytes of a picture. The address of a larger one is not given out.
-const MOST: usize = 20 << 20;
+pub const MOST: usize = 20 << 20;
 /// The first bytes tell what it is. A drawing can have a long comment before it begins.
 const HEAD: usize = 16 << 10;
 /// Drawings are texts and are searched for what is to stay hidden. That takes about a second for 5 MB, and every other
@@ -203,18 +204,18 @@ impl Change<'_> {
             && !red.holds_hidden(&name)
     }
 
-    /// The pictures of this change, None when it is of another file. `drawn` counts the bytes of drawings that were read,
-    /// and nothing is said of one that is beyond their limit.
+    /// The pictures of this change, None when it is of another file. Nothing is said of a drawing that is beyond their limit.
     pub fn picture(
         &self,
         red: &Redactor,
         src: &dyn Source,
-        drawn: &mut u64,
+        given: &mut Given,
     ) -> Result<Option<Picture>, TooMany> {
         if !self.may_be_a_picture(red) {
             return Ok(None);
         }
         let mut picture = Picture::default();
+        let mut addresses = Vec::new();
         for side in [Side::Before, Side::After] {
             let Some(blob) = self.blob(src, side, HEAD) else {
                 continue;
@@ -233,8 +234,8 @@ impl Change<'_> {
                 };
                 let is_large = bytes > most(kind) as u64;
                 if kind == SVG && !is_large {
-                    *drawn += bytes;
-                    if *drawn > DRAWINGS {
+                    given.drawn += bytes;
+                    if given.drawn > DRAWINGS {
                         return Err(TooMany);
                     }
                     let whole = self.blob(src, side, DRAWING);
@@ -242,9 +243,12 @@ impl Change<'_> {
                         return Ok(None);
                     }
                 }
+                let key = (!is_large).then(|| self.key(side));
+                let url = key.as_ref();
+                let url = url.map(|key| format!("/api/picture?run={}&key={key}", src.id()));
+                addresses.extend(key.map(|key| (key, Address::of(self, side))));
                 Shown {
-                    url: (!is_large)
-                        .then(|| format!("/api/picture?run={}&key={}", src.id(), self.key(side))),
+                    url,
                     bytes,
                     why: is_large.then_some(Why::Large),
                 }
@@ -254,6 +258,7 @@ impl Change<'_> {
                 Side::After => picture.after = Some(shown),
             }
         }
+        given.addresses.extend(addresses);
         let is_there = picture.before.is_some() || picture.after.is_some();
         Ok(is_there.then_some(picture))
     }
@@ -262,23 +267,29 @@ impl Change<'_> {
 /// The drawings of one answer are more than are searched.
 pub struct TooMany;
 
+/// What one answer has given out so far.
+#[derive(Default)]
+pub struct Given {
+    /// The bytes of the drawings that were read for it.
+    drawn: u64,
+    pub addresses: Vec<(String, Address)>,
+}
+
+/// The picture with its kind, None for what may not be given out.
+pub fn checked(red: &Redactor, blob: Blob) -> Option<(&'static str, Vec<u8>)> {
+    let kind = kind_of(&blob.bytes[..blob.bytes.len().min(HEAD)])?;
+    let is_hidden = || kind == SVG && red.holds_hidden(&String::from_utf8_lossy(&blob.bytes));
+    (blob.size <= most(kind) as u64 && !is_hidden()).then_some((kind, blob.bytes))
+}
+
 impl Wave {
-    /// The bytes behind an address that this wave's changes gave out, with their kind.
-    pub fn picture(
-        &self,
-        red: &Redactor,
-        src: &dyn Source,
-        key: &str,
-    ) -> Option<(&'static str, Vec<u8>)> {
+    /// Where the address with this key leads, if this wave's changes gave it out.
+    pub fn address(&self, red: &Redactor, key: &str) -> Option<Address> {
         let changes = self.changes(red);
         let (change, side) = changes
             .iter()
             .flat_map(|c| [(c, Side::Before), (c, Side::After)])
             .find(|(c, side)| c.may_be_a_picture(red) && c.key(*side) == key)?;
-        // The file in a folder can have changed since the page got the address.
-        let blob = change.blob(src, side, MOST)?;
-        let kind = kind_of(&blob.bytes[..blob.bytes.len().min(HEAD)])?;
-        let is_hidden = || kind == SVG && red.holds_hidden(&String::from_utf8_lossy(&blob.bytes));
-        (blob.size <= most(kind) as u64 && !is_hidden()).then_some((kind, blob.bytes))
+        Some(Address::of(change, side))
     }
 }

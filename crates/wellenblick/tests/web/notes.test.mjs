@@ -123,40 +123,27 @@ test('to try by hand: works, does not work with a sentence, and back to new', as
   assert.match((await opened('try', { state: without({ open: { file: 'factory/OPEN.md', groups: [] } }) })).main(), /nothing to try/)
 })
 
-test('build rules: a proposal comes into force and goes back, and the server tells of new numbers', async () => {
-  const p = await opened('rules', { post: () => ({ ...notes(), said: ['Rule 3 is rule 2 now.'] }) })
-  assert.match(p.main(), /Proposals1\?Every error names its line\. Also a warning\.nobody wants to search\..*In force2Code✓1\. Search before you write\. Look around\.two versions drift apart\..*Tests✓2\. Never/)
+test('build rules: a proposal comes into force and goes back, and each rule is shown with the number of the file', async () => {
+  const p = await opened('rules', { post: () => ({ ...notes(), said: ['It is rule 5.'] }) })
+  assert.match(p.main(), /Proposals1\?Every error names its line\. Also a warning\.nobody wants to search\..*In force2Code✓1\. Search before you write\. Look around\.two versions drift apart\..*Tests✓4\. Never/)
   await p.click(p.at('rule:1:Every error names its line=true'))
-  assert.ok(p.main().includes('Rule 3 is rule 2 now.'))
+  assert.ok(p.main().includes('It is rule 5.'))
   await p.click(p.at('rule:1:Search before you write=false'))
   assert.deepEqual(p.sent(), [{ do: 'rule', mark: 'm:**Every error names its line.** Also a warning. *Why: nobody wants to search.*', holds: true }, { do: 'rule', mark: 'mR1', holds: false }])
 })
 
-test('while a wave is built, the page of the rules says whom a click reaches', async () => {
-  const about = async (over) => (await opened('rules', { state: notes(over) })).main().includes('Wave 003-lists has started')
+test('a proposal that was in force says which number it had and gets back', async () => {
+  const state = (was) => { const s = notes(); s.open.groups.find((g) => g.kind === 'rules').points[0].was = was; return s }
+  const line = (n, lang) => ({ en: `was rule ${n} and gets this number back`, de: `war Regel ${n} und bekommt diese Nummer wieder` }[lang])
+  for (const lang of ['en', 'de']) assert.ok((await opened('rules', { state: state(3), lang })).main().includes(line(3, lang)))
+  assert.doesNotMatch((await opened('rules', { state: state(null) })).main(), /this number back/)
+  // A server from before does not know the field.
+  assert.doesNotMatch((await opened('rules', { state: state(undefined) })).main(), /this number back/)
+})
+
+test('while a wave is built, the page of the rules says from when on a click holds', async () => {
+  const about = async (over) => /Wave 003-lists has started.*Its rules are fixed: what you switch here holds from the next wave on/.test((await opened('rules', { state: notes(over) })).main())
   assert.deepEqual([await about({}), await about({ building: null }), await about({ writable: false, why_not: 'why.agent' })], [true, false, false])
-})
-
-test('the waiting wave: lanes, size, and what keeps it from starting', async () => {
-  const p = await opened('wave', { post: () => notes() })
-  assert.ok(!p.asked.some((a) => a.path === '/api/document' && a.query.get('key') === 'wave'), 'that one is the plan of the wave on the board')
-  assert.match(p.main(), /start it in the chat.*004-pages✓OU The folderpoints of the specification: S4.*CO Colors for codebuilds on DA: take in DA first/)
-  assert.match(p.main(), /6 to 12 agents · not with this number of lanes: small.*One point of the specification is still open:S4 What happens when the folder has files\?To the open points/)
-  assert.ok('disabled' in p.at('lane:CO=true').attrs && 'disabled' in p.at('size=small').attrs)
-  await p.click(p.at('lane:DA=true'))
-  await p.click(p.at('size=full'))
-  assert.deepEqual(p.sent(), [{ do: 'lane', wave: '004-pages', mark: 'mW', id: 'DA', in: true }, { do: 'size', wave: '004-pages', mark: 'mW', size: 'full' }])
-  await p.click(p.at('wave:open'))
-  assert.deepEqual([p.get('A.open.key'), p.at('filter:open').attrs['aria-pressed']], ['spec', 'true'])
-})
-
-test('a wave that may start says so, and one without a lane does not', async () => {
-  const wave = (over) => ({ state: notes({ wave: { ...notes().wave, blocked_by: [], ...over } }) })
-  assert.match((await opened('wave', wave({}))).main(), /All points of this wave are fixed\./)
-  assert.match((await opened('wave', wave({ lanes: [{ id: 'A', title: 'a', after: null, in: true, spec: [] }] }))).main(), /names no point/)
-  assert.match((await opened('wave', wave({ problems: ['two lanes own src/'] }))).main(), /cannot start yet\.two lanes own src\//)
-  const none = await opened('wave', wave({ lanes: notes().wave.lanes.map((l) => ({ ...l, in: false })) }))
-  assert.ok(none.main().includes('Without a lane') && !none.main().includes('are fixed'))
 })
 
 test('two quick clicks go one after the other, and the second knows the mark the first one made', async () => {
@@ -176,6 +163,7 @@ test('two quick clicks go one after the other, and the second knows the mark the
 
 test('a rule that moves gives the others new marks, and a click that waits follows its own', async () => {
   const [first, done] = held()
+  // A server from before gives the rules behind the moved one new numbers.
   const after = notes()
   after.rules.rules = [{ ...after.rules.rules[1], n: 1, mark: 'mR2-as-1' }]
   let n = 0

@@ -38,8 +38,8 @@ plugin/tests/desk-files.json        what is one of the desk's files (4.5) and wh
 plugin/tests/files.mjs              versions, skills and templates fit together: node plugin/tests/files.mjs
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which Wellenblick uses for
                                     finding the project, its state, locks, secret patterns, Claude Code's transcripts, the
-                                    entries of the notes in factory/ and their changes, the check of a wave file, and what
-                                    all projects on the computer share (3.5)
+                                    entries of the notes in factory/ and their changes, the check of a wave file, the two
+                                    lines in which libtest sums up, and what all projects on the computer share (3.5)
 crates/wave-factory/templates/      what `init` puts into a project (section 6), embedded by build.rs through files.txt
 crates/wellenblick/                 the program `wellenblick` (section 7); its tests also run both programs together and hold
                                     every command that a text names against the programs' help
@@ -107,6 +107,11 @@ text = "Compare with RFC 9110 ..."
 name = "pi"
 note = "ssh pi, read AGENTS.md first"
 
+[[program]]                       # optional programs that agents use and nobody has to wait for
+name = "Blender"
+note = "renders the models"
+command = "blender"               # as it is called, by the last part of its path; missing = like `name`, in capitals or not
+
 [release]
 version_file = "Cargo.toml"       # [workspace.package] or [package] version
 notes = "CHANGELOG.md"            # the section "## <version>" becomes the release's text
@@ -137,7 +142,12 @@ hash written with 16 digits.
   rename). The first steps of part A are always `known reds` and `notes`. A step that ran as main has it (3.3) is named
   `<name> (as on <main>)`.
 - `results/<wave>/tests/<start in unix ms>-<pid>.json`: the **test record** of one test program, written once when it has
-  ended. `slot` (3.5) makes it, so there are records only of protected projects. The newest 500 of a wave stay.
+  ended. `slot` (3.5) makes it, so there are records only of what a protected project's session runs. It goes to the project
+  whose checkout or worktree the program runs in, though the session may have been started for another; where that folder belongs
+  to no project with a `wave-factory.toml`, to the one that `WAVE_FACTORY_PROJECT` names. A submodule belongs to the project
+  around it. When git cannot read the checkout there is no record, and that is said once. A record has the number of tests that
+  the program announced (`total`) and, when a signal or an abort ended the program, the test that ran (`running`), as far as the
+  output holds that: with one thread. The newest 500 of a wave stay.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
 - `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5).
 
@@ -175,7 +185,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `device status` | one line per device: free, or who holds it, also when only a process of a killed run still does |
 | `release dry <version>` | checks and builds a release and prints what publishing would do; sets and sends nothing |
 | `release publish <version> --owner-said '<text>'` | the same checks again, then the release itself |
-| `machine` | what all projects on this computer share, one line each: the limit, what is used, the slots, who holds one and who waits, the known projects |
+| `machine` | what all projects on this computer share, one line each: the limit, what is used and by which project (with its folder when two have the same name), the slots, who holds one and who waits, the known projects |
 | `machine set [--memory-gb N] [--slots N] [--reserve-gb N]` | writes `machine.toml` and gives the limit to a slice that already runs |
 | `machine protect <folder>`, `machine unprotect <folder>` | puts a project under the limit, or takes that back |
 | `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
@@ -209,7 +219,15 @@ knows which of them a step builds.
 - The library reads the entries of `factory/SPEC.md`, `OPEN.md` and `BUILD-RULES.md` with the same reader, and makes the changes
   that a click in Wellenblick stands for. Every byte outside the entry stays; the result is read again, and when it says
   anything else than what was wanted, or lacks a comment, nothing changes. An entry of another form cannot be changed, and nothing
-  can in a file with a comment or a block of code that is never closed: the entry above it would reach to the file's end.
+  can in a file with a comment or a block of code that is never closed: the entry above it would reach to the file's end. In
+  `SPEC.md`, `OPEN.md`, `BUILD-RULES.md` and `UPKEEP.md` such a one is itself an entry of another form, named with the line it
+  begins in by `notes`, `doctor`, `plan` and the gate.
+- A build rule keeps its number for ever. One that goes back to the proposals leaves a gap, and its proposal remembers the number in
+  a line `Was: rule <n>`, with `, first of <group>` behind it when it was the first one of its group. Taken up again it gets the
+  number and its old place; when somebody has given the number away meanwhile, it gets a new one. A group that the
+  rules do not have is refused, also when the line of a waiting rule before it names it: the rule would else stand in another
+  one. A new rule stands last and gets the highest number of all rules and all `Was:` lines plus one. Numbers that go down or
+  are there twice are entries of another form.
 
 **The permission proposal** that `init` prints is for `.claude/settings.local.json`, because it names folders of this
 computer. `init` makes the folder of the worktrees, because Claude Code passes over a folder in its settings that is not
@@ -261,7 +279,8 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 - `--wave` takes any name of the form in 4.1, also one that was never planned: outside a wave's worktree it only names the
   record.
 - In a protected project it runs within the shared limit and queue (3.5), also when it was started by hand, and so do
-  `precheck` and `reds rerun`. Part B is for a quiet computer: when somebody holds a slot at its start it says who, and goes on.
+  `precheck`, `reds rerun`, `release dry` and `release publish`. Part B is for a quiet computer: when somebody holds a slot at
+  its start it says who, and goes on.
 - It waits for the gate's lock and says for whom. It refuses a dirty worktree, and too little space on the disk of the
   worktree or of the state folder.
 - Its steps are told where they run, in variables: `WAVE_FACTORY_GATE` (the state folder), `WAVE_FACTORY_WAVE` and
@@ -320,6 +339,12 @@ the names of their files and every line they add, merges included; so do the nam
 address git is set to here, because the release's own commit gets them. Lines that `allow` matches are skipped and counted;
 `forbid` is not applied to `wave-factory.toml`, which holds it.
 
+A private key is one finding as a whole, from its first line to the `-----END ...-----` that fits. Without an end the lines below
+that look like its body belong to it: headers, base64 of 40 characters or more, a shorter last line. Without a first line it is a
+finding when at least three lines on end have exactly 64 or 70 characters of base64 and only the shorter last line and PGP's
+checksum stand between them and an END line of a private key; the scan then names the first of the full lines, and `allow` counts
+for that line and for the last one. Certificates, public keys, lists of hashes and embedded pictures are none.
+
 ### 3.4 Known reds
 
 `factory/KNOWN-REDS.md` holds a table: `| test | message | class | owner | first | last | due | state |`; class load, race,
@@ -375,7 +400,12 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
   and `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along; what a program leaves
   running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
   lock while an older `wait-` file is held gives it back. So who came first is served first, across projects. One whose cargo is
-  gone gives up, and one that is paused (Ctrl-Z) holds up nobody behind it, unless it has the queue's lock already.
+  gone gives up, and one that is paused (Ctrl-Z) holds up nobody behind it.
+- Whoever has `queue.lock` signs it like the other lock files. All who wait share the numbers in `queue.seen`, by which one of
+  them, however many they are, looks twice a second whether the signer is paused. Then it removes the file, and everybody lines up
+  at a new one within about a second. The paused one keeps its `wait-` file: when it goes on it is served by its number, and a slot
+  it was just taking it gives back when it has lost its turn. One that did not sign, as in earlier versions, counts as not
+  paused; a waiting one of an earlier version hangs on the removed file until the paused one goes on, and the others pass it.
 - A slot is given when one is free and the computer and the slice each have `reserve_gb` of memory free. Without room nothing
   new starts, except when no slot is held. Files that the kernel only keeps in memory count as free. Changed settings count
   within a second, also for those that wait.
@@ -386,15 +416,23 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
 - Compilers wait, also clippy's and those of build scripts that use `RUSTC_WRAPPER`; questions such as `rustc -vV` do not. Test
   programs, benchmarks and doc tests wait; what `cargo run` starts does not. A program that runs in a slot takes no second one,
   whatever it starts (`WAVE_FACTORY_SLOT`).
-- A wrapper or a runner that was set, in the environment or in cargo's `config.toml` and what that includes, gets its call
-  inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the flags that cargo gives it
-  (but for those of `cargo --config`); when it does not answer, the program does not start, because the runner may be there to
-  lock it in.
+- A wrapper or a runner that was set, in the environment, in cargo's `config.toml` and what that includes, or with
+  `cargo --config`, gets its call inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the
+  flags that cargo gives it; when it does not answer, the program does not start, because the runner may be there to lock it in.
+- What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
+  cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
+  understood, the program does not start either; nor does it with a config from a pipe, which only cargo could read. A cargo
+  whose file has another name, such as `cargo-1.99`, is known by the variable `CARGO` that it sets. Not covered: `cargo run`,
+  whose program takes cargo's place, so that the line is gone (its compilers are covered); the `--config` of a subcommand of its
+  own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name when
+  `CARGO` was set before to yet another one.
+- The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it.
 - The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
   while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
   the shared limit when the slice was at it, else the memory of the whole computer.
 - Outside the queue: compilers that nobody calls through cargo's wrapper, such as a C compiler or the ones inside `rustdoc`,
-  and commands that set the two variables themselves. The memory limit holds for them all the same.
+  commands that set the two variables themselves, and tests when `cargo --config` names a runner for exactly this target,
+  because cargo then calls that and not ours. The memory limit holds for them all the same.
 
 **`machine protect <folder>`** wants the main checkout of a git project. It writes the script `claude-shell` into the project's
 state folder (3.2), sets `env.CLAUDE_CODE_SHELL_PREFIX` in the project's `.claude/settings.local.json` to its path, and puts
@@ -408,11 +446,16 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
 - The script names the project, because a command may start in a worktree elsewhere. When the program is gone, or an older one
   without `shell` has taken its place, it runs `bash -c` itself. Claude Code takes the value apart at its last ` -`: a state
   folder with that in its path is refused.
+- When it fails after it began to write, it puts back what was there: the settings file, a folder `.claude` it has made, and the
+  line in `.git/info/exclude`. Of a file that somebody else has changed since only our own part goes. The script stays, and the
+  project stays known to `machine::projects()`: alone they do nothing.
 - `unprotect` takes the project off the list and our own entry out of the file; from then on also a running session's commands
   run free.
 
 **In the library**, for Wellenblick: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
-waiters without a lock and without starting a program; what cannot be read is None and never 0. `machine::projects()` gives the
+waiters without a lock and without starting a program; what cannot be read is None and never 0. Each `Share` of the use has the
+`id` that the project's part of the slice carries, the project's name, and its main checkout as `root`: None when the part belongs
+to no project that is protected or known, or their list cannot be read. `machine::projects()` gives the
 protected and the known projects, each with whether cargo or rustc runs for it outside the slice. `machine::protect`,
 `unprotect` and `set` do what the commands do, and refuse for an agent; `check` and `may_protect` only try, and write nothing;
 `remember` adds a project to the known ones.
@@ -440,12 +483,14 @@ no other workflow. Workflow scripts have no file access, no clock and no randomn
             points: [{ id, text }] (from spec*: the points of factory/SPEC.md it builds, ["S2"] in the wave file) }],
   project: { name, main, root, factory: "<root>/factory", language },
   integrator: { id: "IN", branch, worktree } | null (size small: exactly one lane, no integrator),
-  scout_model ("" = the session's model), jobs (at least 1), lenses: [{ key, text }], devices: [{ name, note }], has_gate_b }
+  scout_model ("" = the session's model), jobs (at least 1), lenses: [{ key, text }], devices: [{ name, note }],
+  programs: [{ name, note }] (from [[program]]), has_gate_b, has_build_rules (whether base has factory/BUILD-RULES.md) }
 ```
 
 `size`, `after`, `shared` and `spec` may be missing in the wave file; `size` is then the config's. A lane there may also
 have `"off": true`: the owner took it out, and it is not in the args. In the args every field is there, empty when there
-is nothing to say; only args stored by an earlier version have no `points`. A point's text has the owner's answer in its
+is nothing to say; only args stored by an earlier version have no `points`, `programs` or `has_build_rules`: no points, no programs,
+and the rules are read. A point's text has the owner's answer in its
 last lines. An owned path that lies in another lane's is an error unless both lanes list it in `shared`; paths are
 compared by their parts, so `crates/co` does not hold `crates/core`. `ports` has one range for each area of the lane that
 has ports; lanes in the same area share its range out among them.
@@ -527,8 +572,8 @@ Phases: Scout, Build, Check, Fix (with the second looks) for the lanes; Integrat
 ### 4.5 What every agent is told
 
 The two helpers (`scope`, `branch`) are told only their commands and their label. Every other agent: its role, the project's
-name, the goal, the lanes with their areas, its item, the files to read first (`AGENTS.md`, `factory/BUILD-RULES.md`; the
-upkeep lens also `factory/UPKEEP.md`; `factory/SPEC.md`, if there is one, `factory/DECISIONS.md` and `factory/CONTRACTS.md` by
+name, the goal, the lanes with their areas, its item, what to read first (`AGENTS.md`, and the build rules of the wave's base with
+`git -C <root> show <base>:factory/BUILD-RULES.md`; the upkeep lens also `factory/UPKEEP.md`; `factory/SPEC.md`, if there is one, `factory/DECISIONS.md` and `factory/CONTRACTS.md` by
 need), the points of `factory/SPEC.md` that its item builds (4.3), which no agent ever changes, and these rules: a builder
 makes its own worktree with `wave-factory worktree add`, and keeps what an interrupted run left there, uncommitted work too;
 a scout, a checker and a second look change nothing (what a checker builds goes below `target/`); export
@@ -543,8 +588,8 @@ change **the desk's files**: `wave-factory.toml`, every `AGENTS.md` and `CLAUDE.
 question for the owner); no git stash, no push, no merge into main, nothing that drops or rewrites work of others; stop only
 processes you started; no network or download unless the item says so (cargo may fetch what `Cargo.lock` names, and the
 crates the item names; what it writes into `Cargo.lock` may be committed by every lane and is no row of the file-scope table
-by itself); a device only under `wave-factory device hold`, a remote command with a shorter limit of its own; never end the
-turn while a job of yours runs; a detached job has a time limit and a process group of its own to stop it by; every script,
+by itself); in one line the project's programs and what for, if it has any; a device only under `wave-factory device hold`, a
+remote command with a shorter limit of its own; never end the turn while a job of yours runs; a detached job has a time limit and a process group of its own to stop it by; every script,
 log, exit file and scratch copy in a folder of the agent's own, made with `mktemp -d -p <the folder of the worktrees>` and
 removed again, never in one that agents share, and never run a file there that you did not write (two agents pick the same
 obvious file name, and one then runs the other's script); git with `-C <worktree>` in a command without `cd`, because Claude
@@ -552,8 +597,14 @@ Code asks a person about the two together; a throwaway copy is made with `git -C
 of one's own, with a target folder beside it; commit on your branch, with the message in a file (3.3) and `Wave-Agent: <label>` as its last line, a
 git trailer, in merges too (builders, fixers and the integrator; Wellenblick's log of the changes reads it); the integrator merges
 each lane by its own command, whose message `Merge lane/<id>-<wave>` Wellenblick reads; report reds as rows; the report
-claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, devices and
-waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).
+claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, programs, devices
+and waiting. A command to type stands in backticks; a test holds each of them against the permissions that `init` proposes (3.3).
+
+**The build rules of a wave are frozen.** All its agents get those of its base commit, also after a stop, because the owner can
+switch a rule in the checkout at any time and the later agents would work by other rules than the earlier ones. `plan` compares them
+with the file in the main checkout, committed or not, and prints a note when they differ: which rules are new, gone or changed, and
+that what lies there holds for this wave only when `base` is a commit that has it. Where the base has no such file (a link counts as
+none) `plan` says so, and no agent is told of build rules.
 
 ### 4.6 Going on after a stop
 
@@ -605,21 +656,21 @@ as in section 7), or from the one `--run` names:
 
 | Skill | What the desk does with it |
 |---|---|
-| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
+| `setup` | first run in a project: `wave-factory doctor` (installs nothing itself, shows the command), `init`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, the devices and programs the project needs, first decisions; shows the permission proposal; offers `machine protect` and runs it after a yes |
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
-| `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in Wellenblick, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; reads the file and runs `plan` again after it, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
+| `plan` | turns wishes and open items into a wave: reads `factory/SPEC.md` and the code first, takes in what the owner switched in Wellenblick, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
 | `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers Wellenblick, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
-| `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS |
-| `release` | dry, shows it, asks, publish |
+| `accept` | what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS; enters in `wave-factory.toml` the programs of the project that `wellenblick --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
+| `release` | commits the owner's switches first; dry, shows it, asks, publish |
 | `look` | starts `wellenblick` for this project in the background and gives the address |
 
 Each skill's description says when to use it. The desk speaks the owner's language in plain words, asks before every wave
 which size, never derives a standing rule without the owner's yes, never treats a question as an order.
 
 What the owner switches in Wellenblick (section 7) lies uncommitted in `factory/` of the main checkout. A click is their yes to
-exactly this change: `plan`, `wave` and `accept` look for these lines before they need a clean checkout and commit them by themselves
+exactly this change: `plan`, `wave`, `accept` and `release` look for these lines before they need a clean checkout and commit them by themselves
 without another question, on the main branch only, and name each to the owner. Anything else that is uncommitted there is asked
-about. Which lines a click can change, the skill `plan` lists in its section 1; docs/formats.md, "What a click changes", is the
+about. Which lines a click can change, the skill `plan` lists in its section 1, and the other skills send the desk there; docs/formats.md, "What a click changes", is the
 source of that list, and whoever changes the one changes the other.
 
 ## 6. What `init` puts into a project
@@ -640,8 +691,8 @@ branch and worktrees.
 ## 7. The program `wellenblick`
 
 `wellenblick [--project DIR] [--port 8790] [--run wf_ID] [--lang en|de] [--claude-dir DIR]`, or
-`wellenblick --demo [--port N] [--lang en|de]`, or `--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into the program. It
-writes in two places, the settings page and the switches of the project's notes, and the library remembers the project for
+`wellenblick --demo [--port N] [--lang en|de]`, or `wellenblick --programs [--project DIR] [--run wf_ID] [--claude-dir DIR]`, or
+`--help`, `--version`; on 127.0.0.1 only, no CDN, no npm, page built into the program. It writes in two places, the settings page and the switches of the project's notes, and the library remembers the project for
 the first of them. Everything else only reads. `--port 0` takes a free port; the address is the one line it prints. Exit
 2: wrong use, a port in use, a `--project` or `--claude-dir` that is no folder, a `--run` that is no wave of the project,
 or a relative `XDG_STATE_HOME`.
@@ -649,6 +700,9 @@ or a relative `XDG_STATE_HOME`.
 - Finds the project, its state folder and its locks, and asks git, with the library of `wave-factory`, so that both always
   mean the same. Only the config is read by code of its own, because it is forgiving: Wellenblick also works without
   `wave-factory.toml` or with a broken one (defaults, a note on the page; when `forbid` cannot be read, one that says so).
+  A change of it holds without a new start: for the next answer, for the live board and for every open page. When it can no
+  longer be read, what it said before goes on holding, and a note gives the reason. A new `forbid` hides at once; one that is
+  gone goes on hiding for some seconds, because the file may be half written.
   Git is asked about that folder, whatever `GIT_DIR` says. Transcripts: `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<path with
   every character except ASCII letters and digits as ->/` of the project root and of every parent up to the git root's parent
   that has a folder there; a name over 200 characters is cut there and found by its beginning.
@@ -661,33 +715,52 @@ or a relative `XDG_STATE_HOME`.
 - A run that goes on after a stop is shown as the same wave. The agents in its `have` that it did not start again stand on
   the board as done from the beginning, those in `lost` as lost, both marked as of an earlier run: they have no times, steps
   or phases here, because these are in the replay of that run.
-- Shows: owner, desk, the project's knowledge files as banks (section 6's files but `factory/SPEC.md`, which has none), the
+- Shows: owner, desk, the project's knowledge files as banks (section 6's files, `factory/SPEC.md` among them), the
   wave script, one rack per lane with the agents that size has (a small wave has no empty slots for missing ones), the
   integrator, the gate (from `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`,
-  web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run` lines.
+  each program, web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run`
+  lines. How many tests passed and failed is read from the result lines of cargo's test programs and from the summary of
+  cargo-nextest, so that a red run behind a pipe is red.
+- A program is each `[[program]]`, and any other that a wave called at least three times and that is neither an everyday
+  command of Linux or the shell, nor a script, nor something of the project itself. It is found behind `nice`, `timeout`,
+  `xvfb-run`, `flatpak run` and their like. What a build script or another script starts is not seen. `--programs` lists the
+  programs of the second kind in the newest wave, or in that of `--run`, as JSON with their calls, failures, agents and one
+  command as an example, and ends.
 - The locks of the gate and of every device are shown, the one of releases and merges is not. A lock is free, held or
-  unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. Tokens: the run's record once there is
+  unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. A held one says since when, if its file
+  does. Tokens: the run's record once there is
   one, before it the sum of the agents' answers, each answer counted once.
 - Live over Server-Sent Events: the newest wave, which stays on the board for 12 hours after its last change. Replay of any
   past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and the page
   says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the view has
   worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
 - An agent's report is its answer as the workflow's schema has it. One of an earlier run stands in the arguments (`have`); a
-  fixer's findings are the answers of its lane's checkers. An answer of another shape is shown as it is.
+  fixer's findings are the answers of its lane's checkers. An answer in whose shape a field is missing that has always been
+  there, or is of another type, is shown as it is; a field that came later is null where an answer lacks it.
 - An agent's context is what the model saw and wrote in its latest answer, cache reads included; how full a context can be
   is the median of what Claude Code wrote down when it summed one up (`compactMetadata.preTokens`).
 - Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself
   changed, and what a writer at work has not committed yet. A commit's trailer `Wave-Agent: <label>` names who made it;
-  without one it is the lane's writer whose time covers it, else nobody. A patch is cut at 200 KB, an answer at 2 MB, and
+  without one it is the lane's writer whose time covers it, else nobody. The desk's own commits belong to them, too: those
+  on the main branch from the wave's start until its merge, or without one until its end. The list can be asked for one agent,
+  for the desk, or for whom nobody can name. A patch is cut at 200 KB, an answer at 2 MB, and
   what git could not tell counts as cut too. A binary file and one that is taken for a file of secrets have no patch. Each
   file has the time of its latest change.
 - A changed picture (PNG, JPEG, GIF, WebP, AVIF, BMP, SVG) is shown before and after, at most 20 MB of each. Its first bytes
   say what it is, not its name. An SVG is searched for what is to stay hidden, so it has at most 1 MB, and all of one answer
   2 MB; one that holds something to hide is not sent, and every other with a policy under which it can run and load nothing.
-  Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched.
+  Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched. The server remembers which picture belongs
+  to an address of the list, for up to 4,000 of them, and answers one of these without reading the wave again. When more come,
+  the earlier ones are forgotten and looked up again.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
-  has a row of its own when its tests are only counted, or when it ended early once, by a crash or a kill: it is red then until
-  a run that ends with exit code 0 tells of more tests than it did, or of as many without having been given arguments. A
+  has a row of its own when its tests are only counted, or when it ended early once: it is red then, whatever its exit code,
+  because an announced test has no result. The first later run that got through makes up for it, also one with red tests, which
+  stand under their own names: it ran the whole program, or tells of as many tests as the others had announced. Where the
+  announced number is unknown it has to tell of more than they did, or of as many without having been given arguments. Each run
+  says how many tests its program had announced, which ones ran when it was ended, and whether it got through: the outcomes add
+  up to the announced number, or it was started with `--bench` and ended with exit code 0 or 101, because no sum counts the
+  benchmarks. Without the announced number that is unknown. The answer also says whether the project is protected (3.5),
+  because only then there are records of every test program. A
   record of another format or a broken one is skipped and counted.
 - A test's file is shown as the commit of its newest run has it, with git alone; nothing is built or run. The crate comes from the
   manifests of that commit, the program from the manifest or from cargo's own places, the function from the modules that the
@@ -702,7 +775,10 @@ or a relative `XDG_STATE_HOME`.
   seconds and sent when something changed. Other projects are named by their name, on the settings page also by their folder.
 - The settings page changes the values of machine.toml, which projects are protected (3.5, with all that `machine protect`
   writes), and in `wave-factory.toml` the size, the scouts' model, jobs, the gate's free space, the steps of precheck and
-  gate, and the devices. Nothing there names the owner's yes to a merge or a release. Everything sent is checked before
+  gate, the devices and the programs. It says how many jobs `jobs = 0` means here. A program's `command` is not on the page:
+  one of the same name that is sent without it keeps it, and an empty one removes it. When somebody else has changed a list
+  meanwhile, only what the owner changed in it is put on top, field by field; a list that is hidden for a while is put on top of
+  the next state that shows it. Nothing there names the owner's yes to a merge or a release. Everything sent is checked before
   anything is written; a step that fails takes back the ones before it. In `wave-factory.toml` every other byte stays, and
   `wave-factory`'s own reader must accept the result; the change is not committed, and the answer says so. What the library
   says about a change is passed on. A value that redaction would touch is locked: neither shown nor written.
@@ -716,9 +792,11 @@ or a relative `XDG_STATE_HOME`.
   started (no branch, no gate, not merged), always those of the main checkout: a point fixed or open, with the owner's answer to
   a question; a point for the next wave or for later; an answer to a point that waits for the owner; what the owner saw when
   trying something; a rule in force or proposed; a lane in or out, with those that build on it; the wave's size. What needs
-  the owner's yes has no switch: the start of a wave, a merge, a release, a push. Agents read the build rules when they start, so
-  the page of the rules says while a wave is being built that a click reaches its later agents only; and after a click that gave
-  rules new numbers it says which.
+  the owner's yes has no switch: the start of a wave, a merge, a release, a push. The rules of a wave are those of its base, so
+  the page of the rules says while a wave is being built that a click holds from the next one on. The page of plans has the
+  goal, the lanes and their texts of the wave that is being built and of the next one.
+- The answer about the notes is kept until one of its files, the checked out commit or a branch changes; a question without a
+  change starts no git. Where git keeps its branches in a way of which this program does not know the files, git is asked each time.
 - A click is applied to the file as it is at that moment. The entry is found by a hash of its own text, so that a change elsewhere
   in the file stays and does not refuse the click; an entry that was changed, or that is there twice, does (409). Right before
   the file is replaced it must still say what was read, else the click is applied anew, five times at most. A rule that moves
@@ -729,7 +807,8 @@ or a relative `XDG_STATE_HOME`.
 - "Your changes" is what differs from the last commit in the values that a switch can change, each with its way back; nothing
   is kept in Wellenblick, and the desk's commit empties it. Without a commit it is empty.
 - `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
-  tests, documents, notes with a wave that has not started, and a computer of its own. It reads no project and no transcripts;
+  tests, documents, notes with the wave of the replay and one that has not started, and a computer of its own. It has a program of
+  the config and one that the wave calls again and again, a device that is held, and a test program that crashed. It reads no project and no transcripts;
   what is saved or switched there changes the demo only, in memory.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
   events with a key and values; every visible word is in `web/lang/`, for each language in two files (`en.js` and

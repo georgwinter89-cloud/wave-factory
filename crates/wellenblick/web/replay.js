@@ -25,9 +25,13 @@ async function loadReplay(id, at) {
   WB.panelText('panel.loading');
   // A large wave takes longer than a small one: only the answer to the newest question counts.
   const mine = ++A.loading;
-  const data = await getJson(`/api/replay?run=${encodeURIComponent(id)}&after=${$('rp-after').value}`);
+  // Which programs count as noticed depends on the config of now, and a replay hears no news of it: both are asked for together.
+  const [data, info] = await Promise.all([
+    getJson(`/api/replay?run=${encodeURIComponent(id)}&after=${$('rp-after').value}`), getJson('/api/info'),
+  ]);
   if (mine !== A.loading || A.mode !== 'replay') return;
   if (!data) return WB.panelText('panel.not_loaded');
+  if (info) takeProject(info);
   A.replay = { data, next: 0, t: data.from, playing: false, speed: +$('rp-speed').value, ended: 0, at };
   setNotes(data.skipped, data.notes);
   rebuildReplay();
@@ -50,12 +54,13 @@ function phaseButtons() {
 }
 
 function rebuildReplay() {
-  const d = A.replay.data;
-  A.board = new WB.Board(d.agents, d.run, A.info, !!machineNow());
+  const d = A.replay.data, old = A.board;
+  A.board = new WB.Board(d.agents, d.run, projectNow(), !!machineNow());
+  A.board.heldLocks = locksNow();
   A.board.t = d.from;
   A.replay.next = 0;
   A.balls.clear();
-  if (A.focus.type === 'board' || !exists(A.focus)) setFocus({ type: 'board' });
+  keepFocus(old);
 }
 
 // Applies every event up to the play head; `each` gets the balls when they should run.

@@ -103,6 +103,7 @@ fn the_pages_own_tests_run_in_node() {
         ("demo.json", serde_json::to_string(&snap).unwrap()),
         ("notes.json", notes.to_string()),
         ("saved.json", saved),
+        ("info.json", s.json("/api/info").to_string()),
     ] {
         std::fs::write(dir.path().join(name), text).unwrap();
     }

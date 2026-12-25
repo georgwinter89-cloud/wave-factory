@@ -222,8 +222,18 @@ fn the_quick_check_lets_everything_through_that_the_scan_knows() {
             r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----",
             vec!["-----BEGIN PRIVATE"],
         ),
+        (
+            r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----",
+            vec!["-----END PRIVATE"],
+        ),
     ];
-    let shapes = part("const SHAPES", "];");
+    let keys = include_str!("../../../wave-factory/src/secrets/keys.rs");
+    let (_, keys) = keys.split_once("const BEGIN: ").unwrap();
+    let shapes = format!(
+        "{}{}",
+        part("const SHAPES", "];"),
+        keys.split_once("#[derive").unwrap().0
+    );
     let named: Vec<&str> = shapes
         .split("r\"")
         .skip(1)

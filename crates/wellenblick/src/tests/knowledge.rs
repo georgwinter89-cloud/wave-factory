@@ -54,6 +54,11 @@ fn a_command_that_writes_one_file_only_reads_the_other() {
             vec![written("b:decisions"), read("b:open")],
         ),
         ("cp factory/OPEN.md /tmp/x", vec![read("b:open")]),
+        // The rules of a wave, as its agents read them.
+        (
+            "git -C /home/alice/notes show 1a2b3c:factory/BUILD-RULES.md",
+            vec![read("b:rules")],
+        ),
         (
             "mv factory/OPEN.md factory/DECISIONS.md",
             vec![written("b:open"), written("b:decisions")],

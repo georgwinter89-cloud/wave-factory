@@ -1,9 +1,55 @@
 mod change;
+mod exchange;
 mod hostile;
 mod moving;
+mod numbers;
 mod read;
+mod refused;
 
 use super::*;
+
+const RULES: &str = "\
+# Build rules
+
+**Code**
+
+1. **Eins.** Größer.
+2. **Zwei.** Same.
+3. **Drei,
+   vier.** Mit Code:
+
+   ```
+   1. **no rule**
+   ```
+4. **Vier.** x
+5. **Fünf.** x
+6. **Sechs.** x
+7. **Sieben.** x
+8. **Acht.** x
+9. **Neun.** x
+
+**Tests**
+
+10. **Zwei.** Same.
+    Weiter.
+11. **Elf.** x
+    <!-- a note -->
+";
+
+const PROPOSED: &str = "\
+# Open
+
+## Later
+- a
+
+## Proposed build rules
+- **Alt.** x
+- **Every error names
+  the file.** *Why: größer.*
+
+  - a list
+- **Zwei.** Same.
+";
 
 /// The same file as other editors write it: with a mark at its beginning, with other line ends, with both kinds, and with a last
 /// line that has none.
@@ -59,4 +105,27 @@ fn changed<'a>(old: &'a str, new: &'a str) -> (Vec<&'a str>, Vec<&'a str>) {
         }
     }
     (went, came)
+}
+
+/// Whether the file has both kinds of line ends.
+fn is_mixed(text: &str) -> bool {
+    text.contains("\r\n") && text.replace("\r\n", "").contains('\n')
+}
+
+/// The points of the groups with these names, by their text.
+fn texts(text: &str, name: &str) -> Vec<String> {
+    let read = open(text);
+    let group = read.groups.into_iter().find(|g| g.name == name);
+    group.map_or(Vec::new(), |g| {
+        g.points.into_iter().map(|p| p.text).collect()
+    })
+}
+
+/// What the proposals remember of the time when they held.
+fn numbers_kept(open_text: &str) -> Vec<Option<usize>> {
+    let read = open(open_text);
+    let proposed = read.groups.iter().filter(|g| g.kind == GroupKind::Rules);
+    proposed
+        .flat_map(|g| g.points.iter().map(|p| p.was))
+        .collect()
 }

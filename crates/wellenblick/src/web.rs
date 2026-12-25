@@ -6,80 +6,51 @@ mod settings;
 mod stream;
 mod wave;
 
+use crate::ctx::Ctx;
 use crate::demo::Demo;
 use crate::discover::{self, valid_agent, valid_run};
 use crate::guard;
 use crate::live::{Live, now_ms};
 use crate::model::RunInfo;
 use crate::page;
-use crate::runs::{self, Ctx};
+use crate::runs;
 use crate::source::{Files, Source};
+use crate::standing::Standing;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 /// What is shown: a project, live and past, or the invented wave.
 pub enum Stage {
-    Project { ctx: Arc<Ctx>, live: Live },
-    Demo { ctx: Arc<Ctx>, wave: Box<Demo> },
-}
-
-impl Stage {
-    fn ctx(&self) -> &Ctx {
-        match self {
-            Stage::Project { ctx, .. } | Stage::Demo { ctx, .. } => ctx,
-        }
-    }
-}
-
-/// What the page asks for first.
-#[derive(Serialize)]
-pub struct Info {
-    pub demo: bool,
-    /// The language named on the command line, or empty.
-    pub lang: String,
-    pub project: String,
-    pub devices: Vec<DeviceInfo>,
-    pub gate_b: bool,
-    pub release: bool,
-    pub notes: Vec<crate::say::Say>,
-}
-
-#[derive(Serialize)]
-pub struct DeviceInfo {
-    pub name: String,
-    pub note: String,
+    Project(Live),
+    Demo(Box<Demo>),
 }
 
 pub struct App {
     stage: Stage,
-    info: Info,
-    /// Finished runs of the list, by id and the time of their record.
-    list: Mutex<HashMap<String, (i64, Option<RunInfo>)>>,
-    /// Replays that cannot change any more.
-    replays: Mutex<HashMap<String, Arc<String>>>,
+    standing: Arc<Standing>,
     /// Lets one request at a time read transcripts: a wave is using the computer too.
     reading: Arc<Semaphore>,
+    /// What is found at once need not wait behind that.
+    quick: Arc<Semaphore>,
 }
+
+/// How many quick answers are looked up at once.
+const QUICK: usize = 4;
 
 type S = State<Arc<App>>;
 
-/// The replays kept in memory; each can be several megabytes.
-const REPLAYS: usize = 6;
-
-pub fn router(stage: Stage, info: Info, port: u16) -> Router {
+pub fn router(stage: Stage, standing: Arc<Standing>, port: u16) -> Router {
     let app = App {
         stage,
-        info,
-        list: Mutex::default(),
-        replays: Mutex::default(),
+        standing,
         reading: Arc::new(Semaphore::new(1)),
+        quick: Arc::new(Semaphore::new(QUICK)),
     };
     Router::new()
         .route("/", get(page::index))
@@ -90,7 +61,7 @@ pub fn router(stage: Stage, info: Info, port: u16) -> Router {
         .route("/api/agent", get(agent))
         .route("/api/live", get(stream::live))
         .route("/api/report", get(wave::report))
-        .route("/api/changes", get(wave::changes))
+        .route("/api/changes", get(wave::list))
         .route("/api/picture", get(wave::picture))
         .route("/api/tests", get(wave::tests))
         .route("/api/testfile", get(wave::testfile))
@@ -116,55 +87,58 @@ fn json_text(s: String) -> Response {
 
 /// Reads files away from the threads that serve the page.
 async fn off_thread(app: &App, work: impl FnOnce() -> Response + Send + 'static) -> Response {
-    let failed = || StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    let Ok(turn) = app.reading.clone().acquire_owned().await else {
-        return failed();
-    };
+    let done = in_turn(&app.reading, work).await;
+    done.unwrap_or_else(|| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+/// None when the work broke.
+async fn in_turn<T: Send + 'static>(
+    turns: &Arc<Semaphore>,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let turn = turns.clone().acquire_owned().await.ok()?;
     let work = move || {
         // Held by the work itself: it goes on when the page has stopped waiting for it.
         let _turn = turn;
         work()
     };
-    tokio::task::spawn_blocking(work)
-        .await
-        .unwrap_or_else(|_| failed())
+    tokio::task::spawn_blocking(work).await.ok()
 }
 
 async fn info_json(State(app): S) -> Response {
-    json(&app.info)
+    json(&app.standing.info())
 }
 
 async fn list_runs(State(app): S) -> Response {
-    off_thread(&app.clone(), move || match &app.stage {
-        Stage::Demo { ctx, wave } => json(&[wave.snapshot(&ctx.rules).run]),
-        Stage::Project { ctx, .. } => json(&runs_of(&app, ctx)),
+    off_thread(&app.clone(), move || {
+        let ctx = app.standing.ctx();
+        match &app.stage {
+            Stage::Demo(wave) => json(&[wave.snapshot(&ctx.rules).run]),
+            Stage::Project(_) => json(&runs_of(&ctx)),
+        }
     })
     .await
 }
 
 /// Every wave of the project, the newest first.
-fn runs_of(app: &App, ctx: &Ctx) -> Vec<RunInfo> {
+fn runs_of(ctx: &Ctx) -> Vec<RunInfo> {
     let now = now_ms();
     let mut out = Vec::new();
     for rd in ctx.runs() {
         let stamp = rd.record.as_ref().map(|p| discover::mtime_ms(p));
-        let mut list = app.list.lock().unwrap_or_else(PoisonError::into_inner);
-        if let (Some(at), Some((seen, info))) = (stamp, list.get(&rd.id))
-            && at == *seen
-        {
-            out.extend(info.clone());
+        if let Some(info) = stamp.and_then(|at| ctx.kept.listed(&rd.id, at)) {
+            out.extend(info);
             continue;
         }
         let info = ctx
             .is_ours(&rd)
             .then(|| runs::describe(&ctx.rules.red, &Files { ctx, rd: &rd }, now).run);
         if let Some(at) = stamp {
-            list.insert(rd.id.clone(), (at, info.clone()));
+            ctx.kept.list(&rd.id, at, info.clone());
         }
         out.extend(info);
     }
-    // A run without a record whose start the desk's transcript does not tell has only its last change.
-    out.sort_by_key(|r| std::cmp::Reverse(if r.start > 0 { r.start } else { r.end }));
+    out.sort_by_key(|r| std::cmp::Reverse(runs::began(r)));
     out
 }
 
@@ -177,24 +151,21 @@ struct ReplayQ {
 }
 
 async fn replay(State(app): S, Query(q): Query<ReplayQ>) -> Response {
-    off_thread(&app.clone(), move || match &app.stage {
-        Stage::Demo { ctx, wave } if wave.id() == q.run => json(&wave.snapshot(&ctx.rules)),
-        Stage::Demo { .. } => StatusCode::NOT_FOUND.into_response(),
-        Stage::Project { ctx, .. } => replay_of(&app, ctx, &q),
+    off_thread(&app.clone(), move || {
+        let ctx = app.standing.ctx();
+        match &app.stage {
+            Stage::Demo(wave) if wave.id() == q.run => json(&wave.snapshot(&ctx.rules)),
+            Stage::Demo(_) => StatusCode::NOT_FOUND.into_response(),
+            Stage::Project(_) => replay_of(&ctx, &q),
+        }
     })
     .await
 }
 
-fn replay_of(app: &App, ctx: &Ctx, q: &ReplayQ) -> Response {
+fn replay_of(ctx: &Ctx, q: &ReplayQ) -> Response {
     let after = q.after.clamp(0, 72) * 3600 * 1000;
     let key = format!("{}|{after}", q.run);
-    let kept = app
-        .replays
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&key)
-        .cloned();
-    if let Some(hit) = kept {
+    if let Some(hit) = ctx.kept.replay(&key) {
         return json_text(hit.as_ref().clone());
     }
     let Some(rd) = find(ctx, &q.run) else {
@@ -207,18 +178,14 @@ fn replay_of(app: &App, ctx: &Ctx, q: &ReplayQ) -> Response {
     };
     // While the time after the wave is still running, more can happen in it.
     if rd.record.is_some() && now > snap.run.end.saturating_add(after) {
-        let mut kept = app.replays.lock().unwrap_or_else(PoisonError::into_inner);
-        if kept.len() >= REPLAYS {
-            kept.clear();
-        }
-        kept.insert(key, Arc::new(body.clone()));
+        ctx.kept.keep_replay(key, body.clone());
     }
     json_text(body)
 }
 
 fn find(ctx: &Ctx, id: &str) -> Option<discover::RunDir> {
-    let rd = valid_run(id).then(|| ctx.runs().into_iter().find(|d| d.id == id))??;
-    ctx.is_ours(&rd).then_some(rd)
+    // The only error is that there is none.
+    valid_run(id).then(|| ctx.wave(id).ok())?
 }
 
 #[derive(Deserialize)]
@@ -243,13 +210,21 @@ async fn on_run(
     run: String,
     answer: impl FnOnce(&Ctx, &dyn Source) -> Response + Send + 'static,
 ) -> Response {
-    off_thread(&app.clone(), move || match &app.stage {
-        Stage::Demo { ctx, wave } if wave.id() == run => answer(ctx, &**wave),
-        Stage::Demo { .. } => StatusCode::NOT_FOUND.into_response(),
-        Stage::Project { ctx, .. } => match find(ctx, &run) {
-            Some(rd) => answer(ctx, &Files { ctx, rd: &rd }),
-            None => StatusCode::NOT_FOUND.into_response(),
-        },
+    off_thread(&app.clone(), move || {
+        let answer = with_run(&app, &run, answer);
+        answer.unwrap_or_else(|| StatusCode::NOT_FOUND.into_response())
     })
     .await
+}
+
+/// None when there is no such run.
+fn with_run<T>(app: &App, run: &str, work: impl FnOnce(&Ctx, &dyn Source) -> T) -> Option<T> {
+    let ctx = app.standing.ctx();
+    match &app.stage {
+        Stage::Demo(wave) => (wave.id() == run).then(|| work(&ctx, &**wave)),
+        Stage::Project(_) => {
+            let rd = find(&ctx, run)?;
+            Some(work(&ctx, &Files { ctx: &ctx, rd: &rd }))
+        }
+    }
 }

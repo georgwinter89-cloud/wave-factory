@@ -9,7 +9,7 @@ use std::time::Duration;
 use wave_factory::transcripts::discover::slug;
 
 /// The program refuses: exit code 2 and one reason, which names `what`.
-fn refuses(out: &Output, what: &str) {
+pub fn refuses(out: &Output, what: &str) {
     let said = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(2), "{said}");
     assert!(said.contains(what), "{said}");
@@ -53,7 +53,7 @@ fn what_cannot_be_served_ends_with_exit_code_2() {
 }
 
 /// The project `notes` in `home`, with a wave that Claude Code's transcripts tell of.
-fn notes_with_a_wave(home: &Path, run: &str) {
+pub fn notes_with_a_wave(home: &Path, run: &str) {
     let root = home.join("notes");
     if !root.exists() {
         std::fs::create_dir(&root).unwrap();

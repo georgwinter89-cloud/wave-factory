@@ -1,7 +1,9 @@
 //! The slice and its limit. These tests need the user's systemd. Each has a slice of its own and takes it away again;
 //! where there is no systemd, in a container perhaps, they say so and pass.
 
-use super::{PROGRAM, list, protected, ran, settings_file, shell, shows, waits};
+mod setup;
+
+use super::{PROGRAM, protected, ran, shell, shows, waits};
 use crate::harness::{World, finish, pid_in, spawn, wait_for};
 use std::io::Write;
 use std::os::unix::fs::symlink;
@@ -21,7 +23,35 @@ impl Drop for Sliced {
         // user's systemd read all its units anew, and it answers nobody meanwhile.
         let kept = self.w.dir.path().join("run/systemd/user.control");
         let _ = std::fs::remove_dir_all(kept.join(format!("{}.d", self.slice)));
+        // A slice that got a limit and never ran anything is none that systemd could stop, and its folder in the kernel's tree
+        // stays. After most tests it is gone by now. The kernel removes no folder that is in use, and a panic in here would
+        // end all tests.
+        let Some(folder) = place(&self.slice) else {
+            return;
+        };
+        let below = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+        let stem = self.slice.trim_end_matches(".slice");
+        for part in below.filter(|e| e.file_name().to_string_lossy().starts_with(stem)) {
+            let _ = std::fs::remove_dir(part.path());
+        }
+        let _ = std::fs::remove_dir(folder);
     }
+}
+
+/// The folder of a test's slice in the kernel's tree, whether it is there or not. Only a name that [`sliced`] made in this
+/// process has one, because it gets removed.
+fn place(slice: &str) -> Option<PathBuf> {
+    if !slice.starts_with(&format!("app-wavefactorytest{}x", std::process::id())) {
+        return None;
+    }
+    let asked = Command::new("systemctl")
+        .args(["--user", "show", "--property=ControlGroup", "--value"])
+        .output()
+        .ok()?;
+    let manager = String::from_utf8(asked.stdout).ok()?;
+    let manager = manager.trim().strip_prefix('/')?;
+    let apps = Path::new("/sys/fs/cgroup").join(manager).join("app.slice");
+    Some(apps.join(slice))
 }
 
 fn systemctl(args: &[&str]) -> bool {
@@ -132,60 +162,30 @@ fn the_neighbour_of_a_greedy_program_lives_and_the_killed_one_says_why() {
     finish(neighbour).expect(0, &["lives"]);
 }
 
+/// systemd makes the folder with the limit, before anything runs in the slice.
 #[test]
-fn the_first_command_sets_the_limit_and_the_next_ones_ask_nobody() {
-    let Some(s) = sliced("memory_gb = 3\nreserve_gb = 1") else {
+fn a_test_takes_its_slice_away_also_when_nothing_ran_in_it() {
+    let Some(s) = sliced("reserve_gb = 0") else {
         return;
     };
-    let (go, pid) = (s.w.dir.path().join("go"), s.w.dir.path().join("pid"));
-    let holds = spawn(&mut s.shell(&waits(&pid, &go)));
-    pid_in(&pid);
-    let folder = s.folder();
-    let limit = |name: &str| {
-        std::fs::read_to_string(folder.join(name))
-            .unwrap()
-            .trim()
-            .to_string()
-    };
-    assert_eq!(limit("memory.max"), (3u64 << 30).to_string());
-    assert_eq!(limit("memory.swap.max"), "0");
-    // One that is written by hand holds from the next command on.
-    list(&s.w, "memory_gb = 4\nreserve_gb = 1");
-    ran(&mut s.shell("true")).expect(0, &[]);
-    assert_eq!(limit("memory.max"), (4u64 << 30).to_string());
-    s.run(&["machine", "set", "--memory-gb", "2"])
-        .expect(0, &["the limit is 2.0 GB now"]);
-    assert_eq!(limit("memory.max"), (2u64 << 30).to_string());
-    // A slip of the finger does not lift it for everything that runs.
-    let good = std::fs::read_to_string(settings_file(&s.w)).unwrap();
-    std::fs::write(settings_file(&s.w), format!("slot = 3\n{good}")).unwrap();
-    ran(&mut s.shell("true")).expect(0, &["until that is repaired the defaults hold"]);
-    assert_eq!(limit("memory.max"), (2u64 << 30).to_string());
-    std::fs::write(settings_file(&s.w), good).unwrap();
+    let folder = place(&s.slice).expect("the tree of the user's systemd");
+    // Refused behind the limit, as it goes when systemd is too busy.
+    let half = "case \"$*\" in *StartTransientUnit*) echo 'not now' >&2; exit 1;; esac\n\
+                PATH=${PATH#*:} exec busctl \"$@\"";
+    s.w.fake("busctl", half);
+    ran(&mut s.shell("true")).expect(0, &["the shared memory limit does not hold here"]);
+    assert!(folder.join("memory.max").exists(), "{}", folder.display());
+    drop(s);
+    assert!(!folder.exists(), "{}", folder.display());
 
-    // With the limit there, a command asks systemd once, to be moved. One inside a command asks nothing.
-    let calls = s.w.dir.path().join("calls");
-    let script = format!(
-        "echo \"$*\" >> '{}'; PATH=${{PATH#*:}} exec busctl \"$@\"",
-        calls.display()
-    );
-    s.w.fake("busctl", &script);
-    let line = format!("cat /proc/self/cgroup; '{PROGRAM}' shell 'echo inner'; '{PROGRAM}' doctor");
-    let said = "ok      shared memory: this shell is in the shared slice: a limit of 2.0 GB";
-    let ran = ran(&mut s.shell(&line)).expect(0, &["inner\n", said]);
-    let calls = std::fs::read_to_string(calls).unwrap();
-    assert_eq!(calls.lines().count(), 1, "{calls}");
-    assert!(calls.contains("StartTransientUnit"), "{calls}");
-    // The project has a slice of its own below.
-    let stem = s.slice.trim_end_matches(".slice");
-    let own = ran.out.lines().next().unwrap();
-    assert!(
-        own.contains(&format!("/{stem}-parser\\x2d")) && own.ends_with(".scope"),
-        "{own}"
-    );
-    assert!(!ran.err.contains("does not hold"), "{}", ran.err);
-    std::fs::write(go, "").unwrap();
-    finish(holds).expect(0, &[]);
+    let Some(s) = sliced("reserve_gb = 0") else {
+        return;
+    };
+    let folder = place(&s.slice).unwrap();
+    assert_eq!(folder, s.folder());
+    drop(s);
+    assert!(!folder.exists(), "{}", folder.display());
+    assert_eq!(place("app-wavefactory.slice"), None);
 }
 
 #[test]
@@ -242,29 +242,6 @@ fn a_slice_without_room_starts_one_at_a_time() {
     assert_eq!(ran.err, "");
     let text = std::fs::read_to_string(log).unwrap();
     assert_eq!(text, "start\nend\n".repeat(3));
-}
-
-/// systemd before version 253 knows no OOMPolicy for a scope and refuses the whole call. And after a time without the limit
-/// the next one is said again.
-#[test]
-fn an_older_systemd_is_asked_without_what_it_does_not_know() {
-    let Some(s) = sliced("reserve_gb = 0") else {
-        return;
-    };
-    let note = "the shared memory limit does not hold here";
-    let said = || ran(&mut s.shell("cat /proc/self/cgroup"));
-    s.w.fake("busctl", "echo 'not now' >&2; exit 1");
-    assert!(said().err.contains(note));
-    assert_eq!(said().err, "");
-    let old = "case \"$*\" in *OOMPolicy*) echo 'Cannot set property OOMPolicy, or unknown property.' >&2; exit 1;; esac\n\
-               PATH=${PATH#*:} exec busctl \"$@\"";
-    s.w.fake("busctl", old);
-    let joined = said();
-    assert!(joined.out.contains(&s.slice), "{}", joined.out);
-    assert_eq!(joined.err, "");
-    s.w.fake("busctl", "echo 'not now' >&2; exit 1");
-    let again = said();
-    assert!(again.err.contains(note), "{}", again.err);
 }
 
 #[test]

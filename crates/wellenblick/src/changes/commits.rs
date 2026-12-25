@@ -1,10 +1,12 @@
 //! The commits of a wave's branches with the files they changed, and one file's patch out of one of them.
 
+use super::desk::{self, Main};
 use super::{Patch, Touched};
 use crate::git::{read_most, read_parts};
 use crate::gitlog::{COMMITS, of_branch, rails};
 use crate::long::LONG;
 use crate::plan::Plan;
+use crate::runs::since;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
@@ -38,7 +40,7 @@ fn format() -> String {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Commit {
-    /// The lane whose branch it is on, or the integrator.
+    /// The lane whose branch it is on, or the integrator; empty on the main branch.
     pub lane: String,
     pub hash: String,
     pub short: String,
@@ -51,6 +53,27 @@ pub struct Commit {
     pub files: Vec<Touched>,
 }
 
+impl Commit {
+    /// The desk made it itself, beside the wave.
+    pub fn on_main(&self) -> bool {
+        self.lane.is_empty()
+    }
+
+    /// The same without its files.
+    pub fn bare(&self) -> Commit {
+        Commit {
+            lane: self.lane.clone(),
+            hash: self.hash.clone(),
+            short: self.short.clone(),
+            time: self.time,
+            merge: self.merge,
+            agent: self.agent.clone(),
+            subject: self.subject.clone(),
+            files: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Commits {
     pub list: Vec<Commit>,
@@ -58,13 +81,13 @@ pub struct Commits {
     pub cut: bool,
 }
 
-/// Every commit of the wave's branches from its first commit on. One that a later lane inherited belongs to the first
-/// branch that has it. `since` (ms) bounds the log only where the wave's first commit is not known here.
-pub fn commits(repo: &Path, plan: &Plan, since: i64) -> Result<Commits, String> {
+/// Every commit of the wave's branches from its first commit on, and those that the desk made meanwhile. One that a later
+/// lane inherited belongs to the first branch that has it.
+pub fn commits(repo: &Path, plan: &Plan, main: &Main) -> Result<Commits, String> {
     let (mut out, mut seen) = (Commits::default(), HashSet::new());
     for (rail, branch) in rails(repo, plan)? {
         // A lane may work longer than the board shows: only where nothing else bounds the log the time does.
-        let since = format!("--since=@{}", since / 1000);
+        let since = format!("--since=@{}", since(main.start).max(0) / 1000);
         let (found, cut) = of_branch(plan, &branch, |range, is_whole| {
             log(repo, range, is_whole.then_some(since.as_str()))
         })?;
@@ -75,6 +98,10 @@ pub fn commits(repo: &Path, plan: &Plan, since: i64) -> Result<Commits, String> 
             ..c
         }));
     }
+    // Without them the list is not whole, and says so.
+    let (own, cut) = desk::commits(repo, plan, main, &seen).unwrap_or((Vec::new(), true));
+    out.cut |= cut;
+    out.list.extend(own);
     // A merge changes what the lanes changed; only what it did on top of them is its own.
     let merges: Vec<&str> = out
         .list
@@ -83,14 +110,11 @@ pub fn commits(repo: &Path, plan: &Plan, since: i64) -> Result<Commits, String> 
         .map(|c| &*c.hash)
         .collect();
     if !merges.is_empty() {
-        // Without them the list is not whole, and says so.
-        let (own, cut) = own_of_merges(repo, &merges).unwrap_or((Vec::new(), true));
+        let own = log_of(repo, &["--remerge-diff"], &merges);
+        let (own, cut) = own.unwrap_or((Vec::new(), true));
         out.cut |= cut;
         for c in out.list.iter_mut().filter(|c| c.merge) {
-            c.files = own
-                .iter()
-                .find(|m| m.hash == c.hash)
-                .map_or(Vec::new(), |m| m.files.clone());
+            c.files = found(&own, &c.hash).map_or(Vec::new(), |m| m.files.clone());
         }
     }
     Ok(out)
@@ -109,9 +133,14 @@ fn log(repo: &Path, range: &str, since: Option<&str>) -> Result<(Vec<Commit>, bo
     Ok((all, cut))
 }
 
-/// What a merge changed itself: its files against those the merge would have given without anybody's hand.
-fn own_of_merges(repo: &Path, merges: &[&str]) -> Result<(Vec<Commit>, bool), String> {
-    let args = [&["log", "--no-walk=unsorted", "--remerge-diff"], merges].concat();
+pub fn found<'a>(all: &'a [Commit], hash: &str) -> Option<&'a Commit> {
+    all.iter().find(|c| c.hash == hash)
+}
+
+/// These commits and no other ones. With `--remerge-diff` a merge has what it changed itself: its files against those the
+/// merge would have given without anybody's hand.
+pub fn log_of(repo: &Path, how: &[&str], hashes: &[&str]) -> Result<(Vec<Commit>, bool), String> {
+    let args = [&["log", "--no-walk=unsorted"], how, hashes].concat();
     let (text, short) = numbers(repo, &args)?;
     Ok((parse(&text), short))
 }

@@ -9,10 +9,12 @@ mod body;
 mod change;
 pub(crate) mod lines;
 mod moving;
+mod placing;
 mod read;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod was;
 mod words;
 
 pub use change::{set_answer, set_point, set_try};
@@ -155,6 +157,8 @@ pub struct OpenPoint {
     pub says: Option<String>,
     /// Of a proposed build rule, and only of such a one: its bold words.
     pub core: Option<String>,
+    /// Of a proposed build rule that held before: the number it had, which it gets again.
+    pub was: Option<usize>,
 }
 
 /// What the owner saw when trying it, with the date (`yyyy-mm-dd`).
@@ -201,6 +205,7 @@ pub struct Rules {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub place: Place,
+    /// Its own for ever. There may be gaps between those of two rules.
     pub number: usize,
     /// The line in bold it stands below, such as `Tests`.
     pub group: Option<String>,

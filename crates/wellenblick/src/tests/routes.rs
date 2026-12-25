@@ -158,7 +158,10 @@ fn a_wave_from_before_opens_as_it_did() {
     let nothing =
         |path: &str, want: Value| assert_eq!(s.json(&format!("/api/{path}?run={RUN}")), want);
     nothing("changes", json!({ "files": [], "cut": false }));
-    nothing("tests", json!({ "runs": [], "tests": [] }));
+    nothing(
+        "tests",
+        json!({ "protected": true, "runs": [], "tests": [] }),
+    );
     let doc = s.json(&format!("/api/document?run={RUN}&key=decisions"));
     assert_eq!((&doc["missing"], &doc["text"]), (&json!(true), &json!("")));
     assert_eq!(s.get(&format!("/api/report?run={RUN}&id=a0000001")).0, 404);
@@ -267,10 +270,11 @@ fn the_demo_has_changes_tests_documents_and_a_busy_computer() {
         .find(|f| f["path"] == "crates/inkwell-core/src/lists.rs")
         .unwrap();
     assert_eq!(lists["by"].as_array().unwrap().len(), 2, "built and mended");
+    assert!(files.iter().any(|f| f["by"][0] == "desk"));
     for f in files {
         let path = f["path"].as_str().unwrap();
         for by in f["by"].as_array().unwrap() {
-            assert!(known.contains(by.as_str().unwrap()), "{f}");
+            assert!(by == "desk" || known.contains(by.as_str().unwrap()), "{f}");
         }
         let v = s.json(&format!(
             "/api/changes?run={run}&file={}",

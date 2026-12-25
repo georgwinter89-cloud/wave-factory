@@ -4,11 +4,13 @@
 const A = {
   mode: 'live', board: null, balls: new WB.Balls(), info: null, runs: [], stream: null, connected: false,
   skipped: 0, notes: [], missing: '', loading: 0,
-  live: { run: null, agents: [], events: [], locks: [] },
+  live: { run: null, agents: [], events: [], locks: [], noticed: [] },
   replay: { data: null, next: 0, t: 0, playing: false, speed: 60, at: null },
   focus: { type: 'board' }, agentEvents: [], agentFetched: 0,
   // The page of the agent's panel somebody chose; none: what fits its state.
   tab: '',
+  // The order of the programs' cards, which stays while the page is open, and how often it was told of wave-factory.toml.
+  order: [], told: 0,
   // The computer at this moment, and when this page saw the memory limit end a build.
   machine: null, killedAt: 0,
   // What is open in the large view, what the address wants open, and what was unfolded with "more".

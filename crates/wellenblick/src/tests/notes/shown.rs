@@ -31,7 +31,7 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
     let point = |group: usize, n: usize| shown(&groups[group]["points"][n]);
     let entry = |text: &str, with: Value| {
         let mut all = json!({ "text": text, "options": [], "answer": null, "state": null, "date": null, "how": null,
-                              "says": null, "core": null });
+                              "says": null, "core": null, "was": null });
         for (key, value) in with.as_object().unwrap() {
             all[key] = value.clone();
         }
@@ -60,6 +60,10 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
         )
     );
     assert_eq!(point(5, 0)["core"], "Every error names its line.");
+    assert_eq!(point(5, 0)["was"], Value::Null);
+    let held = OPEN.to_string() + "- **Old.** x\n  Was: rule 7\n";
+    let held = Page::new(Trouble::default(), &[("factory/OPEN.md", &held)]).state();
+    assert_eq!(held["open"]["groups"][5]["points"][1]["was"], 7);
     let rule = shown(&v["rules"]["rules"][1]);
     assert_eq!(
         rule,
@@ -69,11 +73,12 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
     assert_eq!(
         shown(&v["wave"]),
         json!({
-            "name": "002-looks", "file": "factory/waves/002-looks.json", "size": "small",
+            "name": "002-looks", "file": "factory/waves/002-looks.json",
+            "goal": "It looks good.", "size": "small",
             "lanes": [
-                { "id": "CO", "title": "Colors", "after": null, "in": true, "spec": ["S3", "S1"] },
-                { "id": "DA", "title": "Dark", "after": "CO", "in": true, "spec": [] },
-                { "id": "FO", "title": "Fonts", "after": null, "in": false, "spec": ["S2"] },
+                { "id": "CO", "title": "Colors", "after": null, "in": true, "spec": ["S3", "S1"], "text": "x" },
+                { "id": "DA", "title": "Dark", "after": "CO", "in": true, "spec": [], "text": "x" },
+                { "id": "FO", "title": "Fonts", "after": null, "in": false, "spec": ["S2"], "text": "x" },
             ],
             "agents": { "small": null, "lean": [8, 16], "full": [22, 73] }, "blocked_by": ["S3"],
             "problems": ["size small has exactly one lane, this wave has 2: take size lean or full"],

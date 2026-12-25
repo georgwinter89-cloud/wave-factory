@@ -90,13 +90,14 @@ fn a_point_that_is_set_in_is_seen_twice_as_well() {
 
 /// Markdown ends a block that is set in with its entry, so nobody sees that the points below it are not read.
 #[test]
-fn a_block_that_is_never_closed_is_named_in_the_specification() {
+fn a_block_that_is_never_closed_is_named_in_every_file() {
     for open_block in ["<!-- a\n  -- b", "```\n  ~~~", "~~~ rust\n  ```"] {
         let text = format!("## A\n- S1 [open] a\n  <!-- x -->\n  {open_block}\n- S2 [open] b\n");
         assert_eq!(lines(&spec(&text).wrong), [4], "{open_block}");
-        // The other files had no such rule, and what was right in them stays right.
         let text = text.replace("S1 [open]", "**x**");
-        assert_eq!(open(&text).wrong, []);
+        assert_eq!(lines(&open(&text).wrong), [4], "{open_block}");
+        let text = text.replace("## A\n- ", "**A**\n1. ").replace("- S2", "2.");
+        assert_eq!(lines(&rules(&text).wrong), [4], "{open_block}");
     }
 }
 
@@ -117,7 +118,7 @@ fn the_groups_of_open_have_a_meaning() {
     let text = "# Open\n\n## For the next wave\n- [new] No state here.\n\n## Waiting for the owner\n- Keep it?\n  \
                 Options: yes | no | a\n    setting\n  Answer (2027-03-04): no\n- Plain,\n  Options: open\n  Answer (soon): a word\n\n\
                 ## To try by hand\n- [new] Start it.\n- [fails 2027-03-05] Stop it.\n  How: Ctrl-C\n  Says: it\n  goes on\n\n\
-                ## Proposed build rules\n- **Name the\n  file.** Always. *Why: x.*\n\n## later\n- A group of its own.\n";
+                ## Proposed build rules\n- **Name the\n  file.** Always. *Why: x.*\n  Was: rule 7\n\n## later\n- A group of its own.\n";
     let read = open(text);
     assert_eq!(read.wrong, []);
     let kinds: Vec<GroupKind> = read.groups.iter().map(|g| g.kind).collect();
@@ -125,7 +126,7 @@ fn the_groups_of_open_have_a_meaning() {
     assert_eq!(kinds, [Next, Waiting, Try, Rules, Other]);
     assert_eq!(
         (read.groups[4].line, read.groups[4].name.as_str()),
-        (26, "later")
+        (27, "later")
     );
     let plain = &read.groups[0].points[0];
     assert_eq!(
@@ -151,6 +152,7 @@ fn the_groups_of_open_have_a_meaning() {
     let rule = &read.groups[3].points[0];
     assert_eq!(rule.core.as_deref(), Some("Name the file."));
     assert_eq!(rule.text, "**Name the\nfile.** Always. *Why: x.*");
+    assert_eq!((rule.was, plain.was), (Some(7), None));
 }
 
 #[test]
@@ -163,6 +165,54 @@ fn a_point_of_another_form_is_named_in_the_groups_that_have_one() {
     assert_eq!(lines(&read.wrong), [2, 3, 4, 5, 6, 9, 11, 15, 16, 22]);
     let count: Vec<usize> = read.groups.iter().map(|g| g.points.len()).collect();
     assert_eq!(count, [1, 1, 1]);
+}
+
+/// A number that is not read would be given to another rule, and nobody would notice.
+#[test]
+fn a_number_that_a_proposal_names_has_one_form() {
+    for bad in [
+        "7",
+        "Rule 7",
+        "rule",
+        "rule seven",
+        "rule 0",
+        "rule -1",
+        "rule 7 or 8",
+        "rule 7, first of",
+        "rule 7,first of A",
+        "rule 7, first of A <!-- x -->",
+        "rule 7, first of A\n\n  ```\n  x\n  ```",
+        "rule 18446744073709551615",
+        "rule 7\n  Was: rule 8",
+    ] {
+        let read = open(&format!(
+            "## Proposed build rules\n- **a** x\n  Was: {bad}\n- **b** x\n"
+        ));
+        assert_eq!(
+            (read.wrong.len(), read.groups[0].points.len()),
+            (1, 1),
+            "{bad}"
+        );
+        assert!(
+            [3, 4].contains(&read.wrong[0].line),
+            "{bad}: {:?}",
+            read.wrong
+        );
+    }
+    let long = format!("rule 7,\n  first of\n  {}", "Side by side ".repeat(9));
+    for right in ["rule 7", "rule 07", "rule 7, first of Side by side", &long] {
+        let read = open(&format!(
+            "## Proposed build rules\n- **a** x\n  Was: {right}\n"
+        ));
+        assert_eq!(
+            (read.wrong.len(), read.groups[0].points[0].was),
+            (0, Some(7)),
+            "{right}"
+        );
+    }
+    // In another group they are words like any other.
+    let read = open("## Later\n- a\n  Was: long ago\n");
+    assert_eq!((read.wrong.len(), read.groups[0].points[0].was), (0, None));
 }
 
 /// Files from before there were groups with a meaning. Those of this repository change with every click of its owner, so
@@ -211,7 +261,7 @@ fn a_rule_with_the_greatest_number_is_none() {
         assert_eq!((read.rules.len(), read.wrong.len()), (2, 0));
     }
     let text = format!("{}. **a**\n1. **b**\n", usize::MAX - 1);
-    assert_eq!(lines(&rules(&text).wrong), [1, 2]);
+    assert_eq!(lines(&rules(&text).wrong), [2]);
     let proposed = "## Proposed build rules\n- **c**\n";
     let last = format!("{}. **a**\n", usize::MAX - 1);
     assert!(matches!(

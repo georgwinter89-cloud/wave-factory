@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fixture, load, project, wave } from './common.mjs'
+import { demoProject, fixture, load, project, wave } from './common.mjs'
 
 const WB = load()
 const say = (key, args = {}) => ({ key, args })
@@ -171,14 +171,14 @@ test('an event nobody knows does no harm', () => {
 
 test('the demo plays through: every event finds its part, and its line is in words', () => {
   const demo = fixture('demo.json')
-  const info = { ...project(0), devices: [{ name: 'pi', note: '' }] }
+  const info = WB.withPrograms(demoProject(), demo.noticed, demo.events)
   for (const lang of Object.keys(WB.words)) {
     WB.lang = lang
     const b = new WB.Board(demo.agents, demo.run, info)
     let balls = 0
     for (const e of demo.events) {
       const special = ['next', ''].includes(e.target) || e.who === 'git'
-      assert.ok(special || b.L.parts.has(e.target), `${e.target} is no part of the board`)
+      assert.ok(special || b.L.parts.has(WB.partFor(b.L, e.target)), `${e.target} is no part of the board`)
       balls += b.apply(e, true).length
       assert.doesNotMatch(WB.eventLine(e, b.agents.get(e.who)), /\{|undefined|\b(act|line|role|lens)\.[a-z]/)
     }

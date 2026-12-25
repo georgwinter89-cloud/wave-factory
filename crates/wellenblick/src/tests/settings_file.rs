@@ -1,14 +1,9 @@
 //! Changing wave-factory.toml: the value alone changes, every other byte stays.
 
-use super::{CONFIG, Disk, rules};
-use crate::computer::{Computer, Here};
-use crate::notes::Places;
+use super::rules;
 use crate::settings::config::{Key, Setting, shown};
 use crate::settings::edit::edit;
-use crate::settings::file::{can_write, text};
 use serde_json::{Value, json};
-use std::fs::{self, Permissions};
-use std::os::unix::fs::{PermissionsExt, symlink};
 
 const FULL: &str = r#"# The notes server.
 [project]
@@ -109,6 +104,84 @@ fn changing_one_step_keeps_the_others() {
     let turned = change(FULL, "precheck", json!([clippy, format])).unwrap();
     assert!(turned.find("clippy") < turned.find("\"format\""));
     assert!(turned.contains("# no tests") && turned.contains("# Slower."));
+}
+
+/// The page does not show how a program is called: one of the same name that it sends without that keeps it.
+#[test]
+fn a_program_keeps_how_it_is_called() {
+    const PROGRAMS: &str = "\n# Draws.\n[[program]]\nname = \"Blender\"\ncommand = \"blender-5\"   # the newest\nnote = \"the models\"\n\n[[program]]\nname = \"ffmpeg\"\n";
+    let text = &format!("{FULL}{PROGRAMS}");
+    let same = |v: Value, old: &str, new: &str| {
+        assert_eq!(text.matches(old).count(), 1, "{old}");
+        assert_eq!(change(text, "programs", v).unwrap(), text.replace(old, new));
+    };
+    let values = |text: &str| shown(&rules().red, Some(text)).0["programs"].clone();
+    let ffmpeg = json!({ "name": "ffmpeg", "note": "" });
+    let blender = json!({ "name": "Blender", "note": "the models", "command": "blender-5" });
+    assert_eq!(values(text), json!([blender, ffmpeg]));
+
+    let without = json!({ "name": "Blender", "note": "all models" });
+    same(json!([without, ffmpeg]), "the models", "all models");
+    // The page sends what it does not show along with a new name. Without it nothing says that it is the same program.
+    let renamed = json!({ "name": "Blender-5", "note": "the models", "command": "blender-5" });
+    same(json!([renamed, ffmpeg]), "\"Blender\"", "\"Blender-5\"");
+    let other = json!({ "name": "Blender", "note": "the models", "command": "/opt/blender" });
+    same(json!([other, ffmpeg]), "blender-5", "/opt/blender");
+    let mut none = blender.clone();
+    none["command"] = json!("");
+    let line = "command = \"blender-5\"   # the newest\n";
+    same(json!([none, ffmpeg]), line, "");
+    same(json!([blender]), "\n[[program]]\nname = \"ffmpeg\"\n", "");
+
+    // Another program in its place does not get its command, whatever else they have in common.
+    let quiet = &text.replace("the models", "");
+    let godot = |note: &str| json!({ "name": "Godot", "note": note });
+    for (text, note) in [(text, "the models"), (text, "plays"), (quiet, "")] {
+        let swapped = change(text, "programs", json!([ffmpeg, godot(note)])).unwrap();
+        assert_eq!(values(&swapped), json!([ffmpeg, godot(note)]), "{swapped}");
+        let swapped = change(text, "programs", json!([godot(note), ffmpeg])).unwrap();
+        assert_eq!(values(&swapped), json!([godot(note), ffmpeg]), "{swapped}");
+    }
+
+    // In another order each keeps its own.
+    let bare = json!({ "name": "Blender", "note": "the models" });
+    let turned = change(text, "programs", json!([ffmpeg, bare])).unwrap();
+    assert_eq!(values(&turned), json!([ffmpeg, blender]));
+    // In a project without any.
+    let first = change(FULL, "programs", json!([blender, ffmpeg])).unwrap();
+    assert!(first.starts_with(FULL.trim_end()), "{first}");
+    assert_eq!(values(&first), json!([blender, ffmpeg]));
+    let inline = "program = [{ name = \"Blender\", command = \"b5\" }]\n[project]\nname = \"x\"\n";
+    let noted = change(
+        inline,
+        "programs",
+        json!([{ "name": "Blender", "note": "n" }]),
+    )
+    .unwrap();
+    let want = json!([{ "name": "Blender", "note": "n", "command": "b5" }]);
+    assert_eq!(values(&noted), want, "{noted}");
+
+    // What `wave-factory` would refuse.
+    let mut twice = ffmpeg.clone();
+    twice["command"] = json!("blender-5");
+    let mut words = ffmpeg.clone();
+    words["command"] = json!("ffmpeg -i x");
+    for (list, why) in [
+        (json!([blender, twice]), "the same command"),
+        (json!([words]), "without arguments"),
+        (json!([{ "name": "a/b", "note": "" }]), "name"),
+        (json!([{ "name": "a", "path": "b" }]), "entries"),
+    ] {
+        let said = change(text, "programs", list).unwrap_err();
+        assert!(said.contains(why), "{said}");
+    }
+    // The page never sees a hidden one, and cannot change it unseen.
+    let secret = text.replace("blender-5", "internal-7");
+    let (values, locked) = shown(&rules().red, Some(&secret));
+    assert_eq!(
+        (&values["programs"], locked),
+        (&json!(null), vec!["programs"])
+    );
 }
 
 #[test]
@@ -258,67 +331,7 @@ fn the_page_sees_the_file_s_values_and_which_it_must_not_change() {
         Some("[project]\nname = 'x'\n[wave]\nsizes = 1\n"),
     ] {
         let (v, locked) = shown(red, broken);
-        assert_eq!((v.len(), locked.len()), (8, 8), "{broken:?}");
+        assert_eq!((v.len(), locked.len()), (9, 9), "{broken:?}");
         assert!(v["size"].is_string());
     }
-}
-
-fn here(d: &Disk) -> Here {
-    Here {
-        places: Places::of(&d.project()),
-    }
-}
-
-#[test]
-fn a_file_is_replaced_whole_with_its_mode_and_behind_its_link() {
-    let d = Disk::configured();
-    let link = d.root().join(wave_factory::config::FILE);
-    let file = d.base().join("a file.toml");
-    fs::rename(&link, &file).unwrap();
-    fs::set_permissions(&file, Permissions::from_mode(0o666)).unwrap();
-    symlink(&file, &link).unwrap();
-    here(&d).write_config(CONFIG, "new").unwrap();
-    assert!(link.is_symlink());
-    assert_eq!(text(&link), Ok(Some("new".into())));
-    assert_eq!(
-        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
-        0o666,
-        "whatever the umask takes from a new file"
-    );
-    // What is there and is no text is no missing file.
-    fs::write(&file, b"\xff\xfe").unwrap();
-    assert!(text(&link).is_err() && text(&d.base()).is_err());
-    fs::write(&file, vec![b'#'; (1 << 20) + 1]).unwrap();
-    assert!(text(&link).is_err());
-    assert_eq!(text(&d.base().join("none.toml")), Ok(None));
-    let mut left = fs::read_dir(d.base()).unwrap().flatten();
-    assert!(!left.any(|e| e.file_name().to_string_lossy().starts_with(".a file")));
-}
-
-#[test]
-fn whether_a_file_can_be_written_is_told_without_writing() {
-    let d = Disk::new();
-    let folder = d.base().join("own");
-    let file = folder.join("a.toml");
-    assert!(can_write(&file), "the folder would be made");
-    d.write(&file, "x");
-    assert!(can_write(&file));
-    fs::set_permissions(&file, Permissions::from_mode(0o444)).unwrap();
-    assert!(!can_write(&file));
-    fs::set_permissions(&file, Permissions::from_mode(0o644)).unwrap();
-    fs::set_permissions(&folder, Permissions::from_mode(0o555)).unwrap();
-    assert!(!can_write(&file));
-    fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(text(&file), Ok(Some("x".into())));
-}
-
-#[test]
-fn a_file_that_changed_a_moment_ago_is_not_written_over() {
-    let d = Disk::configured();
-    let file = d.root().join(wave_factory::config::FILE);
-    let here = here(&d);
-    assert!(here.write_config("what the page read", "new").is_err());
-    assert_eq!(fs::read_to_string(&file).unwrap(), CONFIG);
-    here.write_config(CONFIG, "new").unwrap();
-    assert_eq!(fs::read_to_string(&file).unwrap(), "new");
 }

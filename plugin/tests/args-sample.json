@@ -88,5 +88,12 @@
       "note": "a small ARM board, ssh pi"
     }
   ],
-  "has_gate_b": true
+  "programs": [
+    {
+      "name": "pandoc",
+      "note": "makes the pages that the tests read"
+    }
+  ],
+  "has_gate_b": true,
+  "has_build_rules": true
 }

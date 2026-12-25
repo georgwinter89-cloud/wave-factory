@@ -6,7 +6,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 const RICH: &str = "[wave]\njobs = 4\nscout_model = \"haiku\"\n[[lens]]\nkey = \"grammar\"\ntext = \"Compare with the grammar\"\n\
-                    [[device]]\nname = \"board\"\nnote = \"on the shelf\"\n[[gate.b]]\nname = \"slow\"\nrun = \"true\"\n";
+                    [[device]]\nname = \"board\"\nnote = \"on the shelf\"\n\
+                    [[program]]\nname = \"Blender\"\nnote = \"bakes the models\"\ncommand = \"blender-5\"\n[[gate.b]]\nname = \"slow\"\nrun = \"true\"\n";
 
 /// Every field with its path, `lanes[].id`.
 fn fields(value: &Value, at: &str, found: &mut BTreeSet<String>) {
@@ -113,6 +114,9 @@ fn everything_is_filled_in() {
         (Some(4), Some("haiku"))
     );
     assert_eq!(args["has_gate_b"], true);
+    // How it is called is nothing for an agent.
+    let programs = json!([{ "name": "Blender", "note": "bakes the models" }]);
+    assert_eq!(args["programs"], programs);
     let stored = std::fs::read_to_string(w.state().join("results/001-parser/wave.json")).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&stored).unwrap(), args);
     assert!(

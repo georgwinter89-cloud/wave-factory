@@ -8,10 +8,13 @@ function pictureOf(label, p, name) {
   // Of a picture that Git keeps elsewhere there is only its size.
   if (!p.url) return WB.el('figure', {}, WB.el('div', { class: 'path sub' }, WB.t(p.why === 'lfs' ? 'changes.picture.elsewhere' : 'changes.picture.too_large')), says);
   const button = WB.el('button', { class: 'look', title: WB.t('changes.picture.whole'), onclick: () => showPicture(p.url, name, button) });
-  button.append(WB.el('img', {
+  // Without a word in its place a slow picture looks like an empty one.
+  const wait = WB.el('span', { class: 'path sub' }, WB.t('panel.loading'));
+  button.append(wait, WB.el('img', {
     loading: 'lazy', decoding: 'async', alt: name, src: p.url,
     onload: ({ target: { naturalWidth: w, naturalHeight: h } }) => {
       button.className = 'look there';
+      wait.remove();
       // A drawing can come without a size of its own.
       if (w && h) says.textContent = [WB.t(label), WB.t('changes.picture.pixels', { w, h }), size].join(' · ');
     },

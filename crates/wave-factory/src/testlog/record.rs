@@ -35,8 +35,12 @@ pub struct Record {
     passed: Option<usize>,
     failed: Option<usize>,
     ignored: Option<usize>,
+    /// What the program announced; more than the three sums hold when it did not get through.
+    total: Option<usize>,
     names: bool,
     tests: Vec<Test>,
+    /// The tests that had begun and have no outcome, as far as the output holds it.
+    running: Vec<String>,
 }
 
 impl Record {
@@ -58,8 +62,10 @@ impl Record {
             passed: sums.map(|s| s.passed),
             failed: sums.map(|s| s.failed),
             ignored: sums.map(|s| s.ignored),
+            total: found.total,
             names: found.names,
             tests: found.tests,
+            running: found.running,
         }
     }
 

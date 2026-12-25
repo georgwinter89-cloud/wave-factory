@@ -34,8 +34,8 @@ impl Redactor {
         let mut paths = vec![
             (folder(&p.root), String::new()),
             (folder(&p.state), "state/".into()),
+            (folder(&p.worktrees), "wt/".into()),
         ];
-        paths.extend(p.worktrees.as_ref().map(|w| (folder(w), "wt/".to_string())));
         paths.push((folder(home), "~/".into()));
         paths.sort_by_key(|(long, _)| std::cmp::Reverse(long.len()));
         let (mut forbid, mut notes) = (Vec::new(), Vec::new());
@@ -68,6 +68,12 @@ impl Redactor {
         if !secrets::may_hold(&s) {
             return secrets::hide_tokens(&s);
         }
+        // Before the lines of a private key are hidden one by one: without them its last ones are not known any more.
+        // One with its first line is hidden below, and more behind it when its end is missing.
+        let keys = self.scan.keys(&s).into_iter().rev();
+        for key in keys.filter(|key| key.is_headless) {
+            s.replace_range(key.at, secrets::HIDDEN);
+        }
         let mut s = match writing {
             Writing::Code => secrets::hide_in_code(&s),
             _ => secrets::hide(&s),
@@ -86,7 +92,9 @@ impl Redactor {
             self.forbid.iter().any(|f| f.is_match(line))
                 || !self.scan.secrets(line, Writing::Text).is_empty()
         };
-        s.lines().any(is_one)
+        // A key without its first line shows only in the text as a whole. The other patterns would join the lines of a harmless
+        // one.
+        s.lines().any(is_one) || !self.scan.keys(s).is_empty()
     }
 
     /// Paths as the page shows them: relative to the project, its worktrees or the home folder.
@@ -96,6 +104,16 @@ impl Redactor {
             s = s.replace(long.as_str(), short);
         }
         scratch(&s)
+    }
+
+    /// The whole path of one that a command writes as `~/bin/x` or `$HOME/bin/x`.
+    pub fn whole_path(&self, p: &str) -> String {
+        let home = self.paths.iter().find(|(_, short)| short == "~/");
+        let mut written = ["~/", "$HOME/", "${HOME}/"].iter();
+        match (written.find_map(|at| p.strip_prefix(at)), home) {
+            (Some(rest), Some((home, _))) => format!("{home}{rest}"),
+            _ => p.to_string(),
+        }
     }
 
     /// One line for the page: shortened, redacted, single-line, at most `n` characters.

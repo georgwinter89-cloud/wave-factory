@@ -1,11 +1,13 @@
 //! A temporary project and the program run in it.
 
+mod processes;
+
+pub use processes::*;
 use serde_json::Value;
-use std::io::{BufRead, BufReader};
+use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 pub struct World {
@@ -206,8 +208,13 @@ impl World {
 
     /// The project's folder below the state folder.
     pub fn state(&self) -> PathBuf {
-        let config: Value =
-            serde_json::from_str(&self.run(&["config", "--json"]).expect(0, &[]).out).unwrap();
+        self.state_in(&self.root)
+    }
+
+    /// The same for the project around `folder`, for programs that run as those of this one.
+    pub fn state_in(&self, folder: &Path) -> PathBuf {
+        let ran = self.run_in(folder, &["config", "--json"]).expect(0, &[]);
+        let config: Value = serde_json::from_str(&ran.out).unwrap();
         config["state"].as_str().unwrap().into()
     }
 
@@ -306,103 +313,23 @@ pub fn plugin_test(name: &str) -> PathBuf {
     folder.join(name)
 }
 
-/// Waits until `there` gives something.
-#[track_caller]
-pub fn wait_for<T>(what: &str, mut there: impl FnMut() -> Option<T>) -> T {
-    let start = Instant::now();
-    loop {
-        if let Some(found) = there() {
-            return found;
-        }
-        assert!(
-            start.elapsed() < Duration::from_secs(30),
-            "{what} did not come"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
-
-/// Shell words that wait for a file, but not for ever: after a failed test nobody is left to write it. They also end
-/// with the test, whose folder is gone then.
-pub fn until(file: &str) -> String {
-    format!(
-        "n=0; while [ ! -e '{file}' ] && [ $n -lt 1000 ] && env pwd >/dev/null 2>&1; do sleep 0.02; n=$((n+1)); done"
-    )
-}
-
-/// The first line the program says on standard error; fails when none comes.
-#[track_caller]
-pub fn first_word(child: &mut Child) -> String {
-    let words = child.stderr.take().unwrap();
-    let (send, receive) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut line = String::new();
-        let read = BufReader::new(words).read_line(&mut line);
-        // Nobody listens any more when the test has failed.
-        let _ = send.send(read.map(|_| line));
-    });
-    receive
-        .recv_timeout(Duration::from_secs(10))
-        .expect("a line on standard error")
-        .unwrap()
-}
-
-pub fn spawn(command: &mut Command) -> Child {
-    let piped = command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    piped.spawn().unwrap()
-}
-
-/// Waits for the end, but not for ever: a run that hangs is a failed test, not a hanging one.
-#[track_caller]
-pub fn finish(child: Child) -> Ran {
-    finish_within(child, 30)
-}
-
-#[track_caller]
-pub fn finish_within(child: Child, seconds: u64) -> Ran {
-    let pid = child.id();
-    let (send, receive) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        // Nobody listens any more when the time is over.
-        let _ = send.send(child.wait_with_output());
-    });
-    match receive.recv_timeout(Duration::from_secs(seconds)) {
-        Ok(output) => Ran::of(output.unwrap()),
-        Err(_) => {
-            // TERM lets the program stop what it has started.
-            crate::harness::send(pid, "TERM");
-            panic!("the run was not over after {seconds} s");
-        }
-    }
-}
-
-pub fn send(pid: u32, signal: &str) {
-    send_to(&pid.to_string(), signal);
-}
-
-/// To every process of the group, as a terminal does it.
-pub fn send_to_group(pid: u32, signal: &str) {
-    send_to(&format!("-{pid}"), signal);
-}
-
-fn send_to(whom: &str, signal: &str) {
-    let sent = Command::new("kill")
-        .args([&format!("-{signal}"), "--", whom])
-        .status()
-        .unwrap();
-    assert!(sent.success());
-}
-
-/// Whether the process runs; one that has ended and waits for its parent does not.
-pub fn runs(pid: u32) -> bool {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-    stat.rsplit_once(") ")
-        .is_some_and(|(_, rest)| !rest.starts_with('Z'))
-}
-
-/// The process id a script wrote into a file.
-pub fn pid_in(path: &Path) -> u32 {
-    wait_for("the process id", || {
-        std::fs::read_to_string(path).ok()?.trim().parse().ok()
-    })
+/// The commands that the agents of a wave with these args are told: what stands in backticks in the texts of all of them.
+pub fn commands_told(args: &str) -> Vec<String> {
+    let mut node = Command::new("node")
+        .arg(plugin_test("commands.mjs"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the tests need Node");
+    let mut input = node.stdin.take().unwrap();
+    input.write_all(args.as_bytes()).unwrap();
+    drop(input);
+    let out = node.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let lines = String::from_utf8(out.stdout).unwrap();
+    let command = |line: &str| {
+        let line: Value = serde_json::from_str(line).unwrap();
+        line["command"].as_str().unwrap().to_string()
+    };
+    lines.lines().map(command).collect()
 }

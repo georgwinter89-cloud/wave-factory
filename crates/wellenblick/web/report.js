@@ -1,13 +1,6 @@
 // An agent's report in words: what it answered, by kind. An answer of a shape nobody knows is shown as it came.
 'use strict';
 
-// What the form of a kind cannot be drawn without. The server has told the kind already, by more fields than these (`form` in
-// src/report.rs); this only keeps an answer that is none of it from stopping the page.
-const NEEDS = {
-  map: ['map', 'string'], build: ['summary', 'string'], fix: ['summary', 'string'], find: ['findings', 'list'],
-  scope: ['lanes', 'list'], branch: ['files', 'list'],
-};
-const isA = { string: (v) => typeof v === 'string', list: Array.isArray };
 const items = (v) => (Array.isArray(v) ? v : []);
 
 const SEVERE = { high: 't-bad', medium: 't-mid', low: 't-low' };
@@ -75,6 +68,8 @@ function work(d, c) {
   ];
 }
 
+// The kinds, by the server's word for them: it tells one only when every field that is drawn here is there (`form` in
+// src/report.rs).
 const REPORTS = {
   map: (d, c) => [title('report.map'), c.whole ? WB.el('div', { class: 'md' }, WB.markdown(d.map, c.key + '.map')) : longText(d.map, c, '.map')],
   build: work,
@@ -97,9 +92,8 @@ const UNANSWERED = { v: null, by: null };
 // The report's elements. `answer` is the server's; `verdictOn(finding)` what a fixer said to it, as { v: the verdict, by: the
 // fixer }.
 WB.report = function (answer, c, verdictOn = () => UNANSWERED) {
-  const d = answer.data, need = NEEDS[answer.kind];
-  const known = need && d && isA[need[1]](d[need[0]]);
-  const body = known ? REPORTS[answer.kind](d, c, answer.findings_for, verdictOn) : [title('report.other'), WB.el('pre', {}, longText(d, c, '.other'))];
+  const d = answer.data;
+  const body = Object.hasOwn(REPORTS, answer.kind) ? REPORTS[answer.kind](d, c, answer.findings_for, verdictOn) : [title('report.other'), WB.el('pre', {}, longText(d, c, '.other'))];
   return [answer.earlier ? WB.dim(WB.t('report.earlier')) : null, ...body].filter(Boolean);
 };
 

@@ -6,8 +6,8 @@ const nothingChanged = () => ({ machine: {}, project: {}, protect: [], unprotect
 
 // `data`: the server's latest answer. `draft`: the owner's changes. `news`: the state of the last attempt to save, or
 // what changed meanwhile: { look, lines }. `edit`: the entry of a list that is being typed: { list, old, name, text },
-// `old` the entry as it was, null for a new one.
-const S = { tab: 'machine', data: null, status: null, draft: nothingChanged(), news: null, edit: null, folder: '', saving: false, turn: 0, rev: 0 };
+// `old` the entry as it was, null for a new one. `read`: each list as it stood in the file when it could be read last.
+const S = { tab: 'machine', data: null, status: null, draft: nothingChanged(), news: null, edit: null, read: {}, folder: '', saving: false, turn: 0, rev: 0 };
 
 // Every change of what the page shows goes through here: it is drawn anew only when `rev` says so.
 function updateSettings(values) {
@@ -17,8 +17,10 @@ function updateSettings(values) {
 }
 
 const listsOfSteps = ['precheck', 'gate_a', 'gate_b'];
-const FIELDS = { machine: ['memory_gb', 'slots', 'reserve_gb'], project: ['size', 'scout_model', 'jobs', 'min_free_gb', ...listsOfSteps, 'devices'] };
-const isList = (key) => key === 'devices' || listsOfSteps.includes(key);
+// What the project uses: each entry has a note where a step has its command.
+const listsOfThings = ['devices', 'programs'];
+const FIELDS = { machine: ['memory_gb', 'slots', 'reserve_gb'], project: ['size', 'scout_model', 'jobs', 'min_free_gb', ...listsOfSteps, ...listsOfThings] };
+const isList = (key) => listsOfThings.includes(key) || listsOfSteps.includes(key);
 const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // What holds today. The machine's file may leave a value out, or say 0 for "you choose": then the default holds. A
@@ -44,8 +46,10 @@ const frozen = () => !S.data.writable || S.saving;
 // whole, so it is locked with any of its entries.
 function locked(part, key) {
   if (frozen()) return true;
-  return part === 'project' && S.data.project.locked.some((l) => l === key || (l.startsWith(key) && !/\w/.test(l[key.length])));
+  return part === 'project' && isKeptBack(S.data, key);
 }
+// Whether the server keeps a value of the project to itself. What it says of a list then is not what the file holds.
+const isKeptBack = (data, key) => data.project.locked.some((l) => l === key || (l.startsWith(key) && !/\w/.test(l[key.length])));
 
 const known = () => S.data.machine.projects;
 const isProtected = (p) => (p.protected ? !S.draft.unprotect.includes(p.path) : S.draft.protect.includes(p.path));
@@ -70,13 +74,21 @@ function inWords(key, v) {
   if (key === 'jobs') return v ? String(v) : WB.t('set.jobs.auto');
   return String(v);
 }
-const entryWords = (e) => (e ? [e.name, e.run === undefined ? e.note : e.run].filter(Boolean).join(': ') : '–');
+// An entry beside `other`, what it was or becomes. Of the fields that the page has no place for, those that differ are named
+// as the file calls them: else a change of such a one would look like none.
+const SHOWN = ['name', 'note', 'run'];
+function entryWords(e, other) {
+  if (!e) return '–';
+  const more = Object.keys({ ...e, ...other }).filter((k) => other && !SHOWN.includes(k) && !alike(e[k], other[k])).map((k) => `${k}: ${asText(e[k]) || '–'}`);
+  return [e.name, e.run === undefined ? e.note : e.run].filter(Boolean).join(': ') + (more.length ? ` (${more.join(', ')})` : '');
+}
+
+const entryNamed = (list, name) => list.find((e) => e.name === name);
 
 // The entries of a list that differ, as [old, new]. An entry is found again by its name, which each list has once.
 function changedEntries(old, now) {
   const names = [...new Set([...old, ...now].map((e) => e.name))];
-  const by = (list, name) => list.find((e) => e.name === name);
-  const out = names.map((name) => [by(old, name), by(now, name)]).filter(([a, b]) => !alike(a, b));
+  const out = names.map((name) => [entryNamed(old, name), entryNamed(now, name)]).filter(([a, b]) => !alike(a, b));
   return out.length || alike(old, now) ? out : [[{ name: old.map((e) => e.name).join(', ') }, { name: now.map((e) => e.name).join(', ') }]];
 }
 
@@ -88,7 +100,7 @@ function differences(from, to) {
     for (const key of keys) {
       const a = from(part, key), b = to(part, key), label = WB.t('set.' + key);
       if (alike(a, b)) continue;
-      if (isList(key)) for (const [x, y] of changedEntries(a || [], b || [])) out.push({ label, from: entryWords(x), to: entryWords(y) });
+      if (isList(key)) for (const [x, y] of changedEntries(a || [], b || [])) out.push({ label, from: entryWords(x, y), to: entryWords(y, x) });
       else out.push({ label, from: inWords(key, a), to: inWords(key, b) });
     }
   }
@@ -110,12 +122,17 @@ const changeLine = (c) => WB.t('set.change', c);
 
 // ---- the server ----
 
-// Takes a new state of the files; the caller draws it. Changes of the owner that hold by now are none any more; the others stay. Gives what
-// changed since the last state, for the case that the owner was not the one who changed it.
+// Takes a new state of the files; the caller draws it. Changes of the owner that hold by now are none any more; the others
+// stay, in a list each for itself. Gives what changed since the last state, for the case that the owner was not the one who
+// changed it. A list that cannot be read now, because something in it is hidden, has not changed: the draft waits for the
+// next state that shows it.
 function takeState(data) {
-  const old = S.data;
+  const old = S.data, before = S.read, lists = [...listsOfSteps, ...listsOfThings];
+  const shown = lists.filter((key) => holds(data, 'project', key) && !isKeptBack(data, key));
+  S.read = { ...before, ...Object.fromEntries(shown.map((key) => [key, holds(data, 'project', key)])) };
+  const inFile = (state, read) => (part, key) => (part === 'project' && isList(key) ? read[key] : holds(state, part, key));
   const meanwhile = !old ? [] : [
-    ...differences((part, key) => holds(old, part, key), (part, key) => holds(data, part, key)),
+    ...differences(inFile(old, before), inFile(data, S.read)),
     ...data.machine.projects.flatMap((p) => {
       const before = old.machine.projects.find((x) => x.path === p.path);
       return !!(before && before.protected) === p.protected ? [] : [{ label: p.name, from: guarded(!p.protected), to: guarded(p.protected) }];
@@ -123,8 +140,15 @@ function takeState(data) {
   ].map(changeLine);
   S.data = data;
   S.status = 200;
+  for (const key of shown) {
+    if (key in S.draft.project) S.draft.project[key] = onTop(before[key] || [], S.draft.project[key], S.read[key]);
+  }
+  if (S.edit && shown.includes(S.edit.list)) editOnTop();
   for (const [part, keys] of Object.entries(FIELDS)) {
-    for (const key of keys) if (key in S.draft[part] && alike(S.draft[part][key], holds(data, part, key))) delete S.draft[part][key];
+    for (const key of keys) {
+      const waits = isList(key) && !shown.includes(key);
+      if (!waits && key in S.draft[part] && alike(S.draft[part][key], holds(data, part, key))) delete S.draft[part][key];
+    }
   }
   const now = (path) => known().some((p) => p.path === path && p.protected);
   S.draft.protect = S.draft.protect.filter((p) => !now(p));
@@ -181,6 +205,8 @@ async function saveSettings() {
     // What was saved is what the server says, not what was asked for.
     const guard = S.draft.protect.some((folder) => data.done.includes(folder));
     S.draft = nothingChanged();
+    // The open entry has its name in the file by now, which another one may have had before.
+    if (S.edit && S.edit.old) madeFrom(S.edit.old, S.edit.old.name);
     takeState(data);
     S.news = { look: 'good', lines: [WB.t('set.saved'), ...(data.uncommitted ? [WB.t('set.saved.project')] : []), ...(guard ? [WB.t('set.saved.protect')] : []), ...(data.said || []).map(String)] };
   } else if (status === 409) {

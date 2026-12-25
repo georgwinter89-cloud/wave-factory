@@ -1,14 +1,13 @@
 // The machine hall: each machine drawn with its moving parts, driven by who uses it right now.
 'use strict';
 
-// The kind of work a machine is there for, which gives it its colour; every other machine is a device.
+// The kind of work a machine is there for, which gives it its colour; every other machine is a program or a device.
 const WORK_OF = { compiler: 'build', tests: 'test', precheck: 'precheck', web: 'web', files: 'read', git: 'git' };
 
 WB.drawMachine = function (ctx, p, board, now, dt) {
-  const m = board.machines[p.key];
-  const busy = board.busy(p.key);
+  const m = board.counts(p), busy = board.busyAt(p);
   const flash = WB.fade(m.flash, now, 900), bad = WB.fade(m.badFlash, now, 1400);
-  const color = WB.kindColor(WORK_OF[p.key] || 'device');
+  const color = WB.kindColor(WORK_OF[p.key] || (p.program ? 'app' : 'device'));
   // Drawn at its height at rest and scaled: many devices leave less room for each machine.
   ctx.save();
   ctx.translate(p.x, p.y);
@@ -18,8 +17,9 @@ WB.drawMachine = function (ctx, p, board, now, dt) {
     body(ctx, w, h, color, busy.length, bad);
     if (busy.length || flash) WB.shine(ctx, 70, h / 2, 120, color, 0.1 + 0.03 * Math.min(busy.length, 4) + 0.2 * flash);
     if (bad) WB.shine(ctx, w / 2, h / 2, w * 0.6, WB.BAD, 0.4 * bad);
-    (WB.MACH[p.key] || WB.MACH.device)(ctx, { w, h, id: p.key }, m, busy, now, dt, color, board);
-    WB.text(ctx, WB.label(p), 150, 18, 15, '#fff', { bold: true, max: w - 160 });
+    (WB.MACH[p.key] || (p.program ? WB.MACH.program : WB.MACH.device))(ctx, { w, h, id: p.key }, m, busy, now, dt, color, board);
+    WB.text(ctx, WB.label(p), 150, 18, 15, '#fff', { bold: true, max: w - (p.fresh ? 230 : 160) });
+    if (p.fresh) newMark(ctx, w, color);
     WB.text(ctx, WB.sub(p), 150, 35, 10, WB.SILK, { max: w - 160 });
     const who = busy.slice(-3).map((b) => WB.shortWho(board, b.who)).join(', ');
     const line = busy.length ? WB.t('machine.busy', { n: busy.length, who }) : WB.t('machine.idle');
@@ -39,6 +39,22 @@ function body(ctx, w, h, color, busy, bad) {
   ctx.stroke();
   ctx.fillStyle = '#56645e';
   for (const x of [7, w - 7]) for (const y of [7, h - 7]) { ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill(); }
+}
+
+function newMark(ctx, w, color) {
+  ctx.strokeStyle = color; ctx.lineWidth = 1.2;
+  WB.rrect(ctx, w - 66, 8, 54, 19, 9);
+  ctx.stroke();
+  WB.text(ctx, WB.t('program.new'), w - 39, 18, 11, color, { align: 'center', bold: true, max: 46 });
+}
+
+// A window with a prompt, at `x`.
+function terminal(ctx, x, y, w, h) {
+  ctx.fillStyle = '#0d1311'; ctx.strokeStyle = '#56645e'; ctx.lineWidth = 1.5;
+  WB.rrect(ctx, x, y, w, h, 5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#26302c'; ctx.fillRect(x + 1, y + 1, w - 2, 9);
+  ctx.fillStyle = '#56645e';
+  for (let i = 0; i < 3; i++) ctx.fillRect(x + 6 + i * 7, y + 4, 4, 3);
 }
 
 WB.shortWho = function (board, who) {
@@ -116,6 +132,24 @@ WB.MACH = {
     WB.led(ctx, x + w - 12, y + 11, 3.5, color, busy.length ? (Math.sin(now / 60) > 0 ? 1 : 0.3) : 0.15);
     const lock = board.locks().find((l) => l.id === box.id);
     if (lock) WB.padlock(ctx, x + w + 20, box.h / 2 + 4, lock.state);
+  },
+  program(ctx, box, m, busy, now, dt, color) {
+    const x = 18, y = 10, h = box.h - 20;
+    terminal(ctx, x, y, 104, h);
+    const on = busy.length > 0, cy = y + 24;
+    ctx.strokeStyle = on ? color : '#7d9a8e'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x + 12, cy - 6); ctx.lineTo(x + 19, cy); ctx.lineTo(x + 12, cy + 6); ctx.stroke();
+    // At work it writes a line that grows; at rest only its cursor stands there.
+    const wide = on ? 12 + (Math.floor(now / 90) % 6) * 9 : 0;
+    ctx.fillStyle = on ? color : '#4a5550';
+    ctx.fillRect(x + 27, cy + 3, Math.max(10, wide), 3);
+    ctx.fillStyle = '#26302c';
+    ctx.fillRect(x + 12, cy + 14, 52, 3);
+    WB.text(ctx, WB.t('program.counts', { n: m.uses, bad: m.bad }), 150, 47, 10.5, m.bad ? '#ffb0ba' : '#cfe8dc', { max: box.w - 160 });
+  },
+  apps(ctx, box, m, ...rest) {
+    for (const i of [2, 1]) terminal(ctx, 18 + i * 6, 10 - i * 4, 104, box.h - 20);
+    WB.MACH.program(ctx, box, m, ...rest);
   },
   web(ctx, box, m, busy, now, dt, color) {
     const x = 60, y = box.h - 10;

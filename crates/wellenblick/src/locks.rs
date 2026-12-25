@@ -12,6 +12,8 @@ pub struct Lock {
     pub id: String,
     pub state: Hold,
     pub who: String,
+    /// Since when it is held (ms), as far as its file says so.
+    pub since: Option<i64>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,9 +34,14 @@ pub fn read(red: &Redactor, folder: &Path, devices: &[String]) -> Vec<Lock> {
             Ok(false) => Hold::Free,
             Err(_) => Hold::Unknown,
         };
-        let who = holder(&path).filter(|_| state == Hold::Held);
-        let who = who.map(|h| red.line(&h.who, 40)).unwrap_or_default();
-        Lock { id, state, who }
+        let holder = holder(&path).filter(|_| state == Hold::Held);
+        let since = holder.as_ref().and_then(|h| h.since.checked_mul(1000));
+        Lock {
+            id,
+            state,
+            since: since.and_then(|ms| i64::try_from(ms).ok()),
+            who: holder.map(|h| red.line(&h.who, 40)).unwrap_or_default(),
+        }
     };
     let gate = one("gate".into(), "gate.lock".into());
     let devices = devices

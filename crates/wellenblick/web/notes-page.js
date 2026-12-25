@@ -1,6 +1,7 @@
 // The pages with switches: the specification, what is open, and what the owner tries by hand. Each page is `file`, what it
 // is made of; `has`, whether the notes hold anything for it; `waits`, how much there waits for the owner; and `draw(text)`,
-// its elements, `text` the document itself where it is known. All but `has` are called only while it holds something, and
+// its elements, `text` the document itself where it is known. A page with `aboutInside` that says yes tells in `draw` what holds for its
+// switches; else that stands above the page. All but `has` are called only while it holds something, and
 // `has` only once the notes are there: `switchesOf` sees to both.
 'use strict';
 

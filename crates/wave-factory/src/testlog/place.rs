@@ -24,15 +24,15 @@ pub struct Place {
 impl Place {
     /// Of a program that starts now; an agent may commit while it runs. None when it belongs to no wave.
     pub fn here() -> Res<Option<Place>> {
+        let folder =
+            std::env::current_dir().or_broken(|| "cannot read the current folder".into())?;
         let state = match std::env::var_os(INSIDE) {
             Some(state) => PathBuf::from(state),
-            None => match machine::state_folder()? {
+            None => match machine::state_folder(&folder)? {
                 Some(state) => state,
                 None => return Ok(None),
             },
         };
-        let folder =
-            std::env::current_dir().or_broken(|| "cannot read the current folder".into())?;
         // The commit is worth less than the record. A worktree nobody knows is not a clean one.
         let standing = git::standing(&folder).ok();
         let branch = standing.as_ref().and_then(|s| s.branch.as_deref());

@@ -138,7 +138,6 @@ fn clicks(v: &Value) -> Vec<(Value, &'static str)> {
 #[test]
 fn a_click_changes_its_file_and_no_other_one() {
     let project = Project::usual();
-    let before = project.files();
     let v = notes(&project.p);
     assert_eq!(
         (&v["writable"], &v["wrong"], &v["wave"]["blocked_by"]),
@@ -146,6 +145,7 @@ fn a_click_changes_its_file_and_no_other_one() {
     );
     assert_eq!(v["wave"]["problems"], json!([]));
     for (change, files) in clicks(&v) {
+        let mut before = project.files();
         let (status, now) = project.click(&change);
         assert_eq!(status, 200, "{change}: {now}");
         let after = project.files();
@@ -160,6 +160,10 @@ fn a_click_changes_its_file_and_no_other_one() {
         );
         let undo = &now["changes"][0]["undo"];
         assert_eq!(project.click(undo).1["changes"], json!([]), "{change}");
+        if change["do"] == "rule" && change["holds"] == true {
+            // It keeps the number that it had for a moment.
+            *before.get_mut(Path::new("factory/OPEN.md")).unwrap() += "  Was: rule 2\n";
+        }
         assert_eq!(project.files(), before, "{change}");
     }
 }
@@ -181,7 +185,11 @@ fn a_wave_that_has_started_meanwhile_is_left_alone() {
     let v = notes(&project.p);
     assert_eq!(
         v["building"],
-        json!({ "wave": "001-search", "points": ["S1"] })
+        json!({ "wave": "001-search", "file": "factory/waves/001-search.json", "goal": "g", "size": "lean",
+            "points": ["S1"], "lanes": [
+                { "id": "SE", "title": "Search", "after": null, "in": true, "spec": ["S1"], "text": "x" },
+                { "id": "CO", "title": "Colors", "after": null, "in": true, "spec": [], "text": "x" },
+            ] })
     );
     assert_eq!(v["wave"], json!(null));
 }
@@ -239,4 +247,50 @@ fn a_folder_without_anything_has_no_notes() {
     let change = json!({ "change": { "do": "spec", "mark": "x", "fixed": true } });
     assert_eq!(p.post("/api/notes", &change.to_string()).0, 409);
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+}
+
+/// The page asks every four seconds. A stand-in for git counts how often it is started.
+#[test]
+fn a_question_without_a_change_starts_no_git() {
+    let home = |home: &Path| home.join("started");
+    let project = Project::new(|dir| {
+        let double = dir.join("bin/git");
+        let real = std::env::var("PATH").unwrap();
+        let script = format!(
+            "#!/bin/sh\necho x >> '{}'\nPATH='{real}' exec git \"$@\"\n",
+            home(dir).display()
+        );
+        write(&double, &script);
+        fs::set_permissions(&double, fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{real}", dir.join("bin").display());
+        let mut command = program(dir, &["--port", "0", "--project", "notes"]);
+        Running::start(command.env("PATH", path))
+    });
+    let started = || {
+        let file = home(project.root.parent().unwrap());
+        fs::read_to_string(file).unwrap().lines().count()
+    };
+    let first = notes(&project.p);
+    let before = started();
+    assert!(before > 0);
+    for _ in 0..3 {
+        assert_eq!(notes(&project.p), first);
+    }
+    assert_eq!(started(), before);
+
+    // The next answer after a click has it, and is made anew.
+    let (change, _) = &clicks(&first)[0];
+    let (_, clicked) = project.click(change);
+    let made = started();
+    let second = notes(&project.p);
+    assert_eq!(second["changes"], clicked["changes"]);
+    assert_eq!(second["spec"], clicked["spec"]);
+    assert!(started() > made);
+    let made = started();
+    assert_eq!(notes(&project.p), second);
+    assert_eq!(started(), made);
+
+    // So does one after a change that no click made.
+    git(&project.root, &["commit", "-q", "-a", "-m", "Fixed"]);
+    assert_eq!(notes(&project.p)["changes"], json!([]));
 }

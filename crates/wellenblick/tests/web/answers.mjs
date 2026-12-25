@@ -76,10 +76,10 @@ export const settings = ({ machine = {}, project = {}, ...over } = {}) => ({
     ],
   },
   project: {
-    name: 'notes', locked: [],
+    name: 'notes', locked: [], auto_jobs: 5,
     values: {
       size: 'lean', scout_model: '', jobs: 0, min_free_gb: 10, precheck: [{ name: 'format', run: 'cargo fmt --check' }, { name: 'clippy', run: 'cargo clippy' }],
-      gate_a: [{ name: 'tests', run: 'cargo test' }], gate_b: [], devices: [], ...project,
+      gate_a: [{ name: 'tests', run: 'cargo test' }], gate_b: [], devices: [], programs: [{ name: 'Blender', note: 'draws pictures', command: 'blender' }, { name: 'jq', note: '' }], ...project,
     },
   },
   seen: { machine: 'm1', project: 'p1' }, writable: true, why_not: null, ...over,
@@ -88,7 +88,7 @@ export const settings = ({ machine = {}, project = {}, ...over } = {}) => ({
 // What the notes say. Every entry has a mark, as the server makes one of the entry's text; here it only tells them apart.
 export const noNotes = (over) => ({ spec: null, open: null, rules: null, wave: null, building: null, changes: [], wrong: [], writable: true, why_not: null, ...over })
 const point = (id, area, text, over) => ({ id, area, text, fixed: false, built: false, question: text.endsWith('?'), answer: null, mark: 'm' + id, ...over })
-const entry = (text, over) => ({ text, mark: 'm:' + text, options: [], answer: null, state: null, date: null, how: null, says: null, core: null, ...over })
+const entry = (text, over) => ({ text, mark: 'm:' + text, options: [], answer: null, state: null, date: null, how: null, says: null, core: null, was: null, ...over })
 export const notes = (over = {}) => noNotes({
   spec: {
     file: 'factory/SPEC.md',
@@ -118,17 +118,25 @@ export const notes = (over = {}) => noNotes({
     file: 'factory/BUILD-RULES.md',
     rules: [
       { n: 1, group: 'Code', core: 'Search before you write', text: '**Search before you write.** Look around. *Why: two versions drift apart.*', mark: 'mR1' },
-      { n: 2, group: 'Tests', core: 'Never weaken a test', text: '**Never weaken a test.** *Why: the red one told you something.*', mark: 'mR2' },
+      { n: 4, group: 'Tests', core: 'Never weaken a test', text: '**Never weaken a test.** *Why: the red one told you something.*', mark: 'mR2' },
     ],
   },
   wave: {
-    name: '004-pages', file: 'factory/waves/004-pages.json', mark: 'mW', size: 'lean',
+    name: '004-pages', file: 'factory/waves/004-pages.json', mark: 'mW', size: 'lean', goal: 'Pages that are nice to read.',
     lanes: [
-      { id: 'OU', title: 'The folder', after: null, in: true, spec: ['S4'] }, { id: 'DA', title: 'Dark page', after: null, in: false, spec: ['S2'] },
-      { id: 'CO', title: 'Colors for code', after: 'DA', in: false, spec: [] },
+      { id: 'OU', title: 'The folder', after: null, in: true, spec: ['S4'], text: 'Ask before a file is lost.' },
+      { id: 'DA', title: 'Dark page', after: null, in: false, spec: ['S2'], text: 'A second set of colors.' },
+      { id: 'CO', title: 'Colors for code', after: 'DA', in: false, spec: [], text: 'Color each language.' },
     ],
     agents: { small: null, lean: [6, 12], full: [16, 53] }, blocked_by: ['S4'], problems: [],
   },
-  building: { wave: '003-lists', points: ['S2'] },
+  building: {
+    wave: '003-lists', file: 'factory/waves/003-lists.json', goal: 'Lists that hold lists.', size: 'full', points: ['S2'],
+    lanes: [
+      { id: 'PA', title: 'The parser', after: null, in: true, spec: ['S2'], text: 'Read lists in lists.' },
+      { id: 'HT', title: 'The pages', after: 'PA', in: true, spec: [], text: 'Write lists in lists.' },
+      { id: 'CL', title: 'The command', after: null, in: false, spec: [], text: 'Count the lists.' },
+    ],
+  },
   ...over,
 })

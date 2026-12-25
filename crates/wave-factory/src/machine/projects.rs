@@ -1,6 +1,6 @@
 //! Which projects are protected, and which are known without it.
 
-use super::claude;
+use super::claude::{self, Ours, Undo};
 use super::owner::Owner;
 use super::settings::{Protected, Settings, changing, is_same};
 use super::slice::Slice;
@@ -27,9 +27,9 @@ pub struct Listed {
     pub building_outside: bool,
 }
 
-/// The protected projects and those that the factory or Wellenblick has seen, by name. Folders that are gone are left out.
-pub fn projects() -> Res<Vec<Listed>> {
-    let settings = Settings::load()?;
+/// The main checkouts of the protected projects and of those that the factory or Wellenblick has seen. Folders that are gone
+/// are left out.
+pub(super) fn roots(settings: &Settings) -> Res<Vec<PathBuf>> {
     let mut roots: Vec<PathBuf> = settings
         .projects
         .iter()
@@ -39,8 +39,14 @@ pub fn projects() -> Res<Vec<Listed>> {
     roots.retain(|root| root.is_dir());
     roots.sort();
     roots.dedup();
+    Ok(roots)
+}
+
+/// The projects of `roots`, by name.
+pub fn projects() -> Res<Vec<Listed>> {
+    let settings = Settings::load()?;
     let outside = builders_outside()?;
-    let mut listed: Vec<Listed> = roots
+    let mut listed: Vec<Listed> = roots(&settings)?
         .into_iter()
         .map(|root| {
             let folders = folders_of(&root);
@@ -140,26 +146,23 @@ pub fn protect(folder: &Path) -> Res<Vec<String>> {
     let tracked = git::tracks(&root, claude::SETTINGS)?;
     // It stays known when the protection ends, and can be offered again.
     add_known(&root)?;
-    // The gate refuses a checkout with a file that git does not know. It comes before the entry: alone it does no harm.
-    if !tracked && !git::ignores(&root, claude::SETTINGS)? {
-        git::exclude(&root, &format!("/{}", claude::SETTINGS))?;
-    }
-    claude::write_script(&owner)?;
-    let added = claude::add(&owner)?;
     let listed = settings.protects(&root);
-    if !listed {
-        settings.projects.push(Protected { path: root.clone() });
-        if let Err(e) = settings.save() {
-            // Whoever is told that it failed must not have a project that is protected in part.
-            if added && let Err(stays) = claude::remove(&root) {
-                return Err(e.after(&format!(
-                    "the entry in {} stays ({stays})",
-                    claude::SETTINGS
-                )));
-            }
-            return Err(e);
+    let mut undo = Undo::default();
+    let done = put(
+        &owner,
+        tracked,
+        (!listed).then_some(&mut settings),
+        &mut undo,
+    );
+    let added = done.map_err(|e| {
+        // Whoever is told that it failed must not have a project that is protected in part.
+        let stays = undo.back();
+        if stays.is_empty() {
+            e
+        } else {
+            e.after(&stays.join("; "))
         }
-    }
+    })?;
     let mut said = vec![if added || !listed {
         format!(
             "{} is protected from the next start of its Claude Code sessions on",
@@ -175,6 +178,66 @@ pub fn protect(folder: &Path) -> Res<Vec<String>> {
         ));
     }
     Ok(said)
+}
+
+/// Everything that [`protect`] writes into the project, and the list when `settings` is there; true when the entry is new.
+fn put(
+    owner: &Owner,
+    tracked: bool,
+    settings: Option<&mut Settings>,
+    undo: &mut Undo,
+) -> Res<bool> {
+    let root = &owner.root;
+    // The gate refuses a checkout with a file that git does not know. It comes before the entry: alone it does no harm.
+    if !tracked && !git::ignores(root, claude::SETTINGS)? {
+        exclude(root, undo)?;
+    }
+    claude::write_script(owner)?;
+    let added = claude::add(owner, undo)?;
+    if let Some(settings) = settings {
+        settings.projects.push(Protected { path: root.clone() });
+        settings.save()?;
+    }
+    Ok(added)
+}
+
+/// Keeps the settings file out of git, on this computer alone.
+fn exclude(root: &Path, undo: &mut Undo) -> Res<()> {
+    let line = format!("/{}", claude::SETTINGS);
+    let folder = git::common_dir(root)?.join("info");
+    let file = folder.join("exclude");
+    let before = files::text(&file)?;
+    let mut lines = before.iter().flat_map(|text| text.lines());
+    if lines.any(|there| there.trim() == line) {
+        // It is not ours to take out again.
+        return Ok(());
+    }
+    let is_new = !folder.exists();
+    let done = git::exclude(root, &line);
+    if is_new && folder.exists() {
+        undo.made(&folder);
+    }
+    // Also when it failed: the file may have been made by then.
+    let after = files::text(&file)?;
+    if let Some(after) = after.filter(|after| before.as_ref() != Some(after)) {
+        // Somebody else may have written between the two looks. Then the text from before is not what was there.
+        let is_ours_alone = is_ours_alone(before.as_deref().unwrap_or_default(), &after, &line);
+        // The owner's file may be a link, and is there by now. The link itself stays as it is.
+        let file = files::real(&file);
+        undo.changed(
+            &file,
+            before,
+            is_ours_alone.then_some(after),
+            Ours::Line(line),
+        );
+    }
+    done
+}
+
+/// Whether `after` is `before` with our line behind it, or the part of it that was written before an error, and nothing else.
+fn is_ours_alone(before: &str, after: &str, line: &str) -> bool {
+    let added = after.strip_prefix(before);
+    added.is_some_and(|added| line.starts_with(added.trim()))
 }
 
 /// Takes the project off the list and our entry out of its settings.
@@ -227,4 +290,24 @@ fn main_checkout(folder: &Path) -> Res<PathBuf> {
         )));
     }
     Ok(root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_ours_alone;
+
+    /// When a protection fails, the text from before comes back only if nobody else has written meanwhile.
+    #[test]
+    fn a_line_of_somebody_else_is_noticed() {
+        let line = "/.claude/settings.local.json";
+        let alone = |before: &str, after: &str| is_ours_alone(before, after, line);
+        assert!(alone("", &format!("{line}\n")));
+        assert!(alone("*.log\n", &format!("*.log\n{line}\n")));
+        assert!(alone("*.log", &format!("*.log\n{line}\n")));
+        // The disk was full.
+        assert!(alone("*.log\n", "*.log\n/.claude/set"));
+        assert!(!alone("*.log\n", &format!("*.log\n*.tmp\n{line}\n")));
+        assert!(!alone("*.log\n", &format!("*.log\n{line}\n*.tmp\n")));
+        assert!(!alone("*.log\n", &format!("*.txt\n{line}\n")));
+    }
 }

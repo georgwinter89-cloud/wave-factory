@@ -51,6 +51,12 @@ run = "{{cargo}} test --workspace"
 # name = "pi"
 # note = "ssh pi; read the notes in AGENTS.md first"
 
+# A program that agents use for this project. Wellenblick shows it as a card of its own.
+# [[program]]
+# name = "Blender"
+# note = "renders the models in assets/"
+# command = "blender"             # as it is called, without arguments; without this line it is called like its name
+
 # Releases on GitHub; needs the program gh.
 # [release]
 # version_file = "Cargo.toml"     # [workspace.package] or [package] version

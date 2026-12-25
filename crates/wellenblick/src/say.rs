@@ -34,6 +34,7 @@ keys! {
     Python = "act.python",
     OwnScript = "act.own_script",
     Tool = "act.tool",
+    Program = "act.program",
     WebSearch = "act.web_search",
     WebPage = "act.web_page",
     Browser = "act.browser",
@@ -110,6 +111,7 @@ keys! {
     // Notes about the setup.
     NoConfig = "note.no_config",
     BadConfig = "note.bad_config",
+    OldConfig = "note.old_config",
     BadPattern = "note.bad_pattern",
     NoForbid = "note.no_forbid",
     NoGit = "note.no_git",

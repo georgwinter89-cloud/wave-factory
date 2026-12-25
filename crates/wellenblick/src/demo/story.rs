@@ -8,6 +8,7 @@ use super::reports::{cl_report, ht_report, pa_report};
 use super::{Demo, ROOT, in_state};
 use crate::computer::Computer;
 use crate::labels::LENSES;
+use crate::live::now_ms;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -47,6 +48,9 @@ pub const CL: Lane = Lane {
     found: &[],
 };
 
+/// The config knows nothing of this program; the wave calls it again and again.
+pub const CHECK_PAGE: &str = "vnu site/nested.html";
+
 /// The last line of a green gate.
 fn gate_said(part: &str) -> String {
     let record = in_state(&format!("results/{WAVE}/gate-{part}/run.json"));
@@ -71,6 +75,10 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
             .edit(PA.file);
         a.test(0.8, "cargo test -p inkwell-core lists", 47, 0);
         a.write("crates/inkwell-core/tests/nested.rs").think(0.3);
+        // Without a deepest level the parser calls itself until the stack is full, and that ends the whole program.
+        a.crash(0.5, "cargo test -p inkwell-core", 41, 48)
+            .think(0.6)
+            .edit(PA.file);
         a.test(0.8, "cargo test -p inkwell-core", 48, 0);
     });
     let checked = PA.check(&mut crew, built);
@@ -99,6 +107,13 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
     let t = HT.scout(&mut crew, pa + 0.1);
     let built = HT.build(&mut crew, t, ht_report(), |a| {
         a.edit("crates/inkwell-html/src/escape.rs").think(0.4);
+        a.sh(0.1, "pandoc nested.md -o wanted.html", "").think(0.2);
+        a.red(
+            0.1,
+            CHECK_PAGE,
+            "error: Element ul not allowed as child of ul",
+        );
+        a.edit(HT.file).sh(0.1, CHECK_PAGE, "");
         a.test(0.9, "cargo test -p inkwell-html", 31, 0);
     });
     let checked = HT.check(&mut crew, built);
@@ -122,6 +137,7 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
         start: at(GO),
         end: at(joined.end),
         after: at(desk.actor.t + 0.3) - at(joined.end),
+        taken: now_ms() - 4 * 60_000,
         desk: desk.actor,
     }
 }

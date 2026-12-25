@@ -7,7 +7,7 @@ use crate::fail::{OrBroken, Res, refused};
 use crate::git;
 use crate::out;
 use crate::project::Project;
-use crate::secrets::{Patterns, Writing, writing};
+use crate::secrets::{HeadlessKey, PRIVATE_KEY, Patterns, Trail, Writing, writing};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader};
@@ -48,9 +48,65 @@ impl<'a> Report<'a> {
         hits.into_iter().map(|h| h.name).collect()
     }
 
-    fn add(&mut self, place: String, hits: Vec<String>) {
-        self.places
-            .extend(hits.into_iter().map(|name| format!("{place}: {name}")));
+    fn add(&mut self, place: impl Fn() -> String, hits: Vec<String>) {
+        for name in hits {
+            self.places.push(format!("{}: {name}", place()));
+        }
+    }
+
+    /// The next line of a text that is read line by line: its hits, and a private key that ends in it.
+    fn line(
+        &mut self,
+        trail: &mut Trail,
+        path: Option<&str>,
+        text: &str,
+        place: impl Fn() -> String,
+    ) {
+        let hits = self.hits(path, text);
+        self.add(&place, hits);
+        if let Some(key) = self.key(trail, text, &place) {
+            self.add_key(key);
+        }
+    }
+
+    /// The key without a first line that ends here, unless the project says it is a false alarm.
+    fn key(
+        &mut self,
+        trail: &mut Trail,
+        text: &str,
+        place: impl Fn() -> String,
+    ) -> Option<HeadlessKey> {
+        let key = self.patterns.end_of_key(trail, text, place)?;
+        self.allowed += usize::from(key.is_allowed);
+        (!key.is_allowed).then_some(key)
+    }
+
+    fn add_key(&mut self, key: HeadlessKey) {
+        self.places.push(format!("{}: {PRIVATE_KEY}", key.place));
+    }
+}
+
+/// The added lines of a history as texts that hang together: a key goes on only from one line to the next.
+#[derive(Default)]
+struct Hunks {
+    trail: Trail,
+    commit: String,
+    path: String,
+    /// Of the last line.
+    number: usize,
+}
+
+impl Hunks {
+    /// The trail that this line goes on with.
+    fn at(&mut self, added: &Added) -> &mut Trail {
+        let is_next = self.number + 1 == added.number;
+        if !is_next || self.path != added.path || self.commit != added.commit {
+            self.trail = Trail::default();
+            self.commit = added.commit.into();
+            self.path = added.path.into();
+        }
+        self.number = added.number;
+        &mut self.trail
     }
 }
 
@@ -65,13 +121,18 @@ pub fn scan(p: &Project, patterns: &Patterns, since: Option<&str>, head: &str) -
     identity(p, &mut report)?;
     // A merge shows again what its commits have shown.
     let mut seen: HashSet<(String, String)> = HashSet::new();
+    let mut seen_keys: HashSet<(String, u64)> = HashSet::new();
+    let mut hunks = Hunks::default();
     history::added_lines(&p.root, &range, |a: Added| {
+        let place = || format!("commit {} {}:{}", &a.commit[..12], a.path, a.number);
         let hits = report.hits(Some(a.path), a.text);
         if !hits.is_empty() && seen.insert((a.path.into(), a.text.into())) {
-            report.add(
-                format!("commit {} {}:{}", &a.commit[..12], a.path, a.number),
-                hits,
-            );
+            report.add(place, hits);
+        }
+        if let Some(key) = report.key(hunks.at(&a), a.text, place)
+            && seen_keys.insert((a.path.into(), key.id))
+        {
+            report.add_key(key);
         }
     })?;
     if report.allowed > 0 {
@@ -100,9 +161,10 @@ pub fn scan(p: &Project, patterns: &Patterns, since: Option<&str>, head: &str) -
 /// the history. The folder of builds and logs does not count.
 pub fn uncommitted(worktree: &Path, patterns: &Patterns) -> Res<Vec<String>> {
     let mut report = Report::new(patterns);
+    let mut hunks = Hunks::default();
     history::uncommitted_lines(worktree, |a: Added| {
-        let hits = report.hits(Some(a.path), a.text);
-        report.add(format!("{}:{}", a.path, a.number), hits);
+        let place = || format!("{}:{}", a.path, a.number);
+        report.line(hunks.at(&a), Some(a.path), a.text, place);
     })?;
     let new = ["ls-files", "--others", "--exclude-standard", "-z"];
     let new = git::read_bytes(worktree, &new)?;
@@ -145,7 +207,7 @@ fn file(root: &Path, name: &[u8], report: &mut Report) -> Res<bool> {
     let shown = String::from_utf8_lossy(name);
     let doing = || format!("cannot read {}", path.display());
     let hits = report.hits(None, &shown);
-    report.add(format!("{shown}, its name"), hits);
+    report.add(|| format!("{shown}, its name"), hits);
     let meta = std::fs::symlink_metadata(&path).or_broken(doing)?;
     // A link's target is a file of its own or outside the project; a submodule is another repository.
     if !meta.is_file() {
@@ -154,11 +216,14 @@ fn file(root: &Path, name: &[u8], report: &mut Report) -> Res<bool> {
     let mut reader = BufReader::new(std::fs::File::open(&path).or_broken(doing)?);
     let mut raw = Vec::new();
     let mut number = 0;
+    let mut trail = Trail::default();
     while reader.read_until(b'\n', &mut raw).or_broken(doing)? > 0 {
         number += 1;
         let text = String::from_utf8_lossy(&raw);
-        let hits = report.hits(Some(&shown), text.trim_end_matches(['\n', '\r']));
-        report.add(format!("{shown}:{number}"), hits);
+        let text = text.trim_end_matches(['\n', '\r']);
+        report.line(&mut trail, Some(&shown), text, || {
+            format!("{shown}:{number}")
+        });
         raw.clear();
     }
     Ok(true)
@@ -180,12 +245,14 @@ fn messages(p: &Project, range: &str, report: &mut Report) -> Res<usize> {
             // Once each: they are the same in most commits.
             if people.insert(who.into()) {
                 let hits = report.hits(None, who);
-                report.add(format!("commit {hash}, its {what}"), hits);
+                report.add(|| format!("commit {hash}, its {what}"), hits);
             }
         }
+        let mut trail = Trail::default();
         for line in lines {
-            let hits = report.hits(None, line);
-            report.add(format!("commit {hash}, its message"), hits);
+            report.line(&mut trail, None, line, || {
+                format!("commit {hash}, its message")
+            });
         }
     }
     Ok(commits)
@@ -211,7 +278,7 @@ fn names(p: &Project, range: &str, report: &mut Report) -> Res<()> {
     for name in parts(&text).filter(|name| seen.insert(name)) {
         let name = String::from_utf8_lossy(name);
         let hits = report.hits(None, &name);
-        report.add(format!("the history, the file name {name}"), hits);
+        report.add(|| format!("the history, the file name {name}"), hits);
     }
     Ok(())
 }
@@ -223,7 +290,7 @@ fn identity(p: &Project, report: &mut Report) -> Res<()> {
         ("committer", "GIT_COMMITTER_IDENT"),
     ] {
         let hits = report.hits(None, &git::read(&p.root, &["var", name])?);
-        report.add(format!("the {what} git is set to here"), hits);
+        report.add(|| format!("the {what} git is set to here"), hits);
     }
     Ok(())
 }

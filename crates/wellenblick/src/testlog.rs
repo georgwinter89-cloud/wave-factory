@@ -19,6 +19,8 @@ const LAST: usize = 10;
 /// The most bytes of a message, and characters of a name.
 const MESSAGE: usize = 4000;
 const NAME: usize = 300;
+/// The most tests that are named of those that ran when their program ended.
+const RUNNING: usize = 100;
 /// The waves whose runs stay in memory.
 const WAVES: usize = 3;
 
@@ -43,9 +45,14 @@ struct Record {
     passed: Option<u64>,
     failed: Option<u64>,
     ignored: Option<u64>,
+    /// How many tests the program announced. A record from before has none.
+    total: Option<u64>,
     names: bool,
     #[serde(default)]
     tests: Vec<One>,
+    /// The tests that had begun and never ended.
+    #[serde(default)]
+    running: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -94,6 +101,10 @@ struct Run {
     passed: Option<u64>,
     failed: Option<u64>,
     ignored: Option<u64>,
+    total: Option<u64>,
+    /// Whether every announced test has its result; none where nobody knows how many there were.
+    complete: Option<bool>,
+    running: Vec<String>,
     names: bool,
     /// Without arguments, so that every test of the program ran.
     whole: bool,
@@ -130,6 +141,8 @@ pub struct Log {
 
 #[derive(Serialize)]
 pub struct Answer<'a> {
+    /// Whether the project is protected: of others nobody writes down the tests. None when nobody can say it.
+    protected: Option<bool>,
     runs: Vec<Run>,
     tests: Vec<TestInfo<'a>>,
 }
@@ -150,6 +163,21 @@ struct TestInfo<'a> {
     reds: u32,
     /// The newest first: when, how it went, the label and the agent.
     last: Vec<(i64, Outcome, &'a str, Option<&'a str>)>,
+}
+
+impl Record {
+    /// The sums hold what was seen until the program ended, and are missing when nothing was. Benchmarks are announced and in
+    /// none of the sums: they are measured only with `--bench`, and there the exit code has to tell.
+    fn is_complete(&self) -> Option<bool> {
+        let total = self.total?;
+        let sums = [self.passed, self.failed, self.ignored];
+        let sum = sums
+            .iter()
+            .try_fold(0, |all: u64, n| Some(all.saturating_add((*n)?)));
+        let is_bench = self.args.iter().any(|arg| arg == "--bench");
+        let got_through = is_bench && matches!(self.exit, Some(0 | 101));
+        Some(got_through || sum.is_some_and(|sum| sum >= total))
+    }
 }
 
 impl Log {
@@ -187,6 +215,7 @@ impl Log {
         if r.format != FORMAT {
             return false;
         }
+        let complete = r.is_complete();
         let who: Arc<str> = red.line(&r.agent, 80).into();
         let (own_krate, own_target): (Arc<str>, Arc<str>) =
             (r.krate.as_str().into(), r.target.as_str().into());
@@ -238,6 +267,11 @@ impl Log {
             passed: r.passed,
             failed: r.failed,
             ignored: r.ignored,
+            total: r.total,
+            complete,
+            running: (r.running.iter().take(RUNNING))
+                .map(|name| red.line(name, NAME))
+                .collect(),
             names: r.names,
             whole: r.args.is_empty(),
         });
@@ -270,7 +304,7 @@ impl Log {
     }
 
     /// What the page gets: the runs in their order, and each test once.
-    pub fn answer<'a>(&'a self, writers: &'a [Writer]) -> Answer<'a> {
+    pub fn answer<'a>(&'a self, protected: Option<bool>, writers: &'a [Writer]) -> Answer<'a> {
         // Looked up once for each run: it has thousands of tests.
         let agents: HashMap<(i64, &str), &str> = (self.runs.iter())
             .filter_map(|r| {
@@ -303,6 +337,7 @@ impl Log {
             })
         });
         Answer {
+            protected,
             tests: tests.collect(),
             runs,
         }

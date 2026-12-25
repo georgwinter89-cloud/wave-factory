@@ -1,10 +1,11 @@
 //! Scripts an agent wrote itself. `python3 run.py` says nothing about what runs; the text it wrote into run.py a
 //! moment before does, so the call shows as the build or test inside it.
 
-use crate::bash::{Simple, drop_heredocs, heredocs, segments, simple_commands, words};
+use crate::bash::{Simple, drop_heredocs, heredocs, simple_commands};
 use crate::classify::Call;
 use crate::json::text;
 use crate::model::Kind;
+use crate::quotes::{segments, words};
 use crate::rules::Rules;
 use crate::say::{Key, Say};
 use crate::shell::{Pick, pick};

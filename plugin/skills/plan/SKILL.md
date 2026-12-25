@@ -33,8 +33,8 @@ These lines are switches, and no others:
 - `OPEN.md`: an `Answer (<date>): ...`; `[new]`, `[works <date>]` or `[fails <date>]` with its `Says: ...`; a point that moved
   between `For the next wave` and `Later`; the heading of a group that a point or a rule moved into and that was missing, with
   the empty lines around it;
-- `OPEN.md` and `BUILD-RULES.md` together: a rule that moved from the proposals to the numbered rules or back, with the new
-  numbers behind it;
+- `OPEN.md` and `BUILD-RULES.md` together: a rule that moved from the proposals to the numbered rules or back, and the
+  line `Was: rule <n>` that went or came with it;
 - the file of a wave that has not started: `"off"` of a lane, and `size`.
 
 A click is the owner's yes to exactly this change. So commit these lines without another question and by themselves. Name the
@@ -52,6 +52,7 @@ by a click: ask about it before you commit or remove it. A file that holds both 
 - An answer under `Waiting for the owner` goes into `factory/DECISIONS.md`, and the point leaves `factory/OPEN.md`. When it says how
   the program shall be, bring `factory/SPEC.md` in line as well, as section 2 says.
 - The points under `For the next wave` are your suggestion for this wave.
+- An answer to a setting that you proposed (skill `wave-factory:accept`, section 6) is carried out as that section says.
 - `[fails <date>]` under `To try by hand` is an open point like those, in the owner's words behind `Says:`. It stays there until a
   wave has repaired it. `[works <date>]` is done: take the entry out.
 
@@ -115,6 +116,10 @@ workflow. Correct what it refuses; never work around it. It refuses a lane that 
 the owner, never a word for you to change. It names lanes without points; look whether one is missing. An entry of another form in the notes keeps its words: only its
 form changes.
 
+It also compares the build rules of `base` with those in the checkout. All agents of the wave get the ones of `base`, to its end. When it
+notes that they differ, tell the owner which rules this wave works without or with. If they want the ones that lie there now, commit
+them and take that commit as `base`.
+
 ## 5. Show and ask
 
 Show the owner: the goal, one plain sentence per lane with the points it builds, the size and the number of agents, what is left
@@ -137,15 +142,19 @@ this wave on purpose, and that its absence is no finding: its agents are not tol
   that. Ask once more, with the new number. After the answer begin again here: read the file and run `plan` anew.
 - **`plan` refuses now,** because a point is open again for example: do not start, ask.
 
-Look at `git diff HEAD -- factory/` once more before you commit: hours can lie between section 1 and now. What you did not write
+**With the plan's commit** you enter the programs that the last wave used and look what else would fit the project, as the skill
+`wave-factory:accept` says in section 6. When you took in that wave, both are done already.
+
+Look at `git diff HEAD -- factory/ wave-factory.toml` once more before you commit: hours can lie between section 1 and now. What you did not write
 yourself is a switch or a question, as section 1 says. Then commit the plan and the notes that belong to it together, and nothing
 else; git knows the new file only after the first command:
 
     git add factory/waves/<wave>.json
-    git commit -m 'Plan wave <wave>' -- factory/waves/<wave>.json <those of factory/DECISIONS.md, factory/SPEC.md and factory/OPEN.md that changed>
+    git commit -m 'Plan wave <wave>' -- factory/waves/<wave>.json <those of factory/DECISIONS.md, factory/SPEC.md, factory/OPEN.md and wave-factory.toml that changed>
 
 What `git status` still shows outside of `factory/`, staged or not, is the owner's own work: ask about it before the start, and
-never commit it along.
+never commit it along. In `wave-factory.toml` only the lines you entered yourself are yours: when it holds others, which Wellenblick's
+settings page may have written, ask before you commit the file.
 
 **The last step is `plan`, after the commit.** Until then git did not know the wave file, so neither look above shows a click in it
 that came after your last `plan`:

@@ -4,32 +4,8 @@ import test from 'node:test'
 import { settings } from './answers.mjs'
 import { reply, settle } from './browser.mjs'
 import { computer } from './common.mjs'
-import { serve } from './served.mjs'
+import { done, opened } from './settings.mjs'
 
-// The page with the settings open; `get` and `post` are what the server says.
-async function opened({ get = () => settings(), post = () => reply(500), machine = computer(), lang = 'en' } = {}) {
-  const says = { get, post }
-  const p = await serve({ live: true, lang, say: { '/api/settings': (q, options) => (options ? says.post(JSON.parse(options.body), options) : says.get()) } })
-  p.streams[0].say('machine', machine)
-  await p.show({ view: 'settings' })
-  const [nav, main, foot] = p.$('large-body').children
-  const button = (at) => p.find(p.$('large-body'), { at })
-  return Object.assign(p, {
-    says, nav, main, foot, button,
-    slider: [...p.all(main, {})].find((e) => e.tagName === 'INPUT' && e.attrs.type === 'range'),
-    message: () => p.find(main, { cls: 'card' }).textContent,
-    deltas: () => [...p.all(foot, { cls: 'delta' })].map((d) => d.textContent),
-    news: () => (p.find(foot, { cls: 'card' }) || { textContent: '' }).textContent,
-    canSave: () => !('disabled' in button('save').attrs),
-    sent: () => p.asked.filter((a) => a.body).map((a) => a.body),
-    drag: async (gb) => { const s = [...p.all(main, {})].find((e) => e.attrs.type === 'range'); s.value = String(gb); s.heard.input({ target: s }); await settle() },
-  })
-}
-// The answer to a save that did all of it.
-const done = (body, over) => ({
-  ...settings(over), said: [], uncommitted: Object.keys(body.project).length > 0,
-  done: [...Object.keys(body.machine), ...Object.keys(body.project), ...body.protect, ...body.unprotect],
-})
 const off = (e) => 'disabled' in e.attrs || e.disabled === true
 
 test('the memory limit: what it means, and both warnings', async () => {
@@ -124,24 +100,6 @@ test('commands and devices are changed, added and removed as whole lists', async
   ])
   await p.click(p.button('save'))
   assert.deepEqual(p.sent()[0].project, { precheck: [{ name: 'clippy', run: 'cargo clippy --all-targets' }], devices: [{ name: 'pi', note: 'on the shelf' }] })
-})
-
-test('when somebody else changed the files, it says what, and keeps the input', async () => {
-  const p = await opened({ post: () => reply(409, { error: 'changed' }) })
-  await p.drag(24)
-  await p.click(p.button('tab.project'))
-  await p.click(p.button('precheck.1'))
-  await p.type(p.button('edit.text'), 'mine')
-  p.says.get = () => settings({ machine: { slots: 8 }, project: { precheck: [{ name: 'clippy', run: 'cargo clippy' }] }, seen: { machine: 'm2', project: 'p2' } })
-  await p.click(p.button('save'))
-  assert.match(p.news(), /changed the settings in the meantime.*Places: 20 → 8.*format: cargo fmt --check → –.*your input is still here/)
-  assert.deepEqual(p.deltas(), ['Memory: 32 GB → 24 GB'])
-  await p.click(p.find(p.main, { text: 'Take over' }))
-  assert.deepEqual(p.deltas().at(-1), 'Quick checks: clippy: cargo clippy → clippy: mine', 'the entry is found again where it stands now')
-  p.says.post = (body) => done(body, { machine: { slots: 8, ...body.machine }, project: body.project })
-  await p.click(p.button('save'))
-  assert.deepEqual(p.sent()[1].seen, { machine: 'm2', project: 'p2' })
-  assert.match(p.news(), /^Saved/)
 })
 
 test('a value the server refuses is named, and nothing is lost', async () => {
@@ -300,36 +258,15 @@ test('a build that starts or ends does not touch the field somebody types in', a
   assert.equal(p.button('folder'), field, 'the same element, with its cursor')
 })
 
-test('automatic cores are a quarter of them, and at least two', async () => {
-  const about = async (cores) => {
-    const p = await opened({ get: () => { const s = settings(); s.machine.cores = cores; return s } })
+test('the automatic number of cores is the one the server names, and without one the page names none', async () => {
+  const about = async (auto) => {
+    const p = await opened({ get: () => { const s = settings(); s.project.auto_jobs = auto; return s } })
     await p.click(p.button('tab.project'))
     return p.main.textContent.match(/Automatic means a quarter of the cores[^.]*\./)[0]
   }
-  assert.match(await about(20), /, here 5\.$/)
-  assert.match(await about(4), /, here 2\.$/)
-  assert.match(await about(null), /cores\.$/)
-})
-
-test('what somebody else has set to the same meanwhile is no change any more', async () => {
-  const p = await opened({ post: () => reply(409, { error: 'changed' }) })
-  await p.drag(24)
-  await p.click(p.button('slots-1'))
-  await p.click(p.button('project./home/x/trial'))
-  await p.click(p.button('project./home/x/paper boat'))
-  await p.click(p.button('project./home/x/notes'))
-  p.says.get = () => {
-    const s = settings({ machine: { memory_gb: 24 }, seen: { machine: 'm2', project: 'p1' } })
-    const [, boat, trial] = s.machine.projects
-    Object.assign(trial, { protected: true })
-    Object.assign(boat, { protected: false })
-    return s
-  }
-  await p.click(p.button('save'))
-  assert.deepEqual(p.deltas(), ['Places: 20 → 19', 'notes: protected → without protection'])
-  await p.click(p.button('reserve_gb1'))
-  await p.click(p.button('save'))
-  assert.deepEqual(p.sent()[1], { seen: { machine: 'm2', project: 'p1' }, machine: { slots: 19, reserve_gb: 3 }, project: {}, protect: [], unprotect: ['/home/x/notes'] })
+  assert.match(await about(5), /, here 5\.$/)
+  assert.match(await about(7), /, here 7\.$/)
+  assert.match(await about(undefined), /cores\.$/)
 })
 
 test('when the new state cannot be read, that is said and the known one stays', async () => {

@@ -1,21 +1,25 @@
 //! Who changed which file: the commits of a wave's branches, and what its working agents have not committed yet. Every
 //! word of it comes from git.
 
+mod addresses;
 mod commits;
+mod desk;
 mod folder;
 mod pictures;
 mod who;
 
+pub use addresses::{Address, Addresses, picture, remembered};
 pub use commits::{Commit, Commits, commits, patch_of};
+pub use desk::Main;
 pub use folder::{Folder, folders, patch_in};
 pub use pictures::{Blob, Side, blob, blob_in, blob_of};
 pub use who::{Writer, writers};
 
-use self::pictures::{Picture, TooMany};
+use self::pictures::{Given, Picture, TooMany};
 use crate::long::{self, LONG};
 use crate::project::Project;
 use crate::redact::Redactor;
-use crate::runs::{self, Found};
+use crate::runs::Found;
 use crate::secrets;
 use crate::source::Source;
 use serde::Serialize;
@@ -52,7 +56,7 @@ struct FileInfo {
     path: String,
     added: Option<u64>,
     removed: Option<u64>,
-    /// The agents who changed it, in their order.
+    /// Who changed it, in their order, as [`Change::by`] calls them.
     by: Vec<String>,
     /// Also changed and not committed yet.
     open: bool,
@@ -64,6 +68,9 @@ struct FileInfo {
 pub struct ChangeList {
     changes: Vec<ChangeInfo>,
     cut: bool,
+    /// Where the addresses of its pictures lead. No word of that goes to the page.
+    #[serde(skip)]
+    pub addresses: Vec<(String, Address)>,
 }
 
 #[derive(Serialize, Debug)]
@@ -94,6 +101,14 @@ struct Change<'a> {
     /// The file as the page knows it.
     path: String,
     at: At<'a>,
+}
+
+impl Change<'_> {
+    /// Who the page asks for to get this change: the agent's id, or for one without an agent what stands in `who`: the desk, a
+    /// name that no agent of the wave has, or nothing where nobody can say it.
+    fn by(&self) -> &str {
+        self.agent.as_deref().unwrap_or(&self.who)
+    }
 }
 
 /// What git has about a wave, and who may have done it.
@@ -132,7 +147,12 @@ impl Wave {
         let writers = writers(src, &found.agents, run.live);
         // A run that nothing names the start of began with its first agent.
         let first = writers.iter().map(|w| w.start).filter(|t| *t > 0).min();
-        let start = Some(run.start).filter(|t| *t > 0).or(first);
+        let start = Some(run.start).filter(|t| *t > 0).or(first).unwrap_or(0);
+        let main = Main {
+            branch: &project.main,
+            start,
+            end: (!run.live).then_some(run.end),
+        };
         let at_work: Vec<&str> = writers
             .iter()
             .filter(|w| w.end == i64::MAX)
@@ -141,12 +161,10 @@ impl Wave {
         Wave {
             // Git may fail here although it told the board its commits. The list is empty then, and says that something is
             // missing.
-            commits: src
-                .commits(plan, start.map_or(0, runs::since))
-                .unwrap_or_else(|_| Commits {
-                    cut: true,
-                    ..Commits::default()
-                }),
+            commits: src.commits(plan, &main).unwrap_or_else(|_| Commits {
+                cut: true,
+                ..Commits::default()
+            }),
             folders: src.folders(plan, &at_work),
             writers,
             inside: inside(project),
@@ -156,8 +174,11 @@ impl Wave {
     /// Every change in the order of the time; what is not committed yet comes last.
     fn changes(&self, red: &Redactor) -> Vec<Change<'_>> {
         let mut out = Vec::new();
+        // Before the agents named themselves in their commits, one that nobody's time covers can be anybody's.
+        let mut own = self.commits.list.iter().filter(|c| !c.on_main());
+        let is_named = own.any(|c| !c.agent.is_empty());
         for c in &self.commits.list {
-            let (agent, who) = who::of_commit(red, &self.writers, c);
+            let (agent, who) = who::of_commit(red, &self.writers, c, is_named);
             out.extend(c.files.iter().map(|file| Change {
                 agent: agent.clone(),
                 who: who.clone(),
@@ -213,7 +234,9 @@ impl Wave {
             add(&mut info.removed, c.file.removed);
             info.open |= matches!(c.at, At::Folder(_));
             info.time = info.time.max(c.time);
-            info.by.extend(c.agent.filter(|a| !info.by.contains(a)));
+            if !info.by.iter().any(|by| by == c.by()) {
+                info.by.push(c.by().to_string());
+            }
         }
         FileList {
             files: all.into_values().collect(),
@@ -221,19 +244,18 @@ impl Wave {
         }
     }
 
-    /// The changes of one file, of one agent, or of one agent to one file.
+    /// The changes of one file, of one agent, or of one agent to one file. `by` is what a file's `by` names, and also empty.
     pub fn patches(
         &self,
         red: &Redactor,
         src: &dyn Source,
         file: Option<&str>,
-        agent: Option<&str>,
+        by: Option<&str>,
     ) -> ChangeList {
-        let wanted = |c: &Change| {
-            file.is_none_or(|f| c.path == f) && agent.is_none_or(|a| c.agent.as_deref() == Some(a))
-        };
+        let wanted =
+            |c: &Change| file.is_none_or(|f| c.path == f) && by.is_none_or(|by| c.by() == by);
         let (mut out, mut size, mut cut) = (Vec::new(), 0, self.is_cut());
-        let mut drawn = 0;
+        let mut given = Given::default();
         for c in self.changes(red).into_iter().filter(wanted) {
             if out.len() >= CHANGES || size >= ANSWER {
                 cut = true;
@@ -254,7 +276,7 @@ impl Wave {
                 }
                 None => (None, false),
             };
-            let picture = c.picture(red, src, &mut drawn).unwrap_or_else(|TooMany| {
+            let picture = c.picture(red, src, &mut given).unwrap_or_else(|TooMany| {
                 cut = true;
                 None
             });
@@ -275,6 +297,10 @@ impl Wave {
                 picture,
             });
         }
-        ChangeList { changes: out, cut }
+        ChangeList {
+            changes: out,
+            cut,
+            addresses: given.addresses,
+        }
     }
 }

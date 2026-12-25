@@ -26,6 +26,8 @@ pub struct TestRun {
     pub end: i64,
     pub pass: u32,
     pub fail: u32,
+    /// How many tests the program had announced when it crashed.
+    pub crashed: Option<u32>,
 }
 
 /// The context at which this story's Claude Code sums up, and what is left of it then.
@@ -185,6 +187,22 @@ impl Actor {
 
     /// Runs tests, and leaves their record.
     pub fn test(&mut self, minutes: f64, cmd: &str, pass: u32, fail: u32) -> &mut Self {
+        self.ran(minutes, cmd, pass, fail, None);
+        if fail > 0 {
+            self.red(minutes, cmd, &tests(pass, fail))
+        } else {
+            self.sh(minutes, cmd, &tests(pass, fail))
+        }
+    }
+
+    /// Runs `all` tests one after the other; the one after `pass` ends the program.
+    pub fn crash(&mut self, minutes: f64, cmd: &str, pass: u32, all: u32) -> &mut Self {
+        self.ran(minutes, cmd, pass, 0, Some(all));
+        let answer = "has overflowed its stack\nfatal runtime error: stack overflow, aborting";
+        self.red(minutes, &format!("{cmd} -- --test-threads=1"), answer)
+    }
+
+    fn ran(&mut self, minutes: f64, cmd: &str, pass: u32, fail: u32, crashed: Option<u32>) {
         let start = at(self.t);
         let krate = cmd.split_once("-p ").map_or("inkwell", |(_, rest)| {
             rest.split_whitespace().next().unwrap_or("inkwell")
@@ -196,12 +214,8 @@ impl Actor {
             end: start + (minutes * 60_000.0) as i64,
             pass,
             fail,
+            crashed,
         });
-        if fail > 0 {
-            self.red(minutes, cmd, &tests(pass, fail))
-        } else {
-            self.sh(minutes, cmd, &tests(pass, fail))
-        }
     }
 
     /// Any other tool.

@@ -80,7 +80,8 @@ fn patterns() -> &'static Patterns {
         let option = |before: &str| format!("(?i)({before}){}", word());
         let names = [&NAMES_HOLD[..], &["pwd", "credential"]].concat();
         let pem = with(
-            &["-----begin"],
+            // The scan looks for the last line of a private key as well.
+            &["-----begin", "-----end"],
             r"-----BEGIN [A-Z0-9 ]*-----[\s\S]*?(-----END [A-Z0-9 ]*-----|$)",
         );
         // GitHub, AWS, GitLab, Stripe, Anthropic and OpenAI, Slack.

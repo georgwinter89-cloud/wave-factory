@@ -1,5 +1,7 @@
 //! `machine protect` and `unprotect`: one entry in somebody else's file, and the script it names.
 
+mod failed;
+
 use super::{PROGRAM, protected_in, ran, settings_file};
 use crate::harness::{PLAIN, World, spawn, write};
 use serde_json::Value;

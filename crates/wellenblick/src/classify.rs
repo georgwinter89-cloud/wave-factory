@@ -8,6 +8,7 @@ use crate::rules::Rules;
 use crate::say::{Key, Say};
 use crate::{secrets, shell};
 use serde_json::Value;
+use wave_factory::libtest;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Call {
@@ -47,8 +48,10 @@ impl Call {
     }
 }
 
-/// The bank a path belongs to, if it is one of the project's knowledge files.
+/// The bank a path belongs to, if it is one of the project's knowledge files. Git names a file of a commit with it in front:
+/// `git show 1a2b3c:factory/OPEN.md`.
 pub fn bank_of(path: &str) -> Option<&'static str> {
+    let path = path.rsplit(':').next().unwrap_or(path);
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     let last = *parts.last()?;
     if matches!(last, "AGENTS.md" | "CLAUDE.md") {
@@ -56,7 +59,8 @@ pub fn bank_of(path: &str) -> Option<&'static str> {
     }
     let name = match parts.iter().rposition(|p| *p == "factory") {
         Some(i) => *parts.get(i + 1)?,
-        None if parts.len() == 1 && last != "waves" => last,
+        // The project's root has a file of this name, too.
+        None if parts.len() == 1 && !matches!(last, "waves" | "SPEC.md") => last,
         None => return None,
     };
     let is_it = |file: &str| {
@@ -172,19 +176,77 @@ pub fn judge(kind: Kind, text: &str, is_error: bool) -> Outcome {
     }
 }
 
-/// Sums cargo's `test result: … N passed; M failed` lines: passed and failed.
+/// Passed and failed of all test programs together. A line can stand behind a name or a number that `grep` put there.
+/// cargo-nextest prints what a failed test said, and the test programs' own sums in it, before a summary that has them all: of
+/// the sums above a summary only those count that stood there before that run began.
 fn test_counts(text: &str) -> Option<(u32, u32)> {
-    let before = |l: &str, word: &str| -> Option<u32> {
-        let head = &l[..l.find(word)?];
-        head.split(|c: char| !c.is_ascii_digit())
-            .rfind(|x| !x.is_empty())?
-            .parse()
-            .ok()
+    let add = |sum: Option<(u32, u32)>, (passed, failed): (u32, u32)| {
+        let (a, b) = sum.unwrap_or((0, 0));
+        Some((passed.saturating_add(a), failed.saturating_add(b)))
     };
-    text.lines()
-        .filter_map(|l| Some((before(l, " passed")?, before(l, " failed")?)))
-        .fold(None, |sum, (p, f)| {
-            let (a, b) = sum.unwrap_or((0, 0));
-            Some((p.saturating_add(a), f.saturating_add(b)))
+    let of_libtest = |l: &str| {
+        let t = libtest::totals(&l[l.find("test result: ")?..])?;
+        Some((number(t.passed), number(t.failed)))
+    };
+    let join = |sum, more: Option<(u32, u32)>| more.map_or(sum, |more| add(sum, more));
+    // What counts whatever follows, and the sums that a summary may still take in.
+    let (mut settled, mut open) = (None, None);
+    for line in text.lines() {
+        if let Some(counts) = of_libtest(line) {
+            open = add(open, counts);
+        } else if begins_nextest(line) {
+            settled = join(settled, open.take());
+        } else if let Some(counts) = of_nextest(line) {
+            settled = add(settled, counts);
+            open = None;
+        }
+    }
+    join(settled, open)
+}
+
+/// The line that cargo-nextest writes before its first test: `Starting 3 tests across 1 binary (2 tests skipped)`.
+fn begins_nextest(line: &str) -> bool {
+    let Some(at) = line.find("Starting ") else {
+        return false;
+    };
+    let words: Vec<&str> = line[at..].split_whitespace().take(4).collect();
+    matches!(words[..], ["Starting", n, "test" | "tests", "across"] if n.parse::<usize>().is_ok())
+}
+
+fn number(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// The last line of cargo-nextest, which has a form of its own:
+/// `Summary [   0.005s] 4/9 tests run: 2 passed (1 slow), 1 failed, 1 timed out, 0 skipped`. What it does not name is none.
+/// One that ran out of time or could not be started has failed as well.
+fn of_nextest(line: &str) -> Option<(u32, u32)> {
+    let (_, rest) = line.split_once("Summary [")?;
+    let (_, rest) = rest.split_once("] ")?;
+    let (ran, rest) = rest.split_once(" run: ")?;
+    if !ran.ends_with(" test") && !ran.ends_with(" tests") {
+        return None;
+    }
+    // Between brackets it says more about the ones before: `2 passed (1 slow, 1 flaky)`.
+    let mut depth = 0;
+    let plain: String = rest
+        .chars()
+        .filter(|c| {
+            depth += i32::from(*c == '(');
+            let is_plain = depth == 0;
+            depth -= i32::from(*c == ')');
+            is_plain
         })
+        .collect();
+    let (mut passed, mut failed) = (0, 0);
+    for part in plain.split(',') {
+        let (n, what) = part.trim().split_once(' ')?;
+        let n = number(n.parse().ok()?);
+        match what.trim() {
+            "passed" => passed = n,
+            "failed" | "timed out" | "exec failed" => failed = n.saturating_add(failed),
+            _ => {}
+        }
+    }
+    Some((passed, failed))
 }

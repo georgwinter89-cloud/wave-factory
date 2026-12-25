@@ -60,6 +60,48 @@ test('one agent’s changes alone, and a file it only read', async () => {
   assert.equal([...p.all(p.$('large-body'), { cls: 'f' })].length, 3)
 })
 
+test('commits of the desk and ones nobody can be named for have words of their own, and are chosen like an agent’s', async () => {
+  const of = (path, by) => ({ path, added: 1, removed: 0, by, open: false })
+  const list = { cut: false, files: [of('a.md', ['a0', 'desk']), of('b.md', ['']), of('c.md', ['a2'])] }
+  const made = (q) => ({ changes: [q.get('id') === '' ? change({ agent: null, who: '' }) : change({ agent: null, who: 'desk' })], cut: false })
+  const opened = async (lang) => {
+    const p = await serve({ lang, say: { '/api/changes': (q) => (q.has('file') || q.has('id') ? made(q) : list) } })
+    await p.show({ view: 'changes', file: '', by: '' })
+    const body = p.$('large-body')
+    return Object.assign(p, { rows: () => [...p.all(body, { cls: 'f' })].map((f) => f.textContent.replace(/\+.*−\d+/, ' ')), choose: (by) => p.type(p.find(body, { at: 'by' }), by), main: () => body.children[1].textContent, by: () => p.find(body, { at: 'by' }) })
+  }
+  const p = await opened('en')
+  assert.deepEqual(p.rows(), ['a.md Builder PADesk', 'b.md Not known who', 'c.md Fixer PA'])
+  assert.deepEqual(p.by().children.map((o) => [o.value, o.textContent]), [['', 'By everyone'], ['a0', 'Builder PA'], ['desk', 'Desk'], ['nobody', 'Not known who'], ['a2', 'Fixer PA']])
+  await p.choose('desk')
+  assert.deepEqual(p.rows(), ['a.md Builder PADesk'])
+  assert.deepEqual([p.asked.at(-1).query.get('id'), p.asked.at(-1).query.has('file')], ['desk', false])
+  assert.match(p.text(), /Only commits of the desk, made outside the lanes\./)
+  assert.match(p.main(), /^.*Desk.*Read lists in lists/)
+  await p.choose('nobody')
+  assert.deepEqual(p.rows(), ['b.md Not known who'])
+  assert.equal(p.asked.at(-1).query.get('id'), '', 'the server knows them by the empty name')
+  assert.match(p.text(), /Only commits of which nobody can say who made them\./)
+  assert.match(p.main(), /Not known who.*Read lists in lists/)
+  assert.match(p.address(), /by=nobody/, 'the address keeps the choice')
+  await p.choose('')
+  assert.equal(p.rows().length, 3)
+  // Sorted by who, they stand where their words belong.
+  await p.type(p.find(p.$('large-body'), { at: 'sort' }), 'who')
+  assert.deepEqual(p.rows().map((r) => r.slice(0, 4)), ['a.md', 'c.md', 'b.md'])
+  const de = await opened('de')
+  assert.match(de.rows()[1], /Nicht bekannt, wer/)
+})
+
+test('an agent that changed nothing stands in the choice when its changes are asked for', async () => {
+  const p = await serve()
+  await p.show({ view: 'changes', file: '', by: 'a1' })
+  const by = p.find(p.$('large-body'), { at: 'by' })
+  assert.equal(by.value, 'a1')
+  assert.equal(by.children.find((o) => o.value === 'a1').textContent, 'Checker All-round PA')
+  assert.equal([...p.all(p.$('large-body'), { cls: 'f' })].length, 0)
+})
+
 test('a change without lines, a cut one, and a very long one', async () => {
   const long = '@@ -0,0 +1,900 @@\n' + '+x\n'.repeat(900)
   let changes = [change({ patch: null }), change({ patch: long, cut: true }), change({ agent: null, who: 'desk', commit: null, patch: '@@ -1 +1 @@\n-<script>a</script>\n+b\n' })]

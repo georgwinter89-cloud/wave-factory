@@ -68,8 +68,17 @@ impl Writer {
     }
 }
 
-/// The agent's id and what the page calls the one who made it.
-pub fn of_commit(red: &Redactor, all: &[Writer], c: &Commit) -> (Option<String>, String) {
+/// The agent's id and what the page calls the one who made it: the desk, or nothing where nobody can say it. `is_named` tells
+/// whether the wave's agents name themselves in their commits.
+pub fn of_commit(
+    red: &Redactor,
+    all: &[Writer],
+    c: &Commit,
+    is_named: bool,
+) -> (Option<String>, String) {
+    if c.on_main() {
+        return (None, DESK.into());
+    }
     let told = |w: &Writer| (Some(w.id.clone()), w.label.clone());
     // A commit that was made of several can name several; the last one is who made it.
     let named = c.agent.split(',').map(str::trim).rfind(|n| !n.is_empty());
@@ -80,7 +89,7 @@ pub fn of_commit(red: &Redactor, all: &[Writer], c: &Commit) -> (Option<String>,
     all.iter()
         .filter(|w| w.lane == c.lane && w.covers(c.time))
         .max_by_key(|w| w.start)
-        .map_or((None, DESK.into()), told)
+        .map_or_else(|| (None, if is_named { DESK } else { "" }.into()), told)
 }
 
 /// Who is working in a lane's folder right now.

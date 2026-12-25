@@ -3,6 +3,7 @@
 use super::commits::{ONE, PLAIN, first_file, touched};
 use super::{Patch, Touched};
 use crate::git::{read_most, read_parts};
+use crate::gitfiles::GitFiles;
 use crate::gitlog::rails;
 use crate::long::{self, LONG};
 use crate::plan::Plan;
@@ -27,6 +28,22 @@ pub struct Folder {
     /// The files git does not know yet.
     new: Vec<OsString>,
     pub cut: bool,
+    /// Its last commit, as git's files have it.
+    pub head: Option<String>,
+}
+
+impl Folder {
+    /// The same without its files.
+    pub fn bare(&self) -> Folder {
+        Folder {
+            lane: self.lane.clone(),
+            path: self.path.clone(),
+            files: Vec::new(),
+            new: Vec::new(),
+            cut: false,
+            head: self.head.clone(),
+        }
+    }
 }
 
 /// The worktrees of these lanes. One without its folder, or in which git cannot read, is left out.
@@ -47,6 +64,8 @@ pub fn folders(repo: &Path, plan: &Plan, lanes: &[&str]) -> Vec<Folder> {
 }
 
 fn folder(lane: String, path: PathBuf) -> Result<Folder, String> {
+    // From before git is asked: what is committed meanwhile makes the addresses of its pictures old.
+    let head = GitFiles::of(&path).and_then(|git| git.head());
     let diff = ["diff", "HEAD", "--numstat", "-z", "--ignore-submodules"];
     let args: Vec<&OsStr> = diff.iter().chain(&PLAIN).map(OsStr::new).collect();
     let (known, mut cut) = read_parts(&path, &args, SAID)?;
@@ -77,6 +96,7 @@ fn folder(lane: String, path: PathBuf) -> Result<Folder, String> {
         path,
         new,
         cut,
+        head,
     })
 }
 

@@ -1,7 +1,10 @@
 //! Who gets a slot and when, and that nobody waits for ever.
 
+mod paused;
+
 use super::{
-    PROGRAM, cargo, holds, list, most, notes, package, protected, ran, runtime, shows, waits,
+    PROGRAM, cargo, computes, holds, list, most, notes, package, protected, ran, runtime, shows,
+    waits,
 };
 use crate::harness::{World, finish, finish_within, pid_in, runs, send, spawn, wait_for, write};
 use std::process::Command;
@@ -74,7 +77,8 @@ fn who_came_first_is_served_first_and_a_killed_one_gives_its_slot_back() {
     let w = protected("slots = 1\nreserve_gb = 0");
     // Its program would go on for longer than this test waits.
     let pid = w.dir.path().join("first.pid");
-    let script = format!("echo $$ > '{}'; exec sleep 300", pid.display());
+    let never = computes(&w, &w.dir.path().join("never"));
+    let script = format!("echo $$ > '{}'; {never}", pid.display());
     let mut first = w.program(&w.root, &["slot", "sh", "-c", &script]);
     let mut first = spawn(first.env("WAVE_FACTORY_AGENT", "first"));
     let program = pid_in(&pid);

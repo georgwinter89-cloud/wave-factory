@@ -1,7 +1,8 @@
 //! Where a run's raw data comes from: files on disk or the invented wave of the demo. Everything after this point is
 //! the same for both.
 
-use crate::changes::{self, Blob, Commit, Commits, Folder, Patch, Side};
+use crate::changes::{self, Blob, Commit, Commits, Folder, Main, Patch, Side};
+use crate::ctx::Ctx;
 use crate::discover::{self, RunDir};
 use crate::documents::{self, Text};
 use crate::gates;
@@ -9,7 +10,6 @@ use crate::gitlog::{self, BranchLog};
 use crate::launch::Launch;
 use crate::lines::line_time;
 use crate::plan::Plan;
-use crate::runs::Ctx;
 use crate::tail::Tail;
 use crate::testfile::{self, State};
 use crate::testlog::Log;
@@ -45,8 +45,8 @@ pub trait Source {
     fn state(&self, commit: &str) -> Option<State<'_>>;
     /// When an agent wrote its first and its last line (ms).
     fn span(&self, agent: &str) -> (i64, i64);
-    /// The commits of the wave's branches with their files.
-    fn commits(&self, plan: &Plan, since: i64) -> Result<Commits, String>;
+    /// The commits of the wave's branches and those the desk made meanwhile, with their files.
+    fn commits(&self, plan: &Plan, main: &Main) -> Result<Commits, String>;
     fn patch(&self, commit: &Commit, path: &OsStr) -> Option<Patch>;
     /// What these lanes' folders hold that is not committed yet.
     fn folders(&self, plan: &Plan, lanes: &[&str]) -> Vec<Folder>;
@@ -156,8 +156,8 @@ impl Source for Files<'_> {
         (start, end.unwrap_or_else(|| self.changed(agent)))
     }
 
-    fn commits(&self, plan: &Plan, since: i64) -> Result<Commits, String> {
-        changes::commits(&self.ctx.project.checkout, plan, since)
+    fn commits(&self, plan: &Plan, main: &Main) -> Result<Commits, String> {
+        changes::commits(&self.ctx.project.checkout, plan, main)
     }
 
     fn patch(&self, commit: &Commit, path: &OsStr) -> Option<Patch> {

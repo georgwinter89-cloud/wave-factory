@@ -5,7 +5,7 @@ use super::child::{self, Ended};
 use super::kept;
 use super::memory;
 use super::owner::Owner;
-use super::queue::Queue;
+use super::queue::{Queue, Watch};
 use super::runtime::{self, NO_QUEUE, RUN_LINK, RUSTC_LINK, note_later, note_once};
 use super::settings::Settings;
 use super::slice::{Ends, Slice};
@@ -18,9 +18,6 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::process::{CommandExt, ExitStatusExt, parent_id};
 use std::path::Path;
 use std::process::{Command, ExitStatus};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// Set for everything that runs in a slot: a compiler that a test starts would else wait for the test to end.
@@ -58,7 +55,7 @@ fn compiler(words: &[OsString]) -> Res<u8> {
 
 /// cargo calls `<wrapper> <rustc> <args>`, and for clippy `<wrapper> <clippy-driver> <rustc> <args>`.
 fn compile(words: &[OsString]) -> Res<u8> {
-    let kept: Vec<OsString> = kept::wrapper().into_iter().collect();
+    let kept: Vec<OsString> = kept::wrapper()?.into_iter().collect();
     compiler(&[&kept, words].concat())
 }
 
@@ -66,8 +63,9 @@ fn compile(words: &[OsString]) -> Res<u8> {
 /// be a server that runs for hours, so it takes no slot.
 fn run(words: &[OsString]) -> Res<u8> {
     let started = words.first().map(Path::new).unwrap_or(Path::new(""));
-    let all = [kept::runner(started)?, words.to_vec()].concat();
-    if is_built_to_run(started) {
+    let is_cargo_run = is_built_to_run(started);
+    let all = [kept::runner(started, is_cargo_run)?, words.to_vec()].concat();
+    if is_cargo_run {
         become_program(&all)
     } else {
         in_slot(&all, test_of(words), Some(tests(words)))
@@ -136,7 +134,7 @@ fn tests(words: &[OsString]) -> Program {
 fn target(words: &[OsString]) -> Option<String> {
     let stem = stem(words);
     let name = without_hash(&stem).unwrap_or(&stem);
-    (name != "rust_out").then(|| name.into())
+    (name != kept::DOC_TEST).then(|| name.into())
 }
 
 fn stem(words: &[OsString]) -> String {
@@ -238,7 +236,7 @@ fn wait(what: &str, note: fn(&str, &str)) -> Res<Lock> {
         }
         held < now.slot_count() && has_room(now.reserve())
     };
-    let _watch = Watch::parent();
+    let _watch = watch_parent();
     let agent = desk::agent().unwrap_or_default();
     Queue::new(folder, note).take(&agent, &task, may_start)
 }
@@ -300,39 +298,13 @@ fn end_like(status: ExitStatus) -> Res<u8> {
 }
 
 /// Ends this process when the one that started it is gone while it waits: a compiler would else run for nobody.
-struct Watch {
-    over: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
-}
-
-impl Watch {
-    fn parent() -> Watch {
-        let over = Arc::new(AtomicBool::new(false));
-        let (seen, parent) = (over.clone(), parent_id());
-        let thread = std::thread::spawn(move || {
-            while !seen.load(Ordering::Relaxed) {
-                if parent_id() != parent {
-                    std::process::exit(128 + libc::SIGTERM);
-                }
-                std::thread::park_timeout(Duration::from_millis(100));
-            }
-        });
-        Watch {
-            over,
-            thread: Some(thread),
+fn watch_parent() -> Watch {
+    let parent = parent_id();
+    Watch::start(move || {
+        if parent_id() != parent {
+            std::process::exit(128 + libc::SIGTERM);
         }
-    }
-}
-
-impl Drop for Watch {
-    fn drop(&mut self) {
-        self.over.store(true, Ordering::Relaxed);
-        if let Some(thread) = self.thread.take() {
-            thread.thread().unpark();
-            // Gone before the program starts: a signal must find the thread that passes it on.
-            thread.join().expect("it only looks and sleeps");
-        }
-    }
+    })
 }
 
 #[cfg(test)]

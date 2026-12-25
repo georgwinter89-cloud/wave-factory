@@ -1,4 +1,5 @@
-// The other two pages with switches: the build rules, proposed or in force, and the wave that has not started.
+// The other two pages with switches: the build rules, proposed or in force, and the waves: the one that has not started, and
+// above it the one that runs.
 'use strict';
 
 // ---- the build rules ----
@@ -24,6 +25,7 @@ const ruleRow = (now) => (r) => {
   return entryRow(now ? 'good' : 'ask', [
     ...entryText(more, r.key, lead),
     why ? WB.el('div', { class: 'small' }, WB.inline(why)) : null,
+    !now && r.was != null ? small(WB.t('notes.rule.was', { number: String(r.was) })) : null,
   ], noteSwitch(r, WB.t('notes.rule', { text: inShort(r.core || r.text) }), now,
     [{ value: false, text: WB.t('notes.rule.proposed'), look: 'later' }, { value: true, text: WB.t('notes.rule.holds') }], 'holds',
     ifOther(now, (holds) => switchNote({ do: 'rule', mark: r.mark, holds }, inShort(r.core || r.text)))), now ? '' : 'waits');
@@ -43,7 +45,7 @@ NOTES.rules = {
       return [heading, ruleRow(true)(r)];
     };
     return [
-      // Every agent reads the rules when it starts, from the very file that a click changes.
+      // The agents of a wave read the rules of the commit it began at, not the file that a click changes.
       building && canSwitch() ? WB.el('div', { class: 'card' }, WB.t('notes.rules.running', { wave: building.wave })) : null,
       counted(WB.t('notes.rules.proposed'), proposed.length), ...entries(proposed, 'proposed', ruleRow(false)),
       counted(WB.t('notes.rules.hold'), hold.length), ...entries(hold, 'rules', row).flat(),
@@ -51,16 +53,40 @@ NOTES.rules = {
   },
 };
 
-// ---- the wave that has not started ----
+// ---- the waves ----
 const waitingWave = () => N.data.wave;
+// The wave that runs, where it stands on one page with a waiting one. Alone it is the document of the wave on the board, and a
+// server from before says no more of it than its name.
+const runningWave = () => { const w = N.data.building; return waitingWave() && w && Array.isArray(w.lanes) ? w : null; };
 const laneName = (l) => [l.id, l.title].filter(Boolean).join(' ');
+
+// What a lane is about. Its task is long: it opens on a click.
+function laneBody(wave, l, stuck) {
+  const key = `task:${wave}:${l.id}`, open = A.more.has(key), act = WB.t(open ? 'notes.lane.hide' : 'notes.lane.show');
+  return [
+    WB.el('p', {}, WB.el('b', {}, l.id), ' ' + (l.title || '')),
+    small(l.after ? WB.t(stuck ? 'notes.lane.stuck' : 'notes.lane.after', { id: l.after }) : '', items(l.spec).length ? WB.t('notes.lane.spec', { ids: l.spec.join(', ') }) : ''),
+    l.text ? WB.link(act, () => unfold(key, open ? 0 : 1),
+      { 'data-k': key, 'aria-expanded': String(open), 'aria-label': `${WB.t('rack.lane', { id: l.id })}: ${act}` }) : null,
+    l.text && open ? WB.el('div', { class: 'long task' }, asText(l.text)) : null,
+  ];
+}
+
+// A wave's name and goal; `mark` tells the two apart where both are shown.
+const waveHead = (w, name, mark) => [WB.el('h3', {}, name, mark ? WB.tag(mark.look, WB.t(mark.word)) : null), w.goal ? WB.long(asText(w.goal), 'goal:' + name) : null];
+
+const runningRow = (w) => (l) => entryRow(l.in ? 'good' : 'none', laneBody(w.wave, l, false), l.in ? null : WB.el('span', { class: 'small' }, WB.t('notes.lane.out')));
+
+function runningPart(w) {
+  return [
+    ...waveHead(w, w.wave, { look: 't-ok', word: 'notes.wave.runs' }), ...entries(w.lanes, 'running', runningRow(w)),
+    WB.el('div', { class: 'size' }, WB.el('b', {}, WB.t('panel.size')), WB.word('size', asText(w.size))),
+  ];
+}
 
 function laneRow(w, l) {
   const base = l.after ? w.lanes.find((x) => x.id === l.after) : null, stuck = !l.in && !!base && !base.in;
-  return entryRow(l.in ? 'good' : 'none', [
-    WB.el('p', {}, WB.el('b', {}, l.id), ' ' + (l.title || '')),
-    small(l.after ? WB.t(stuck ? 'notes.lane.stuck' : 'notes.lane.after', { id: l.after }) : '', items(l.spec).length ? WB.t('notes.lane.spec', { ids: l.spec.join(', ') }) : ''),
-  ], noteSwitch({ mark: w.mark, key: 'lane:' + l.id }, WB.t('rack.lane', { id: l.id }), l.in,
+  return entryRow(l.in ? 'good' : 'none', laneBody(w.name, l, stuck), noteSwitch({ mark: w.mark, key: 'lane:' + l.id }, WB.t('rack.lane', { id: l.id }), l.in,
     [{ value: true, text: WB.t('notes.lane.in'), off: stuck }, { value: false, text: WB.t('notes.lane.out'), look: 'later' }], 'in',
     ifOther(l.in, (on) => switchNote({ do: 'lane', wave: w.name, mark: w.mark, id: l.id, in: on }, laneName(l))), 'lane.' + l.id));
 }
@@ -92,8 +118,15 @@ NOTES.wave = {
   file: () => waitingWave().file,
   has: () => !!waitingWave(),
   waits: () => 0,
+  // What is said about the switches holds for the waiting wave alone.
+  aboutInside: () => !!runningWave(),
   draw() {
-    const w = waitingWave();
-    return [WB.el('h3', {}, w.name), ...entries(w.lanes, 'lanes', (l) => laneRow(w, l)), sizeRow(w), waveState(w)];
+    const w = waitingWave(), runs = runningWave();
+    return [
+      ...(runs ? [...runningPart(runs), WB.el('hr', {})] : []),
+      ...waveHead(w, w.name, runs ? { look: 't-mid', word: 'notes.wave.waits' } : null),
+      this.aboutInside() ? aboutSwitches('wave') : null,
+      ...entries(w.lanes, 'lanes', (l) => laneRow(w, l)), sizeRow(w), waveState(w),
+    ];
   },
 };

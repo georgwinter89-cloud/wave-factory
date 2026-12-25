@@ -12,6 +12,14 @@ pub fn commits(pa: f64, cl: f64, ht: f64, merged: f64) -> Vec<Made> {
     let join = |id: &str| format!("Merge branch 'lane/{id}-{WAVE}' into int/{WAVE}");
     vec![
         made(
+            "",
+            pa - 7.0,
+            "d17c0b2",
+            "",
+            "A table may be wider than the text",
+            &[("factory/OPEN.md", patches::LATER)],
+        ),
+        made(
             "PA",
             pa - 6.0,
             "3a91c04",

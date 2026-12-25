@@ -223,6 +223,28 @@ fn each_run_has_a_script_of_its_own_that_a_later_one_leaves_alone() {
     assert_eq!(s.starts_of(NEXT), ["fix PA"]);
 }
 
+/// The build rules are those of the base, also after a stop, and a run that an earlier version started knew neither of them nor
+/// of programs.
+#[test]
+fn a_run_of_an_earlier_version_goes_on_from_its_base() {
+    let s = Stopped::small();
+    let mut old = s.args.clone();
+    let all = old.as_object_mut().unwrap();
+    assert!(all.remove("programs").is_some() && all.remove("has_build_rules").is_some());
+    s.launched(RUN, json!({ "args": old }));
+    s.journal(RUN, &[started("a1", "build PA"), answered("a1", built())]);
+    s.w.write("factory/BUILD-RULES.md", "# Rules\n\n1. **New.** x\n");
+    s.w.commit("Agree on a rule while the wave stands still");
+    s.resume(0, &["1 answer taken over: build PA"]);
+    let written = s.written();
+    assert_eq!(written["base"], s.args["base"]);
+    assert_eq!(
+        (&written["programs"], &written["has_build_rules"]),
+        (&json!([]), &json!(true))
+    );
+    assert!(s.starts().contains(&"check PA all".to_string()));
+}
+
 #[test]
 fn a_record_ends_a_run_only_when_it_is_the_last_word() {
     let s = Stopped::small();
