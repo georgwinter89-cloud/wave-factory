@@ -308,6 +308,22 @@ fn a_lock_file_that_git_ignores_is_left_out() {
     assert!(!steps.iter().any(|l| l.contains("Cargo.lock")), "{steps:?}");
 }
 
+/// cargo would write through the link, and git would show no change of it.
+#[test]
+fn a_lock_file_that_is_a_link_is_refused_and_what_lies_behind_it_stays() {
+    let s = site("", "0.1.0", "0.1.0");
+    let (lock, shared) = (s.w.root.join("Cargo.lock"), s.w.root.join("../shared.lock"));
+    std::fs::rename(&lock, &shared).unwrap();
+    std::os::unix::fs::symlink("../shared.lock", &lock).unwrap();
+    s.w.commit("A link");
+    gated(&s.w);
+    let before = (s.state(), std::fs::read(&shared).unwrap());
+    let words = ["Cargo.lock leads through the link", "put the file itself"];
+    s.w.run(&["release", "dry", "0.2.0"]).expect(1, &words);
+    s.w.run(&PUBLISH).expect(1, &words);
+    assert_eq!((s.state(), std::fs::read(&shared).unwrap()), before);
+}
+
 #[test]
 fn a_manifest_that_no_workspace_takes_is_refused_before_anything_changes() {
     let s = site("", "0.1.0", "0.1.0");

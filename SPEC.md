@@ -341,9 +341,9 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 
 - Both commands ask: main clean and gate-green (whatever wave the record names; here a commit with the same files counts
   too, because a merge commit itself is never gated); the version newer than the last tag `v...`; a text in the notes
-  under a line `## <version>`, which a date may follow; version files and notes tracked by git and no links; the same version in all
-  version files, but for those that have the new one already; one address that git pushes to, of the form
-  host/owner/name; the secret scan clean over the tracked files and every commit since the last tag; the artifacts
+  under a line `## <version>`, which a date may follow; version files and notes tracked by git and no links, nor any lock
+  file that would follow; the same version in all version files, but for those that have the new one already; one address
+  that git pushes to, of the form host/owner/name; the secret scan clean over the tracked files and every commit since the last tag; the artifacts
   built.
 - The version files are `version_file` and `more_version_files`: TOML manifests, and JSON files whose top-level `version` is a
   text. Only the bytes of the version change in them. `dry` names each one it would set.

@@ -75,14 +75,7 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
         ))
     })?;
     for path in keys.version_files().chain([&keys.notes]) {
-        // Behind a link lies a file the release would change or publish without git noticing.
-        let link = link_in(&p.root, path).or_broken(|| format!("cannot read {path}"))?;
-        if let Some(link) = link {
-            return Err(refused(format!(
-                "{path} leads through the link {}: name the file itself",
-                link.display()
-            )));
-        }
+        no_link(&p.root, path, "name the file itself")?;
         // git would neither show nor publish a change to it.
         if !git::tracks(&p.root, path)? {
             return Err(refused(format!(
@@ -96,6 +89,9 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
         .collect::<Res<Vec<_>>>()?;
     version_file::agree(&version_files, &version)?;
     let lock_files = lock_files::of(&p.root, &version_files, &version)?;
+    for path in &lock_files {
+        no_link(&p.root, path, "put the file itself in its place")?;
+    }
     let remote = Remote::of(p)?;
     if doctor::starts("gh", &["--version"]).is_none() {
         return Err(refused(
@@ -118,6 +114,17 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
         remote,
         build: keys.build,
         artifacts: keys.artifacts,
+    })
+}
+
+/// Refuses a file behind a link: the release would change or publish it without git noticing.
+fn no_link(root: &Path, path: &str, instead: &str) -> Res<()> {
+    let link = link_in(root, path).or_broken(|| format!("cannot read {path}"))?;
+    link.map_or(Ok(()), |link| {
+        Err(refused(format!(
+            "{path} leads through the link {}: {instead}",
+            link.display()
+        )))
     })
 }
 

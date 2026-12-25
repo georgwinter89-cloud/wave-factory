@@ -113,6 +113,18 @@ export const pathCases = {
     c.env.CARGO_INSTALL_ROOT = path.join(c.home, 'mine')
     c.sees('CARGO_INSTALL_ROOT', 1, ['missing wave-factory: not installed', `missing path: ${c.home}/mine/bin is not in it`])
     equal('moved: found where cargo puts them', c.run('install').status, 0)
+
+    // Such a folder is another one in each project: nothing of it runs, and no start file gets it.
+    for (const name of ['CARGO_HOME', 'CARGO_INSTALL_ROOT']) {
+      const c = new Computer(`${name} without a full path`).complete().file('.bashrc', '# mine\n')
+      c.put('sed', 'exit 1', path.join(c.folder, 'project/tools/bin'))
+      c.env[name] = 'tools'
+      for (const command of ['check', 'install']) {
+        const got = c.run(command)
+        equal(`${c.name}: ${command}`, [got.status, got.out, got.calls, c.file('.bashrc'), got.err],
+          [2, '', [], '# mine\n', `tools: ${name} is "tools", which is no full path. Set it to one or unset it, then run this again.\n`])
+      }
+    }
   },
 
   'the cargo that the agents run'() {
@@ -149,6 +161,9 @@ export const pathCases = {
     elsewhere.programs(VERSION, path.join(elsewhere.folder, 'other'))
     elsewhere.path[0] = path.join(elsewhere.folder, 'other')
     kept(elsewhere)
+    // Rust's installer puts cargo into a folder that is in the PATH already.
+    const known = new Computer('no Rust, but its folder').complete().without('rustup', 'rustc', 'cargo').curl()
+    equal('no Rust, but its folder: no line is needed', [known.run('check').todo.filter(l => l.includes(' path: ')), known.run('install').status, known.file('.bashrc')], [[], 0, null])
 
     behind('good enough', '1.94.0', []).sees('it may stay in front', 0, ['ok path: the programs are found, or will be'], [])
 

@@ -2,6 +2,7 @@
 //! stands leaves out nothing. An agent types what it reads.
 
 mod complete;
+mod viewer;
 
 use crate::harness::{PROGRAM, wave_factory};
 use regex_lite::Regex;
@@ -71,7 +72,7 @@ fn commands(file: &Path) -> Vec<Named> {
     if file.ends_with("wave.js") {
         in_script(&text)
     } else if file.extension().is_some_and(|e| e == "js" || e == "rs") {
-        in_quotes(&text)
+        viewer::commands(&text)
     } else {
         in_markdown(&text)
     }
@@ -90,15 +91,6 @@ fn in_script(text: &str) -> Vec<Named> {
     let names = name.captures_iter(&text);
     found.extend(names.map(|c| Named::new(&c[1], Meant::Name)));
     found
-}
-
-/// What the viewer's page and program tell a visitor to type, in the quotes of both languages.
-fn in_quotes(text: &str) -> Vec<Named> {
-    // What they fill in: the name of a subcommand, and `protect` or `unprotect`.
-    let text = text.replace("{sub}", "").replace("{word}", "protect");
-    let quoted = Regex::new(r"[“„`'](wave-(?:factory|viewer) [^”“`'\n]*)[”“`']").unwrap();
-    let found = quoted.captures_iter(&text);
-    found.map(|c| Named::new(&c[1], Meant::Either)).collect()
 }
 
 fn in_markdown(text: &str) -> Vec<Named> {
@@ -270,16 +262,4 @@ fn a_command_that_cannot_run_is_found() {
     ] {
         assert_eq!(wrong(text), [""; 0], "{text}");
     }
-}
-
-/// The page's words stand in the quotes of their language, with parts that it fills in.
-#[test]
-fn the_viewers_own_words_are_read() {
-    let named =
-        in_quotes("a: 'run „wave-factory machine {word} <folder>“', b: '“wave-factory {sub}”'");
-    let commands: Vec<&str> = named.iter().map(|n| &*n.command).collect();
-    assert_eq!(
-        commands,
-        ["wave-factory machine protect <folder>", "wave-factory"]
-    );
 }

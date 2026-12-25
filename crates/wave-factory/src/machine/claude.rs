@@ -246,4 +246,24 @@ mod tests {
             );
         }
     }
+
+    /// A permission that Claude Code saves while the new text is made is read again, not lost.
+    #[test]
+    fn what_somebody_saves_meanwhile_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(SETTINGS);
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "a").unwrap();
+        let mut asked = Vec::new();
+        let is_changed = change(dir.path(), &mut Undo::default(), |text| {
+            if asked.is_empty() {
+                std::fs::write(&file, "b").unwrap();
+            }
+            asked.push(text.to_string());
+            Ok(format!("{text}+"))
+        });
+        assert!(is_changed.unwrap());
+        assert_eq!(asked, ["a", "b"]);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "b+");
+    }
 }

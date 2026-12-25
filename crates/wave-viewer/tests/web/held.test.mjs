@@ -43,12 +43,19 @@ test('of several who called a gate, the one whose call lies around its record ha
   assert.deepEqual(runs([
     call(1000, 'a0', 'out'), call(1100, 'a1', 'out'), gate(1200, 'start'), call(1300, 'a1', 'back'), gate(1500, 'end'), call(1510, 'a0', 'back'),
   ]), [['gate', 'a0', 1200, 1500, true]])
+  // Both gates ran in the background, and no wait for them was over: each caller had one of them.
+  const started = (t, who) => [event(t, who, 'out', { bg: true }), event(t + 1, who, 'back', { bg: true })]
+  assert.deepEqual(runs([
+    ...started(1000, 'a0'), ...started(1100, 'a1'), gate(1200, 'start'), gate(1500, 'end'), next(1501, 'start'), next(1800, 'end'),
+  ]), [['gate', 'a0', 1200, 1500, true], ['gate', 'a1', 1501, 1800, true]])
 })
 
 test('a gate that was killed is not held for ever', () => {
   const events = [gate(1200, 'start'), gate(1500, 'step0'), event(2000, 'a0', 'out', rerun), event(2500, 'a0', 'back', rerun)]
   const all = WV.lockRuns(events), at = (t) => WV.lockAt(all, 'gate', t).state
   assert.deepEqual([1100, 1300, 1600, 2100, 2600].map(at), ['free', 'held', 'unknown', 'held', 'free'])
+  assert.deepEqual(runs([event(1100, 'a0', 'out'), gate(1200, 'start'), gate(1500, 'step0'), event(1510, 'a0', 'back')]),
+    [['gate', 'a0', 1200, 1500, false]], 'whoever called it is still named')
 })
 
 test('running red tests again takes the gate’s lock too, after whoever had it', () => {

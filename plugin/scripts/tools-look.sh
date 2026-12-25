@@ -17,11 +17,19 @@ todo() { todos+="  $1 $2: $3"$'\n'; }
 # ---- What holds for the whole run
 
 prepare() {
+  local name
   showing=''
   version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$folder/../.claude-plugin/plugin.json" | head -n 1)
   # It becomes a part of a command.
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]] ||
     broken "the plugin's version cannot be read from $folder/../.claude-plugin/plugin.json. Install the plugin again."
+  # In a PATH, a folder without a full path is another one in each project, and programs of that project would run.
+  for name in CARGO_HOME CARGO_INSTALL_ROOT; do
+    case ${!name:-/} in
+      /*) ;;
+      *) broken "$name is \"${!name}\", which is no full path. Set it to one or unset it, then run this again." ;;
+    esac
+  done
   cargo_home=${CARGO_HOME:-$HOME/.cargo}
   cargo_home=${cargo_home%/}
   bin=${CARGO_INSTALL_ROOT:-$cargo_home}/bin
