@@ -32,6 +32,16 @@ pub fn line_time(raw: &str) -> Option<i64> {
     parse_time(raw[at..].split('"').next()?)
 }
 
+/// Whether a raw line is the owner's request that newer versions of Claude Code put before each agent's task. It carries
+/// the time at which the whole workflow began, so it says nothing about when the agent did.
+pub fn is_relayed_request(raw: &str) -> bool {
+    // A text that quotes such a line has a backslash before the quotation mark.
+    const HEAD: &str = ":\"[Workflow harness";
+    raw.split_once(HEAD)
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .is_some_and(|(title, _)| title.ends_with("user request"))
+}
+
 /// `2026-01-05T09:05:15.096Z` as milliseconds since the epoch.
 pub fn parse_time(s: &str) -> Option<i64> {
     let b = s.as_bytes();
@@ -91,5 +101,20 @@ mod tests {
             Some(T0 + 9000)
         );
         assert_eq!(line_time("{}"), None);
+    }
+
+    #[test]
+    fn only_the_line_of_the_harness_is_the_relayed_request() {
+        let line = |text: &str| {
+            serde_json::json!({ "type": "user", "message": { "role": "user", "content": text } })
+                .to_string()
+        };
+        let request = "[Workflow harness — user request] The harness relays:\n  Go.";
+        assert!(is_relayed_request(&line(request)));
+        assert!(!is_relayed_request(&line(
+            "[Workflow harness — computed task] The task follows, no user request:\n  ITEM PA: x"
+        )));
+        assert!(!is_relayed_request(&line(&line(request))));
+        assert!(!is_relayed_request(&line("Go.")));
     }
 }

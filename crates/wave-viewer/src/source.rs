@@ -8,7 +8,7 @@ use crate::documents::{self, Text};
 use crate::gates;
 use crate::gitlog::{self, BranchLog};
 use crate::launch::Launch;
-use crate::lines::line_time;
+use crate::lines::{is_relayed_request, line_time};
 use crate::plan::Plan;
 use crate::tail::Tail;
 use crate::testfile::{self, State};
@@ -189,11 +189,16 @@ fn read_json(p: &Path) -> Option<Value> {
     serde_json::from_slice(&fs::read(p).ok()?).ok()
 }
 
-/// The time of the first line that has one.
-fn first_time(path: &Path) -> Option<i64> {
+/// The time of the first line of the agent's own that has one.
+pub fn first_time(path: &Path) -> Option<i64> {
     let file = BufReader::new(File::open(path).ok()?);
     let mut lines = file.split(b'\n').take(20).map_while(Result::ok);
-    lines.find_map(|l| line_time(&String::from_utf8_lossy(&l)))
+    lines.find_map(|l| {
+        let line = String::from_utf8_lossy(&l);
+        (!is_relayed_request(&line))
+            .then(|| line_time(&line))
+            .flatten()
+    })
 }
 
 /// Every line of a file. A last line without its newline counts only when it is whole already.

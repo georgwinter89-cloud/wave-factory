@@ -79,6 +79,8 @@
   also when the list could not be read in between.
 - The viewer shows the desk's own commits among the changes, lists the changes of one agent, of the desk, or of nobody known, and
   says so while a picture loads.
+- The viewer takes the start of each agent from its task again. Newer versions of Claude Code put the owner's request before it,
+  with the time at which the wave began, and so every agent seemed to work from the first second.
 
 ## 0.1.0
 
