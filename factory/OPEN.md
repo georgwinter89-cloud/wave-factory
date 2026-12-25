@@ -50,15 +50,15 @@ These five groups have a meaning, and the owner can switch their points in the v
 
 ## To try by hand
 
-- [new] The walk through a finished program, in a project that has no specification yet: does it ask the right things, and not
+- [works 2026-12-25] The walk through a finished program, in a project that has no specification yet: does it ask the right things, and not
   too much?
   How: `/wave-factory:spec` in a session of that project
-- [new] A program that the project uses has a card on the board, with its wires and the mark "new". Is it the right one, and is
+- [works 2026-12-25] A program that the project uses has a card on the board, with its wires and the mark "new". Is it the right one, and is
   nothing there that is no program of the project?
   How: start the viewer anew for a project whose wave uses such a program, then click the card
-- [new] The desk and the locks: does a click tell what the desk did last, and who holds which lock?
+- [works 2026-12-25] The desk and the locks: does a click tell what the desk did last, and who holds which lock?
   How: the parts "Desk" and "Locks" at the top of the board
-- [new] Take a build rule back and put it in force again: does it keep its number and its place?
+- [works 2026-12-25] Take a build rule back and put it in force again: does it keep its number and its place?
   How: a bank under "Knowledge", then "Build rules"
 
 ## Proposed build rules
