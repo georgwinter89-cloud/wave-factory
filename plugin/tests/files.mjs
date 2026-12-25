@@ -19,8 +19,10 @@ same('the plugin in marketplace.json', JSON.parse(read('.claude-plugin/marketpla
 const uses = [...read('.github/workflows/ci.yml').matchAll(/uses: *(.*)$/gm)].map(m => m[1])
 if (!uses.length) wrong.push('ci.yml uses no action, or the check for it no longer finds them')
 same('the actions in ci.yml that no commit with its version pins', uses.filter(u => !/^[\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(u)), [])
+same('the actions in ci.yml that have two different pins', [...new Set(uses)].map(u => u.split('@')[0]).filter((name, i, all) => all.indexOf(name) !== i), [])
 
 const spec = read('SPEC.md')
+same('the oldest Rust in SPEC.md, the one of Cargo.toml being expected', (spec.match(/Rust ([\d.]+) or newer/) || [])[1], (read('Cargo.toml').match(/^rust-version = "(.+)"$/m) || [])[1])
 const section = (from, to) => spec.slice(spec.indexOf(from), spec.indexOf(to))
 const SKILLS = ['accept', 'look', 'plan', 'release', 'setup', 'spec', 'wave']
 same('the skills', fs.readdirSync(new URL('plugin/skills/', root)).sort(), SKILLS)

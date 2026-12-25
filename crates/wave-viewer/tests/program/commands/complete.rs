@@ -25,7 +25,8 @@ fn words(command: &str) -> Vec<String> {
 
 /// What the command leaves out, if anything. `path` is how many of its words name the command, `help` is that one's help.
 pub fn left_out(command: &str, path: usize, help: &str) -> Option<String> {
-    let usage = help.lines().find_map(|l| l.strip_prefix("Usage: "))?;
+    let usage = help.lines().find_map(|l| l.strip_prefix("Usage: "));
+    let usage = usage.expect("clap writes a usage line");
     let given = words(command);
     let given = &given[path..];
     let is_there = |option: &str| {
@@ -36,7 +37,7 @@ pub fn left_out(command: &str, path: usize, help: &str) -> Option<String> {
         return None;
     }
     let mut values = 0;
-    let mut words = given.iter().peekable();
+    let mut words = given.iter();
     while let Some(word) = words.next() {
         if word == "--" {
             continue;
@@ -44,7 +45,10 @@ pub fn left_out(command: &str, path: usize, help: &str) -> Option<String> {
         if word.starts_with("--") {
             // In the list of options one that takes a value has its name behind it.
             if help.contains(&format!("{word} <")) {
-                words.next();
+                // Nothing behind it, or the next option: clap refuses both.
+                if words.next().is_none_or(|w| w.starts_with("--")) {
+                    return Some(format!("a value for {word}"));
+                }
             }
         } else {
             values += 1;

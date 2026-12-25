@@ -162,7 +162,8 @@ impl Helps {
             Meant::Either => words.len() == path.len(),
             Meant::Name => true,
         };
-        if is_name {
+        // The viewer's help is written by hand in a form of its own, and nothing in it is required.
+        if is_name || words[0] == "wave-viewer" {
             return None;
         }
         let missing = complete::left_out(command, path.len(), help);
@@ -207,6 +208,15 @@ fn a_command_that_cannot_run_is_found() {
         ("```sh\nwave-factory worktree\n```", "needs <COMMAND>"),
         ("    wave-factory release dry  # first", "needs <VERSION>"),
         ("`wave-factory merge 001-x`", "needs --owner-said"),
+        ("`wave-factory gate a --wave`", "needs a value for --wave"),
+        (
+            "`wave-factory merge <wave> --owner-said`",
+            "needs a value for --owner-said",
+        ),
+        (
+            "`wave-factory device hold pi --who --minutes 5 -- x`",
+            "needs a value for --who",
+        ),
         (
             "`wave-factory merge --owner-said 'yes, merge 001-x'`",
             "needs <WAVE>",
