@@ -36,8 +36,10 @@ WV.lockRuns = function (events) {
     }
   }
   for (const g of gates.values()) {
-    // Several may have waited for the lock: whoever had it was answered first.
-    const by = asked.filter((c) => c.target === g.target && !c.had && c.from <= g.from && g.from <= c.to).sort((a, b) => a.to - b.to)[0];
+    // Several may have waited for the lock. Whoever was answered before the record ended had given up; of the others the one that
+    // had it was answered first. One whose gate ran in the background is answered by its wait, which can come too late for that.
+    const near = asked.filter((c) => c.target === g.target && !c.had && c.from <= g.from && g.from <= c.to).sort((a, b) => a.to - b.to);
+    const by = (g.ends && near.find((c) => c.to >= g.to)) || near[0];
     if (!by) continue;
     by.had = true;
     g.who = by.who;

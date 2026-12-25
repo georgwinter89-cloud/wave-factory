@@ -256,3 +256,58 @@ fn a_record_that_is_read_before_its_call_counts_once() {
     let (sum, told) = bench(&p.state().events);
     assert_eq!((sum, told.len()), ((1, 0), 2), "{told:?}");
 }
+
+/// A run that is started in the background and awaited in the same call prints its numbers there, and its record is told by itself.
+#[test]
+fn a_run_awaited_in_its_own_call_counts_once() {
+    let answer = "running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured";
+    for command in [
+        "setsid nohup cargo test -p store > /tmp/f.log 2>&1 & tail --pid=$! -f /dev/null; cat /tmp/f.log",
+        "cargo test -p store > f.log 2>&1 & P=$!; timeout 540 tail --pid=$P -f /dev/null; tail -5 f.log",
+        "cargo test -p store > f.log 2>&1 & wait; cat f.log",
+    ] {
+        let sum = |records: &[Value]| {
+            let lines = vec![
+                told(0, "none", "ITEM PA: Lists"),
+                bash(10, "c1", command),
+                result(20, "c1", answer, false),
+            ];
+            let told = told_by(lines, records);
+            told.iter().filter_map(|(_, pass, ..)| *pass).sum::<u32>()
+        };
+        let record = record(11, "build PA", &[("finds", "ok", "")]);
+        assert_eq!((sum(&[record]), sum(&[])), (1, 1), "{command}");
+    }
+}
+
+/// The usual wait ends after nine minutes, and the script goes on: what it plants after that still does not count.
+#[test]
+fn a_wait_whose_time_is_up_does_not_end_a_script() {
+    let wait = "timeout 540 tail --pid=4712 -f /dev/null";
+    let mut lines = lines()[..1].to_vec();
+    lines.extend([
+        call(
+            80,
+            "c6",
+            "Write",
+            json!({ "file_path": "/tmp/faults.sh", "content": "#!/bin/bash\ncargo test -p store\n" }),
+        ),
+        result(81, "c6", "ok", false),
+        bash(100, "c8", "setsid nohup bash /tmp/faults.sh > f.log 2>&1 & echo $!"),
+        result(101, "c8", "4712", false),
+        bash(111, "c9", wait),
+        result(651, "c9", "", false),
+        bash(710, "c10", wait),
+        result(720, "c10", "", false),
+        bash(800, "c11", "ls"),
+        result(801, "c11", "", false),
+    ]);
+    let planted = |t| record(t, "build PA", &[("keeps", "failed", "left: 1")]);
+    let started = (101, None, None, false);
+    assert_eq!(told_by(lines.clone(), &[planted(700)]), [started]);
+    // The second wait was over in time, so what runs later is none of the script's.
+    assert_eq!(
+        told_by(lines, &[planted(790)]),
+        [started, (790, Some(0), Some(1), true)]
+    );
+}

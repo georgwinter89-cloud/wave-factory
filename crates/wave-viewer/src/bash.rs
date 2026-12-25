@@ -94,20 +94,27 @@ pub fn functions(cmd: &str) -> Vec<String> {
 }
 
 /// A definition with its brackets as one word of their own: `render(){`, `render ()(blender …)` and `render ( ) {` become what
-/// `render () {` is. Only the beginning of a command can be one.
+/// `render () {` is. Only the beginning of a command can be one, and the beginning of a definition's body.
 fn with_brackets_apart(mut w: Vec<String>) -> Vec<String> {
     let is_before = |x: &String| x == "function" || OPENERS.contains(&x.as_str());
-    let Some(name) = w.iter().position(|x| !is_before(x)) else {
-        return w;
-    };
-    let i = name + 1;
-    if w.get(i).is_some_and(|x| x == "(") && w.get(i + 1).is_some_and(|x| x == ")") {
-        w.splice(i..=i + 1, ["()".to_string()]);
-    }
-    for i in [name, i] {
-        if let Some((name, rest)) = w.get(i).and_then(|x| defined(x)) {
+    let mut from = 0;
+    while let Some(name) = (from..w.len()).find(|i| !is_before(&w[*i])) {
+        let i = name + 1;
+        if w.get(i).is_some_and(|x| x == "(") && w.get(i + 1).is_some_and(|x| x == ")") {
+            w.splice(i..=i + 1, ["()".to_string()]);
+        }
+        // Behind the name, `main()` is an argument, and only a word that begins with the brackets belongs to it.
+        let glued = defined(&w[name]).map(|parts| (name, parts));
+        let behind = || Some((i, defined(w.get(i)?).filter(|(name, _)| name.is_empty())?));
+        if let Some((at, (name, rest))) = glued.or_else(behind) {
             let parts = [name, "()", rest].map(String::from);
-            w.splice(i..=i, parts.into_iter().filter(|x| !x.is_empty()));
+            w.splice(at..=at, parts.into_iter().filter(|x| !x.is_empty()));
+        }
+        if w.get(i).is_some_and(|x| x == "()") {
+            from = i + 1;
+        } else if name > 0 && w[name - 1] == "function" {
+            from = i;
+        } else {
             break;
         }
     }

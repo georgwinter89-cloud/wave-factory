@@ -88,6 +88,10 @@ fn a_program_of_its_own_is_found_behind_what_starts_it() {
             "blender",
         ),
         ("render()(blender -b a.blend); render", "blender"),
+        // One definition right inside of another.
+        ("f(){ g(){ blender -b x; }; g; }; f", "blender"),
+        ("function f { g (){ blender -b x; }; g; }; f", "blender"),
+        ("f () { function g { blender -b x; }; g; }; f", "blender"),
         ("$HOME/apps/godot --headless", "godot"),
         ("\"${HOME}/apps/godot\" --headless", "godot"),
         ("g++ -o x x.cpp", "g++"),
@@ -105,6 +109,16 @@ fn a_program_of_its_own_is_found_behind_what_starts_it() {
     ] {
         assert_eq!(shown(cmd).as_deref(), Some(name), "{cmd}");
     }
+}
+
+/// Such a name would hide the program that has it.
+#[test]
+fn brackets_in_an_argument_define_no_function() {
+    assert_eq!(crate::bash::functions("grep 'main()' x.rs"), [""; 0]);
+    assert_eq!(
+        crate::bash::functions("f(){ function g { h; }; }"),
+        ["f", "g"]
+    );
 }
 
 /// Every way to write a function shows what it runs, and hides its own name.

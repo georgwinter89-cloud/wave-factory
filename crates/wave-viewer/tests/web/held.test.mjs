@@ -34,6 +34,15 @@ test('of several who called a gate, the one whose call lies around its record ha
     call(1000, 'a0', 'out'), call(1100, 'a1', 'out'), gate(1200, 'start'), gate(1500, 'end'), next(1501, 'start'), call(1510, 'a0', 'back'),
     next(1800, 'end'), call(1810, 'a1', 'back'),
   ]), [['gate', 'a0', 1200, 1500, true], ['gate', 'a1', 1501, 1800, true]])
+  // The one that called later had the lock first.
+  assert.deepEqual(runs([
+    call(1000, 'a0', 'out'), call(1100, 'a1', 'out'), gate(1200, 'start'), gate(1500, 'end'), call(1510, 'a1', 'back'), next(1520, 'start'),
+    next(1800, 'end'), call(1810, 'a0', 'back'),
+  ]), [['gate', 'a1', 1200, 1500, true], ['gate', 'a0', 1520, 1800, true]])
+  // The second gave up while the first one's gate ran.
+  assert.deepEqual(runs([
+    call(1000, 'a0', 'out'), call(1100, 'a1', 'out'), gate(1200, 'start'), call(1300, 'a1', 'back'), gate(1500, 'end'), call(1510, 'a0', 'back'),
+  ]), [['gate', 'a0', 1200, 1500, true]])
 })
 
 test('a gate that was killed is not held for ever', () => {
@@ -94,6 +103,23 @@ test('a wait ends the same background run on the machines and in the locks, on a
     assert.deepEqual(['dev-device0', 'compiler', 'tests'].map((k) => b.busy(k).length), [device, device, bench], `${t}`)
     assert.equal(b.locks().find((l) => l.id === 'dev-device0').state, device ? 'held' : 'free', `${t}`)
   }
+})
+
+test('a run with two parts is one run, also when it is the newer one', () => {
+  const { run, agents } = wave({ size: 'small', lanes: 1 })
+  const at = { bg: true, call: 'c1' }, tests = { target: 'm:tests', say: say('act.test_all'), bg: true, call: 'c2' }
+  const wait = (t, call) => event(t, 'a0', 'back', { kind: 'wait', target: '', say: say('act.waits'), call, over: true })
+  const events = [
+    event(1100, 'a0', 'out', { ...hold, ...at }), event(1101, 'a0', 'back', { ...hold, ...at }),
+    event(1200, 'a0', 'out', tests), event(1200, 'a0', 'out', { ...tests, target: 'm:compiler' }),
+    event(1201, 'a0', 'back', tests), event(1201, 'a0', 'back', { ...tests, target: 'm:compiler' }), wait(1400, 'c3'), wait(1600, 'c4'),
+  ]
+  const b = new WV.Board(agents, run, project())
+  for (const e of events) b.apply(e, false)
+  b.t = 1700
+  b.lockRuns = WV.lockRuns(events)
+  assert.deepEqual(['dev-device0', 'compiler', 'tests'].map((k) => b.busy(k).length), [0, 0, 0])
+  assert.equal(b.locks().find((l) => l.id === 'dev-device0').state, 'free')
 })
 
 test('card, device and panel say the same at every moment of a replay, in both languages', async () => {

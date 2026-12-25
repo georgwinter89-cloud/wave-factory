@@ -76,9 +76,14 @@ impl Bench {
             let Some(Open { since, bg }) = self.open.remove(&id) else {
                 continue;
             };
+            let during = since..=first.t;
+            // The numbers of a record that became an event of its own are on the board already.
+            let mut apart = self.apart.iter();
+            let is_told = apart.any(|(who, t)| *who == id.0 && during.contains(t));
             let jobs = self.jobs.entry(id.0.clone()).or_default();
             if first.kind == Kind::Wait {
-                // It does not say for which run it is: as everywhere, for the newest one.
+                // It does not say for which run it is, and is taken to be for the newest one. `Background` in the page's
+                // state.js goes by the same rule; `job` in transcript.rs forgets an older run when the newest one is over.
                 let newest = jobs.iter_mut().rfind(|j| j.until.is_none());
                 if let Some(job) = newest.filter(|_| first.over) {
                     job.until = Some(first.t);
@@ -87,12 +92,18 @@ impl Bench {
             }
             if bg {
                 let until = first.over.then_some(first.t);
+                // Started and awaited in one call, its answer can hold numbers, and the records count as events of their own.
+                let mut its = runs.get(&*id.0).into_iter().flatten();
+                let has_records = is_told || its.any(|r| during.contains(&r.start));
                 jobs.push(Job {
                     since,
                     until,
                     is_test,
                     is_script,
                 });
+                if has_records {
+                    forget_numbers(call);
+                }
                 continue;
             }
             if !is_test {
@@ -100,7 +111,7 @@ impl Bench {
             }
             let mine = runs.get_mut(&*id.0).into_iter();
             let its: Vec<&Run> = mine
-                .flat_map(|its| its.extract_if(.., |r| (since..=first.t).contains(&r.start)))
+                .flat_map(|its| its.extract_if(.., |r| during.contains(&r.start)))
                 .collect();
             self.told.extend(its.iter().map(|r| key(r)));
             if is_script {
@@ -108,11 +119,8 @@ impl Bench {
             }
             if its.is_empty() {
                 // Live, a record can be read before the line that begins its call: then its numbers are on the board already.
-                let mut apart = self.apart.iter();
-                if apart.any(|(who, t)| *who == id.0 && (since..=first.t).contains(t)) {
-                    for e in call {
-                        (e.pass, e.fail) = (None, None);
-                    }
+                if is_told {
+                    forget_numbers(call);
                 }
                 continue;
             }
@@ -145,6 +153,12 @@ impl Bench {
             }
         }
         events.sort_by_key(|e| e.t);
+    }
+}
+
+fn forget_numbers(call: &mut [Event]) {
+    for e in call {
+        (e.pass, e.fail) = (None, None);
     }
 }
 

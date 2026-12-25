@@ -862,7 +862,7 @@ or a relative `XDG_STATE_HOME`.
   is kept in the viewer, and the desk's commit empties it. Without a commit it is empty.
 - `--demo` plays an invented full wave of three lanes in a loop, through the same events as a replay, with reports, changes,
   tests, documents, notes with the wave of the replay and one that has not started, and a computer of its own. It has a program of
-  the config and one that the wave calls again and again, a device that its agents take in turn, and a test program that
+  the config and one that the wave calls again and again, a device that one of its agents holds for a while, and a test program that
   crashed. It reads no project and no transcripts; what is saved or switched there changes the demo only, in memory.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
   events with a key and values; every visible word is in `web/lang/`, for each language in two files (`en.js` and

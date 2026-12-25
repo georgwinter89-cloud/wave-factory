@@ -60,8 +60,8 @@ pub struct Programs {
     /// What was announced and has no result yet, with how many results stood there before.
     open: Vec<(usize, usize)>,
     done: Vec<Totals>,
-    /// For each line that said FAILED and fits nothing: how many announcements had no result yet then.
-    doubts: Vec<usize>,
+    /// The fewest announcements that had no result yet when a line said FAILED and fitted nothing.
+    doubt: Option<usize>,
 }
 
 impl Programs {
@@ -76,12 +76,13 @@ impl Programs {
                 self.done.truncate(self.open[at].1);
                 self.open.truncate(at);
                 // What said FAILED since this program began, a test of it has printed.
-                self.doubts.retain(|open| *open <= at);
+                self.doubt = self.doubt.filter(|open| *open <= at);
                 self.done.push(totals);
-            } else if !totals.is_ok && self.doubts.last() != Some(&self.open.len()) {
+            } else if !totals.is_ok {
                 // Behind `tail`, or in an output that was cut, the line with the announcement is gone. Its numbers prove
                 // nothing then, but nobody says green about a run that says FAILED.
-                self.doubts.push(self.open.len());
+                let open = self.open.len();
+                self.doubt = Some(self.doubt.map_or(open, |doubt| doubt.min(open)));
             }
         }
     }
@@ -92,7 +93,7 @@ impl Programs {
 
     /// Whether a line said FAILED that fits no program, and no program that ended later can have printed it.
     pub fn is_red(&self) -> bool {
-        !self.doubts.is_empty()
+        self.doubt.is_some()
     }
 }
 
