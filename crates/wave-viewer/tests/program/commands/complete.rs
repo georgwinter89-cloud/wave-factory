@@ -61,6 +61,11 @@ pub fn left_out(command: &str, path: usize, help: &str) -> Option<String> {
         if word == "--" {
             continue;
         }
+        // `<FOLDER|--all>`: a value, or one of the options that stand for it.
+        let mut instead = word.trim_matches(['<', '>']).split('|');
+        if instead.any(|w| w.starts_with("--") && word.starts_with('<') && is_there(w)) {
+            continue;
+        }
         if word.starts_with("--") {
             wanted.next();
             if !is_there(word) {

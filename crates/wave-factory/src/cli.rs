@@ -1,6 +1,6 @@
 //! The command line.
 
-use crate::config::Part;
+use crate::config::{self, Part};
 use crate::fail::{Fail, Res, broken};
 use crate::project::Project;
 use crate::{
@@ -50,10 +50,10 @@ enum Commands {
         #[arg(long)]
         unattended: bool,
     },
-    /// Print the config with every default filled in and absolute paths
+    /// Check wave-factory.toml, or print all of it
     Config {
-        /// The only form there is
-        #[arg(long, required = true)]
+        /// Print it with every default filled in and absolute paths
+        #[arg(long)]
         json: bool,
     },
     /// Check a wave file and print the arguments for the workflow
@@ -250,9 +250,16 @@ fn run(command: Commands) -> Res<u8> {
         Commands::Permissions { add, unattended } => {
             permissions::command(&Project::here()?, add, unattended)
         }
-        Commands::Config { json: _ } => {
+        Commands::Config { json } => {
             let p = Project::here()?;
-            out::plain(serde_json::to_string_pretty(&p.full_config()).expect("plain data"));
+            if json {
+                out::plain(serde_json::to_string_pretty(&p.full_config()).expect("plain data"));
+            } else {
+                // Read only by the scan, which would be the first to say that an expression is broken.
+                p.config.patterns()?;
+                let file = p.here.join(config::FILE);
+                out::say(format!("{} is good", file.display()));
+            }
             Ok(0)
         }
         Commands::Plan { file } => {

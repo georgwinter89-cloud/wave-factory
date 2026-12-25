@@ -182,6 +182,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, makes the folder of the worktrees, names the two forms of `permissions`, offers the protection of 3.5 |
 | `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
 | `permissions [--add] [--unattended]` | shows as JSON what of the permission proposal is missing in the project's `.claude/settings.local.json`; `--add` adds it there |
+| `config` | checks `wave-factory.toml`, the expressions of `[release]` too, and says in one line that it is good |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
 | `plan <wave.json>` | checks a wave before it starts and prints the args for the workflow (4.1) |
 | `resume <wave> [--run wf_ID] [--claude-dir DIR]` | writes the script that goes on with a wave whose run stopped (4.6) |
@@ -199,7 +200,7 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `machine` | what all projects on this computer share, one line each: the limit, what is used and by which project (with its folder when two have the same name), the slots, who holds one and who waits, the known projects |
 | `machine set [--memory-gb N] [--slots N] [--reserve-gb N]` | writes `machine.toml` and gives the limit to a slice that already runs |
 | `machine protect <folder>`, `machine unprotect <folder>` | puts a project under the limit, or takes that back |
-| `machine unprotect --all` | takes every protected project out; 1 when one is left |
+| `machine unprotect --all` | takes every protected project out; 1 when one is left, or when the list of known projects could not be read |
 | `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
 
 **The desk's alone:** `gate b`, `gate all`, `resume`, `merge`, `release`, `init`, `permissions --add`, `machine set`,

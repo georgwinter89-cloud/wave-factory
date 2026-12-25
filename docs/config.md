@@ -1,8 +1,9 @@
 # wave-factory.toml
 
 The file lies at the root of the project and is committed. `wave-factory init` writes a first version. Every command
-reads it; an unknown key is an error that names the key. `wave-factory config --json` prints the whole config with every
-default filled in and absolute paths (`ports` and `command` are `null` where there are none), and `wave-factory doctor` says whether it can be read.
+reads it; an unknown key is an error that names the key. `wave-factory config` checks the file and says that it is good.
+`wave-factory config --json` prints the whole config with every default filled in and absolute paths (`ports` and `command` are
+`null` where there are none), and `wave-factory doctor` says whether it can be read.
 
 This page has three parts: [the keys](#the-keys), three examples ([a single crate](#a-single-crate), [a workspace](#a-workspace),
 [slow tests and a device](#slow-end-to-end-tests-and-a-device)), and [machine.toml](#machinetoml), the settings of the computer. The setup

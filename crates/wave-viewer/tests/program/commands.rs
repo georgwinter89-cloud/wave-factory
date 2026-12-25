@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The markdown files that name commands, and the workflow's script.
+/// The markdown files and forms that name commands, the workflow's script, and the viewer's own words.
 fn texts() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let files = |folder: &str| {
@@ -19,14 +19,23 @@ fn texts() -> Vec<PathBuf> {
     let skills = files("plugin/skills")
         .into_iter()
         .map(|s| s.join("SKILL.md"));
-    let folders = ["", "docs", "crates/wave-factory/templates"];
+    let folders = [
+        "",
+        "docs",
+        "crates/wave-factory/templates",
+        ".github",
+        ".github/ISSUE_TEMPLATE",
+    ];
     let mut found: Vec<PathBuf> = folders
         .iter()
         .flat_map(|f| files(f))
         .chain(skills)
         .collect();
-    found.retain(|f| f.extension().is_some_and(|e| e == "md"));
+    found.retain(|f| f.extension().is_some_and(|e| e == "md" || e == "yml"));
     found.push(root.join("plugin/workflows/wave.js"));
+    let viewer = root.join("crates/wave-viewer");
+    found.extend(files("crates/wave-viewer/web/lang"));
+    found.extend(["web/live.js", "src/settings/mod.rs"].map(|f| viewer.join(f)));
     found
 }
 
@@ -61,6 +70,8 @@ fn commands(file: &Path) -> Vec<Named> {
     let text = text.replace("\"$WAVE_FACTORY_AGENT\"", "<who>");
     if file.ends_with("wave.js") {
         in_script(&text)
+    } else if file.extension().is_some_and(|e| e == "js" || e == "rs") {
+        in_quotes(&text)
     } else {
         in_markdown(&text)
     }
@@ -81,11 +92,20 @@ fn in_script(text: &str) -> Vec<Named> {
     found
 }
 
+/// What the viewer's page and program tell a visitor to type, in the quotes of both languages.
+fn in_quotes(text: &str) -> Vec<Named> {
+    // What they fill in: the name of a subcommand, and `protect` or `unprotect`.
+    let text = text.replace("{sub}", "").replace("{word}", "protect");
+    let quoted = Regex::new(r"[“„`'](wave-(?:factory|viewer) [^”“`'\n]*)[”“`']").unwrap();
+    let found = quoted.captures_iter(&text);
+    found.map(|c| Named::new(&c[1], Meant::Either)).collect()
+}
+
 fn in_markdown(text: &str) -> Vec<Named> {
     let block = Regex::new(r"(?s)```.*?```").unwrap();
-    // The lines of a fenced or an indented block, without a comment behind the command.
+    // The lines of a fenced or an indented block, without a comment behind the command. `! ` sends one from the chat.
     let line = Regex::new(
-        r"(?m)^(?:    |[a-z]+ = \x22)?((?:wave-factory|wave-viewer)(?: [^#\x22\n]*)?)(?:[#\x22][^\n]*)?$",
+        r"(?m)^(?:    |[a-z]+ = \x22)?(?:! )?((?:wave-factory|wave-viewer)(?: (?:[^#\x22\n]|\x22[^\x22\n]*\x22)*)?)(?:[#\x22][^\n]*)?$",
     )
     .unwrap();
     let mut found: Vec<Named> = line
@@ -222,6 +242,9 @@ fn a_command_that_cannot_run_is_found() {
             "needs <WAVE>",
         ),
         ("`wave-factory gate --wave <wave>`", "needs <PART>"),
+        ("    ! wave-factory permission --add", "no permission"),
+        ("run = \"wave-factory gate a\"", "needs --wave"),
+        ("    wave-factory machine unprotect", "needs <FOLDER|--all>"),
         ("`wave-factory worktree add PA <wave>`", "needs <FROM>"),
         (
             "`wave-factory device hold <name> --who me --minutes 5`",
@@ -236,6 +259,10 @@ fn a_command_that_cannot_run_is_found() {
         "run `wave-factory plan` again",
         "Run `wave-factory doctor`.",
         "Run `wave-factory --version`.",
+        "! wave-factory permissions --add",
+        "    wave-factory doctor --plugin \"${CLAUDE_PLUGIN_ROOT}\"  # both",
+        "    wave-factory machine unprotect --all",
+        "    wave-factory machine unprotect <folder>",
         "```sh\nwave-viewer\n```",
         "    wave-factory gate <a|b|all> --wave=<wave>",
         "    wave-factory device hold pi --who <who> --minutes <n> -- ssh pi timeout 5m ./run",
@@ -243,4 +270,16 @@ fn a_command_that_cannot_run_is_found() {
     ] {
         assert_eq!(wrong(text), [""; 0], "{text}");
     }
+}
+
+/// The page's words stand in the quotes of their language, with parts that it fills in.
+#[test]
+fn the_viewers_own_words_are_read() {
+    let named =
+        in_quotes("a: 'run „wave-factory machine {word} <folder>“', b: '“wave-factory {sub}”'");
+    let commands: Vec<&str> = named.iter().map(|n| &*n.command).collect();
+    assert_eq!(
+        commands,
+        ["wave-factory machine protect <folder>", "wave-factory"]
+    );
 }

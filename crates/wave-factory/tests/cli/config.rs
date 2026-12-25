@@ -375,3 +375,16 @@ fn every_key_is_documented_with_its_table() {
         }
     }
 }
+
+/// Whoever has changed the file asks in this way whether it can stay so.
+#[test]
+fn without_json_the_file_is_checked_and_one_line_says_that_it_is_good() {
+    let w = World::new("[release]\nforbid = ['staging']\n");
+    let ran = w.run(&["config"]).expect(0, &[]);
+    let file = w.root.join("wave-factory.toml");
+    assert_eq!(ran.out, format!("factory: {} is good\n", file.display()));
+    let w = World::new("[wave]\nsise = \"small\"\n");
+    w.run(&["config"]).expect(2, &["wave-factory.toml", "sise"]);
+    let w = World::new("[release]\nforbid = ['staging', '(']\n");
+    w.run(&["config"]).expect(2, &["forbid, entry 2"]);
+}

@@ -195,7 +195,9 @@ fn a_commit_appears_once_on_its_lanes_rail() {
 fn a_lock_that_is_taken_and_left_is_told() {
     let d = Disk::configured();
     let file = d.project().locks().join("gate.lock");
-    d.write(&file, "pid=1\nwho=gate a\nsince=5\n");
+    // Signed with the process that takes it, as a real holder does: the kernel's list can miss a line on a busy computer.
+    let signed = format!("pid={}\nwho=gate a\nsince=5\n", std::process::id());
+    d.write(&file, &signed);
     let mut p = Page::new(&d, None);
     p.look(1);
     assert_eq!(p.state().locks[0].state, Hold::Free);

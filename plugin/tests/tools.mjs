@@ -22,8 +22,7 @@ const cases = {
     equal('the oldest git, doctor.rs being expected', constant('GIT'), git && `${git[1]}.${git[2]}`)
     const workspace = read('Cargo.toml').match(/^\[workspace\.package\]\n((?:(?!\[).*\n)*)/m)[1]
     const of = key => (workspace.match(new RegExp(`^${key} = "([^"]+)"`, 'm')) || [])[1]
-    // Without a rust-version in Cargo.toml there is only the script's number.
-    equal('the oldest Rust, Cargo.toml being expected', RUST, of('rust-version') || RUST)
+    equal('the oldest Rust, Cargo.toml being expected', RUST, of('rust-version'))
     equal('the address of the repository, Cargo.toml being expected', REPOSITORY, of('repository'))
   },
 
