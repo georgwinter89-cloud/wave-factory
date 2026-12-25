@@ -11,6 +11,8 @@ test('the panel says that the demo\'s wave is invented, and what one can click',
     const said = (await serve({ demo: true, lang })).text('panel')
     assert.match(said, invented)
     assert.match(said, click)
+    // On a low screen only the beginning is in sight.
+    assert.ok(said.search(invented) < said.search(click) && said.search(click) < said.search(/At the top are|Oben sitzen/), said)
     // A wave of one's own is not called invented.
     const own = (await serve({ lang })).text('panel')
     assert.doesNotMatch(own, invented)

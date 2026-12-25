@@ -34,8 +34,9 @@ function eventRow(e, who) {
 // The way back into the large view, for a part that opens one.
 const opener = (p) => (viewOf(p) ? WV.button('large.open', () => openLarge(viewOf(p))) : null);
 
-// What the board shows, and what a visitor can do. The demo's wave says first that nobody built it.
-const about = () => [...(A.info.demo ? ['panel.demo'] : []), 'panel.about', 'panel.hint'].map((key) => WV.el('div', { class: 'sub about' }, WV.t(key)));
+// What a visitor can do, and what the board shows. The demo's wave says first that nobody built it. On a low screen the end
+// of it is out of sight, so the longest comes last.
+const about = () => [...(A.info.demo ? ['panel.demo'] : []), 'panel.hint', 'panel.about'].map((key) => WV.el('div', { class: 'sub about' }, WV.t(key)));
 
 // What an agent did, step by step, and the numbers about it.
 function agentHistory(board, a, all, live) {
