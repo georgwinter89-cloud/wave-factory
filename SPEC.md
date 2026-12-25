@@ -55,7 +55,7 @@ README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-A
 .github/ISSUE_TEMPLATE/ .github/PULL_REQUEST_TEMPLATE.md   the forms on GitHub
 ```
 
-One Cargo workspace, edition 2024, Rust 1.91 or newer, version 0.1.0, license "MIT OR Apache-2.0", repository
+One Cargo workspace, edition 2024, Rust 1.94 or newer, version 0.1.0, license "MIT OR Apache-2.0", repository
 https://github.com/georgwinter89-cloud/wave-factory. Both programs install with
 `cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v<version> wave-factory wave-viewer`: the tag
 of the plugin's version, so that a plugin never runs with programs it does not know. The README and docs/ name the workspace version

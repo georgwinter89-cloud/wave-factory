@@ -38,7 +38,7 @@ Open your project in Claude Code and type these four lines, one after the other:
 
 If Claude Code does not know the last one yet, restart it.
 
-**The setup installs what is missing.** It looks for git, a C linker, Rust 1.91 or newer with rustfmt and clippy, the two programs, and
+**The setup installs what is missing.** It looks for git, a C linker, Rust 1.94 or newer with rustfmt and clippy, the two programs, and
 whether your shell finds them. Then it says what it would download and from where, and asks once. After your yes:
 
 - Rust comes from its official installer, https://sh.rustup.rs.
@@ -81,7 +81,7 @@ The four lines above come after it. The setup then finds everything there.
 
 ## Look first, without a wave
 
-The viewer has an invented wave built in. It needs Rust 1.91 or newer, a C linker, and `~/.cargo/bin` in your `PATH`, but no project and
+The viewer has an invented wave built in. It needs Rust 1.94 or newer, a C linker, and `~/.cargo/bin` in your `PATH`, but no project and
 no Claude Code:
 
 ```sh

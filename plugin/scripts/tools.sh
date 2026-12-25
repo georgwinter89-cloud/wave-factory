@@ -8,7 +8,7 @@ export LC_ALL=C
 
 # The oldest git and Rust that do, held to doctor.rs and Cargo.toml by plugin/tests/tools.mjs.
 GIT=2.38
-RUST=1.91
+RUST=1.94
 REPOSITORY=https://github.com/georgwinter89-cloud/wave-factory
 INSTALLER=https://sh.rustup.rs
 
