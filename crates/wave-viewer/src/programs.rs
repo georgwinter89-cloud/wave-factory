@@ -22,7 +22,7 @@ const PART: &str = "m:app-";
 const TIMES: u32 = 3;
 
 /// What agents call by a bare name and what is still no program of its own, beside the readers and writers of `shell.rs`.
-/// Into this list belongs what every Linux computer has for work with files, text, processes and services, what belongs to
+/// Into this list belongs what every Linux or macOS computer has for work with files, text, processes and services, what belongs to
 /// the shell itself, what only runs a script or fetches packages, and what has another machine on the board. What a project
 /// chooses for its work does not: a compiler of another language, a database, a converter for pictures.
 const EVERYDAY: &str = "
@@ -48,6 +48,9 @@ const EVERYDAY: &str = "
     pmap prlimit ps pstree pwdx renice screen script service setpriv setsid slabtop ss su sudo swapoff swapon sysctl
     systemctl systemd-run taskset timedatectl tmux top udevadm umount unshare vmstat w
     blkid cal clear fallocate findmnt flock losetup namei reset tput xdg-open wl-copy wl-paste xclip
+
+    open launchctl pbcopy pbpaste say sw_vers vm_stat diskutil defaults mdfind mdls plutil scutil caffeinate pmset
+    system_profiler hdiutil ditto codesign xcrun xcode-select dscl networksetup screencapture afplay sips
 
     dig ftp host ifconfig ip nc ncat netstat nslookup ping route rsync scp sftp ssh ssh-add ssh-agent ssh-keygen
     ssh-keyscan telnet tracepath traceroute whois
