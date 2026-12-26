@@ -63,6 +63,10 @@ run = "node plugin/tests/files.mjs"
 name = "setup"
 run = "node plugin/tests/tools.mjs"
 
+[[program]]
+name = "claude"
+note = "checks the form of the plugin and of its marketplace"
+
 [release]
 # Stops a release before anything is public when a file or an install line still names another version.
 build = "node plugin/tests/files.mjs"
