@@ -1,6 +1,7 @@
 //! Whether a point can be taken out: what the last commit has of it, and which points waves are building. The page shows it at
 //! the bins, and a click is held to the same.
 
+use super::changes::{is_told, with_switched, with_switched_entry};
 use super::wave::in_work;
 use super::{Now, Texts};
 use std::collections::BTreeMap;
@@ -98,14 +99,8 @@ impl<'a> Bins<'a> {
         if old.area == p.area && is_same_entry(entry, &text[p.place.bytes.clone()]) {
             return Bin::Free;
         }
-        let switched = Point {
-            place: p.place.clone(),
-            fixed: p.fixed,
-            answer: p.answer.clone(),
-            ..old.clone()
-        };
         Bin::Changed {
-            more: switched != *p,
+            more: with_switched(old, p) != *p,
         }
     }
 
@@ -130,17 +125,8 @@ impl<'a> Bins<'a> {
                     if *was == group && is_same {
                         return Some(Bin::Free);
                     }
-                    let switched = OpenPoint {
-                        place: p.place.clone(),
-                        answer: p.answer.clone(),
-                        tried: p.tried.clone(),
-                        says: p.says.clone(),
-                        ..(*old).clone()
-                    };
-                    let is_moved = |kind| matches!(kind, GroupKind::Next | GroupKind::Later);
-                    let is_told = *was == group || is_moved(*was) && is_moved(group);
                     Bin::Changed {
-                        more: !is_told || switched != *p,
+                        more: !is_told(*was, group) || with_switched_entry(old, p) != *p,
                     }
                 }
                 _ => Bin::New,

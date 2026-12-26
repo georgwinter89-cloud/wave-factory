@@ -158,10 +158,10 @@ pub fn back(read: &Now, then: &Texts, which: Which, mark: &str) -> Done<Edits> {
                 Some(open) => without_dropped(edits, open, then, point),
                 None => match read.unread(&Note::Open) {
                     None => Ok(edits),
-                    Some(why) => Err(wrong(
+                    Some(line) => Err(wrong(
                         "",
                         format!(
-                            "nobody can tell whether an open point still says that the program shall lose {}: {why}",
+                            "nobody can tell whether an open point still says that the program shall lose {}: {line}",
                             point.id()
                         ),
                     )),
@@ -176,12 +176,13 @@ fn without_dropped(mut edits: Edits, open: &str, then: &Texts, point: &Point) ->
     let committed = then.open.as_deref().map(|text| notes::dropped(text, point));
     let why = match (notes::dropped(open, point), committed) {
         (Dropped::Never, _) => return Ok(edits),
-        (Dropped::Same(line), None | Some(Dropped::Never | Dropped::Changed)) => {
+        (Dropped::Same(line), None | Some(Dropped::Never | Dropped::Changed | Dropped::Unread)) => {
             let new = notes::take_out_open(open, line).map_err(refused(""))?;
             return Ok(edits.and(Note::Open, open, new));
         }
         (Dropped::Same(_), Some(Dropped::Same(_))) => "is committed already",
         (Dropped::Changed, _) => "says something else than this point",
+        (Dropped::Unread, _) => "cannot be read as a point for the next wave or for later",
     };
     edits.said.push(format!(
         "The open point that the program shall lose {id} {why}, so it stays in {}. As long as it stands there, the program \

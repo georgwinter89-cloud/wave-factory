@@ -120,6 +120,8 @@ struct Now {
     /// The waves that run or wait for their merge, the newest first: the names of their files, and what those say. None when
     /// nobody can tell which these are.
     begun: Option<Vec<Begun>>,
+    /// The notes that are there and cannot be read, each with its line in `wrong`.
+    unread: Vec<(Note, String)>,
     wrong: Vec<String>,
 }
 
@@ -231,11 +233,14 @@ impl Texts {
 
 impl Now {
     fn read(c: &dyn Computer) -> Now {
-        let mut wrong = Vec::new();
-        let mut text = |note: Note| {
-            c.note(&note)
-                .map_err(|e| wrong.push(format!("{}: {e}", note.path())))
-                .unwrap_or_default()
+        let mut unread = Vec::new();
+        let mut text = |note: Note| match c.note(&note) {
+            Ok(text) => text,
+            Err(e) => {
+                let line = format!("{}: {e}", note.path());
+                unread.push((note, line));
+                None
+            }
         };
         let mut texts = Texts {
             spec: text(Note::Spec),
@@ -258,20 +263,22 @@ impl Now {
         };
         let begun: Option<Vec<Begun>> =
             waves.is_ok().then(|| all(Stage::Begun).map(read).collect());
-        let unread = begun.iter().flatten().filter_map(|(_, w)| w.as_ref().err());
-        wrong.extend(unread.cloned());
+        let mut wrong: Vec<String> = unread.iter().map(|(_, line)| line.clone()).collect();
+        let of_waves = begun.iter().flatten().filter_map(|(_, w)| w.as_ref().err());
+        wrong.extend(of_waves.cloned());
         wrong.extend(waves.err().map(|e| format!("{WAVES}: {e}")));
         Now {
             texts,
             begun,
+            unread,
             wrong,
         }
     }
 
     /// Why a note is not among the texts although it is there.
     fn unread(&self, note: &Note) -> Option<&String> {
-        let start = format!("{}: ", note.path());
-        self.wrong.iter().find(|line| line.starts_with(&start))
+        let mut its = self.unread.iter().filter(|(other, _)| other == note);
+        its.next().map(|(_, line)| line)
     }
 }
 

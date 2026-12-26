@@ -82,6 +82,8 @@ pub enum Dropped {
     Same(usize),
     /// There is one that begins like it and says something else.
     Changed,
+    /// Its first line is there, but in no point that can be read as one for the next wave or for later.
+    Unread,
 }
 
 /// Looks for it in OPEN.md, in whichever language it was made.
@@ -100,6 +102,10 @@ pub fn dropped(text: &str, point: &Point) -> Dropped {
             if p.text.lines().next() == Some(&first) {
                 found = Dropped::Changed;
             }
+        }
+        // Whoever reads the file still sees it there, whatever its form.
+        if found == Dropped::Never && text.contains(&first) {
+            found = Dropped::Unread;
         }
     }
     found

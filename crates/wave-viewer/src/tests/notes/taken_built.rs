@@ -78,6 +78,7 @@ fn an_open_point_that_was_changed_stays_when_the_other_comes_back() {
         "{}",
         v["said"]
     );
+    assert!(is_still_lost(&v), "{}", v["said"]);
     assert_eq!(
         (page.c.text(&Note::Spec), page.c.text(&Note::Open)),
         (SPEC.into(), with)
@@ -104,7 +105,45 @@ fn an_open_point_that_was_changed_stays_when_the_other_comes_back() {
         "{}",
         v["said"]
     );
+    assert!(is_still_lost(&v), "{}", v["said"]);
     assert_eq!(page.c.text(&Note::Open), open);
+}
+
+/// Whether the owner hears that the next wave would remove what just came back.
+fn is_still_lost(v: &Value) -> bool {
+    let said = v["said"][0].as_str().unwrap_or_default();
+    said.contains("the program shall still lose S1.")
+}
+
+/// Whatever its form is by then, somebody can still read it there and do it.
+#[test]
+fn an_open_point_that_cannot_be_read_any_more_is_not_passed_over() {
+    let first = "- The program shall no longer do this, S1:\n";
+    let agents = "  For agents: it was point S1 of factory/SPEC.md\n";
+    for (old, new) in [
+        (agents, format!("{agents}  For agents: src/a.rs\n")),
+        (agents, format!("{agents}see a.rs\n")),
+        (first, format!("<!-- never closed\n{first}")),
+        ("## For the next wave\n", "## Some day\n".into()),
+    ] {
+        let page = Page::usual();
+        page.click(&built(&page, true));
+        page.c.change(&Note::Open, |t| t.replace(old, &new));
+        let with = page.c.text(&Note::Open);
+        assert!(with.contains(&new), "{with}");
+        let v = page.click(&undo(&page.state()));
+        let said = v["said"][0].as_str().unwrap_or_default();
+        assert!(
+            said.contains("cannot be read as a point for the next wave or for later, so it stays")
+                && is_still_lost(&v),
+            "{new}: {}",
+            v["said"]
+        );
+        assert_eq!(
+            (page.c.text(&Note::Spec), page.c.text(&Note::Open)),
+            (SPEC.into(), with)
+        );
+    }
 }
 
 /// `Undo` finds the open point by the words of the commit. With others the program would be told to lose what is there again.

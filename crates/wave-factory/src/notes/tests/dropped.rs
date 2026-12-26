@@ -58,6 +58,30 @@ fn it_is_known_again_as_long_as_nobody_changed_it() {
     assert!(matches!(dropped(&later, &its), Dropped::Same(_)));
 }
 
+/// Nobody may take such a one for gone: it still says that the program shall lose the point.
+#[test]
+fn one_that_cannot_be_read_as_an_open_point_is_told_from_none() {
+    let its = point("- S6 [fixed, built] One.\n");
+    let new = drop_from_program(OPEN, &its, "de").unwrap();
+    for (old, with) in [
+        ("factory/SPEC.md\n", "factory/SPEC.md\n  For agents: a.rs\n"),
+        ("factory/SPEC.md\n", "factory/SPEC.md\nsee a.rs\n"),
+        ("- Das soll", "<!-- never closed\n- Das soll"),
+        ("- Das soll", "* Das soll"),
+        ("## For the next wave", "## Some day"),
+    ] {
+        let text = new.replace(old, with);
+        assert!(
+            text != new && dropped(&text, &its) == Dropped::Unread,
+            "{text}"
+        );
+        assert_eq!(
+            dropped(&text, &point("- S7 [fixed, built] One.\n")),
+            Dropped::Never
+        );
+    }
+}
+
 /// Better none than one that says something else.
 #[test]
 fn a_point_that_cannot_be_told_there_is_refused() {

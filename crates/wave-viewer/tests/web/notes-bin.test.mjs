@@ -176,6 +176,22 @@ test('what the commit cannot give back is said before it is lost', async () => {
   assert.deepEqual(q.sent(), [take('spec', 'mS1', { lose: true, program: true })])
 })
 
+test('an open question and a thing to try ask and say why as the points do', async () => {
+  for (const [doc, name, kind, text] of [['open', 'ask', 'waiting', 'Which font?'], ['try', 'try', 'try', 'Change a file.']]) {
+    const key = `${name}:1:${text}`, state = notes(), its = state.open.groups.find((g) => g.kind === kind).points.find((x) => x.text === text)
+    its.bin = 'changed'
+    const p = await opened(doc, { state, post: () => notes() })
+    await p.click(p.at(key + ':bin'))
+    assert.deepEqual(p.sent(), [], text)
+    assert.match(row(p, key + ':asked').textContent, /changed since the last commit/, text)
+    await p.click(p.at(key + ':choice:0'))
+    assert.deepEqual(p.sent(), [take('open', 'm:' + text, { lose: true })])
+    its.bin = 'new'
+    const q = await opened(doc, { state })
+    assert.match(row(q, key + ':bin').textContent, /can be taken out once the desk has committed it/, text)
+  }
+})
+
 test('a bin that is off says why, in both languages', async () => {
   const state = spec('S4', { bin: 'new' }, spec('S5', { bin: 'unsure' }, spec('S1', { bin: 'building', wave: '002-old' })))
   state.open.groups[1].points[0].bin = 'twice'

@@ -140,6 +140,27 @@ fn what_no_switch_changes_is_told_beside_what_one_does() {
     );
 }
 
+/// What `changes` tells already is not hinted at a second time.
+#[test]
+fn a_switch_alone_leaves_nothing_more_to_tell() {
+    let page = Page::usual();
+    page.click(&json!({ "do": "answer", "mark": page.mark("Which font?"), "text": "Sans" }));
+    page.click(
+        &json!({ "do": "try", "mark": page.mark("Write a note."), "state": "works", "says": null }),
+    );
+    page.c.change(&Note::Spec, |t| {
+        t.replace("S1 [fixed, built]", "S1 [open, built]")
+    });
+    let v = page.state();
+    let groups = v["open"]["groups"].as_array().unwrap().iter();
+    let points = groups.flat_map(|g| g["points"].as_array().unwrap());
+    let all = points.chain(v["spec"]["points"].as_array().unwrap());
+    let changed = all.filter(|p| p["bin"] == "changed");
+    let changed: Vec<_> = changed.map(|p| (&p["text"], &p["more"])).collect();
+    let texts = ["Which font?", "Write a note.", "It keeps notes."].map(|text| json!(text));
+    assert_eq!(changed, texts.each_ref().map(|text| (text, &json!(false))));
+}
+
 /// It has a group of the project's own in the commit, and none could be put back there.
 #[test]
 fn a_point_that_the_commit_has_only_in_a_group_without_bins_stays() {

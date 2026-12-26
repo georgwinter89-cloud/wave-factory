@@ -229,7 +229,12 @@ fn put_back_in(now: &str, then: &str, line: usize, places: &Now) -> Option<Strin
     if now.get(is.clone()) == Some(&rest[was.start..end]) {
         let others: Vec<Span> = away.into_iter().filter(|e| e.first != first).collect();
         let (rest, end) = all_out(then, &others, was.end);
-        return Some(edited(now, vec![(is, rest[was.start..end].into())]));
+        let mut new = rest[was.start..end].to_string();
+        // The commit may end there without a line end, while something stands below by now.
+        if is.end < now.len() && !new.ends_with('\n') {
+            new += ending(&lines);
+        }
+        return Some(edited(now, vec![(is, new)]));
     }
     let piece = &then[entries[at].bytes(&old_lines)];
     let has_gap = has_gap(&lines, &sections, section);

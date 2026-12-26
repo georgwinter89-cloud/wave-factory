@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use wave_factory::config::Size;
-use wave_factory::notes::{self, GroupKind, OpenPoint, Reply};
+use wave_factory::notes::{self, GroupKind, OpenPoint, Point, Reply};
 use wave_factory::wavefile::{LaneEntry, WaveFile};
 
 #[derive(Serialize)]
@@ -99,6 +99,34 @@ pub fn differences(desk: &Desk, now: &Texts, then: &Texts, own: Option<Size>) ->
     all
 }
 
+/// The committed point with the values of `now` that `spec` below tells of: whatever else differs, the page has to say itself.
+pub fn with_switched(old: &Point, now: &Point) -> Point {
+    Point {
+        place: now.place.clone(),
+        fixed: now.fixed,
+        answer: now.answer.clone(),
+        ..old.clone()
+    }
+}
+
+/// The same for a point of OPEN.md and `points`.
+pub fn with_switched_entry(old: &OpenPoint, now: &OpenPoint) -> OpenPoint {
+    OpenPoint {
+        place: now.place.clone(),
+        answer: now.answer.clone(),
+        tried: now.tried.clone(),
+        says: now.says.clone(),
+        ..old.clone()
+    }
+}
+
+/// Whether `points` tells of a point that stood in a group of the one kind and stands in one of the other: a switch moves it
+/// only between the next wave and later.
+pub fn is_told(was: GroupKind, now: GroupKind) -> bool {
+    let is_moved = |kind| matches!(kind, GroupKind::Next | GroupKind::Later);
+    was == now || is_moved(was) && is_moved(now)
+}
+
 fn spec(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
     let (Some(text), Some(old)) = (&now.spec, &then.spec) else {
         return Vec::new();
@@ -149,10 +177,13 @@ fn points(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
         let key = p.text.as_str();
         let (group, _) = entry(&all, &key).filter(|(_, own)| own.place == p.place)?;
         let (was, old) = entry(&old, &key)?;
+        if !is_told(*was, *group) {
+            return None;
+        }
         let mark = place_mark(text, &p.place);
         let mut values = Values::default();
-        let (name, undo) = match (was, group) {
-            (GroupKind::Next | GroupKind::Later, GroupKind::Next | GroupKind::Later) => {
+        let (name, undo) = match group {
+            GroupKind::Next | GroupKind::Later => {
                 values.put("group", was != group, kind(*was), kind(*group));
                 let to = match was {
                     GroupKind::Next => Later::Next,
@@ -160,12 +191,12 @@ fn points(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
                 };
                 ("point", Change::Point { mark, to })
             }
-            (GroupKind::Waiting, GroupKind::Waiting) => {
+            GroupKind::Waiting => {
                 answers(desk, &mut values, old.answer.as_ref(), p.answer.as_ref());
                 let text = old.answer.as_ref().map(|a| desk.red.text(&a.text));
                 ("answer", Change::Answer { mark, text })
             }
-            (GroupKind::Try, GroupKind::Try) => {
+            GroupKind::Try => {
                 let of = |p: &OpenPoint| p.tried.as_ref().map_or(State::New, |t| state(t).0);
                 let says = |p: &OpenPoint| p.says.as_ref().map(|s| desk.red.text(s));
                 values.put("state", of(old) != of(p), of(old), of(p));
@@ -174,7 +205,7 @@ fn points(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
                 let (state, says) = (of(old), says(old));
                 ("try", Change::Try { mark, state, says })
             }
-            _ => return None,
+            GroupKind::Rules | GroupKind::Other => return None,
         };
         values.told(desk, Note::Open, name, desk.red.text(&p.text), undo)
     });
