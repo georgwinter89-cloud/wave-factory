@@ -543,7 +543,10 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
   refuses stays on the list, so that the next call finds it also when the state folder is gone by then.
 - The entry must be the path of a script and nothing else, because Claude Code starts the servers of a project with it as one
   program. So nothing in it can catch that the script is gone: before the state folder is deleted, every project has to be
-  taken out. `unprotect --all` works without that folder too.
+  taken out. `unprotect --all` works without that folder too, and also takes out the project it is run in when no list names it.
+- When the script that our entry of this project names is gone or cannot be read and run, `doctor` says so as missing, before all
+  else about the shared memory: the file, the script, that no command of Claude Code works here, and the two ways out,
+  `machine protect <folder>` and `machine unprotect --all`. Its usual line about the shared memory is left out then.
 
 **In the library**, for the viewer: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
 waiters without a lock and without starting a program; what cannot be read is None and never 0. Each `Share` of the use has the

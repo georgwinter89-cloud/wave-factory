@@ -18,16 +18,22 @@ pub struct Lines {
 }
 
 pub fn doctor() -> Lines {
-    let mut lines = Vec::new();
+    let folder = std::env::current_dir().ok();
+    let root = folder.and_then(|folder| project::main_checkout(&folder).ok());
+    // First, because until that is repaired nothing else here helps.
+    let lost = root.as_deref().and_then(lost_script);
+    let is_lost = lost.is_some();
+    let mut lines = Vec::from_iter(lost.map(|word| ("shared memory", word)));
     let settings = Settings::in_force();
     if let Some(wrong) = &settings.wrong {
         let wrong = wrong.replace('\n', "\n        ");
         lines.push(("machine.toml", Word::Missing(wrong)));
     }
-    let folder = std::env::current_dir().ok();
-    let root = folder.and_then(|folder| project::main_checkout(&folder).ok());
     let state = state();
-    lines.push(("shared memory", memory(&settings, &state, root.as_deref())));
+    // What it says of a protected project does not hold without the script.
+    if !is_lost {
+        lines.push(("shared memory", memory(&settings, &state, root.as_deref())));
+    }
     lines.push(("slots", slots(&state)));
     lines.extend(full(TMP, tmp::too_full(Path::new(TMP))));
     Lines {
@@ -40,6 +46,26 @@ pub fn doctor() -> Lines {
 fn full(folder: &'static str, found: Res<Option<String>>) -> Option<(&'static str, Word)> {
     let why = found.unwrap_or_else(|e| Some(e.to_string()))?;
     Some((folder, Word::Note(why)))
+}
+
+/// The line about a script that our entry names and nobody can run.
+fn lost_script(root: &Path) -> Option<Word> {
+    // `memory` reads the same file, and says what is wrong with it.
+    let script = claude::lost_script(root).ok()??;
+    Some(Word::Missing(format!(
+        "{} names the script {}, which is gone or cannot be run: no command of Claude Code works in this project until that is \
+         repaired. In a terminal, {} writes the script again; or `wave-factory machine unprotect --all`, run in this \
+         project, takes the entry out of every project. Then start a new session",
+        root.join(claude::SETTINGS).display(),
+        script.display(),
+        protecting(root)
+    )))
+}
+
+/// The command that protects this project.
+fn protecting(root: &Path) -> String {
+    let folder = crate::shell::quote(&root.display().to_string());
+    format!("`wave-factory machine protect {folder}`")
 }
 
 fn memory(settings: &InForce, state: &State, root: Option<&Path>) -> Word {
@@ -61,10 +87,7 @@ fn memory(settings: &InForce, state: &State, root: Option<&Path>) -> Word {
             "this folder belongs to no git project, so nothing protects its commands".into(),
         );
     };
-    let protect = format!(
-        "`wave-factory machine protect {}`",
-        crate::shell::quote(&root.display().to_string())
-    );
+    let protect = protecting(root);
     let entry = match claude::entry(root) {
         Ok(entry) => entry,
         Err(e) => return Word::Note(e.to_string()),

@@ -15,6 +15,7 @@ Newest first. A version that needs something from you in your projects says so u
 - `wave-factory talk` sends, answers and shows the messages of a wave. `wave-factory talk show --wave <wave>` has them all, also afterwards.
 - `wave-factory talk await <number>` waits for the answer to a question that was asked earlier. An agent that waits while its own lane is asked something stops waiting and gets that question, so that two lanes that ask each other no longer lose nine minutes.
 - `wave-factory doctor` says when the explanations in `factory/OPEN.md` or `factory/waves/README.md` are not those of the installed version. `wave-factory init` then prints the new ones, and changes no file that is there.
+- `wave-factory doctor`, typed in a terminal, says when the script that a protected project's Claude Code sessions need is gone, and which two commands repair that. `wave-factory machine unprotect --all` now also takes out the project it is run in when no list names that one any more.
 - A point in `factory/OPEN.md` may have a line `For agents: <files, names, causes>`.
 
 **The program `wave-viewer`**
