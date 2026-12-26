@@ -5,10 +5,10 @@
 use super::templates::{TEMPLATES, filled};
 use crate::config::Config;
 use crate::fail::{Fail, OrBroken, Res, broken};
+use crate::shapes::OPEN;
 use std::io::ErrorKind;
 use std::path::Path;
 
-const OPEN: &str = "factory/OPEN.md";
 const WAVES: &str = "factory/waves/README.md";
 
 /// What is found out about those of the two files that are there.

@@ -53,3 +53,22 @@ pub fn packages(folder: &Path) -> Res<Vec<Package>> {
         serde_json::from_slice(&out.stdout).or_broken(|| "cargo metadata".into())?;
     Ok(data.packages)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever reads the message has to mend the manifest, and only cargo's own words say where.
+    #[test]
+    fn a_project_that_cargo_refuses_is_named_with_the_words_of_cargo() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("Cargo.toml"), "[package]\n").unwrap();
+        let said = packages(folder.path()).err().unwrap().to_string();
+        let ours = format!(
+            "cargo cannot read the project in {}: ",
+            folder.path().display()
+        );
+        let cargos = said.strip_prefix(&ours);
+        assert!(cargos.is_some_and(|s| s.contains("error: ")), "{said}");
+    }
+}

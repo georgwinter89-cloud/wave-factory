@@ -20,7 +20,7 @@ const FILES: [(&str, Check); 6] = [
     (BUILD_RULES, |text| notes::rules(text).wrong),
     ("factory/CONTRACTS.md", contracts),
     ("factory/DECISIONS.md", decisions),
-    ("factory/OPEN.md", |text| notes::open(text).wrong),
+    (OPEN, |text| notes::open(text).wrong),
     (SPEC, |text| notes::spec(text).wrong),
     (UPKEEP, |text| notes::rules(text).wrong),
 ];
@@ -30,6 +30,8 @@ pub const BUILD_RULES: &str = "factory/BUILD-RULES.md";
 pub const SPEC: &str = "factory/SPEC.md";
 /// What a checker looks for to keep the code simple.
 pub const UPKEEP: &str = "factory/UPKEEP.md";
+/// What is still to do, and what waits for the owner.
+pub const OPEN: &str = "factory/OPEN.md";
 const KNOWN_REDS: &str = "factory/KNOWN-REDS.md";
 
 const CONTRACT: &str = "| Interface | Where | Owner (area) | Used by | The test that holds it |";

@@ -2,13 +2,13 @@
 
 use super::claude::{self, Entry};
 use super::memory::shown;
+use super::owner::checkout_here;
 use super::settings::{InForce, Settings};
 use super::slice::Slice;
 use super::state::{State, state};
 use super::tmp::{self, TMP};
 use crate::doctor::State as Word;
 use crate::fail::Res;
-use crate::project;
 use std::path::Path;
 
 pub struct Lines {
@@ -18,8 +18,7 @@ pub struct Lines {
 }
 
 pub fn doctor() -> Lines {
-    let folder = std::env::current_dir().ok();
-    let root = folder.and_then(|folder| project::main_checkout(&folder).ok());
+    let root = checkout_here();
     // First, because until that is repaired nothing else here helps.
     let wrong = root.as_deref().and_then(wrong_entry);
     let is_wrong = wrong.is_some();

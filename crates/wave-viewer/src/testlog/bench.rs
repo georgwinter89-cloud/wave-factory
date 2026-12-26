@@ -125,6 +125,10 @@ impl Bench {
             }
         }
         let is_test = |e: &Event| matches!(e.kind, Kind::Test | Kind::Device);
+        let starts_nothing = matches!(
+            first.kind,
+            Kind::Read | Kind::Write | Kind::Web | Kind::Wait
+        );
         let mut call = Call {
             id: first.call.clone(),
             since,
@@ -137,17 +141,20 @@ impl Bench {
             is_script: first.say.key == Key::OwnScript,
         };
         // One in the background can be answered before its command begins, which then lies in the time of the call sent together
-        // with it. A call has one command, so of several the last one is its own; and one that runs no tests has none of them.
+        // with it. A call has one command, so of several the last one is its own. One that reads, writes, fetches or waits
+        // is taken to start no tests, so it has none of them; a build or a program may start some without saying so.
+        // Of two in the background this works in a replay alone: live, the second one is answered before its own record is there,
+        // so what a script planted with such a late command is shown.
         let is_behind_bg = calls
             .last()
             .is_some_and(|c| c.bg && c.answered == call.began);
         if is_behind_bg {
             let its = runs.iter().filter(|r| call.covers(when(r)));
             let own = its.filter_map(|r| r.command).max();
-            call.began = match own {
-                _ if !call.is_test => call.answered,
-                Some(command) => command,
-                None => call.began,
+            call.began = if starts_nothing {
+                call.answered
+            } else {
+                own.unwrap_or(call.began)
             };
         }
         // The numbers of a record that became an event of its own are on the board already.

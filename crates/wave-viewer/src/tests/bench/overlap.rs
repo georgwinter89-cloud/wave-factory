@@ -203,33 +203,70 @@ fn a_late_command_in_the_background_leaves_the_next_call_alone() {
         let script = (30, None, None, false);
         assert_eq!(told(tests, faults), [started, late, script], "{command}");
         // The other one runs no tests, so all of them are the script's.
-        assert_eq!(told(faults, "ls"), [started], "{command}");
+        for other in ["ls", "sleep 18"] {
+            assert_eq!(told(faults, other), [started], "{command} {other}");
+        }
+        // These are no test runs for the board, and still they may start some.
+        let records = [of(13, command, &[RED]), of(14, 12.1, &[OK, RED])];
+        let own = (14, Some(1), Some(1), true);
+        for other in ["make check", "cargo xtask ci", "cargo build && ./run-tests"] {
+            let told = told_by(lines(faults, other), &records);
+            assert_eq!(told, [started, own], "{command} {other}");
+        }
     }
 }
 
-/// The same with both in the background: what the script has planted stays its own.
-#[test]
-fn a_late_command_of_a_script_is_not_the_one_of_the_next_call_in_the_background() {
+/// A script that plants faults and then tests, sent together, both in the background.
+fn both_in_the_background() -> Vec<Value> {
     let in_background = |id: &str, command: &str| {
         let mut start = bash(10, id, command);
         start["message"]["content"][0]["input"]["run_in_background"] = json!(true);
         start
     };
     let words = "Command running in background with ID: b1";
+    vec![
+        told(0, "none", "ITEM PA: Lists"),
+        script(1),
+        result(2, "c6", "ok", false),
+        in_background("r1", "bash /tmp/faults.sh"),
+        in_background("r2", "cargo test"),
+        result(12, "r1", words, false),
+        result(13, "r2", words, false),
+    ]
+}
+
+/// The same with both in the background: what the script has planted stays its own.
+#[test]
+fn a_late_command_of_a_script_is_not_the_one_of_the_next_call_in_the_background() {
     for command in [11.999, 12.004] {
-        let lines = vec![
-            told(0, "none", "ITEM PA: Lists"),
-            script(1),
-            result(2, "c6", "ok", false),
-            in_background("r1", "bash /tmp/faults.sh"),
-            in_background("r2", "cargo test"),
-            result(12, "r1", words, false),
-            result(13, "r2", words, false),
-        ];
         let records = [of(14, command, &[RED]), of(15, 12.1, &[OK])];
         let (started, own) = (|t| (t, None, None, false), (15, Some(1), Some(0), false));
         let want = [started(12), started(13), own];
-        assert_eq!(told_by(lines, &records), want, "{command}");
+        let told = told_by(both_in_the_background(), &records);
+        assert_eq!(told, want, "{command}");
+    }
+}
+
+/// Live, the records come long after both answers, and the script's first. With a late command nobody can tell then that it is not
+/// of the tests, so the planted failure is shown. That is a known limit; what the tests did counts all the same.
+#[test]
+fn live_a_late_command_of_a_script_is_taken_for_the_next_call_in_the_background() {
+    for (command, is_shown) in [(11.999, false), (12.004, true)] {
+        let (dir, d) = live();
+        let mut p = Page::new(&d, None);
+        for line in &both_in_the_background()[1..] {
+            append(&dir.join("agent-a0000001.jsonl"), &format!("{line}\n"));
+        }
+        p.look(8);
+        for record in [of(14, command, &[RED]), of(15, 12.1, &[OK])] {
+            write(&d, &[record]);
+            p.look(8);
+        }
+        let started = |t| (t, None, None, false);
+        let mut want = vec![started(12), started(13)];
+        want.extend(is_shown.then_some((14, Some(0), Some(1), true)));
+        want.push((15, Some(1), Some(0), false));
+        assert_eq!(bench(&p.state().events).1, want, "{command}");
     }
 }
 

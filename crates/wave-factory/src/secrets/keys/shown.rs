@@ -4,8 +4,11 @@ use super::{DASHES, HEADERS, Keys, in_base64, is_around};
 use regex_lite::Regex;
 use std::sync::OnceLock;
 
+/// The first line of a block, and the last one. Of any block and not only of a private key: a certificate costs nothing here.
+pub const BLOCK_BEGIN: &str = "-----BEGIN [A-Z0-9 ]*-----";
+pub const BLOCK_END: &str = "-----END [A-Z0-9 ]*-----";
+
 struct Marks {
-    /// Of any block and not only of a private key: a certificate costs nothing here.
     begin: Regex,
     end: Regex,
     keys: Keys,
@@ -16,8 +19,8 @@ fn marks() -> &'static Marks {
     MARKS.get_or_init(|| {
         let fixed = |text: &str| Regex::new(text).expect("a pattern of this file");
         Marks {
-            begin: fixed("-----BEGIN [A-Z0-9 ]*-----"),
-            end: fixed("-----END [A-Z0-9 ]*-----"),
+            begin: fixed(BLOCK_BEGIN),
+            end: fixed(BLOCK_END),
             keys: Keys::new(),
         }
     })

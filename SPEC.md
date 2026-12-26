@@ -902,6 +902,8 @@ or a relative `XDG_STATE_HOME`.
   counts by itself, and one of the gate, of a person or of an agent's own script does not count. One in the background that does
   not say its command is taken to be of the newest test run there, and a wait to be for the run whose process it names, when the
   call that began it printed that number alone, else for the newest run not known to be over.
+  A script in the background whose command begins only after its call was answered can be taken for the call sent together with
+  it: live when that one is in the background, too, and in a replay as well when it is no test run but may start tests.
   A call without records has what it printed: the summary of cargo-nextest, and a line `test result` whose numbers add up
   to what its own program announced before it (`running N tests`). A line that does not fit is no result, because a test can
   print one itself. A `FAILED` that does not fit still makes the call red, without numbers, as behind `tail` or in an output that

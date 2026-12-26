@@ -153,18 +153,22 @@ fn on_no_list() -> World {
     w
 }
 
-/// A full disk is like that, too: the lock is there and the list of known projects cannot be written.
+/// What `--all` says when the lock is there and the list of known projects cannot be written. A full disk is like that, too.
+fn typed_without_a_list(w: &World) -> Ran {
+    crate::harness::write(&state(w).join("machine.lock"), "");
+    let mode = |mode| {
+        std::fs::set_permissions(state(w), PermissionsExt::from_mode(mode)).unwrap();
+    };
+    mode(0o500);
+    let ran = typed(w, ALL);
+    mode(0o700);
+    ran
+}
+
 #[test]
 fn it_is_taken_out_when_no_list_can_be_written() {
     let w = on_no_list();
-    crate::harness::write(&state(&w).join("machine.lock"), "");
-    let mode = |mode| {
-        std::fs::set_permissions(state(&w), PermissionsExt::from_mode(mode)).unwrap();
-    };
-    mode(0o500);
-    let ran = typed(&w, ALL);
-    mode(0o700);
-    ran.expect(0, &["parser", "not protected any more"]);
+    typed_without_a_list(&w).expect(0, &["parser", "not protected any more"]);
     assert!(!text(&w).contains(KEY), "{}", text(&w));
 }
 
@@ -239,14 +243,7 @@ fn an_entry_that_stays_is_no_success_when_no_list_can_be_written() {
     let w = on_no_list();
     w.write(SETTINGS, &text(&w).replacen('{', "{,", 1));
     let before = text(&w);
-    crate::harness::write(&state(&w).join("machine.lock"), "");
-    let mode = |mode| {
-        std::fs::set_permissions(state(&w), PermissionsExt::from_mode(mode)).unwrap();
-    };
-    mode(0o500);
-    let ran = typed(&w, ALL);
-    mode(0o700);
-    ran.expect(1, &["its entry stays", SETTINGS]);
+    typed_without_a_list(&w).expect(1, &["its entry stays", SETTINGS]);
     assert_eq!(text(&w), before);
 }
 

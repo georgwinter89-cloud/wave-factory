@@ -5,6 +5,7 @@ use super::{Owner, Settings, add_known, changing, known, main_checkout};
 use crate::desk;
 use crate::fail::{Fail, OrBroken, Res};
 use crate::files;
+use crate::machine::owner::checkout_here;
 use crate::machine::settings::is_same;
 use crate::out;
 use crate::project;
@@ -75,9 +76,7 @@ pub(crate) fn unprotect_all() -> Res<u8> {
     }
     // `doctor` names this command in a project whose script is gone. With the state folder both lists may be gone, and then
     // only the folder it is typed in leads to that project. Outside of a project there is none to add.
-    let folder = std::env::current_dir().ok();
-    let here = folder.and_then(|folder| project::main_checkout(&folder).ok());
-    let here = here.map(|root| files::real(&root));
+    let here = checkout_here().map(|root| files::real(&root));
     roots.extend(here.filter(|root| may_be_ours(root)));
     roots.sort();
     roots.dedup();
