@@ -20,7 +20,7 @@ export const RUST = constant('RUST')
 
 export const find = name => process.env.PATH.split(':').map(f => path.join(f, name)).find(f => fs.existsSync(f))
 export const real = name => find(name) || check(`${name} is on this computer`, false)
-export const BASH = real('bash')
+export const BASH = process.platform === 'darwin' ? '/bin/bash' : real('bash')
 export const top = fs.mkdtempSync(path.join(os.tmpdir(), 'wave-factory tools '))
 export const sh = word => `'${word.replaceAll("'", `'\\''`)}'`
 
@@ -82,7 +82,7 @@ const INSTALL = `
   done`
 
 export class Computer {
-  constructor(name, { release = 'ID=ubuntu\nID_LIKE=debian\n', shell = '/usr/bin/bash', passwd = '/bin/not-in-getent', manager = 'apt', ostree = false } = {}) {
+  constructor(name, { release = 'ID=ubuntu\nID_LIKE=debian\n', shell = '/usr/bin/bash', passwd = '/bin/not-in-getent', manager = 'apt', ostree = false, mac = false } = {}) {
     this.name = name
     this.folder = path.join(top, `${name} it's $HOME`)
     for (const f of ['home', 'usr', 'tmp', 'project', 'state']) fs.mkdirSync(path.join(this.folder, f), { recursive: true })
@@ -95,11 +95,23 @@ export class Computer {
     fs.writeFileSync(path.join(this.folder, 'os-release'), release)
     // The files of the system that the script asks for, and nothing else, are answered from here.
     this.put('cat', `case $1 in /etc/os-release) exec ${sh(real('cat'))} ${sh(path.join(this.folder, 'os-release'))} ;; /etc/passwd) echo 'you:x:1000:1000::/:${passwd}' ;; /run/ostree-booted) exit ${ostree ? 0 : 1} ;; *) exec ${sh(real('cat'))} "$@" ;; esac`)
-    this.put('getent', `[ "$1" = passwd ] && echo "you:x:$2:1000::/:${shell}"`)
-    this.put('id', 'echo 1000')
-    this.put('uname', '[ "$1" = -s ] && echo Linux || echo x86_64')
+    if (mac) {
+      this.put('id', '[ "$1" = -un ] && echo you || echo 501')
+      this.put('uname', '[ "$1" = -s ] && echo Darwin || echo arm64')
+      this.put('sw_vers', 'echo 15.4.1')
+      this.put('dscl', `[ "$*" = ". -read /Users/you UserShell" ] && echo 'UserShell: ${shell}'`)
+      this.tools(false)
+    } else {
+      this.put('getent', `[ "$1" = passwd ] && echo "you:x:$2:1000::/:${shell}"`)
+      this.put('id', 'echo 1000')
+      this.put('uname', '[ "$1" = -s ] && echo Linux || echo x86_64')
+    }
     for (const name of ROOTS) this.put(name, 'exit 1')
     if (manager) this.put(manager, 'exit 1')
+  }
+
+  tools(installed) {
+    return this.put('xcode-select', `[ "$1" = -p ] && [ -n '${installed ? 1 : ''}' ] && echo /Library/Developer/CommandLineTools || exit 2`)
   }
 
   // A program that writes down its call and does what the text says. $LOG is the list of the calls.
@@ -191,7 +203,7 @@ ${this.installer('"$2"')}`)
     const { status, stdout, stderr } = spawnSync(BASH, [this.script || TOOLS, ...args], { cwd, env, encoding: 'utf8', timeout: 60000 })
     const log = (fs.existsSync(this.log) ? fs.readFileSync(this.log, 'utf8') : '').slice(before).split('\n').filter(Boolean)
     // What only looks: a version, the options of wget, the default of rustup, an identity, the state of systemd, the user's shell, a file of the system.
-    const calls = log.filter(l => !/( --version|^git var GIT_COMMITTER_IDENT|^wget --help|^rustup default|^systemctl --user is-system-running|^(id|uname|getent|cat)( .*)?)$/.test(l))
+    const calls = log.filter(l => !/( --version|^git var GIT_COMMITTER_IDENT|^wget --help|^rustup default|^systemctl --user is-system-running|^(sw_vers|dscl|xcode-select -p)( .*)?|^(id|uname|getent|cat)( .*)?)$/.test(l))
     check(`${this.name}: ${args.join(' ')}: nothing asked for root rights`, !log.some(l => ROOTS.includes(l.split(' ')[0])), log)
     equal(`${this.name}: ${args.join(' ')}: no temporary folder is left`, fs.readdirSync(path.join(this.folder, 'tmp')), [])
     check(`${this.name}: ${args.join(' ')}: the script calls nothing that is not there`, !/command not found|unbound variable|syntax error/.test(stderr), stderr)

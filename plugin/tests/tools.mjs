@@ -5,6 +5,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { check, equal, failures } from './harness.mjs'
 import { BASH, BESIDE, CARGO_INSTALL, Computer, FETCH, IDENTITY, PROGRAMS, REPOSITORY, RUST, SCRIPTS, SETUP, VERSION, constant, exported, find, last, read, sh, top } from './tools-computer.mjs'
+import { macCases } from './tools-mac.mjs'
 import { pathCases } from './tools-path.mjs'
 
 const cases = {
@@ -63,7 +64,7 @@ const cases = {
     const done = c.run('install')
     equal('nothing: installed', [done.status, done.todo], [0, []])
     const [fetched, started, ...built] = done.calls
-    check('nothing: the installer comes over https alone', new RegExp(`^curl --proto =https --tlsv1.2 -sSfL -o .*/tmp/[^/]+/rustup.sh https://sh.rustup.rs$`).test(fetched), fetched)
+    check('nothing: the installer comes over https alone', new RegExp(`^curl --proto =https --tlsv1.2 -sSfL -o .*/tmp\\.[^/]+/rustup.sh https://sh.rustup.rs$`).test(fetched), fetched)
     equal('nothing: the installer runs after it is there, with its options', started, `installer ${SETUP}`)
     equal('nothing: the programs are built outside of the project', built, [CARGO_INSTALL, 'built with 1.95.0 in /'])
     check('nothing: each command is printed before it runs', done.out.indexOf('$ curl --proto') >= 0 && done.out.indexOf('$ curl --proto') < done.out.indexOf('$ sh ') && done.out.indexOf('$ sh ') < done.out.indexOf(`$ ${CARGO_INSTALL}`), done.out)
@@ -281,6 +282,8 @@ const cases = {
 
   ...pathCases,
 
+  ...macCases,
+
   'wrong use'() {
     const c = new Computer('use').complete().programs('0.0.9')
     for (const args of [[], ['chek'], ['check', 'git'], ['install', 'git'], ['install', 'path', '--force']]) {
@@ -288,8 +291,8 @@ const cases = {
       check(`use: "${args.join(' ')}" is refused, with what there is, and nothing is done`, got.status === 2 && !got.calls.length && !got.out && /wave-factory|takes nothing/.test(got.err), got)
     }
     equal('use: the help', [c.run('--help').status, c.run('--help').out.split('\n')[0]], [0, 'usage: bash tools.sh check'])
-    const mac = c.put('uname', 'echo Darwin').run('check')
-    equal('use: another system', [mac.status, mac.out, mac.err], [2, '', 'tools: Wave Factory runs on Linux only, and this is Darwin.\n'])
+    const other = c.put('uname', 'echo FreeBSD').run('check')
+    equal('use: another system', [other.status, other.out, other.err], [2, '', 'tools: Wave Factory runs on Linux and macOS only, and this is FreeBSD.\n'])
 
     // The version becomes a part of a command, so it has to look like one.
     const odd = new Computer('odd version').complete()
