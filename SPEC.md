@@ -125,6 +125,7 @@ command = "blender"               # as it is called, by the last part of its pat
 [release]
 version_file = "Cargo.toml"       # .toml: version of [workspace.package] or [package]; .json: "version" at its top level
 more_version_files = []           # others with the same version, in the same two forms
+version_texts = []                # texts of any ending that name the tag of the version, such as a README
 notes = "CHANGELOG.md"            # the section "## <version>" becomes the release's text
 artifacts = []                    # globs, made by `build`
 build = ""
@@ -394,17 +395,26 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 
 - Both commands ask: main clean and gate-green (whatever wave the record names; here a commit with the same files counts
   too, because a merge commit itself is never gated); the version newer than the last tag `v...`; a text in the notes
-  under a line `## <version>`, which a date may follow; version files and notes tracked by git and no links, nor any lock
-  file that would follow; the same version in all version files, but for those that have the new one already; one address
+  under a line `## <version>`, which a date may follow; version files, version texts and notes tracked by git and no links, nor
+  any lock file that would follow; the same version in all version files, but for those that have the new one already; one address
   that git pushes to, of the form host/owner/name; the secret scan clean over the tracked files and every commit since the last tag; the artifacts
   built.
 - The version files are `version_file` and `more_version_files`: TOML manifests, and JSON files whose top-level `version` is a
   text. Only the bytes of the version change in them. `dry` names each one it would set.
-- `publish` then sets the version in all of them, and in the tracked `Cargo.lock` of each workspace that a raised `Cargo.toml`
-  belongs to (cargo says which), builds, commits, tags `v<version>`, pushes main and the tag together (`--atomic`, to main's
+- In the files of `version_texts` it raises the tag of the version that the version files hold: `v<version>` directly behind
+  `--tag ` or `--tag=`, or as the whole quoted value of a key `tag`. `dry` names each with the number of places. Refused: one
+  without such a tag, or with the tag of a third version (file and line are named); when all version files are new, with any but the
+  new one. One that is no UTF-8 or larger than 4 MB is an error.
+- Tracked lock files follow: the `Cargo.lock` of each workspace that a raised `Cargo.toml` belongs to (cargo says which), and that of
+  each other workspace in the project which holds a raised package without a `source`. When the entry of a package with a `source`
+  would change, or cargo needs the network, it is refused. One that cannot be read stays, with a note.
+- Both print a `note:` for each package of crates.io in the lock file of the project's workspace that was withdrawn (yanked), with its
+  version and `cargo update -p <name>`. cargo is asked for it, with a stand-in package in the state folder and a time limit. When it cannot
+  be found out, or a package comes from another registry, one note says so. No note refuses a release.
+- `publish` then sets the version in all of these files, builds, commits, tags `v<version>`, pushes main and the tag together (`--atomic`, to main's
   remote or `origin`), and runs `gh release create` for the repository it pushed to. When every version file has the version
   already, there is no commit.
-- Only what was checked goes out: a commit, or a change to the version files, that comes while it runs is refused, and so is
+- Only what was checked goes out: a commit, or a change to one of these files, that comes while it runs is refused, and so is
   a commit that does not hold the new version.
 - The push is rehearsed first (`--dry-run`), so that a missing connection or right, or a hook's no, ends it with nothing sent.
 - What fails before the push is through is taken back: the run's own tag, commit and versions, never somebody else's

@@ -59,7 +59,7 @@ impl Remote {
 }
 
 /// The address without the name and token some people keep in it: it is printed.
-fn without_login(url: &str) -> String {
+pub fn without_login(url: &str) -> String {
     match url.split_once("://") {
         Some((scheme, rest)) => {
             let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));

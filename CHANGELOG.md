@@ -8,6 +8,7 @@ Newest first. A version that needs something from you in your projects says so u
 
 - The agents of a wave can ask each other and the desk while they work, and tell each other what has changed. The messages reach them by themselves, through a hook of the plugin. It runs after each tool call in every session in which the plugin is on, and does nothing outside of a wave.
 - The desk is woken by a question that is for it. It answers from what is decided and written down, and asks you about the rest.
+- The plugin has an icon.
 - Before `accept` finishes a wave, an agent that only reads looks at the entries in `factory/`: right place, one matter, words you understand, still open.
 - In a full wave the lanes repair more by themselves: when the second looks find something in the first fixer's repairs, a last fixer works on it before the lane is done, and the check of the whole looks at its commits. A full wave with three lanes has 28 to 96 agents at most, instead of 28 to 93.
 - The lens for upkeep goes by `factory/UPKEEP.md` as it was at the commit the wave started from. A change of the file while a wave runs holds from the next wave on.
@@ -20,6 +21,9 @@ Newest first. A version that needs something from you in your projects says so u
 - `wave-factory talk await <number>` waits for the answer to a question that was asked earlier. An agent that waits while its own lane is asked something stops waiting and gets that question, so that two lanes that ask each other no longer lose nine minutes.
 - `wave-factory doctor` says when the explanations in `factory/OPEN.md` or `factory/waves/README.md` are not those of the installed version. `wave-factory init` then prints the new ones, and changes no file that is there.
 - `wave-factory doctor`, typed in a terminal, says when the script that a protected project's Claude Code sessions need is gone, and which two commands repair that. `wave-factory machine unprotect --all` now also takes out the project it is run in when no list names that one any more.
+- A release raises the tag in texts that say how to install by it, such as a README. Name them as `version_texts` in `[release]`.
+- The `Cargo.lock` of a second workspace that depends on the released package, as `fuzz/` often does, follows in the release's commit.
+- `wave-factory release` names packages you use that were withdrawn from crates.io. It is a hint and stops nothing.
 - A point in `factory/OPEN.md` may have a line `For agents: <files, names, causes>`.
 - `wave-factory plan` says when `factory/UPKEEP.md` in your checkout is not that of the commit the wave starts from. Its number of agents counts the last fixers.
 - `wave-factory resume` knows the last fixer. A wave that was begun with an earlier version goes on as it was. What a cut agent left is named to you wherever no agent is sure to take it over.
@@ -34,6 +38,7 @@ Newest first. A version that needs something from you in your projects says so u
 **In your project**
 
 - Update the programs together with the plugin: an earlier `wave-factory` does not know the messages, and then none arrive.
+- Do you name `version_texts` in `wave-factory.toml`? An earlier `wave-factory` or `wave-viewer` refuses the file because of the new key: update both first.
 - Run `wave-factory permissions --add` once more. The messages need a new rule, `wave-factory talk:*`; without it Claude Code asks you about each one.
 
 ## 0.1.0
