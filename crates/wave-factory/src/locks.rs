@@ -374,6 +374,17 @@ pub fn has_lock(pid: u32, path: &Path) -> bool {
         .any(|open| open.has_lock && is_there(open))
 }
 
+/// Whether that process has the file at `path` open, locked or not.
+#[cfg(target_os = "macos")]
+pub fn has_open(pid: u32, path: &Path) -> bool {
+    let Ok(there) = std::fs::metadata(path) else {
+        return false;
+    };
+    processes::open_files(pid)
+        .iter()
+        .any(|open| (u64::from(open.device), open.inode) == (there.dev(), there.ino()))
+}
+
 /// Whether that process has a file open that was at `path` and was removed since.
 #[cfg(target_os = "linux")]
 pub fn has_removed(pid: u32, path: &Path) -> bool {

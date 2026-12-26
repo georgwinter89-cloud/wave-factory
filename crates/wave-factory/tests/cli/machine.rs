@@ -6,6 +6,7 @@ mod commands;
 mod protect;
 mod queue;
 mod shell;
+#[cfg(target_os = "linux")]
 mod slice;
 mod slot;
 

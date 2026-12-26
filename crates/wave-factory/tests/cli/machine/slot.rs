@@ -258,19 +258,26 @@ fn a_program_in_a_slot_ends_as_it_would_alone() {
     send(child.id(), "TERM");
     finish(child).expect(5, &["asked"]);
 
-    // What was ignored before, as by `nohup`, stays ignored: bit 0 is that of HUP.
-    let line = format!("trap '' HUP; exec '{PROGRAM}' slot grep SigIgn /proc/self/status");
-    let ignored = ran(&mut shell(&w, &line)).expect(0, &[]).out;
-    let ignored = ignored.trim().trim_start_matches("SigIgn:").trim();
-    assert_eq!(
-        u64::from_str_radix(ignored, 16).unwrap() & 1,
-        1,
-        "{ignored}"
-    );
-
-    let adj = ran(&mut slot("cat /proc/self/oom_score_adj; ulimit -c")).out;
-    let first: i32 = adj.lines().next().unwrap().parse().unwrap();
-    assert!(first >= 800, "a build is the first to go: {first}");
+    #[cfg(target_os = "linux")]
+    {
+        let line = format!("trap '' HUP; exec '{PROGRAM}' slot grep SigIgn /proc/self/status");
+        let ignored = ran(&mut shell(&w, &line)).expect(0, &[]).out;
+        let ignored = ignored.trim().trim_start_matches("SigIgn:").trim();
+        assert_eq!(
+            u64::from_str_radix(ignored, 16).unwrap() & 1,
+            1,
+            "{ignored}"
+        );
+        let adj = ran(&mut slot("cat /proc/self/oom_score_adj; ulimit -c")).out;
+        let first: i32 = adj.lines().next().unwrap().parse().unwrap();
+        assert!(first >= 800, "a build is the first to go: {first}");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let says = "perl -e 'print $SIG{HUP} // q(default), q( ), $SIG{INT} // q(default)'";
+        let line = format!("trap '' HUP; exec '{PROGRAM}' slot {says}");
+        ran(&mut shell(&w, &line)).expect(0, &["IGNORE default"]);
+    }
     ran(&mut w.program(&w.root, &["slot", "/nowhere/program"])).expect(2, &["cannot start"]);
 }
 

@@ -110,6 +110,20 @@ pub fn runs(pid: u32) -> bool {
         .is_some_and(|(_, rest)| !rest.starts_with('Z'))
 }
 
+#[cfg(target_os = "macos")]
+#[allow(dead_code)]
+#[path = "../../../src/processes/macos.rs"]
+mod libproc;
+
+#[cfg(target_os = "macos")]
+pub fn have_open(file: &Path) -> usize {
+    use std::os::unix::fs::MetadataExt;
+    let inode = file.metadata().unwrap().ino();
+    libproc::all()
+        .filter(|pid| libproc::open_files(*pid).iter().any(|open| open.inode == inode))
+        .count()
+}
+
 /// The process id a script wrote into a file.
 pub fn pid_in(path: &Path) -> u32 {
     wait_for("the process id", || {

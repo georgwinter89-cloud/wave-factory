@@ -20,14 +20,24 @@ fn waiting(w: &World, n: usize) {
     shows(w, &[&format!(", {n} waiting")]);
     // The first of them has the queue's lock, the others wait for it in the kernel.
     let line = runtime(w).join("queue.lock");
-    let inode = std::os::unix::fs::MetadataExt::ino(&line.metadata().unwrap());
     wait_for("the kernel's list", || {
-        let locks = std::fs::read_to_string("/proc/locks").unwrap();
-        let blocked = locks
-            .lines()
-            .filter(|l| l.contains("->") && l.contains(&format!(":{inode} ")));
-        (blocked.count() + 1 >= n).then_some(())
+        (blocked_on(&line) + 1 >= n).then_some(())
     });
+}
+
+#[cfg(target_os = "linux")]
+fn blocked_on(line: &std::path::Path) -> usize {
+    let inode = std::os::unix::fs::MetadataExt::ino(&line.metadata().unwrap());
+    let locks = std::fs::read_to_string("/proc/locks").unwrap();
+    locks
+        .lines()
+        .filter(|l| l.contains("->") && l.contains(&format!(":{inode} ")))
+        .count()
+}
+
+#[cfg(target_os = "macos")]
+fn blocked_on(line: &std::path::Path) -> usize {
+    crate::harness::have_open(line).saturating_sub(1)
 }
 
 #[test]
@@ -156,15 +166,43 @@ fn one_that_is_paused_holds_nobody_up() {
     }
 }
 
-/// Settings that ask for as much free memory as may be asked for: a computer that runs these tests has less.
-fn no_room() -> Option<String> {
+#[cfg(target_os = "linux")]
+fn memory_in_kb() -> (u64, u64) {
+    let text = std::fs::read_to_string("/proc/meminfo").unwrap();
     let kb = |name: &str| -> u64 {
-        let text = std::fs::read_to_string("/proc/meminfo").unwrap();
         let line = text.lines().find(|l| l.starts_with(name)).unwrap();
         line.split_whitespace().nth(1).unwrap().parse().unwrap()
     };
-    let all = (kb("MemTotal:") * 1024).div_ceil(1 << 30);
-    if kb("MemAvailable:") >> 20 >= all - 1 {
+    (kb("MemTotal:"), kb("MemAvailable:"))
+}
+
+#[cfg(target_os = "macos")]
+fn memory_in_kb() -> (u64, u64) {
+    let said = |program: &str, args: &[&str]| {
+        let out = Command::new(program).args(args).output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let total: u64 = said("sysctl", &["-n", "hw.memsize"]).trim().parse().unwrap();
+    let pages = said("vm_stat", &[]);
+    let size: u64 = pages
+        .split("page size of ")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|size| size.parse().ok())
+        .unwrap();
+    let count = |name: &str| -> u64 {
+        let line = pages.lines().find(|l| l.starts_with(name)).unwrap();
+        line.rsplit(':').next().unwrap().trim().trim_end_matches('.').parse().unwrap()
+    };
+    let free = count("Pages free") + count("Pages inactive") + count("Pages purgeable");
+    (total / 1024, free * size / 1024)
+}
+
+/// Settings that ask for as much free memory as may be asked for: a computer that runs these tests has less.
+fn no_room() -> Option<String> {
+    let (total, available) = memory_in_kb();
+    let all = (total * 1024).div_ceil(1 << 30);
+    if available >> 20 >= all - 1 {
         eprintln!("not tested: nearly all of this computer's memory is free");
         return None;
     }
@@ -320,10 +358,12 @@ fn a_slot_ends_with_its_program_and_a_waiting_one_with_its_cargo() {
     let w = protected("slots = 1\nreserve_gb = 0");
     // What a program leaves running has no slot.
     let daemon = w.dir.path().join("daemon");
-    let script = format!(
-        "setsid sleep 60 >/dev/null 2>&1 & echo $! > '{}'",
-        daemon.display()
-    );
+    let setsid = if cfg!(target_os = "macos") {
+        "perl -MPOSIX -e 'POSIX::setsid(); exec \"sleep\", \"60\"'"
+    } else {
+        "setsid sleep 60"
+    };
+    let script = format!("{setsid} >/dev/null 2>&1 & echo $! > '{}'", daemon.display());
     ran(&mut w.program(&w.root, &["slot", "sh", "-c", &script])).expect(0, &[]);
     let left = pid_in(&daemon);
     assert!(runs(left));
