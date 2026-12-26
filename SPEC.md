@@ -534,7 +534,8 @@ no other workflow. Workflow scripts have no file access, no clock and no randomn
   project: { name, main, root, factory: "<root>/factory", language },
   integrator: { id: "IN", branch, worktree } | null (size small: exactly one lane, no integrator),
   scout_model ("" = the session's model), jobs (at least 1), lenses: [{ key, text }], devices: [{ name, note }],
-  programs: [{ name, note }] (from [[program]]), has_gate_b, has_build_rules (whether base has factory/BUILD-RULES.md) }
+  programs: [{ name, note }] (from [[program]]), has_gate_b, has_build_rules (whether base has factory/BUILD-RULES.md),
+  system ("macos" there, and left out on Linux; the agents are then told `detach` and `await`) }
 ```
 
 `size`, `after`, `shared` and `spec` may be missing in the wave file; `size` is then the config's. A lane there may also
