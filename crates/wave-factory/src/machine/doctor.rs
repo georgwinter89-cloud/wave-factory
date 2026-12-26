@@ -3,7 +3,7 @@
 use super::claude::{self, Entry};
 use super::memory::shown;
 use super::settings::{InForce, Settings};
-use super::slice::{NO_LIMIT, Slice};
+use super::slice::{ONLY_QUEUE, Slice};
 use super::state::{State, state};
 use super::tmp::{self, TMP};
 use crate::doctor::State as Word;
@@ -44,9 +44,11 @@ fn full(folder: &'static str, found: Res<Option<String>>) -> Option<(&'static st
 
 fn memory(settings: &InForce, state: &State, root: Option<&Path>) -> Word {
     if cfg!(target_os = "macos") {
-        return Word::Note(format!(
-            "{NO_LIMIT}: commands run without it, and the queue of slots works as on any other system"
-        ));
+        let ignored = match settings.settings.memory_gb {
+            0 => String::new(),
+            gb => format!("; memory_gb = {gb} has no effect here"),
+        };
+        return Word::Ok(format!("{ONLY_QUEUE}{ignored}"));
     }
     let slice = match Slice::shared() {
         Ok(slice) => slice,

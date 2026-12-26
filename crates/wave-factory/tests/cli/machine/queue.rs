@@ -42,7 +42,20 @@ fn blocked_on(line: &std::path::Path) -> usize {
 
 #[test]
 fn two_cargos_together_never_have_more_than_the_slots() {
-    let w = protected("slots = 2\nreserve_gb = 0");
+    two_cargos_never_have_more_than_two_slots(protected("slots = 2\nreserve_gb = 0"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn two_cargos_of_a_project_that_was_protected_by_command_never_have_more_than_the_slots() {
+    let w = World::named("parser", crate::harness::PLAIN);
+    write(&super::settings_file(&w), "slots = 2\nreserve_gb = 0\n");
+    w.run(&["machine", "protect", w.root.to_str().unwrap()])
+        .expect(0, &[]);
+    two_cargos_never_have_more_than_two_slots(w);
+}
+
+fn two_cargos_never_have_more_than_two_slots(w: World) {
     let (wrapper, log) = notes(&w, "sccache");
     let other = w.root.parent().unwrap().join("other");
     for root in [&w.root, &other] {

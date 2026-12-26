@@ -1,7 +1,7 @@
 //! `machine.toml`: what holds on this computer for all projects. docs/config.md explains each key.
 
 use super::memory;
-use super::slice::{NO_LIMIT, Slice};
+use super::slice::{ONLY_QUEUE, Slice};
 use crate::desk;
 use crate::fail::{OrBroken, Res, broken, refused};
 use crate::files;
@@ -258,7 +258,7 @@ pub fn set(change: &Change) -> Res<Vec<String>> {
     let mut said = vec![format!("wrote {}", Settings::file()?.display())];
     let Some(limit) = settings.limit().filter(|_| slice.is_there()) else {
         said.push(if cfg!(target_os = "macos") {
-            format!("{NO_LIMIT}, so the limit does not hold here")
+            format!("{ONLY_QUEUE}, so memory_gb has no effect here")
         } else {
             "the limit holds from the next command of a protected project on".into()
         });

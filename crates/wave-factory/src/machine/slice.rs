@@ -19,7 +19,8 @@ const SHARED: &str = "app-wavefactory.slice";
 /// Another name for it. The tests have slices of their own.
 const NAME: &str = "WAVE_FACTORY_SLICE";
 const CGROUPS: &str = "/sys/fs/cgroup";
-pub const NO_LIMIT: &str = "macOS has no counterpart to the shared memory limit";
+pub const NO_LIMIT: &str = "macOS has no shared memory limit";
+pub const ONLY_QUEUE: &str = "macOS has no shared memory limit, but the queue still limits how many compilers and tests run at once";
 /// How long nobody asks it again after it did not answer: every command would else wait as long.
 const SILENCE: Duration = Duration::from_secs(30);
 /// The kernel rounds a limit down to a whole page, which is no bigger than this anywhere.
