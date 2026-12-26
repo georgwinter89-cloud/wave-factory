@@ -3,7 +3,7 @@
 use super::claude::{self, Entry};
 use super::memory::shown;
 use super::settings::{InForce, Settings};
-use super::slice::Slice;
+use super::slice::{NO_LIMIT, Slice};
 use super::state::{State, state};
 use super::tmp::{self, TMP};
 use crate::doctor::State as Word;
@@ -43,6 +43,11 @@ fn full(folder: &'static str, found: Res<Option<String>>) -> Option<(&'static st
 }
 
 fn memory(settings: &InForce, state: &State, root: Option<&Path>) -> Word {
+    if cfg!(target_os = "macos") {
+        return Word::Note(format!(
+            "{NO_LIMIT}: commands run without it, and the queue of slots works as on any other system"
+        ));
+    }
     let slice = match Slice::shared() {
         Ok(slice) => slice,
         Err(e) => return Word::Note(e.to_string()),

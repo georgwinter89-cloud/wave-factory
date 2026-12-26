@@ -1,7 +1,9 @@
 //! `shell`: the line runs as if nothing stood between it and Claude Code.
 
-use super::{PROGRAM, link, list, package, protected, ran, runtime, settings_file, shell, waits};
-use crate::harness::{World, finish, finish_within, spawn, wait_for, write};
+use super::{PROGRAM, host_target, link, list, runner_key, package, protected, ran, runtime, settings_file, shell, waits};
+#[cfg(target_os = "linux")]
+use crate::harness::finish_within;
+use crate::harness::{World, finish, spawn, wait_for, write};
 use std::io::Write;
 use std::os::unix::fs::symlink;
 use std::os::unix::process::ExitStatusExt;
@@ -105,6 +107,26 @@ fn without_systemd_the_line_runs_with_one_note() {
     ran(&mut shell(&w, "echo $RUSTC_WRAPPER")).expect(0, &["run/wave-factory/", "/rustc-slot\n"]);
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn without_a_memory_limit_to_join_the_line_runs_with_one_plain_note() {
+    let w = protected("");
+    let first = ran(&mut shell(&w, "echo ran")).expect(
+        0,
+        &["ran\n", NOTE, "macOS has no counterpart to the shared memory limit"],
+    );
+    for word in ["systemctl", "systemd", "cgroup", "busctl"] {
+        assert!(!first.err.contains(word), "{word}: {}", first.err);
+    }
+    let second = ran(&mut shell(&w, "echo ran"));
+    assert_eq!((second.out.as_str(), second.err.as_str()), ("ran\n", ""));
+    let slow = w.dir.path().join("slow");
+    w.fake("busctl", &format!("echo call >> '{}'; exec sleep 300", slow.display()));
+    let started = std::time::Instant::now();
+    ran(&mut shell(&w, "echo ran")).expect(0, &["ran\n"]);
+    assert!(started.elapsed().as_secs() < 2 && !slow.exists());
+}
+
 #[test]
 fn whatever_is_broken_the_line_still_runs() {
     let w = protected("");
@@ -119,9 +141,12 @@ fn whatever_is_broken_the_line_still_runs() {
     // A busctl that says no, a slice's name that is none, no place for the queue.
     list(&w, "");
     std::fs::remove_dir_all(runtime(&w)).unwrap();
-    w.fake("busctl", "echo no such thing >&2; exit 1");
-    ran(&mut shell(&w, "echo ran")).expect(0, &["ran\n", NOTE, "no such thing"]);
-    std::fs::remove_dir_all(runtime(&w)).unwrap();
+    #[cfg(target_os = "linux")]
+    {
+        w.fake("busctl", "echo no such thing >&2; exit 1");
+        ran(&mut shell(&w, "echo ran")).expect(0, &["ran\n", NOTE, "no such thing"]);
+        std::fs::remove_dir_all(runtime(&w)).unwrap();
+    }
     ran(shell(&w, "echo ran").env("WAVE_FACTORY_SLICE", "../x.slice")).expect(0, &["ran\n", NOTE]);
     let nowhere = w.dir.path().join("nowhere");
     let bare = ran(shell(&w, "echo ran").env("XDG_RUNTIME_DIR", &nowhere)).expect(0, &["ran\n"]);
@@ -135,6 +160,7 @@ fn whatever_is_broken_the_line_still_runs() {
 }
 
 /// The user's systemd may hang. The first command waits a moment for it, and the next ones not at all.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_silent_systemd_holds_up_one_command_for_a_moment() {
     let w = protected("");
@@ -191,7 +217,7 @@ fn builds_go_on_whatever_becomes_of_the_program_s_copies() {
 #[test]
 fn a_project_that_is_not_on_the_list_runs_free() {
     let w = protected("");
-    let line = "echo [$RUSTC_WRAPPER$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER]";
+    let line = &format!("echo [$RUSTC_WRAPPER${}]", runner_key(&host_target()));
     ran(&mut shell(&w, line)).expect(0, &["-slot"]);
     // The next line of the same session: only the list has changed.
     write(&settings_file(&w), "slots = 3\n");
