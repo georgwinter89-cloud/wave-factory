@@ -88,6 +88,7 @@ fn a_lock_that_its_signer_has_no_more_is_not_listed() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn the_deepest_and_latest_mount_gives_the_device() {
     let mounts = "20 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
                   21 20 0:30 /@home /home rw shared:1 - btrfs /dev/sdb rw\n\
@@ -101,6 +102,7 @@ fn the_deepest_and_latest_mount_gives_the_device() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn a_lock_is_found_by_device_and_inode() {
     let locks = "1: FLOCK  ADVISORY  WRITE 812 103:0a:77 0 EOF\n2: POSIX  ADVISORY  WRITE 9 00:1e:78 0 EOF\n";
     assert!(names(locks, (0x103, 10), 77));

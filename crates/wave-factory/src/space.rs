@@ -9,6 +9,7 @@ use std::path::Path;
 pub const GB: u64 = 1 << 30;
 
 /// The magic number of a tmpfs, from linux/magic.h.
+#[cfg(target_os = "linux")]
 const TMPFS: i64 = 0x0102_1994;
 
 /// The file system that holds a path, in bytes.
@@ -31,17 +32,25 @@ pub fn file_system(path: &Path) -> Res<FileSystem> {
         }
         stat
     };
+    #[cfg(target_os = "macos")]
+    let (block, is_memory) = (
+        u64::from(stat.f_bsize),
+        unsafe { std::ffi::CStr::from_ptr(stat.f_fstypename.as_ptr()) } == c"tmpfs",
+    );
     // The unit of the counts; a file system that names none counts in its usual blocks.
+    #[cfg(target_os = "linux")]
     let block = if stat.f_frsize > 0 {
         stat.f_frsize
     } else {
         stat.f_bsize
     } as u64;
+    #[cfg(target_os = "linux")]
+    let is_memory = stat.f_type as i64 == TMPFS;
     let bytes = |blocks: u64| blocks.saturating_mul(block);
     Ok(FileSystem {
         free: bytes(stat.f_bavail),
         used: bytes(stat.f_blocks.saturating_sub(stat.f_bfree)),
-        is_memory: stat.f_type as i64 == TMPFS,
+        is_memory,
     })
 }
 

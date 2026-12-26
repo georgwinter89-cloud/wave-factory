@@ -148,6 +148,25 @@ impl Drop for Board {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn make_room(file: &File) -> io::Result<()> {
+    let missing = (SIZE as u64).saturating_sub(file.metadata()?.len());
+    if missing == 0 {
+        return Ok(());
+    }
+    let mut room = libc::fstore_t {
+        fst_flags: libc::F_ALLOCATEALL,
+        fst_posmode: libc::F_PEOFPOSMODE,
+        fst_offset: 0,
+        fst_length: missing as libc::off_t,
+        fst_bytesalloc: 0,
+    };
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_PREALLOCATE, &mut room) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    file.set_len(SIZE as u64)
+}
+
 impl Board {
     fn open(path: &Path) -> Res<Board> {
         let doing = || format!("cannot use {}", path.display());
@@ -156,8 +175,12 @@ impl Board {
         let file: File = open.open(path).or_broken(doing)?;
         // Memory that the file has no room for would end the program that touches it. So it only grows, and the room is taken
         // now: on a full disk that is an error like any other.
+        #[cfg(target_os = "macos")]
+        make_room(&file).or_broken(doing)?;
         // SAFETY: it takes numbers alone, and the descriptor is open.
+        #[cfg(target_os = "linux")]
         let done = unsafe { libc::posix_fallocate(file.as_raw_fd(), 0, SIZE as libc::off_t) };
+        #[cfg(target_os = "linux")]
         if done != 0 {
             return Err(io::Error::from_raw_os_error(done)).or_broken(doing);
         }

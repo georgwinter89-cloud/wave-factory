@@ -9,6 +9,8 @@ use crate::project;
 use std::ffi::OsString;
 use std::fs::DirBuilder;
 use std::io::ErrorKind;
+#[cfg(target_os = "macos")]
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
@@ -19,9 +21,7 @@ pub const RUN_LINK: &str = "run-slot";
 /// Where the folder is, whether it is there or not.
 pub fn path() -> Res<PathBuf> {
     let set = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty());
-    let above = set
-        .map(PathBuf::from)
-        .unwrap_or_else(|| format!("/run/user/{}", processes::user()).into());
+    let above = set.map(PathBuf::from).unwrap_or_else(login_folder);
     if !above.is_absolute() || !above.is_dir() {
         return Err(broken(format!(
             "there is no folder {}, where a login keeps its running things (XDG_RUNTIME_DIR)",
@@ -29,6 +29,25 @@ pub fn path() -> Res<PathBuf> {
         )));
     }
     Ok(above.join("wave-factory"))
+}
+
+#[cfg(target_os = "linux")]
+fn login_folder() -> PathBuf {
+    format!("/run/user/{}", processes::user()).into()
+}
+
+#[cfg(target_os = "macos")]
+fn login_folder() -> PathBuf {
+    let mut path = [0u8; libc::PATH_MAX as usize];
+    let size = unsafe {
+        libc::confstr(
+            libc::_CS_DARWIN_USER_TEMP_DIR,
+            path.as_mut_ptr().cast(),
+            path.len(),
+        )
+    };
+    let path = &path[..size.saturating_sub(1).min(path.len())];
+    std::ffi::OsStr::from_bytes(path).into()
 }
 
 /// The folder, made when it is missing.
