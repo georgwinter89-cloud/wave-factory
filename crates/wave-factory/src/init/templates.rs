@@ -16,19 +16,26 @@ pub struct Values {
 
 /// Fills in `{{name}}`, `{{main}}`, `{{areas}}`, `{{worktrees}}` and `{{cargo}}`; any other `{{word}}` is an error.
 pub fn render(text: &str, values: &Values) -> Result<String, String> {
+    filled(text, |word| match word {
+        "name" => Some(&values.name),
+        "main" => Some(&values.main),
+        "areas" => Some(values.areas.trim_end()),
+        "worktrees" => Some(&values.worktrees),
+        "cargo" => Some(&values.cargo),
+        _ => None,
+    })
+}
+
+/// The text with a value for each `{{word}}`; one that has none is an error.
+pub fn filled<'a>(text: &str, value: impl Fn(&str) -> Option<&'a str>) -> Result<String, String> {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some((before, after)) = rest.split_once("{{") {
         let (word, tail) = after.split_once("}}").ok_or("a {{ without its }}")?;
         out.push_str(before);
-        out.push_str(match word.trim() {
-            "name" => &values.name,
-            "main" => &values.main,
-            "areas" => values.areas.trim_end(),
-            "worktrees" => &values.worktrees,
-            "cargo" => &values.cargo,
-            other => return Err(format!("the placeholder {{{{{other}}}}} is not known")),
-        });
+        let word = word.trim();
+        let unknown = || format!("the placeholder {{{{{word}}}}} is not known");
+        out.push_str(value(word).ok_or_else(unknown)?);
         rest = tail;
     }
     out.push_str(rest);

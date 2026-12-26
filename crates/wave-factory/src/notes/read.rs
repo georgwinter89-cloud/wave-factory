@@ -128,7 +128,8 @@ fn point(lines: &[Line], span: Span, area: &str) -> Result<Point, Wrong> {
     if let Some(trouble) = body.trouble(lines) {
         return Err(trouble);
     }
-    let answer = body.answer();
+    let answer = body.reply(Word::Answer);
+    let answer = answer.and_then(|reply| reply.dated());
     let point = Point {
         place: place(lines, span),
         number,
@@ -185,7 +186,7 @@ pub fn open(text: &str) -> Open {
 /// The values that the points of a group can have.
 pub fn words(kind: GroupKind) -> &'static [Word] {
     match kind {
-        GroupKind::Waiting => &[Word::Options, Word::Answer, Word::ForAgents],
+        GroupKind::Waiting => &[Word::Options, Word::Reply, Word::ForAgents],
         GroupKind::Try => &[Word::How, Word::Says, Word::ForAgents],
         // The whole rule is for agents.
         GroupKind::Rules => &[Word::Was],
@@ -230,7 +231,7 @@ fn open_point(lines: &[Line], span: Span, kind: GroupKind) -> Result<OpenPoint, 
     Ok(OpenPoint {
         place: place(lines, span),
         options: choices.map_or(Vec::new(), |field| options(&field.text)),
-        answer: body.answer(),
+        answer: body.reply(Word::Reply),
         how: body.value(Word::How),
         says: body.value(Word::Says),
         for_agents: body.value(Word::ForAgents),

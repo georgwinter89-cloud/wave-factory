@@ -132,6 +132,21 @@ pub fn entry(root: &Path) -> Res<Entry> {
     })
 }
 
+/// The script that our entry names, None without one of ours.
+fn our_entry(root: &Path) -> Res<Option<PathBuf>> {
+    let value = read(root, |text| edit::value(text, KEY))?;
+    Ok(value.as_ref().and_then(our_script))
+}
+
+/// The script that our entry names when it is gone or cannot be run. Then Claude Code can run no command of the project.
+pub fn lost_script(root: &Path) -> Res<Option<PathBuf>> {
+    // The shell that runs it has to read it, too.
+    let is_whole = |script: &PathBuf| {
+        script.is_file() && files::mode(script).is_some_and(|mode| mode & 0o500 == 0o500)
+    };
+    Ok(our_entry(root)?.filter(|script| !is_whole(script)))
+}
+
 /// Whether the entry may be in a file that [`entry`] cannot read.
 pub fn may_have_entry(root: &Path) -> bool {
     let text = files::text(&root.join(SETTINGS));
@@ -179,8 +194,7 @@ pub fn add(owner: &Owner, undo: &mut Undo) -> Res<bool> {
 
 /// Takes our entry out of the file, and with it an `env` that it alone needed; somebody else's stays.
 pub fn remove(root: &Path) -> Res<bool> {
-    let value = read(root, |text| edit::value(text, KEY))?;
-    let Some(script) = value.as_ref().and_then(our_script) else {
+    let Some(script) = our_entry(root)? else {
         return Ok(false);
     };
     let mark = script.with_file_name(MADE_ENV);

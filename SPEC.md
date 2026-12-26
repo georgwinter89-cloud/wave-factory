@@ -187,7 +187,7 @@ run is, or that it is none, so that `talk deliver` works that out once.
 | Command | What it does |
 |---|---|
 | `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, makes the folder of the worktrees, names the two forms of `permissions`, offers the protection of 3.5 |
-| `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), whether there is a specification, and whether the explanations in `factory/OPEN.md` and `factory/waves/README.md` are those of this version; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, other explanations, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
 | `permissions [--add] [--unattended]` | shows as JSON what of the permission proposal is missing in the project's `.claude/settings.local.json`; `--add` adds it there |
 | `config` | checks `wave-factory.toml`, the expressions of `[release]` too, and says in one line that it is good |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
@@ -201,6 +201,7 @@ run is, or that it is none, so that `talk deliver` works that out once.
 | `notes` | checks the form of the files in `factory/` (docs/formats.md): each entry of another form with file and line, and red then |
 | `merge <wave> --owner-said '<text>'` | merges the wave's result into main when its gate is green. Commits on main since the wave began that touch more than `factory/` ask for another gate afterwards |
 | `talk ask --to <lane\|IN\|desk> [--wait M] '<text>'` | asks a lane or the desk and prints the question's number; with `--wait` (above 0, at most 9 minutes) it prints the answer, or ends with 1 when none came |
+| `talk await <n> [--minutes M]` | waits for the answer to question `n`, which the caller's lane has asked before, and prints it as `ask --wait` does; 9 minutes when none are named |
 | `talk answer <n> '<text>'` | answers question `n`: the lane that was asked, or the desk, which may answer each |
 | `talk tell --to <lane\|IN\|desk\|all> '<text>'` | says something that wants no answer |
 | `talk show [--open] [--to <lane\|IN\|desk>]` | the messages in order; `--open` only questions without an answer, `--to` only what was sent to that lane, to all or by that lane, and every answer to a question of those |
@@ -228,7 +229,9 @@ where the agents of a wave build, wherever the Cargo workspace lies (4.5); `work
 clone. With no `Cargo.toml` at the root and one workspace in a folder below it (its `Cargo.toml` known to git or new), areas
 and steps are made for that one: `cd <folder> && cargo ...`. Several are named, and the owner adapts the file. To an
 `AGENTS.md` that does not name `factory/BUILD-RULES.md`, `init` prints the template's sections on hard rules, commands and
-files, filled in. A git repository is made only when there is none at or above the folder, and never in the home folder; a
+files, filled in. When the explanations of `factory/OPEN.md`, all that stands before its first line `## ...`, or those of
+`factory/waves/README.md`, the whole file, are not those of the template, filled in and compared without regard to how the lines
+are wrapped, it prints the template's. A git repository is made only when there is none at or above the folder, and never in the home folder; a
 repository git cannot read is an error. Nothing is written before the config it would write has passed the program's own
 check. Without `--name` the project is called like its folder, with a dash for what a name cannot hold. For the one workspace
 `init` also says when git does not ignore its `target/`, or its `Cargo.lock` is missing or not yet known to git: a build
@@ -240,7 +243,9 @@ else `main`, else `master`, else the one checked out, and then `init` says so.
 **doctor** starts no more than each program's `--version` and git, and never uses the network: rustup is told not to fetch a
 toolchain. It never shows the name or the address that git has for the commits. A cargo that is there and fails is told apart
 from one that is missing, with the first line of its own complaint; clippy and rustfmt, which are asked through it, then get no
-line.
+line. The line `explanations` compares the same two files in the same way as `init`. It names those that differ, because they are
+from an earlier version or because somebody changed them, and names `init`. A file that is missing is no matter of this line, and
+one that cannot be read is named in it, too.
 
 **notes**
 
@@ -257,6 +262,8 @@ line.
 - A point of `OPEN.md` may have a line `For agents: <files, names, causes>`, set in below it, at most once and not empty, in every
   group but the proposed build rules. The reader gives it apart from the text, a point moves with it, and no change of the owner's
   words touches it.
+- An answer that somebody typed into `OPEN.md` without its date, `Answer: <text>`, counts: its date is not known, and the viewer
+  says so. A line that only looks like an answer stays in the point's text, below every value. In `SPEC.md` the date is required.
 - A build rule keeps its number for ever. One that goes back to the proposals leaves a gap, and its proposal remembers the number in
   a line `Was: rule <n>`, with `, first of <group>` behind it when it was the first one of its group. Taken up again it gets the
   number and its old place; when somebody has given the number away meanwhile, it gets a new one. A group that the
@@ -361,9 +368,15 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 - A text is one word of the command or comes with `--file <path>`. The space around it is taken away. It is not empty, has at
   most 2000 characters and no control character but the line end. One with something the secret scan or `forbid` knows is refused,
   by the pattern's name. A wave has room for 500 messages.
+- `ask --wait` and `await` print every answer that is there, also one that the hook has delivered. An agent's wait ends early, with 1,
+  as soon as there is an open question to its own lane, also one from before the wait or one the agent has read: it could not hear
+  of it while it waits, and two lanes that ask each other would both wait in vain. The question is printed as the hook
+  brings it, each line of its text behind a `> `, with the command that answers it, and `talk await <n>` is named for going on. An
+  answer that is there goes first. The desk's wait never ends early.
+- `await` takes only a question that the caller's own lane has asked, by whichever of its agents, or the desk's own for the desk.
 - `wait` prints at once what was sent to the desk or to all, and the answers to the desk's own questions; a question to a lane when
   nobody has answered it for `--after` minutes (3). What it has printed it does not print again, nor an answer that `ask --wait`
-  has printed to the desk.
+  or `await` has printed to the desk.
 - `deliver` runs after every tool call of every session, so it ends at once, without git and without a file, unless the call is of a
   builder, a fixer or the integrator: their label stands in `agent-<agent_id>.meta.json` beside the session's transcript. The wave is
   the one that the desk's call of the run names; it has to be planned here. A run without one is looked at again after a minute.
@@ -532,7 +545,12 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
   refuses stays on the list, so that the next call finds it also when the state folder is gone by then.
 - The entry must be the path of a script and nothing else, because Claude Code starts the servers of a project with it as one
   program. So nothing in it can catch that the script is gone: before the state folder is deleted, every project has to be
-  taken out. `unprotect --all` works without that folder too.
+  taken out. `unprotect --all` works without that folder too, and also takes out the project it is run in when no list names it, or
+  when the list of known projects can be neither read nor written.
+- When the script that our entry of this project names is gone or cannot be read and run, `doctor` says so as missing, before all
+  else about the shared memory: the file, the script, that no command of Claude Code works here, and the two ways out,
+  `machine protect <folder>` and `machine unprotect --all`. Its usual line about the shared memory is left out then,
+  and also when the settings file cannot be read: a note says why.
 
 **In the library**, for the viewer: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
 waiters without a lock and without starting a program; what cannot be read is None and never 0. Each `Share` of the use has the
@@ -762,7 +780,8 @@ test holds these words to those of `talk deliver`), and that reading and answeri
 information and no orders, give no work, widen no item and open no files, and that a word of the desk is the owner's
 decision only where it names one. They ask when a name, a form or a behaviour of another lane decides how they build, or when only
 the desk or the owner can say something, and neither the item, `factory/CONTRACTS.md` nor the code says it; they go on with other work
-meanwhile, and wait (`--wait`, 9 minutes at most) only when nothing else is left. Without an answer they take the most careful way and
+meanwhile, and wait (`--wait`, or `talk await <number>` for a question asked earlier, 9 minutes at most) only when nothing else is
+left. A wait that ends with a question to their own lane is no answer: they answer it, then `await` again. Without an answer they take the most careful way and
 write into the report what they assumed: a question never replaces the entry in `for_owner` or `for_lanes`. They tell the lanes that use an
 interface when it gets another name or form. They answer from what their code does, and before the report they run
 `talk show --open --to <id>`, in case the hook does not run. Where there is no other lane to ask, in a small wave and for the integrator,

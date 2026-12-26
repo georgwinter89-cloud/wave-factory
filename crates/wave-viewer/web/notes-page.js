@@ -41,6 +41,8 @@ const ifOther = (now, act) => (value) => { if (value !== now) act(value); };
 // The owner's words to an entry, `given`, with a way to change them; or a field for them. `o`: { given, options: answers to
 // click, words: the phrases, send(text), clear(): takes them back }.
 const ANSWER = { given: 'notes.answer.given', field: 'notes.answer.field' };
+// Somebody typed it into the file without one, and the page makes none up.
+const UNDATED = { ...ANSWER, given: 'notes.answer.undated' };
 const INSTEAD = { given: 'notes.instead.given', field: 'notes.instead.field' };
 function ownWords(entry, { given, options = [], words, send, clear }) {
   const { key } = entry, on = canSwitch(), busy = !!onItsWay(entry.mark), wait = busy ? 'true' : null, field = fieldOf(key);
@@ -123,8 +125,9 @@ NOTES.spec = {
 // ---- what is open ----
 function askRow(p) {
   const given = wordsOf(p), send = (text) => sendWords(p, { do: 'answer', mark: p.mark, text }, text);
+  const words = p.answer && p.answer.date === null ? UNDATED : ANSWER;
   return entryRow(given === null ? 'ask' : 'good', [
-    ...entryText(p.text, p.key), ...ownWords(p, { given, options: items(p.options), words: ANSWER, send, clear: () => send(null) }), agentsText(p),
+    ...entryText(p.text, p.key), ...ownWords(p, { given, options: items(p.options), words, send, clear: () => send(null) }), agentsText(p),
   ], null, given === null ? 'waits' : '');
 }
 

@@ -34,24 +34,14 @@ pub fn ask(
     })?;
     out::say(format!("question {n} to {}", show::named(to)));
     match patience {
-        Some(patience) => wait::for_answer(exchange, &from.label, n, patience),
+        Some(patience) => wait::for_answer(exchange, from, n, patience),
         None => Ok(0),
     }
 }
 
 pub fn answer(exchange: &Exchange, from: &Sender, number: u64, text: &str) -> Res<u8> {
     let record = exchange.read()?;
-    let Some(question) = record.question(number) else {
-        let is_there = record.messages.iter().any(|m| m.n == number);
-        let why = if is_there {
-            "is no question"
-        } else {
-            "is not there"
-        };
-        return Err(broken(format!(
-            "message {number} {why}: `wave-factory talk show --open` has the questions without an answer"
-        )));
-    };
+    let question = record.asked(number)?;
     if from.lane != DESK && from.lane != question.to {
         return Err(refused(format!(
             "question {number} is for {}: only it or the desk answers",

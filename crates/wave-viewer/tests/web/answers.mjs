@@ -105,7 +105,7 @@ export const notes = (over = {}) => noNotes({
     groups: [
       { name: 'For the next wave', kind: 'next', points: [entry('Titles get lost.'), entry('Two files of one name.')] },
       { name: 'Later', kind: 'later', points: [entry('A search over all pages.')] },
-      { name: 'Waiting for the owner', kind: 'waiting', points: [entry('Watch pictures, too?', { options: ['Yes', 'No'] }), entry('Which font?'), entry('Which color?', { answer: { date: '2027-03-01', text: 'green' } })] },
+      { name: 'Waiting for the owner', kind: 'waiting', points: [entry('Watch pictures, too?', { options: ['Yes', 'No'] }), entry('Which font?'), entry('Which color?', { answer: { date: '2027-03-01', text: 'green' } }), entry('Which paper?', { answer: { date: null, text: 'plain' } })] },
       { name: 'To try by hand', kind: 'try', points: [
         entry('Make a site of your notes.', { state: 'new', how: '`inkwell ~/notes`' }), entry('Change a file.', { state: 'works', date: '2027-03-02' }),
         entry('Read it on a phone.', { state: 'fails', date: '2027-03-03', says: 'the table is cut off' }),

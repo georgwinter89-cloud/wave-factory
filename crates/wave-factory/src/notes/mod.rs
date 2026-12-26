@@ -44,6 +44,33 @@ pub struct Answer {
     pub text: String,
 }
 
+/// An answer as OPEN.md has it, where somebody may type one by hand and leave the date out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply {
+    /// None when nobody wrote it down: then it is not known.
+    pub date: Option<String>,
+    pub text: String,
+}
+
+impl Reply {
+    /// None without a date, which nobody can make up.
+    pub fn dated(&self) -> Option<Answer> {
+        Some(Answer {
+            date: self.date.clone()?,
+            text: self.text.clone(),
+        })
+    }
+}
+
+impl From<Answer> for Reply {
+    fn from(Answer { date, text }: Answer) -> Reply {
+        Reply {
+            date: Some(date),
+            text,
+        }
+    }
+}
+
 /// `factory/SPEC.md`: how the finished program shall be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spec {
@@ -148,7 +175,7 @@ pub struct OpenPoint {
     /// Of a point that waits for the owner: answers to choose from.
     pub options: Vec<String>,
     /// Of a point that waits for the owner.
-    pub answer: Option<Answer>,
+    pub answer: Option<Reply>,
     /// Of a point to try by hand, and only of such a one.
     pub tried: Option<Tried>,
     /// Of a point to try by hand: what to type or click.

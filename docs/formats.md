@@ -364,9 +364,12 @@ point that is moved goes into the first.
   rule: the whole rule is for agents, and there such a line is a part of its text. The viewer folds it away, so that the owner reads
   the rest alone. The word stays English whatever the owner speaks, like the others here, and something must stand behind it. It may
   hold a list or a block of code, set in. A point moves with it.
+- `Answer: <text>` without a date, as somebody types it by hand, counts in `Waiting for the owner` as well. Its date is not known,
+  the viewer says so, and no program makes one up. In `SPEC.md` the date stays required.
 - `Options:` needs at least two options with `|` between them. In `Waiting for the owner` a line that only looks like
-  `Options` or `Answer`, `Answer (soon): ...` for example, is a part of the point's text and no error, below `For agents:` too: the
-  group is older than these lines, and the owner has to see such words.
+  `Options` or `Answer`, `Answer (soon): ...`, `Answer yes` or an `Answer:` with nothing behind it for example, is a part of the
+  point's text and no error: the group is older than these lines, and the owner has to see such words. So one that looks like
+  `Answer` never belongs to the value above it, whichever that is.
 - An entry has each of these lines at most once, set in, in any order. What is set in below such a line belongs to it.
 - Nobody follows a proposed rule before the owner's yes. Then it moves to the end of `BUILD-RULES.md`, with
   the highest number of all rules and all lines `Was:` plus one.
@@ -385,6 +388,7 @@ every other byte stays, line ends included.
 - The words behind `For agents:` are never changed, wherever they stand in the entry.
 - An answer or the owner's words become one paragraph of at most 2000 characters, wrapped so that no line can be taken for a
   heading, a bullet, a comment, a block of code or another value. Control characters are refused.
+- An answer in `OPEN.md` gets the date of the click. A click that leaves its words as they are writes nothing.
 - A question gets fixed with an answer. When it is opened again, the answer goes. No words at a point that was tried take out
   those that were there.
 - A point goes behind the last one of its new group. A group that is missing is made, `For the next wave` before `Later` and the
@@ -400,6 +404,7 @@ every other byte stays, line ends included.
   - the place of a point in its group;
   - the place of a line `Answer` or `Says` that was taken out, which comes back as the last one of its entry;
   - an answer that was not written by the program, which comes back wrapped in the program's way;
+  - an answer that had no date, which comes back with that of the click;
   - the empty lines around a point or a rule, where the rest of the file does not show how it separates them;
   - the line end behind an entry in a file with two kinds of them: it is that of the line above;
   - a proposed rule that never held before: taken up and taken back it has a line `Was:`, or its number would be given away;

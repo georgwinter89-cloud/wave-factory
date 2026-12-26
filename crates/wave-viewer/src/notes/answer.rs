@@ -40,7 +40,8 @@ struct SpecPoint {
 /// An answer of the owner.
 #[derive(Serialize)]
 pub struct Given {
-    date: String,
+    /// Null for one that somebody typed into OPEN.md without it.
+    date: Option<String>,
     text: String,
 }
 
@@ -170,7 +171,7 @@ impl Desk<'_> {
         }
     }
 
-    pub fn given(&self, answer: &notes::Answer) -> Given {
+    pub fn given(&self, answer: &notes::Reply) -> Given {
         Given {
             date: answer.date.clone(),
             text: self.red.text(&answer.text),
@@ -185,7 +186,7 @@ impl Desk<'_> {
             fixed: p.fixed,
             built: p.built,
             question: p.is_question(),
-            answer: p.answer.as_ref().map(|a| self.given(a)),
+            answer: p.answer.clone().map(|a| self.given(&a.into())),
             mark: place_mark(text, &p.place),
         }
     }

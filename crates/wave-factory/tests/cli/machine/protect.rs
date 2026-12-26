@@ -1,6 +1,7 @@
 //! `machine protect` and `unprotect`: one entry in somebody else's file, and the script it names.
 
 mod failed;
+mod lost_script;
 mod taken_back;
 
 use super::{PROGRAM, protected_in, ran, settings_file};

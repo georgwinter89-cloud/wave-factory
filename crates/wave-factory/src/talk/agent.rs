@@ -2,7 +2,7 @@
 //! its lane: one that takes over from another knows nothing of what that one has read.
 
 use super::record::{Exchange, Kind, Message, Record};
-use super::show::named;
+use super::show::{answering, named};
 use crate::fail::{OrBroken, Res};
 use serde::{Deserialize, Serialize};
 use std::fs::{File, OpenOptions, TryLockError};
@@ -167,7 +167,7 @@ fn length(text: &str) -> usize {
 
 /// One message for an agent. Its text is set off line by line, so that it cannot pass for words of the factory. The longest
 /// one is much shorter than what goes out at once.
-fn block(record: &Record, m: &Message) -> String {
+pub(super) fn block(record: &Record, m: &Message) -> String {
     let from = named(&m.sender());
     let to_all = if m.is_to_all() { " to all" } else { "" };
     let text = format!("> {}", m.text.replace('\n', "\n> "));
@@ -179,10 +179,9 @@ fn block(record: &Record, m: &Message) -> String {
             let re = m.re.unwrap_or_default();
             format!("Answer {n} from {from} to question {re} of your lane{asked}:\n{text}")
         }
-        Kind::Ask if record.is_open(m) => format!(
-            "Question {n} from {from}:\n{text}\nThe command that answers it, with your variables before it as before \
-             every one: `wave-factory talk answer {n} '<text>'`"
-        ),
+        Kind::Ask if record.is_open(m) => {
+            format!("Question {n} from {from}:\n{text}\n{}", answering(n))
+        }
         Kind::Ask => format!(
             "Question {n} from {from}, which is answered already (`wave-factory talk show --to {}`):\n{text}",
             m.to
