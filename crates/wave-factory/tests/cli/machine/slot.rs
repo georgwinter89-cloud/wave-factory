@@ -6,7 +6,7 @@ use super::{
     PROGRAM, cargo, holds, link, list, most, notes, package, protected, protected_in, ran,
     settings_file, shell,
 };
-use crate::harness::{Ran, World, finish, pid_in, send, spawn, write};
+use crate::harness::{Ran, World, finish, pid_in, runs, send, spawn, wait_for, write};
 use std::path::Path;
 use std::process::Command;
 
@@ -279,6 +279,43 @@ fn a_program_in_a_slot_ends_as_it_would_alone() {
         ran(&mut shell(&w, &line)).expect(0, &["IGNORE default"]);
     }
     ran(&mut w.program(&w.root, &["slot", "/nowhere/program"])).expect(2, &["cannot start"]);
+}
+
+fn with_the_words(marker: &str) -> usize {
+    let listed = ran(Command::new("ps").args(["-axo", "command="]));
+    listed
+        .out
+        .lines()
+        .filter(|line| line.contains(marker))
+        .count()
+}
+
+#[test]
+fn a_killed_slot_ends_its_program_and_leaves_nothing_behind() {
+    let w = protected("");
+    let ready = w.dir.path().join("ready");
+    let marker = w
+        .dir
+        .path()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let script = format!(
+        "echo $$ > '{}'; while :; do sleep 0.02; done; : {marker}",
+        ready.display()
+    );
+    let mut child = spawn(&mut w.program(&w.root, &["slot", "sh", "-c", &script]));
+    let program = pid_in(&ready);
+    assert!(with_the_words(&marker) >= 2);
+    send(child.id(), "KILL");
+    child.wait().unwrap();
+    wait_for("the program to end with its slot", || {
+        (!runs(program)).then_some(())
+    });
+    wait_for("nothing of the run to be left", || {
+        (with_the_words(&marker) == 0).then_some(())
+    });
 }
 
 #[test]

@@ -1,6 +1,9 @@
 //! `shell`: the line runs as if nothing stood between it and Claude Code.
 
-use super::{PROGRAM, host_target, link, list, runner_key, package, protected, ran, runtime, settings_file, shell, waits};
+use super::{
+    PROGRAM, host_target, link, list, package, protected, ran, runner_key, runtime, settings_file,
+    shell, waits,
+};
 #[cfg(target_os = "linux")]
 use crate::harness::finish_within;
 use crate::harness::{World, finish, spawn, wait_for, write};
@@ -113,7 +116,11 @@ fn without_a_memory_limit_to_join_the_line_runs_with_one_plain_note() {
     let w = protected("");
     let first = ran(&mut shell(&w, "echo ran")).expect(
         0,
-        &["ran\n", NOTE, "macOS has no counterpart to the shared memory limit"],
+        &[
+            "ran\n",
+            NOTE,
+            "macOS has no counterpart to the shared memory limit",
+        ],
     );
     for word in ["systemctl", "systemd", "cgroup", "busctl"] {
         assert!(!first.err.contains(word), "{word}: {}", first.err);
@@ -121,7 +128,10 @@ fn without_a_memory_limit_to_join_the_line_runs_with_one_plain_note() {
     let second = ran(&mut shell(&w, "echo ran"));
     assert_eq!((second.out.as_str(), second.err.as_str()), ("ran\n", ""));
     let slow = w.dir.path().join("slow");
-    w.fake("busctl", &format!("echo call >> '{}'; exec sleep 300", slow.display()));
+    w.fake(
+        "busctl",
+        &format!("echo call >> '{}'; exec sleep 300", slow.display()),
+    );
     let started = std::time::Instant::now();
     ran(&mut shell(&w, "echo ran")).expect(0, &["ran\n"]);
     assert!(started.elapsed().as_secs() < 2 && !slow.exists());

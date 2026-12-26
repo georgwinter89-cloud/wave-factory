@@ -120,7 +120,11 @@ pub fn have_open(file: &Path) -> usize {
     use std::os::unix::fs::MetadataExt;
     let inode = file.metadata().unwrap().ino();
     libproc::all()
-        .filter(|pid| libproc::open_files(*pid).iter().any(|open| open.inode == inode))
+        .filter(|pid| {
+            libproc::open_files(*pid)
+                .iter()
+                .any(|open| open.inode == inode)
+        })
         .count()
 }
 

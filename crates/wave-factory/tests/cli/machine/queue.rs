@@ -3,8 +3,8 @@
 mod paused;
 
 use super::{
-    PROGRAM, cargo, computes, holds, host_target, list, most, notes, package, protected, ran, runner_key,
-    runtime, shows, waits,
+    PROGRAM, cargo, computes, holds, host_target, list, most, notes, package, protected, ran,
+    runner_key, runtime, shows, waits,
 };
 use crate::harness::{World, finish, finish_within, pid_in, runs, send, spawn, wait_for, write};
 use std::process::Command;
@@ -182,7 +182,10 @@ fn memory_in_kb() -> (u64, u64) {
         let out = Command::new(program).args(args).output().unwrap();
         String::from_utf8(out.stdout).unwrap()
     };
-    let total: u64 = said("sysctl", &["-n", "hw.memsize"]).trim().parse().unwrap();
+    let total: u64 = said("sysctl", &["-n", "hw.memsize"])
+        .trim()
+        .parse()
+        .unwrap();
     let pages = said("vm_stat", &[]);
     let size: u64 = pages
         .split("page size of ")
@@ -192,7 +195,13 @@ fn memory_in_kb() -> (u64, u64) {
         .unwrap();
     let count = |name: &str| -> u64 {
         let line = pages.lines().find(|l| l.starts_with(name)).unwrap();
-        line.rsplit(':').next().unwrap().trim().trim_end_matches('.').parse().unwrap()
+        line.rsplit(':')
+            .next()
+            .unwrap()
+            .trim()
+            .trim_end_matches('.')
+            .parse()
+            .unwrap()
     };
     let free = count("Pages free") + count("Pages inactive") + count("Pages purgeable");
     (total / 1024, free * size / 1024)
@@ -363,7 +372,10 @@ fn a_slot_ends_with_its_program_and_a_waiting_one_with_its_cargo() {
     } else {
         "setsid sleep 60"
     };
-    let script = format!("{setsid} >/dev/null 2>&1 & echo $! > '{}'", daemon.display());
+    let script = format!(
+        "{setsid} >/dev/null 2>&1 & echo $! > '{}'",
+        daemon.display()
+    );
     ran(&mut w.program(&w.root, &["slot", "sh", "-c", &script])).expect(0, &[]);
     let left = pid_in(&daemon);
     assert!(runs(left));
