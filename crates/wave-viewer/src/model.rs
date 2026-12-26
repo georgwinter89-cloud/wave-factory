@@ -116,6 +116,8 @@ pub struct Agent {
     pub lane: String,
     pub post: bool,
     pub retry: bool,
+    /// The last fixer of a lane, which answers the second looks. Its role is that of every fixer.
+    pub last_fixer: bool,
     /// scout, build, check, fix, integrate, post
     pub phase: String,
     pub model: String,

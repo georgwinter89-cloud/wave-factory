@@ -14,7 +14,7 @@ use crate::shell::quote;
 use serde_json::Value;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
-pub use undo::{Ours, Undo};
+pub use undo::Undo;
 
 /// The variable of Claude Code: a program that gets each command line as its one argument.
 pub const KEY: &str = "CLAUDE_CODE_SHELL_PREFIX";
@@ -234,7 +234,7 @@ pub fn change(
         let mode = files::mode(&file).unwrap_or(0o600);
         let new = Beside::write(&file, &text, mode)?;
         if new.put_over(files::text(&file), old.as_deref())? {
-            undo.changed(&file, old, Some(text), Ours::Entry(root.into()));
+            undo.changed(&file, old, text, root);
             return Ok(true);
         }
     }

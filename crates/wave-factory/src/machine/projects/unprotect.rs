@@ -73,6 +73,12 @@ pub(crate) fn unprotect_all() -> Res<u8> {
     if let Ok(known) = &known {
         roots.extend(known.iter().filter(|root| may_be_ours(root)).cloned());
     }
+    // `doctor` names this command in a project whose script is gone. With the state folder both lists may be gone, and then
+    // only the folder it is typed in leads to that project. Outside of a project there is none to add.
+    let folder = std::env::current_dir().ok();
+    let here = folder.and_then(|folder| project::main_checkout(&folder).ok());
+    let here = here.map(|root| files::real(&root));
+    roots.extend(here.filter(|root| may_be_ours(root)));
     roots.sort();
     roots.dedup();
     if roots.is_empty() && known.is_ok() {

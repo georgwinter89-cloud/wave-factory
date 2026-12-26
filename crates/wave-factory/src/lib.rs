@@ -16,6 +16,7 @@ pub mod secrets;
 pub mod transcripts;
 pub mod wavefile;
 
+mod cargo;
 mod clock;
 mod desk;
 mod device;

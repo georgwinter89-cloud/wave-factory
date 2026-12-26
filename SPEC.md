@@ -410,7 +410,7 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
   each other workspace in the project which holds a raised package without a `source`. When the entry of a package with a `source`
   would change, or cargo needs the network, it is refused. One that cannot be read stays, with a note.
 - Both print a `note:` for each package of crates.io in the lock file of the project's workspace that was withdrawn (yanked), with its
-  version and `cargo update -p <name>`. cargo is asked for it, with a stand-in package in the state folder and a time limit. When it cannot
+  version and the `cargo update -p ...` that takes another version of exactly this one. cargo is asked for it, with a stand-in package in the state folder and a time limit. When it cannot
   be found out, or a package comes from another registry, one note says so. No note refuses a release.
 - `publish` then sets the version in all of these files, builds, commits, tags `v<version>`, pushes main and the tag together (`--atomic`, to main's
   remote or `origin`), and runs `gh release create` for the repository it pushed to. When every version file has the version
@@ -781,8 +781,10 @@ as in section 7), or from the one `--run` names:
   wave <wave> was cut off` with the label as its `Wave-Agent`, without hooks and signature; its successor's note names it:
   read it first, an edit may be half done, do not start over. When the work went on without that agent, or no writer comes after
   it, nobody takes over: the commit is named instead. A last fixer counts as the successor only where one starts, so in a full wave
-  whose second looks have a finding; while these are still to come it gets the note, and the commit is named as well. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of
-  nobody known is named and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the
+  whose second looks have a finding; while these are still to come it gets the note, and the commit is named as well. Of no other
+  successor is it asked whether it will start: a lane's first fixer and `fix IN post` get the note also when no checker has found
+  anything. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of nobody known is named
+  and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the
   whole command before anything is changed.
 - The script is `factory/waves/<wave>.<run>.resume.js`, named after the run it goes on from and readable by its owner alone.
   So a script is only ever written again with the answers of the same run, and it stays the source for the run that began
@@ -927,8 +929,9 @@ or a relative `XDG_STATE_HOME`.
   worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
 - An agent's report is its answer as the workflow's schema has it. One of an earlier run stands in the arguments (`have`); a
   fixer's findings are the answers of its lane's checkers, those of a lane's last fixer the answers of its second looks. When a
-  last fixer is not done, its verdicts do not count, and what a second look found is shown as left for later. An answer in whose shape a field is missing that has always been
-  there, or is of another type, is shown as it is; a field that came later is null where an answer lacks it.
+  last fixer is not done or names no commit, its verdicts do not count, and what a second look found is shown as left for later.
+  An answer in whose shape a field is missing that has always been there, or is of another type, is shown as it is; a field that
+  came later is null where an answer lacks it.
 - An agent's context is what the model saw and wrote in its latest answer, cache reads included; how full a context can be
   is the median of what Claude Code wrote down when it summed one up (`compactMetadata.preTokens`).
 - Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself

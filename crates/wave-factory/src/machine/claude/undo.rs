@@ -23,15 +23,9 @@ struct Changed {
     file: PathBuf,
     /// None when the file was not there.
     before: Option<String>,
-    after: Option<String>,
-    ours: Ours,
-}
-
-/// What of the file is this call's own, for the case that somebody else has changed the rest since.
-#[derive(Debug)]
-pub enum Ours {
-    /// Our entry in the settings of the project with this main checkout.
-    Entry(PathBuf),
+    after: String,
+    /// The main checkout of the project. When somebody else has changed the file since, only our entry goes.
+    root: PathBuf,
 }
 
 impl Undo {
@@ -40,18 +34,12 @@ impl Undo {
     }
 
     /// `file` is the path without links: another file is put in its place.
-    pub fn changed(
-        &mut self,
-        file: &Path,
-        before: Option<String>,
-        after: Option<String>,
-        ours: Ours,
-    ) {
+    pub fn changed(&mut self, file: &Path, before: Option<String>, after: String, root: &Path) {
         self.settings = Some(Changed {
             file: file.into(),
             before,
             after,
-            ours,
+            root: root.into(),
         });
     }
 
@@ -92,9 +80,8 @@ impl Changed {
         let Some(now) = files::text(&self.file)? else {
             return Ok(());
         };
-        let Ours::Entry(root) = &self.ours;
         match &self.before {
-            _ if self.after.as_ref() != Some(&now) => remove_entry(root).map(drop),
+            _ if self.after != now => remove_entry(&self.root).map(drop),
             None => files::remove(&self.file),
             Some(before) => write(&self.file, before),
         }
@@ -163,7 +150,7 @@ mod tests {
         let mut undo = Undo::default();
         undo.made(&folder);
         let after = format!("{{\"env\": {{\"{KEY}\": \"x\"}}}}\n");
-        undo.changed(&settings, None, Some(after), Ours::Entry(root.clone()));
+        undo.changed(&settings, None, after, &root);
         assert_eq!(undo.back(), Vec::<String>::new());
         let text = std::fs::read_to_string(&settings).unwrap();
         assert_eq!(text, "{\"theirs\": 1}\n");

@@ -1,6 +1,5 @@
 //! `release`: a version for the public. `dry` shows it, `publish` does it, and nothing else does.
 
-mod cargo;
 mod checks;
 mod glob;
 mod history;

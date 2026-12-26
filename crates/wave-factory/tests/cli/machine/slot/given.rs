@@ -12,6 +12,11 @@ pub fn real_cargo() -> PathBuf {
     Path::new(ran.out.trim()).join("bin/cargo")
 }
 
+/// Not copied by this process: another test's child could still hold the file open, and then it does not start.
+pub fn copy_program(from: &Path, to: &Path) {
+    ran(Command::new("cp").args([from, to])).expect(0, &[]);
+}
+
 /// Stands in for cargo where that would not do what a test needs. What is above the test itself is another cargo.
 pub fn shell_named_cargo(w: &World) -> PathBuf {
     let shell = w.dir.path().join("shells/cargo");
@@ -49,7 +54,7 @@ fn a_runner_and_flags_that_cargo_was_given_count_as_for_cargo() {
     // cargo names itself in CARGO, over what stood there, only when its file is called `cargo`. A copy is not.
     let copy = w.dir.path().join("copies/cargo-1.99");
     std::fs::create_dir(copy.parent().unwrap()).unwrap();
-    std::fs::copy(real_cargo(), &copy).unwrap();
+    copy_program(&real_cargo(), &copy);
     let any_name = copy.with_file_name("builder");
     std::fs::hard_link(&copy, &any_name).unwrap();
     let (copy, any_name) = (copy.display(), any_name.display());

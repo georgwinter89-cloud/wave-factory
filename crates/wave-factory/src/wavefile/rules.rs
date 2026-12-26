@@ -34,7 +34,7 @@ const BUILD_RULES: File = File {
 };
 
 const UPKEEP: File = File {
-    path: "factory/UPKEEP.md",
+    path: shapes::UPKEEP,
     entry: "point",
     without: "the checkers for upkeep are told of no points to look for",
 };

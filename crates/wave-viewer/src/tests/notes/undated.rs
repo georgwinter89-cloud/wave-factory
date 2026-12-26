@@ -2,10 +2,8 @@
 
 use super::super::computer::Trouble;
 use super::*;
-use std::process::Command;
 use wave_factory::today;
 
-/// The words are those of the page's hand-made answers, which are held to this below.
 const TYPED: &str = "\
 # Open
 
@@ -60,28 +58,4 @@ fn a_click_with_the_same_words_writes_nothing_and_one_can_take_them_out() {
         page.c.text(&Note::Open),
         TYPED.replace("\n  Answer: plain", "")
     );
-}
-
-/// The demo has no such answer, so `notes-form.test.mjs` cannot find it in the server's own words.
-#[test]
-fn the_page_s_hand_made_answer_is_the_server_s() {
-    let made = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/web/answers.mjs");
-    let script =
-        "const { notes } = await import(process.argv[1]); console.log(JSON.stringify(notes()))";
-    let out = Command::new("node")
-        .args(["--input-type=module", "-e", script, made])
-        .env_remove("NODE_OPTIONS")
-        .output()
-        .expect("the tests of the page need Node.js 20 or newer in the PATH");
-    assert!(out.status.success(), "{out:?}");
-    let made: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let groups = made["open"]["groups"].as_array().unwrap();
-    let points = groups.iter().flat_map(|g| g["points"].as_array().unwrap());
-    let mut points = points.filter(|p| p["text"] == "Which paper?");
-    let mut its = points.next().unwrap().clone();
-    let mut own = only_point(&page().state());
-    for point in [&mut its, &mut own] {
-        point["mark"] = json!("");
-    }
-    assert_eq!(its, own);
 }

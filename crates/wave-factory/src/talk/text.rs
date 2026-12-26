@@ -1,10 +1,9 @@
 //! The text of a message: how it is given, and what it may hold.
 
 use super::record::MOST_TEXT;
-use crate::fail::{OrBroken, Res, broken, refused};
+use crate::fail::{Res, broken, refused};
+use crate::files;
 use crate::project::Project;
-use std::fs::File;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 #[derive(clap::Args)]
@@ -40,18 +39,10 @@ impl Words {
 }
 
 fn read(file: &Path) -> Res<String> {
-    let doing = || format!("cannot read {}", file.display());
     // Enough to see that it is too long, whatever the file is.
     let most = MOST_TEXT as u64 * 4 + 1024;
-    let mut bytes = Vec::new();
-    let open = File::open(file).or_broken(doing)?;
-    open.take(most + 1)
-        .read_to_end(&mut bytes)
-        .or_broken(doing)?;
-    if bytes.len() as u64 > most {
-        return Err(broken(too_long()));
-    }
-    String::from_utf8(bytes).or_broken(doing)
+    let text = files::bounded_text(file, &file.display().to_string(), most)?;
+    text.ok_or_else(|| broken(too_long()))
 }
 
 fn too_long() -> String {

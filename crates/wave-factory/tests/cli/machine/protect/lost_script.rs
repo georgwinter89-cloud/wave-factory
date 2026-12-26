@@ -210,6 +210,46 @@ fn an_entry_that_cannot_be_taken_out_is_named() {
     }
 }
 
+/// The list of protected projects leads to it when the state folder is gone, so a project that refuses stays on it.
+#[test]
+fn one_that_refuses_stays_on_the_list_also_when_it_is_the_one_at_hand() {
+    let w = World::new(PLAIN);
+    protect(&w).expect(0, &[]);
+    let (good, projects) = (text(&w), state(&w).join("projects.json"));
+    w.write(SETTINGS, &good.replacen('{', "{,", 1));
+    crate::harness::write(&projects, "{");
+    typed(&w, ALL).expect(1, &["its entry stays", "Until then keep"]);
+    assert!(super::is_listed(&w));
+
+    // From another folder, and also when nothing but that list is left.
+    std::fs::remove_dir_all(state(&w)).unwrap();
+    let elsewhere = |w: &World| {
+        let mut command = w.program(w.dir.path(), &["machine", "unprotect", "--all"]);
+        ran(&mut command)
+    };
+    elsewhere(&w).expect(1, &["its entry stays"]);
+    w.write(SETTINGS, &good);
+    elsewhere(&w).expect(0, &["not protected any more"]);
+    assert!(!text(&w).contains(KEY) && !super::is_listed(&w));
+}
+
+/// It is on no list and cannot be put on one, and its settings refuse.
+#[test]
+fn an_entry_that_stays_is_no_success_when_no_list_can_be_written() {
+    let w = on_no_list();
+    w.write(SETTINGS, &text(&w).replacen('{', "{,", 1));
+    let before = text(&w);
+    crate::harness::write(&state(&w).join("machine.lock"), "");
+    let mode = |mode| {
+        std::fs::set_permissions(state(&w), PermissionsExt::from_mode(mode)).unwrap();
+    };
+    mode(0o500);
+    let ran = typed(&w, ALL);
+    mode(0o700);
+    ran.expect(1, &["its entry stays", SETTINGS]);
+    assert_eq!(text(&w), before);
+}
+
 /// The usual line about the shared memory does not always get as far as this file.
 #[test]
 fn settings_that_cannot_be_read_are_named_whatever_else_is_wrong() {

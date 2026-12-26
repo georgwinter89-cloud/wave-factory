@@ -2,12 +2,8 @@
 // certainly starts. A fixer or a second look appears when there is one.
 'use strict';
 
-// The last fixer of a lane, `fix PA last`, which answers the second looks. Its role is that of every fixer, and only its label
-// tells it from the first one.
-WV.isLastFixer = (a) => a.role === 'fix' && / last( retry)?$/.test(a.label);
-
 // An agent's step in its lane. No `fix:last`: behind a colon stands a lens.
-WV.stepOf = (a) => (WV.isLastFixer(a) ? 'last' : (a.post ? 'post:' : '') + a.role);
+WV.stepOf = (a) => (a.last_fixer ? 'last' : (a.post ? 'post:' : '') + a.role);
 
 WV.slotKey = (a) => WV.stepOf(a) + (a.role === 'check' || a.role === 'second' ? ':' + a.lens : '');
 

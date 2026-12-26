@@ -75,20 +75,20 @@ fn a_phase_nobody_knows_is_told_by_the_role() {
     }
 }
 
-/// Its role is that of every fixer, so that colours, forms and machines need nothing new. Its label tells it apart.
+/// Its role is that of every fixer, so that colours, forms and machines need nothing new. `last_fixer` tells it apart.
 #[test]
 fn the_last_fixer_of_a_lane_is_a_fixer_beside_the_first() {
     let journal = lines(&[started("a1", "fix PA"), started("a2", "fix PA last")]);
     let list = agents(&rules().red, &journal, &[]);
     let seen: Vec<_> = list
         .iter()
-        .map(|a| (&*a.label, &*a.role, &*a.lane, &*a.lens))
+        .map(|a| (&*a.label, &*a.role, &*a.lane, a.last_fixer))
         .collect();
     assert_eq!(
         seen,
         [
-            ("fix PA", "fix", "PA", ""),
-            ("fix PA last", "fix", "PA", "")
+            ("fix PA", "fix", "PA", false),
+            ("fix PA last", "fix", "PA", true)
         ]
     );
 }

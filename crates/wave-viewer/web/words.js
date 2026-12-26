@@ -55,7 +55,7 @@ WV.rackName = (rack) => (rack.integ ? WV.t('role.integrate') : WV.t('rack.lane',
 
 // An agent in words: `Checker Safety PA`.
 WV.agentName = function (a) {
-  let n = WV.t('role.' + a.role);
+  let n = WV.t(a.last_fixer ? 'slot.last' : 'role.' + a.role);
   if (a.lens) n += ' ' + WV.word('lens', a.lens);
   if (a.lane !== WV.INTEGRATOR) n += ' ' + a.lane;
   else if (a.role !== 'integrate') n += ' · ' + WV.t(a.post ? 'agent.post' : 'agent.joined');

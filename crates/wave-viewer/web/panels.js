@@ -130,7 +130,6 @@ const PANELS = {
   computer: (p, board, m, killedAt) => WV.computerPage(p, board, m, killedAt),
 
   machine(board, p) {
-    if (p.holds) return PANELS.program(board, p);
     const m = board.machines[p.key], busy = board.busy(p.key);
     const rows = [
       ['panel.now', busy.length ? busy.map((b) => WV.shortWho(board, b.who)).join(', ') : WV.t('machine.idle')],

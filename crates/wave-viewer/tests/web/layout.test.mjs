@@ -160,7 +160,7 @@ test('a last fixer has a slot of its own behind the second looks, and a wave wit
   const { run, agents } = wave({ size: 'full', lanes: 2, live: true })
   const before = [...WV.layout(agents, run, project()).parts.get('rack:PA').slots]
   assert.ok(!before.includes('slot:PA:last'), 'not even while the wave runs')
-  const last = { ...agents.find((a) => a.lane === 'PA' && a.role === 'fix'), id: 'last', label: 'fix PA last' }
+  const last = { ...agents.find((a) => a.lane === 'PA' && a.role === 'fix'), id: 'last', label: 'fix PA last', last_fixer: true }
   const L = WV.layout([...agents, last], run, project())
   assert.deepEqual([...L.parts.get('rack:PA').slots], [...before, 'slot:PA:last'])
   assert.deepEqual([...L.parts.get('rack:HT').slots].filter((s) => s.endsWith('last')), [])
@@ -169,6 +169,7 @@ test('a last fixer has a slot of its own behind the second looks, and a wave wit
   for (const [lang, title, other] of [['en', 'Last fixer', 'Fixer'], ['de', 'Letzter Nachbesserer', 'Nachbesserer']]) {
     WV.lang = lang
     assert.deepEqual([WV.slotTitle(slot), WV.slotTitle(first)], [title, other])
+    assert.deepEqual([last, agents.find((a) => a.id === first.agents[0])].map(WV.agentName), [title + ' PA', other + ' PA'])
   }
   WV.lang = 'en'
 })

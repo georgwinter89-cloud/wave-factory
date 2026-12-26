@@ -2,10 +2,10 @@
 //! too. A manifest that is a workspace of its own, such as a tool beside the project's, has its own; and so has a workspace
 //! that only depends on a raised package by its path, such as `fuzz/`.
 
-use super::cargo;
 use super::raised;
 use super::version::Version;
 use super::version_file::VersionFile;
+use crate::cargo;
 use crate::fail::{OrBroken, Res, broken, refused};
 use crate::files;
 use crate::git;
@@ -86,11 +86,6 @@ pub fn of_workspace(root: &Path, manifest: &str) -> Res<Option<String>> {
     Ok(git::tracks(root, &name)?.then_some(name))
 }
 
-/// All that git tracks in the project.
-pub fn tracked(root: &Path) -> Res<Vec<PathBuf>> {
-    git::paths(root, &["ls-files", "-z", "--", ":(glob)**/Cargo.lock"])
-}
-
 /// Those of workspaces that hold a raised package without being its workspace.
 fn others(
     root: &Path,
@@ -103,7 +98,7 @@ fn others(
     }
     let new = version.to_string();
     let mut candidates = Vec::new();
-    for path in tracked(root)? {
+    for path in git::paths(root, &["ls-files", "-z", "--", ":(glob)**/Cargo.lock"])? {
         let name = path.display().to_string();
         if known.contains(&name) {
             continue;

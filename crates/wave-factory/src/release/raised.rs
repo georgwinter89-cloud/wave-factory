@@ -1,7 +1,7 @@
 //! The names of the packages that get the new version.
 
-use super::cargo;
 use super::version_file::{self, VersionFile};
+use crate::cargo;
 use crate::fail::Res;
 use crate::files;
 use std::collections::BTreeSet;

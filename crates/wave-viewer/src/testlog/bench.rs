@@ -137,13 +137,18 @@ impl Bench {
             is_script: first.say.key == Key::OwnScript,
         };
         // One in the background can be answered before its command begins, which then lies in the time of the call sent together
-        // with it. A call has one command, so of several the last one is its own.
+        // with it. A call has one command, so of several the last one is its own; and one that runs no tests has none of them.
         let is_behind_bg = calls
             .last()
             .is_some_and(|c| c.bg && c.answered == call.began);
-        if is_behind_bg && !call.bg {
+        if is_behind_bg {
             let its = runs.iter().filter(|r| call.covers(when(r)));
-            call.began = its.filter_map(|r| r.command).max().unwrap_or(call.began);
+            let own = its.filter_map(|r| r.command).max();
+            call.began = match own {
+                _ if !call.is_test => call.answered,
+                Some(command) => command,
+                None => call.began,
+            };
         }
         // The numbers of a record that became an event of its own are on the board already.
         let mut apart = self.apart.iter();

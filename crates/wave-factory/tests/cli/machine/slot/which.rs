@@ -1,6 +1,6 @@
 //! Which of the processes above a test counts as its cargo.
 
-use super::given::{real_cargo, shell_named_cargo};
+use super::given::{copy_program, real_cargo, shell_named_cargo};
 use super::{PROGRAM, cargo, count, link, notes, package, protected, ran, shell};
 use crate::harness::{finish, spawn};
 use std::path::Path;
@@ -19,7 +19,7 @@ fn a_cargo_of_another_name_counts_before_the_one_above_it() {
     );
     let ((outer, outer_log), (inner, inner_log)) = (notes(&w, "outer"), notes(&w, "inner"));
     let copy = w.dir.path().join("cargo-1.99");
-    std::fs::copy(real_cargo(), &copy).unwrap();
+    copy_program(&real_cargo(), &copy);
     let given =
         |runner: &Path| format!("--config=target.'cfg(unix)'.runner='{}'", runner.display());
     let above = shell_named_cargo(&w);
@@ -54,7 +54,7 @@ fn the_program_that_the_variable_names_is_a_cargo() {
     ran(&mut shell(&w, "true")).expect(0, &[]);
     let (runner, log) = notes(&w, "runner");
     let named = w.dir.path().join("cargo-1.99");
-    std::fs::copy("/bin/sh", &named).unwrap();
+    copy_program(Path::new("/bin/sh"), &named);
     let line = format!(
         "'{}' /bin/echo it runs; exit $?",
         link(&w, "run-slot").display()
@@ -102,7 +102,7 @@ fn a_config_of_a_program_that_cannot_be_read_stops_the_program() {
     ran(&mut shell(&w, "true")).expect(0, &[]);
     let line = format!("'{}' echo it runs; exit $?", link(&w, "run-slot").display());
     let hidden = w.dir.path().join("cargo-1.99");
-    std::fs::copy("/bin/sh", &hidden).unwrap();
+    copy_program(Path::new("/bin/sh"), &hidden);
     std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(0o111)).unwrap();
     let with = |words: &[&str]| {
         let mut command = Command::new(&hidden);

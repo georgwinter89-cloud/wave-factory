@@ -202,8 +202,7 @@ fn findings_for(
         let known = LENSES.iter().chain(&LAST).position(|l| *l == a.lens);
         known.unwrap_or(LENSES.len() + LAST.len())
     };
-    let is_last = labels::parse(&fixer.label).is_some_and(|l| l.last);
-    let role = if is_last { "second" } else { "check" };
+    let role = if fixer.last_fixer { "second" } else { "check" };
     let mut checkers: Vec<&Agent> = all
         .iter()
         .filter(|a| a.role == role && a.lane == fixer.lane && a.post == fixer.post)

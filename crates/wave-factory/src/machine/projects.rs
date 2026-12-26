@@ -10,11 +10,11 @@ use crate::desk;
 use crate::fail::{OrBroken, Res, broken, refused};
 use crate::files;
 use crate::git;
-use crate::out;
 use crate::processes;
 use crate::project;
 use std::path::{Path, PathBuf};
 pub use unprotect::unprotect;
+pub(crate) use unprotect::unprotect_all;
 
 /// What eats memory while a project builds.
 const BUILDERS: [&str; 4] = ["cargo", "rustc", "clippy-driver", "rustdoc"];
@@ -78,30 +78,6 @@ pub fn remember(root: &Path) -> Res<()> {
     }
     let _lock = changing()?;
     add_known(&root)
-}
-
-/// Takes every project out. `doctor` names this in a project whose script is gone. With the state folder the list of the known
-/// ones may be gone as well, and then nothing else leads to a project that is off the list of protected ones.
-pub(crate) fn unprotect_all() -> Res<u8> {
-    desk::not_an_agent("wave-factory machine unprotect --all")?;
-    let folder = std::env::current_dir().ok();
-    // Outside of a project there is none to add.
-    let here = folder.and_then(|folder| project::main_checkout(&folder).ok());
-    let mut is_left = false;
-    if let Some(root) = here.filter(|root| claude::may_have_entry(root))
-        && remember(&root).is_err()
-    {
-        // That list leads nowhere now, and this project needs none. If it refuses, the others are still taken out.
-        match unprotect(&root) {
-            Ok(said) => said.iter().for_each(out::say),
-            Err(e) => {
-                out::say(e.to_string());
-                is_left = true;
-            }
-        }
-    }
-    let code = unprotect::unprotect_all()?;
-    Ok(code.max(u8::from(is_left)))
 }
 
 /// The caller holds [`changing`]; `root` is canonical.

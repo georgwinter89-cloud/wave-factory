@@ -87,6 +87,10 @@ const REPORTS = {
   ],
 };
 
+// Whether a last fixer's answer counts: `notDone` in plugin/workflows/wave.js. Else the workflow leaves its commits behind, and what
+// it was to answer for later.
+const counts = (d) => d.done !== false && /^[0-9a-f]{7,40}$/.test(asText(d.head).trim());
+
 const UNANSWERED = { v: null, by: null };
 
 // The report's elements. `answer` is the server's; `verdictOn(finding)` what a fixer said to it, as { v: the verdict, by: the
@@ -101,7 +105,7 @@ WV.report = function (answer, c, verdictOn = () => UNANSWERED) {
 // of the lane. Of several with one label the last that is done.
 function fixerOf(board, a, live) {
   if (a.role !== 'check' && a.role !== 'second') return null;
-  const answers = (x) => x.role === 'fix' && x.lane === a.lane && x.post === a.post && WV.isLastFixer(x) === (a.role === 'second');
+  const answers = (x) => x.role === 'fix' && x.lane === a.lane && x.post === a.post && !!x.last_fixer === (a.role === 'second');
   const all = [...board.agents.values()].filter(answers);
   return all.filter((x) => board.agentState(x, live) === 'done').sort((x, y) => x.start - y.start).pop() || null;
 }
@@ -112,8 +116,7 @@ const verdictsOf = (answer, a, by) => (f) => {
   const given = items(answer.findings_for);
   const at = given.findIndex((g) => g && (g.lens === undefined || g.lens === a.lens) && f && g.file === f.file && g.problem === f.problem);
   if (at < 0) return UNANSWERED;
-  // The workflow leaves the commits of a last fixer that is not done behind, and what it was to answer for later.
-  if (a.role === 'second' && answer.data && answer.data.done === false) return { v: { verdict: 'later', reason: WV.t('report.unfinished') }, by };
+  if (a.role === 'second' && answer.data && !counts(answer.data)) return { v: { verdict: 'later', reason: WV.t('report.unfinished') }, by };
   const v = items(answer.data && answer.data.verdicts).find((x) => x && x.n === numberOf(given[at], at));
   return v ? { v, by } : { v: NO_VERDICT, by: null };
 };

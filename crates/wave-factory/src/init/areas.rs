@@ -1,12 +1,11 @@
 //! The first areas of a project: one per package of the Cargo workspace.
 
-use crate::fail::{OrBroken, Res, broken};
+use crate::cargo::{self, Target};
+use crate::fail::Res;
 use crate::out;
 use crate::shell;
 use crate::workspaces;
-use serde::Deserialize;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::Path;
 
 /// What belongs to a package that sits at the project's root, beside other packages in their own folders.
 const ROOT_PARTS: [(&str, &str); 5] = [
@@ -16,23 +15,6 @@ const ROOT_PARTS: [(&str, &str); 5] = [
     ("examples", "examples/"),
     ("build.rs", "build.rs"),
 ];
-
-#[derive(Deserialize)]
-struct Metadata {
-    packages: Vec<Package>,
-}
-
-#[derive(Deserialize)]
-struct Package {
-    name: String,
-    manifest_path: PathBuf,
-    targets: Vec<Target>,
-}
-
-#[derive(Deserialize)]
-struct Target {
-    src_path: PathBuf,
-}
 
 /// The project as cargo sees it.
 pub struct Cargo {
@@ -95,26 +77,8 @@ pub fn find(root: &Path, is_new: bool) -> Res<Cargo> {
 
 /// The areas of the packages of the workspace in `folder`.
 fn areas(root: &Path, folder: &Path) -> Res<String> {
-    let done = Command::new("cargo")
-        .args([
-            "metadata",
-            "--no-deps",
-            "--format-version",
-            "1",
-            "--offline",
-        ])
-        .current_dir(folder)
-        .stdin(Stdio::null())
-        .output()
-        .or_broken(|| "cannot run cargo".into())?;
-    if !done.status.success() {
-        let words = String::from_utf8_lossy(&done.stderr).trim().to_string();
-        return Err(broken(format!("cargo cannot read the project: {words}")));
-    }
-    let data: Metadata =
-        serde_json::from_slice(&done.stdout).or_broken(|| "cargo metadata".into())?;
     let mut tables = Vec::new();
-    for package in data.packages {
+    for package in cargo::packages(folder)? {
         let folder = package.manifest_path.parent().unwrap_or(root).to_path_buf();
         // cargo gives the path it was started with, or the real one.
         let below = folder.strip_prefix(root).map(Path::to_path_buf).ok();

@@ -97,7 +97,7 @@ test('an answer goes to the next step that exists', () => {
 
 test('a second look’s answer goes to the last fixer where there is one, and that one’s out of the lane', () => {
   const { run, agents } = wave({ size: 'full', lanes: 2 })
-  const last = { ...agents.find((a) => a.lane === 'PA' && a.role === 'fix'), id: 'last', label: 'fix PA last' }
+  const last = { ...agents.find((a) => a.lane === 'PA' && a.role === 'fix'), id: 'last', label: 'fix PA last', last_fixer: true }
   const b = new WV.Board([...agents, last], run, project())
   const from = (key) => [...b.nextOf(b.agents.get(b.L.parts.get(key).agents[0]))]
   assert.deepEqual(from('slot:PA:check:safety'), ['slot:PA:fix'])

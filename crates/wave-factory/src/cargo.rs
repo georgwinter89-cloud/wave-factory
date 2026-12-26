@@ -1,4 +1,4 @@
-//! What a release asks cargo.
+//! What cargo is asked about the project.
 
 use crate::fail::{OrBroken, Res, broken};
 use serde::Deserialize;
@@ -14,6 +14,12 @@ struct Metadata {
 pub struct Package {
     pub name: String,
     pub manifest_path: PathBuf,
+    pub targets: Vec<Target>,
+}
+
+#[derive(Deserialize)]
+pub struct Target {
+    pub src_path: PathBuf,
 }
 
 /// Runs cargo in this folder.

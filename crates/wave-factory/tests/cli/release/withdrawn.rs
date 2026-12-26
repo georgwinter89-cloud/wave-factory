@@ -137,8 +137,14 @@ fn each_one_is_named_with_its_version_and_the_way_and_the_release_goes_on() {
 /// Also when the other one is not from crates.io: cargo would refuse the bare name.
 #[test]
 fn of_two_versions_only_the_withdrawn_one_is_named() {
-    for source in [CRATES_IO, GIT] {
-        let both = locked("demo", "1.0.0", CRATES_IO) + &locked("demo", "2.0.0", source);
+    let whole = format!("`cargo update -p '{CRATES_IO}#demo@1.0.0'`");
+    for (version, source, which) in [
+        ("2.0.0", CRATES_IO, "`cargo update -p demo@1.0.0`"),
+        ("2.0.0", GIT, "`cargo update -p demo@1.0.0`"),
+        // A copy of the project's own beside the one that another package brings along.
+        ("1.0.0", GIT, &whole),
+    ] {
+        let both = locked("demo", "1.0.0", CRATES_IO) + &locked("demo", version, source);
         let s = site(
             "demo = \"1.0.0\"\nlater = { package = \"demo\", version = \"2.0.0\" }\n",
             &both,
@@ -146,10 +152,7 @@ fn of_two_versions_only_the_withdrawn_one_is_named() {
             MIRROR,
         );
         index(&s, &[("1.0.0", true), ("2.0.0", false)]);
-        let ran = run(&s, &DRY).expect(
-            0,
-            &["demo 1.0.0 in Cargo.lock", "`cargo update -p demo@1.0.0`"],
-        );
+        let ran = run(&s, &DRY).expect(0, &["demo 1.0.0 in Cargo.lock", which]);
         assert_eq!(notes(&ran).len(), 1, "{}", ran.out);
     }
 }
@@ -199,31 +202,50 @@ fn it_is_the_workspace_s_lock_file_and_not_a_leftover_beside_the_member() {
 #[test]
 fn a_version_file_that_is_no_manifest_does_not_hide_the_lock_file() {
     let found = "note: demo 1.0.0 in app/Cargo.lock was";
-    for (release, page, want) in [
-        (
-            "version_file = \"package.json\"\nmore_version_files = [\"app/Cargo.toml\"]",
-            "package.json",
-            found,
-        ),
-        (
-            "version_file = \"app/page/package.json\"",
-            "app/page/package.json",
-            found,
-        ),
+    let both = "version_file = \"package.json\"\nmore_version_files = [\"app/Cargo.toml\"]";
+    let at_root = "version_file = \"package.json\"";
+    let inside = "version_file = \"app/page/package.json\"";
+    for (release, page, is_alone, want) in [
+        (both, "package.json", true, found),
+        (inside, "app/page/package.json", true, found),
+        (at_root, "package.json", true, found),
+        (inside, "app/page/package.json", false, found),
         // Nothing says which package is the project's.
+        (at_root, "package.json", false, NOT_FOUND_OUT),
         (
-            "version_file = \"package.json\"",
+            at_root,
             "package.json",
-            NOT_FOUND_OUT,
+            false,
+            "of the workspaces app/, tool/",
         ),
     ] {
         let s = with_app(release);
+        if !is_alone {
+            let tool = "[package]\nname = \"tool\"\nversion = \"0.1.0\"\n";
+            s.w.write("tool/Cargo.toml", tool);
+            s.w.write("tool/src/lib.rs", "");
+        }
         s.w.write(page, "{ \"version\": \"0.1.0\" }\n");
         s.w.write("app/Cargo.lock", &lock_of_app("1.0.0"));
         commit(&s, MIRROR);
         index(&s, &[("1.0.0", true)]);
         let ran = run(&s, &DRY).expect(0, &[want, "GREEN"]);
         assert_eq!(notes(&ran).len(), 1, "{}", ran.out);
+    }
+}
+
+/// A library often keeps its lock file out of git: then no user gets it.
+#[test]
+fn without_a_lock_file_in_git_nothing_is_said() {
+    for file in ["app/Cargo.toml", "package.json"] {
+        let s = with_app(&format!("version_file = \"{file}\""));
+        if file == "package.json" {
+            s.w.write(file, "{ \"version\": \"0.1.0\" }\n");
+        }
+        commit(&s, MIRROR);
+        index(&s, &[("1.0.0", true)]);
+        let ran = run(&s, &DRY).expect(0, &["GREEN"]);
+        assert_eq!(notes(&ran), [""; 0], "{file}");
     }
 }
 

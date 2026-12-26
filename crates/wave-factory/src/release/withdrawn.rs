@@ -12,8 +12,9 @@ use crate::files;
 use crate::locks::Lock;
 use crate::out;
 use crate::project::Project;
+use crate::shell::quote;
 use crate::supervise::{self, Output, Stop};
-use std::collections::BTreeSet;
+use crate::workspaces;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -60,10 +61,7 @@ fn notes(p: &Project, plan: &Plan, lock: &Lock) -> Res<Vec<String>> {
             out::count(n, "package")
         )),
     }
-    // cargo asks for more than the name of these, wherever they come from.
-    let mut names = BTreeSet::new();
-    let again = locked.package.iter().filter(|p| !names.insert(&p.name));
-    let twice: BTreeSet<String> = again.map(|p| p.name.clone()).collect();
+    let all = locked.package.clone();
     locked
         .package
         .retain(|p| is_from(p, |s| CRATES_IO.contains(&s)));
@@ -79,11 +77,7 @@ fn notes(p: &Project, plan: &Plan, lock: &Lock) -> Res<Vec<String>> {
     remove(&folder)?;
     let withdrawn = withdrawn(&asked?, &locked)?;
     notes.extend(withdrawn.into_iter().map(|gone| {
-        let which = if twice.contains(&gone.name) {
-            format!("{}@{}", gone.name, gone.version)
-        } else {
-            gone.name.clone()
-        };
+        let which = only(gone, &all);
         format!(
             "{} {} in {name} was withdrawn from crates.io (yanked): users will see a warning when they install with \
              --locked. `cargo update -p {which}` takes another version",
@@ -93,31 +87,50 @@ fn notes(p: &Project, plan: &Plan, lock: &Lock) -> Res<Vec<String>> {
     Ok(notes)
 }
 
+/// How cargo is told of this one alone: it refuses words that fit another one in the lock file, wherever that comes from.
+fn only(package: &Locked, all: &[Locked]) -> String {
+    let (name, version) = (&package.name, &package.version);
+    let of_name = || all.iter().filter(|p| p.name == *name);
+    let is_twice = of_name().filter(|p| p.version == *version).count() > 1;
+    match &package.source {
+        Some(source) if is_twice => quote(&format!("{source}#{name}@{version}")),
+        _ if of_name().count() > 1 => format!("{name}@{version}"),
+        _ => name.clone(),
+    }
+}
+
 /// The lock file of the project's workspace, None when git does not track it: then no user gets it.
 fn lock_file(root: &Path, plan: &Plan) -> Res<Option<String>> {
     let mut manifests = plan.version_files.iter().filter(|f| f.is_manifest());
     let manifest = match manifests.next() {
-        Some(file) => Some(file.shown().to_string()),
-        None => manifest_above(root, plan),
+        Some(file) => file.shown().to_string(),
+        None => match workspace(root, plan)? {
+            Some(folder) => folder.join("Cargo.toml").display().to_string(),
+            None => return Ok(None),
+        },
     };
-    if let Some(manifest) = manifest {
-        return lock_files::of_workspace(root, &manifest);
-    }
-    if lock_files::tracked(root)?.is_empty() {
-        return Ok(None);
-    }
-    Err(broken(
-        "no version file is a Cargo.toml and none lies beside the first one or above it, so it is not known which \
-         Cargo.lock is the project's",
-    ))
+    lock_files::of_workspace(root, &manifest)
 }
 
-/// For a project whose version stands in a JSON file alone.
-fn manifest_above(root: &Path, plan: &Plan) -> Option<String> {
-    let folders = Path::new(plan.version_files.first()?.shown()).ancestors();
-    let mut manifests = folders.skip(1).map(|f| f.join("Cargo.toml"));
-    let found = manifests.find(|m| root.join(m).exists())?;
-    Some(found.display().to_string())
+/// The folder of the workspace of a project whose version stands in JSON files alone; None when it has none.
+fn workspace(root: &Path, plan: &Plan) -> Res<Option<PathBuf>> {
+    let mut all = workspaces::all(root)?;
+    if all.len() < 2 {
+        return Ok(all.pop());
+    }
+    let holds = |folder: &&PathBuf| {
+        let first = plan.version_files.first();
+        first.is_some_and(|file| Path::new(file.shown()).starts_with(folder))
+    };
+    if let Some(folder) = all.iter().find(holds) {
+        return Ok(Some(folder.clone()));
+    }
+    let names: Vec<String> = all.iter().map(|f| format!("{}/", f.display())).collect();
+    Err(broken(format!(
+        "no version file is a Cargo.toml and the first one lies in none of the workspaces {}, so it is not known which \
+         Cargo.lock is the project's",
+        names.join(", ")
+    )))
 }
 
 fn remove(folder: &Path) -> Res<()> {

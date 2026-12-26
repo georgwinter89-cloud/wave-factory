@@ -20,8 +20,11 @@ function fields(value, at = '', out = new Map()) {
 test('the answers made by hand have the fields of the server\'s', () => {
   const [mine, its] = [fields(notes()), fields(fixture('notes.json'))]
   const both = [...its.keys()].filter((at) => mine.has(at)).sort()
-  assert.deepEqual(both, ['', '.building', '.building.lanes[]', '.open', '.open.groups[]', '.open.groups[].points[]', '.rules', '.rules.rules[]', '.spec', '.spec.points[]', '.spec.points[].answer', '.wave', '.wave.agents', '.wave.lanes[]'])
+  assert.deepEqual(both, ['', '.building', '.building.lanes[]', '.open', '.open.groups[]', '.open.groups[].points[]', '.open.groups[].points[].answer', '.rules', '.rules.rules[]', '.spec', '.spec.points[]', '.spec.points[].answer', '.wave', '.wave.agents', '.wave.lanes[]'])
   for (const at of both) assert.deepEqual(mine.get(at), its.get(at), at || 'the whole answer')
+  // One that somebody typed into OPEN.md: both have it, and without a date.
+  const typed = (v) => v.open.groups.flatMap((g) => g.points).filter((p) => p.answer && p.answer.date === null).length
+  assert.deepEqual([notes(), fixture('notes.json')].map(typed), [1, 1])
 })
 
 test('every document with switches opens with what the server says, and a click with its answer', async () => {

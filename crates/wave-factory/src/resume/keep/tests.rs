@@ -253,7 +253,7 @@ fn a_last_fixer_starts_for_a_finding_and_is_open_while_a_second_look_is() {
     // Another lane's says nothing about this one.
     assert_eq!(with(&[("second FE tests", 1)], &[]), Starts::Perhaps);
     // Without the first fixer's answer everything is still to come.
-    assert_eq!(of(&checks[..3], &[]), Starts::Perhaps);
+    assert_eq!(of(&[], &[]), Starts::Perhaps);
     assert_eq!(
         with(&[("second PA safety", 1)], &["fix PA last"]),
         Starts::No

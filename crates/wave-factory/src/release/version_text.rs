@@ -2,10 +2,9 @@
 
 use super::version::Version;
 use super::version_file;
-use crate::fail::{OrBroken, Res, broken, refused};
+use crate::fail::{Res, broken, refused};
+use crate::files;
 use regex_lite::Regex;
-use std::fs::File;
-use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -97,19 +96,12 @@ impl VersionText {
 }
 
 fn bounded(path: &Path, name: &str) -> Res<String> {
-    let doing = || format!("cannot read {name}");
-    let mut bytes = Vec::new();
-    let file = File::open(path).or_broken(doing)?;
-    file.take(MOST_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .or_broken(doing)?;
-    if bytes.len() as u64 > MOST_BYTES {
-        return Err(broken(format!(
+    files::bounded_text(path, name, MOST_BYTES)?.ok_or_else(|| {
+        broken(format!(
             "{name} is larger than {} MB: a release raises the version in no such text",
             MOST_BYTES >> 20
-        )));
-    }
-    String::from_utf8(bytes).or_broken(doing)
+        ))
+    })
 }
 
 /// Where versions stand that are named as a tag, in the text's order and without their `v`: behind the option `--tag`, or
