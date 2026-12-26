@@ -202,14 +202,24 @@ fn a_late_command_in_the_background_leaves_the_next_call_alone() {
         assert_eq!(told(faults, tests), [started, own], "{command}");
         let script = (30, None, None, false);
         assert_eq!(told(tests, faults), [started, late, script], "{command}");
-        // The other one runs no tests, so all of them are the script's.
-        for other in ["ls", "sleep 18"] {
+        // The other one runs no tests, so all of them are the script's, which has one command.
+        let records = [of(13, command, &[RED]), of(14, command, &[OK])];
+        for other in ["ls", "sleep 18", "touch done", "curl http://127.0.0.1/"] {
+            let told = |first, second| told_by(lines(first, second), &records);
             assert_eq!(told(faults, other), [started], "{command} {other}");
         }
-        // These are no test runs for the board, and still they may start some.
+        // These are no test runs for the board, and still they may start some. By their main part the last three only write or
+        // read.
         let records = [of(13, command, &[RED]), of(14, 12.1, &[OK, RED])];
         let own = (14, Some(1), Some(1), true);
-        for other in ["make check", "cargo xtask ci", "cargo build && ./run-tests"] {
+        for other in [
+            "make check",
+            "cargo xtask ci",
+            "cargo build && ./run-tests",
+            "cargo xtask ci 2>&1 | tee ci.log",
+            "cargo fmt && cargo xtask ci",
+            "./run-tests 2>&1 | tail -30",
+        ] {
             let told = told_by(lines(faults, other), &records);
             assert_eq!(told, [started, own], "{command} {other}");
         }

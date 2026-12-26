@@ -81,6 +81,13 @@ fn with_app(release: &str) -> Site {
     s
 }
 
+/// A second workspace beside `app`.
+fn write_tool(s: &Site) {
+    let tool = "[package]\nname = \"tool\"\nversion = \"0.1.0\"\n";
+    s.w.write("tool/Cargo.toml", tool);
+    s.w.write("tool/src/lib.rs", "");
+}
+
 fn lock_of_app(demo: &str) -> String {
     let demo = locked("demo", demo, CRATES_IO);
     format!(
@@ -221,9 +228,7 @@ fn a_version_file_that_is_no_manifest_does_not_hide_the_lock_file() {
     ] {
         let s = with_app(release);
         if !is_alone {
-            let tool = "[package]\nname = \"tool\"\nversion = \"0.1.0\"\n";
-            s.w.write("tool/Cargo.toml", tool);
-            s.w.write("tool/src/lib.rs", "");
+            write_tool(&s);
         }
         s.w.write(page, "{ \"version\": \"0.1.0\" }\n");
         s.w.write("app/Cargo.lock", &lock_of_app("1.0.0"));
@@ -237,15 +242,23 @@ fn a_version_file_that_is_no_manifest_does_not_hide_the_lock_file() {
 /// A library often keeps its lock file out of git: then no user gets it.
 #[test]
 fn without_a_lock_file_in_git_nothing_is_said() {
-    for file in ["app/Cargo.toml", "package.json"] {
+    for (file, has_tool) in [
+        ("app/Cargo.toml", false),
+        ("package.json", false),
+        // Which of the two workspaces is the project's does not matter then.
+        ("package.json", true),
+    ] {
         let s = with_app(&format!("version_file = \"{file}\""));
         if file == "package.json" {
             s.w.write(file, "{ \"version\": \"0.1.0\" }\n");
         }
+        if has_tool {
+            write_tool(&s);
+        }
         commit(&s, MIRROR);
         index(&s, &[("1.0.0", true)]);
         let ran = run(&s, &DRY).expect(0, &["GREEN"]);
-        assert_eq!(notes(&ran), [""; 0], "{file}");
+        assert_eq!(notes(&ran), [""; 0], "{file} {has_tool}");
     }
 }
 

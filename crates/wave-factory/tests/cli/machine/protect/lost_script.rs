@@ -214,6 +214,25 @@ fn an_entry_that_cannot_be_taken_out_is_named() {
     }
 }
 
+/// `--all`, typed in another folder.
+fn typed_elsewhere(w: &World) -> Ran {
+    let mut command = w.program(w.dir.path(), &["machine", "unprotect", "--all"]);
+    ran(&mut command)
+}
+
+/// It is on no list, and once its settings are repaired the next call has to find it from anywhere.
+#[test]
+fn one_that_refuses_and_is_on_no_list_is_known_from_then_on() {
+    let w = on_no_list();
+    let good = text(&w);
+    w.write(SETTINGS, &good.replacen('{', "{,", 1));
+    let ran = typed(&w, ALL).expect(1, &["its entry stays"]);
+    assert!(!ran.out.contains("will not find it"), "{}", ran.out);
+    w.write(SETTINGS, &good);
+    typed_elsewhere(&w).expect(0, &["not protected any more"]);
+    assert!(!text(&w).contains(KEY), "{}", text(&w));
+}
+
 /// The list of protected projects leads to it when the state folder is gone, so a project that refuses stays on it.
 #[test]
 fn one_that_refuses_stays_on_the_list_also_when_it_is_the_one_at_hand() {
@@ -227,13 +246,9 @@ fn one_that_refuses_stays_on_the_list_also_when_it_is_the_one_at_hand() {
 
     // From another folder, and also when nothing but that list is left.
     std::fs::remove_dir_all(state(&w)).unwrap();
-    let elsewhere = |w: &World| {
-        let mut command = w.program(w.dir.path(), &["machine", "unprotect", "--all"]);
-        ran(&mut command)
-    };
-    elsewhere(&w).expect(1, &["its entry stays"]);
+    typed_elsewhere(&w).expect(1, &["its entry stays"]);
     w.write(SETTINGS, &good);
-    elsewhere(&w).expect(0, &["not protected any more"]);
+    typed_elsewhere(&w).expect(0, &["not protected any more"]);
     assert!(!text(&w).contains(KEY) && !super::is_listed(&w));
 }
 
@@ -243,7 +258,8 @@ fn an_entry_that_stays_is_no_success_when_no_list_can_be_written() {
     let w = on_no_list();
     w.write(SETTINGS, &text(&w).replacen('{', "{,", 1));
     let before = text(&w);
-    typed_without_a_list(&w).expect(1, &["its entry stays", SETTINGS]);
+    let lost = "`--all` will not find it from another folder: ";
+    typed_without_a_list(&w).expect(1, &["its entry stays", SETTINGS, lost]);
     assert_eq!(text(&w), before);
 }
 

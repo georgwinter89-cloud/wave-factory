@@ -112,7 +112,8 @@ fn lock_file(root: &Path, plan: &Plan) -> Res<Option<String>> {
     lock_files::of_workspace(root, &manifest)
 }
 
-/// The folder of the workspace of a project whose version stands in JSON files alone; None when it has none.
+/// The folder of the workspace of a project whose version stands in JSON files alone; None when it has none, or when no
+/// lock file is in git: then it does not matter which one it is.
 fn workspace(root: &Path, plan: &Plan) -> Res<Option<PathBuf>> {
     let mut all = workspaces::all(root)?;
     if all.len() < 2 {
@@ -124,6 +125,9 @@ fn workspace(root: &Path, plan: &Plan) -> Res<Option<PathBuf>> {
     };
     if let Some(folder) = all.iter().find(holds) {
         return Ok(Some(folder.clone()));
+    }
+    if lock_files::tracked(root)?.is_empty() {
+        return Ok(None);
     }
     let names: Vec<String> = all.iter().map(|f| format!("{}/", f.display())).collect();
     Err(broken(format!(

@@ -411,7 +411,7 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
   would change, or cargo needs the network, it is refused. One that cannot be read stays, with a note.
 - Both print a `note:` for each package of crates.io in the lock file of the project's workspace that was withdrawn (yanked), with its
   version and the `cargo update -p ...` that takes another version of exactly this one. cargo is asked for it, with a stand-in package in the state folder and a time limit. When it cannot
-  be found out, or a package comes from another registry, one note says so. No note refuses a release.
+  be found out, or a package comes from another registry, one note says so; without a `Cargo.lock` in git nothing is said. No note refuses a release.
 - `publish` then sets the version in all of these files, builds, commits, tags `v<version>`, pushes main and the tag together (`--atomic`, to main's
   remote or `origin`), and runs `gh release create` for the repository it pushed to. When every version file has the version
   already, there is no commit.
@@ -558,7 +558,8 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
 - `unprotect --all` does that for every project on the list, and for each known one whose settings still have our entry, such as
   one that `unprotect` could not change and has put on the list of known projects for that. It takes the entries out first and then writes the list once. It goes on when one
   refuses, when its folder is gone, and when the list of known projects cannot be read, and names each with its result. One that
-  refuses stays on the list, so that the next call finds it also when the state folder is gone by then.
+  refuses stays on the list, so that the next call finds it also when the state folder is gone by then; one that was on no list
+  is put on the list of known projects, and when that fails, its result says so.
 - The entry must be the path of a script and nothing else, because Claude Code starts the servers of a project with it as one
   program. So nothing in it can catch that the script is gone: before the state folder is deleted, every project has to be
   taken out. `unprotect --all` works without that folder too, and also takes out the project it is run in when no list names it, or
@@ -903,7 +904,9 @@ or a relative `XDG_STATE_HOME`.
   not say its command is taken to be of the newest test run there, and a wait to be for the run whose process it names, when the
   call that began it printed that number alone, else for the newest run not known to be over.
   A script in the background whose command begins only after its call was answered can be taken for the call sent together with
-  it: live when that one is in the background, too, and in a replay as well when it is no test run but may start tests.
+  it: live when that one is in the background, too, and in a replay as well when it may start tests and has no record of its own.
+  When that call by its main part only reads, writes, fetches or waits, as an unknown program behind `tail` does, its tests, red
+  ones too, are left out unless a record that is there when it is answered shows that the script's command is another one.
   A call without records has what it printed: the summary of cargo-nextest, and a line `test result` whose numbers add up
   to what its own program announced before it (`running N tests`). A line that does not fit is no result, because a test can
   print one itself. A `FAILED` that does not fit still makes the call red, without numbers, as behind `tail` or in an output that

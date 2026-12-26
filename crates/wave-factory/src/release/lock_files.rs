@@ -86,6 +86,11 @@ pub fn of_workspace(root: &Path, manifest: &str) -> Res<Option<String>> {
     Ok(git::tracks(root, &name)?.then_some(name))
 }
 
+/// All that git tracks in the project.
+pub fn tracked(root: &Path) -> Res<Vec<PathBuf>> {
+    git::paths(root, &["ls-files", "-z", "--", ":(glob)**/Cargo.lock"])
+}
+
 /// Those of workspaces that hold a raised package without being its workspace.
 fn others(
     root: &Path,
@@ -98,7 +103,7 @@ fn others(
     }
     let new = version.to_string();
     let mut candidates = Vec::new();
-    for path in git::paths(root, &["ls-files", "-z", "--", ":(glob)**/Cargo.lock"])? {
+    for path in tracked(root)? {
         let name = path.display().to_string();
         if known.contains(&name) {
             continue;

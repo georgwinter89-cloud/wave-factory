@@ -141,17 +141,22 @@ impl Bench {
             is_script: first.say.key == Key::OwnScript,
         };
         // One in the background can be answered before its command begins, which then lies in the time of the call sent together
-        // with it. A call has one command, so of several the last one is its own. One that reads, writes, fetches or waits
-        // is taken to start no tests, so it has none of them; a build or a program may start some without saying so.
+        // with it. A call has one command, so of several the last one is its own; and a single one is, when a record says that
+        // the one in the background began in its own time. Else nobody can tell. Then one that reads, writes, fetches or waits
+        // is taken to start no tests, and what an unknown program behind a pipe ran is left out; a build or a program may start
+        // some without saying so.
         // Of two in the background this works in a replay alone: live, the second one is answered before its own record is there,
         // so what a script planted with such a late command is shown.
-        let is_behind_bg = calls
-            .last()
-            .is_some_and(|c| c.bg && c.answered == call.began);
-        if is_behind_bg {
-            let its = runs.iter().filter(|r| call.covers(when(r)));
-            let own = its.filter_map(|r| r.command).max();
-            call.began = if starts_nothing {
+        let before = calls.last();
+        if let Some(bg) = before.filter(|c| c.bg && c.answered == call.began) {
+            let commands = || runs.iter().filter_map(|r| r.command);
+            let late: HashSet<i64> = commands()
+                .filter(|c| (call.began..=call.answered).contains(c))
+                .collect();
+            let own = late.iter().copied().max();
+            let is_known =
+                late.len() > 1 || commands().any(|c| (bg.began..bg.answered).contains(&c));
+            call.began = if starts_nothing && !is_known {
                 call.answered
             } else {
                 own.unwrap_or(call.began)

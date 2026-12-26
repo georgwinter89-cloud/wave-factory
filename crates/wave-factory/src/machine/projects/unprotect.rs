@@ -33,15 +33,12 @@ pub fn unprotect(folder: &Path) -> Res<Vec<String>> {
     }
     let name = Owner::of(&root).name;
     let removed = claude::remove(&root).map_err(|e| {
-        let mut what = format!(
+        let what = format!(
             "{name} is not protected any more, but its entry stays; repair what is said here, then run `wave-factory machine \
-             unprotect {}` again",
-            quote(&root.display().to_string())
+             unprotect {}` again{}",
+            quote(&root.display().to_string()),
+            keep_known(&root)
         );
-        // Off the list, only the known projects lead `--all` back to it, and with the state folder they may be gone.
-        if let Err(known) = add_known(&root) {
-            what += &format!(" (`--all` will not find it: {known})");
-        }
         e.after(&what)
     })?;
     if !was_listed && !removed {
@@ -50,6 +47,15 @@ pub fn unprotect(folder: &Path) -> Res<Vec<String>> {
     Ok(vec![format!(
         "{name} is not protected any more: its commands run free from now on"
     )])
+}
+
+/// For a project whose entry stays though it is off the list: only the known projects lead `--all` back to it then, and with the
+/// state folder they may be gone. Gives what to add to the message when it cannot be put there.
+fn keep_known(root: &Path) -> String {
+    match add_known(root) {
+        Ok(()) => String::new(),
+        Err(why) => format!(" (`--all` will not find it from another folder: {why})"),
+    }
 }
 
 /// Takes the project off the list, which the caller saves; true when it was there.
@@ -85,24 +91,27 @@ pub(crate) fn unprotect_all() -> Res<u8> {
         return Ok(0);
     }
     // The entries first: they are what stops a project's commands when the script is gone. Who refuses stays on the list, or
-    // nothing would lead back to that project once the state folder is gone.
+    // nothing would lead back to that project once the state folder is gone. One that is on no list becomes a known one.
     let mut was_listed = false;
     let mut done = Vec::new();
     for root in &roots {
         let how = take_out(root);
+        let mut unknown = String::new();
         if !matches!(how, Out::Refused(_)) {
             was_listed |= take_off(&mut settings, root);
+        } else if !settings.protects(root) {
+            unknown = keep_known(root);
         }
-        done.push((root, how));
+        done.push((root, how, unknown));
     }
     let saved = if was_listed { settings.save() } else { Ok(()) };
     let left = done
         .iter()
-        .filter(|(_, how)| matches!(how, Out::Refused(_)))
+        .filter(|(_, how, _)| matches!(how, Out::Refused(_)))
         .count();
-    for (root, how) in done {
+    for (root, how, unknown) in done {
         let how = match how {
-            Out::Refused(e) => format!("its entry stays: {e}"),
+            Out::Refused(e) => format!("its entry stays: {e}{unknown}"),
             Out::Gone => format!(
                 "the folder is not there. Should it come back, run `wave-factory machine unprotect {}`, or its settings go on \
                  naming the script",

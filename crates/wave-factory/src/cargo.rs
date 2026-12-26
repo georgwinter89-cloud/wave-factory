@@ -22,11 +22,13 @@ pub struct Target {
     pub src_path: PathBuf,
 }
 
-/// Runs cargo in this folder.
+/// Runs cargo in this folder. Its words go into messages, so they come without colours, also where the user's settings ask for
+/// them.
 pub fn run(folder: &Path, words: &[&str]) -> Res<Output> {
     Command::new("cargo")
         .args(words)
         .current_dir(folder)
+        .env("CARGO_TERM_COLOR", "never")
         .stdin(Stdio::null())
         .output()
         .or_broken(|| "cannot run cargo".into())
