@@ -95,7 +95,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 
 ## This repository's own checks (2026-12-25)
 - The gate runs the test of the setup's script, too.
-- A release stops when a file or an install line still names another version. The version itself is raised by hand, in one commit.
+- A release stops when a file or an install line still names another version.
 
 ## Lanes and the desk talk to each other during a wave (2026-12-25)
 - Agents of different lanes can ask each other and the desk while the wave runs, and the desk answers. A hook of the plugin brings
@@ -132,3 +132,19 @@ when a decision changes, replace its entry. Git keeps the old one.
 - For a point that is built the viewer asks whether the program shall lose it as well; then that becomes an open point. A point that a
   running wave builds cannot be taken out before the wave is over.
 - The number of a point that is gone is never given again.
+
+## A release raises the version by itself (2026-12-26)
+- A release of this project also raises the version in the README and in the plugin's own file. Only the version in the `SPEC.md` at the
+  top of the repository, section 2, is raised by hand.
+
+## A foreign version in a README stops the release (2026-12-26)
+- When a README also has an install line with the version of somebody else's project, the release stops. It asks to take that README off
+  the list of files that it raises; the version there is then raised by hand. Passing over the foreign version would also hide an old
+  one of one's own that was forgotten.
+
+## The explanations name an answer without a date (2026-12-26)
+- Before the next release, the explanations at the head of `factory/OPEN.md` shall also say that an answer counts when it has no date.
+
+## The quick check builds the documentation (2026-12-26)
+- The quick check that each agent of this project runs also builds the documentation of the code, so that a broken link in it is found
+  before the lanes are joined.

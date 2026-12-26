@@ -62,7 +62,12 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   repaired in wave 007.
 - Two small parts of the programs are held by no good test; the owner notices nothing of it, 2026-12-26.
   For agents: `is_open` in crates/wave-viewer/src/quotes.rs is held only by a test that runs without an end when it breaks; the condition
-  on `fix <ID>` in `Kept::last_fixer` (crates/wave-factory/src/resume/keep.rs) is probably held by none.
+  on `fix <ID>` in `Kept::last_fixer` (crates/wave-factory/src/resume/keep.rs) is held since wave 007 by
+  `a_last_fixer_starts_for_a_finding_and_is_open_while_a_second_look_is`: nothing is left to do there.
+- The explanations at the head of this file do not say yet that an answer without a date counts. The owner wants them to say it, before
+  the next release. Projects that are set up already are then told that their explanations are old, 2026-12-26.
+  For agents: crates/wave-factory/templates/OPEN.md. The head of this file has to have the same words; the desk puts them in when it
+  takes in the wave. `doctor`, line `explanations`, compares the two.
 
 ## Later
 
@@ -82,43 +87,9 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   again, keep the whole output.
 - Some small places in the code are left to tidy up; the owner notices nothing of them, 2026-12-26.
   For agents: the pattern `pem` in crates/wave-viewer/src/secrets.rs could stand beside those in crates/wave-factory/src/secrets;
-  documents.rs there writes paths by hand that shapes.rs has; the records of the demo have no `command`.
+  crates/wave-viewer/src/documents.rs writes paths by hand that crates/wave-factory/src/shapes.rs has; the records of the demo have no `command`.
 
 ## Waiting for the owner
-
-- Shall a release of this project raise the version in the README and in the plugin's own file by itself? Until now you decided that it is
-  raised by hand (2026-12-25); a yes replaces that, and only the version in SPEC.md stays by hand. The desk recommends yes, but only
-  after the installed programs are renewed: the older ones refuse the settings with the new line, 2026-12-26.
-  For agents: into the table `[release]` of wave-factory.toml, tried in a throwaway copy in wave 007:
-
-      more_version_files = ["plugin/.claude-plugin/plugin.json"]
-      version_texts = ["README.md"]
-
-  Options: yes | later | no
-  Answer (2026-12-26): yes
-- A release can raise the version in the install lines of a README by itself. When that README also has an install line for somebody
-  else's project with another version, the release stops and asks to leave this README out, so that it is raised by hand. Shall it stay
-  so? Passing over foreign versions would also hide an old one of your own that was forgotten. The desk recommends that it stays,
-  2026-12-26.
-  For agents: `version_texts`, a tag of a third version; crates/wave-factory/src/release/version_text.rs.
-  Options: it stays so | pass over foreign versions
-  Answer (2026-12-26): it stays so
-- Shall the explanations at the head of this file also say that an answer without a date counts? Projects that are set up already
-  are told that their explanations are old until somebody renews them. With the next release that happens anyway, because the
-  explanations have changed since 0.1.0. So the desk recommends yes, before the next release, 2026-12-26.
-  For agents: crates/wave-factory/templates/OPEN.md; `doctor`, line `explanations`.
-  Options: yes | no
-  Answer (2026-12-26): yes
-- Shall the quick check that each agent runs also build the documentation of the code? In wave 007 a broken link in it was found only by
-  the full tests after the joining. The check takes a little longer then. The desk recommends yes, 2026-12-26.
-  For agents: into wave-factory.toml, as the gate has it:
-
-      [[precheck]]
-      name = "documentation"
-      run = "RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked"
-
-  Options: yes | later | no
-  Answer (2026-12-26): yes
 
 ## To try by hand
 
@@ -128,16 +99,14 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   of them a question to the desk with its answer.
   How: `! wave-factory talk show --wave 007-smoother-waves`
 - [new] The documents before the first wave: can decisions and rules of a project that has had no wave yet be read in the live view?
-  How: tell the desk to install the new programs from this project; then `wave-viewer` in a project that is set up and has had no wave,
-  and a click on a card on the left
+  How: `wave-viewer` in a project that is set up and has had no wave, and a click on a card on the left
 - [new] The words for agents: does the live view show a point in plain words, with the file names folded away below it?
-  How: tell the desk to install the new programs from this project; then `wave-viewer` here, a click on `Open points` (German: `Offene
-  Punkte`) on the left, then on `For agents` (`Für Agenten`) below a point
+  How: `wave-viewer` here, a click on `Open points` (German: `Offene Punkte`) on the left, then on `For agents` (`Für Agenten`) below
+  a point
 - [new] The last fixer in the live view: does the board show an agent of that name at the bottom of lane HT, and a click on it its report?
-  How: tell the desk to install the new programs from this project; then `wave-viewer --demo`
+  How: `wave-viewer --demo`
 - [new] An answer typed by hand without a date: does the live view show it as your answer, and say that it has no date?
-  How: tell the desk to install the new programs from this project; then type your real answer to one of the questions above, for example
-  `Answer: later`, set in by two spaces, below that question in `factory/OPEN.md`, and open `Open points` (German: `Offene Punkte`) in
-  `wave-viewer`. It counts as your answer; to only try it, take the line out again
+  How: `wave-viewer --demo`, a click on `Open points` (German: `Offene Punkte`) on the left, then look at the question about the size of a
+  printed page
 
 ## Proposed build rules

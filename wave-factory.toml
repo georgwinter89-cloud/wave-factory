@@ -34,6 +34,10 @@ run = "cargo fmt --all --check"
 name = "clippy"
 run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
 
+[[precheck]]
+name = "documentation"
+run = "RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked"
+
 # Part A: the same steps as in .github/workflows/ci.yml. There is no part B: nothing here is slow.
 [[gate.a]]
 name = "format"
@@ -68,5 +72,8 @@ name = "claude"
 note = "checks the form of the plugin and of its marketplace"
 
 [release]
+# A release raises the version here as well. The one in SPEC.md, section 2, goes by hand.
+more_version_files = ["plugin/.claude-plugin/plugin.json"]
+version_texts = ["README.md"]
 # Stops a release before anything is public when a file or an install line still names another version.
 build = "node plugin/tests/files.mjs"
