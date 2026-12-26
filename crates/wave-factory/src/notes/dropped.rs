@@ -15,6 +15,11 @@ fn first_line(sentence: &str, point: &Point) -> String {
     format!("{sentence}, {}:", point.id())
 }
 
+/// What its line `For agents:` says.
+fn origin(point: &Point) -> String {
+    format!("it was point {} of factory/SPEC.md", point.id())
+}
+
 /// The entry: the sentence, below it the whole point as it is, and where it stood.
 fn entry(sentence: &str, point: &Point, ending: &str) -> String {
     let mut all = format!("- {}", first_line(sentence, point));
@@ -26,7 +31,7 @@ fn entry(sentence: &str, point: &Point, ending: &str) -> String {
         }
     }
     let agents = Word::ForAgents.text();
-    all + ending + &format!("  {agents}: it was point {} of factory/SPEC.md", point.id())
+    all + ending + &format!("  {agents}: {}", origin(point))
 }
 
 /// OPEN.md with a point for the next wave: the program shall no longer do what this point of SPEC.md says.
@@ -61,7 +66,7 @@ pub fn drop_from_program(text: &str, point: &Point, language: &str) -> Result<St
             tried: None,
             how: None,
             says: None,
-            for_agents: Some(format!("it was point {} of factory/SPEC.md", point.id())),
+            for_agents: Some(origin(point)),
             core: None,
             was: None,
         });

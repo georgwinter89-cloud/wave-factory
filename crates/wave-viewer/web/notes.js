@@ -64,17 +64,20 @@ function nameGone(kind, list, words) {
   for (const p of list) Object.assign(p, { gone: true, key: `${kind}:1:${words(p)}` });
 }
 
+// What the keys of the points in OPEN.md begin with, and the groups of each. A point keeps its key when it is moved.
+const KINDS_OF = { point: ['next', 'later'], ask: ['waiting'], try: ['try'] };
+
 // Takes over a new state. One of another form than the interface's throws here, before it is taken over.
 function takeNotes(data) {
   const json = JSON.stringify(data), old = N.data;
   if (json !== N.json) {
     if (data.spec) nameEntries('spec', data.spec.points, (p) => p.id);
-    nameEntries('point', [...pointsIn(data, 'next'), ...pointsIn(data, 'later')], (p) => p.text);
-    nameEntries('ask', pointsIn(data, 'waiting'), (p) => p.text);
-    nameEntries('try', pointsIn(data, 'try'), (p) => p.text);
     nameEntries('rule', allRules(data), (r) => r.core || r.text);
     nameGone('spec', goneSpec(data), (p) => p.id);
-    for (const [kind, name] of [['next', 'point'], ['later', 'point'], ['waiting', 'ask'], ['try', 'try']]) nameGone(name, goneOpen(data, kind), (p) => p.text);
+    for (const [name, kinds] of Object.entries(KINDS_OF)) {
+      nameEntries(name, kinds.flatMap((kind) => pointsIn(data, kind)), (p) => p.text);
+      nameGone(name, kinds.flatMap((kind) => goneOpen(data, kind)), (p) => p.text);
+    }
     if (old) {
       N.version++;
       keepTyped(withField(old), withField(data));

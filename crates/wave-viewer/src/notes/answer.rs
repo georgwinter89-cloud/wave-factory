@@ -1,7 +1,8 @@
 //! What the page gets to see of the notes. Everything that comes from a file is redacted; a mark is that of the real text.
 
+use super::bins::{Bin, Bins};
 use super::changes::{Difference, differences};
-use super::taken::{Bin, Bins, GoneEntry, GonePoint};
+use super::taken::{GoneEntry, GonePoint};
 use super::wave::{Building, Wave, building, wave};
 use super::{Desk, LINE, Note, Now, State, Texts, mark};
 use serde::Serialize;
@@ -37,9 +38,11 @@ struct SpecPoint {
     built: bool,
     question: bool,
     answer: Option<Given>,
-    bin: Bin,
+    bin: &'static str,
     /// The wave because of which it cannot be taken out.
     wave: Option<String>,
+    /// Whether more is different from the last commit than `changes` tells.
+    more: bool,
     mark: String,
 }
 
@@ -81,7 +84,9 @@ struct Entry {
     /// The number of a proposed rule that was in force.
     was: Option<usize>,
     /// Null in a group whose points cannot be taken out here.
-    bin: Option<Bin>,
+    bin: Option<&'static str>,
+    /// As at a point of the specification.
+    more: bool,
 }
 
 #[derive(Serialize)]
@@ -130,7 +135,7 @@ impl Desk<'_> {
         let mut now = Now::read(self.computer);
         let committed = Texts::committed(self.computer, &now.texts);
         let mut wrong = std::mem::take(&mut now.wrong);
-        let bins = Bins::of(self, &now, &committed);
+        let bins = Bins::of(&now, &committed);
         let texts = &now.texts;
         let mut note = |note: Note, all: &[Wrong]| {
             let line = |w: &Wrong| format!("{}:{}: {}", note.path(), w.line, w.what);
@@ -144,7 +149,7 @@ impl Desk<'_> {
                 points: spec
                     .points
                     .iter()
-                    .map(|p| self.point(text, p, &bins))
+                    .map(|p| self.point(text, p, bins.point(text, p)))
                     .collect(),
                 gone: self.gone_points(text, committed.spec.as_ref()),
             }
@@ -175,9 +180,7 @@ impl Desk<'_> {
             }
         });
         let (wave, own) = wave(self, texts, &mut wrong).unzip();
-        let building = building(self, &now, &mut wrong);
-        wrong.extend(bins.unsure().filter(|_| now.begun.is_some()).cloned());
-        wrong.dedup();
+        let building = building(self, &now);
         let why_not = self.why_not(&now);
         Answer {
             changes: differences(self, &now.texts, &committed, own),
@@ -199,7 +202,7 @@ impl Desk<'_> {
         }
     }
 
-    fn point(&self, text: &str, p: &Point, bins: &Bins) -> SpecPoint {
+    fn point(&self, text: &str, p: &Point, bin: Bin) -> SpecPoint {
         SpecPoint {
             id: p.id(),
             area: self.red.redact(&p.area),
@@ -208,8 +211,9 @@ impl Desk<'_> {
             built: p.built,
             question: p.is_question(),
             answer: p.answer.clone().map(|a| self.given(&a.into())),
-            bin: bins.point(text, p),
-            wave: bins.wave(p).map(|wave| self.red.redact(wave)),
+            bin: bin.word(),
+            wave: bin.wave().map(|wave| self.red.redact(wave)),
+            more: bin.is_more(),
             mark: place_mark(text, &p.place),
         }
     }
@@ -229,7 +233,8 @@ impl Desk<'_> {
             for_agents: p.for_agents.as_ref().map(shown),
             core: p.core.as_ref().map(shown),
             was: p.was,
-            bin,
+            bin: bin.map(Bin::word),
+            more: bin.is_some_and(Bin::is_more),
         }
     }
 

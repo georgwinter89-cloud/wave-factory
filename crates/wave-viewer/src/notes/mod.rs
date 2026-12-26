@@ -4,6 +4,7 @@
 
 mod answer;
 mod apply;
+mod bins;
 mod changes;
 pub mod disk;
 mod kept;
@@ -21,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::hash::Hash;
 use taken::Which;
 use wave_factory::config::{Config, Size};
-use wave_factory::wavefile::Look;
+use wave_factory::wavefile::{Look, WaveFile};
 
 /// The most characters of a sentence for the page.
 const LINE: usize = 300;
@@ -111,11 +112,14 @@ struct Texts {
     wave: Option<(String, String)>,
 }
 
+type Begun = (String, Result<WaveFile, String>);
+
 /// The texts as they are now, and what could not be read, as `<file>: <what>`.
 struct Now {
     texts: Texts,
-    /// The names of the waves that run or wait for their merge, the newest first. None when nobody can tell.
-    begun: Option<Vec<String>>,
+    /// The waves that run or wait for their merge, the newest first: the names of their files, and what those say. None when
+    /// nobody can tell which these are.
+    begun: Option<Vec<Begun>>,
     wrong: Vec<String>,
 }
 
@@ -248,13 +252,26 @@ impl Now {
         if let Some(name) = all(Stage::New).next() {
             texts.wave = text(Note::Wave(name.clone())).map(|text| (name, text));
         }
-        let begun = waves.is_ok().then(|| all(Stage::Begun).collect());
+        let read = |name: String| {
+            let wave = wave::begun(c, &name);
+            (name, wave)
+        };
+        let begun: Option<Vec<Begun>> =
+            waves.is_ok().then(|| all(Stage::Begun).map(read).collect());
+        let unread = begun.iter().flatten().filter_map(|(_, w)| w.as_ref().err());
+        wrong.extend(unread.cloned());
         wrong.extend(waves.err().map(|e| format!("{WAVES}: {e}")));
         Now {
             texts,
             begun,
             wrong,
         }
+    }
+
+    /// Why a note is not among the texts although it is there.
+    fn unread(&self, note: &Note) -> Option<&String> {
+        let start = format!("{}: ", note.path());
+        self.wrong.iter().find(|line| line.starts_with(&start))
     }
 }
 

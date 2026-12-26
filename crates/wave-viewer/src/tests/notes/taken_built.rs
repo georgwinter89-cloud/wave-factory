@@ -107,6 +107,52 @@ fn an_open_point_that_was_changed_stays_when_the_other_comes_back() {
     assert_eq!(page.c.text(&Note::Open), open);
 }
 
+/// `Undo` finds the open point by the words of the commit. With others the program would be told to lose what is there again.
+#[test]
+fn a_built_point_with_other_words_than_the_commit_is_not_taken_out_of_the_program() {
+    let spec = SPEC.replace("- S4 [fixed]", "- S4 [fixed, built]");
+    let page = Page::new(Trouble::default(), &[("factory/SPEC.md", &spec), ALL[1]]);
+    page.click(&page.answer("S4", "always"));
+    let before = [Note::Spec, Note::Open].map(|n| page.c.text(&n));
+    let mut click = take(&page, "spec", "S4");
+    (click["lose"], click["program"]) = (json!(true), json!(true));
+    let (status, why) = page.refused(&click);
+    assert!(
+        status == 422 && why.contains("take that change back first, or take only the point out"),
+        "{status} {why}"
+    );
+    assert_eq!([Note::Spec, Note::Open].map(|n| page.c.text(&n)), before);
+    // Each of the two ways that it names.
+    click["program"] = json!(false);
+    page.click(&click);
+    page.click(&undo(&page.state()));
+    assert_eq!(
+        [Note::Spec, Note::Open].map(|n| page.c.text(&n)),
+        [spec, OPEN.into()]
+    );
+    let mut click = take(&page, "spec", "S4");
+    click["program"] = json!(true);
+    page.click(&click);
+    assert!(
+        page.c
+            .text(&Note::Open)
+            .contains("shall no longer do this, S4:")
+    );
+    page.click(&undo(&page.state()));
+    assert_eq!(page.c.text(&Note::Open), OPEN);
+
+    // Whether it is fixed is no part of its words.
+    let page = Page::usual();
+    page.c.change(&Note::Spec, |t| {
+        t.replace("S1 [fixed, built]", "S1 [open, built]")
+    });
+    let mut click = built(&page, true);
+    click["lose"] = json!(true);
+    page.click(&click);
+    page.click(&undo(&page.state()));
+    assert_eq!(page.texts(), [SPEC, OPEN, RULES, WAVE]);
+}
+
 #[test]
 fn the_open_point_speaks_the_language_of_the_project() {
     let of = |language: &str| {
@@ -277,4 +323,10 @@ fn where_nobody_can_tell_what_a_wave_builds_no_point_goes() {
     assert_eq!(v["wrong"].as_array().unwrap().len(), 1, "{}", v["wrong"]);
     // The open points are no part of a wave.
     assert_eq!(v["open"]["groups"][0]["points"][0]["bin"], "free");
+
+    // Nor where nobody can tell which waves have begun.
+    let d = disk();
+    git(&d.root(), &["branch", "lane/CO-002-looks"]);
+    d.write(&d.root().join("wave-factory.toml"), "[broken");
+    assert_eq!(bins(&state(&d)), vec![("unsure", &json!(null)); 6]);
 }

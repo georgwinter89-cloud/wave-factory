@@ -1,7 +1,7 @@
 //! The line `Gone: S9, S12` of SPEC.md, in front of its first heading: the numbers of the points that were taken out. Nobody
 //! may give one of them again, and without the line only git would know them.
 
-use super::lines::{Kind, Line, Wrong, ending, scan, wrong};
+use super::lines::{Kind, Line, Wrong, ending, outline, scan, wrong};
 use super::read::number;
 
 const WORD: &str = "Gone:";
@@ -16,13 +16,15 @@ pub struct Gone {
     pub wrong: Vec<Wrong>,
 }
 
-fn is_heading(line: &Line) -> bool {
-    line.is_shown() && line.text().starts_with("## ")
+/// The index of the first heading, or of the end where there is none.
+fn first_heading(lines: &[Line]) -> usize {
+    let sections = outline(lines).sections;
+    sections.first().map_or(lines.len(), |s| s.heading)
 }
 
 /// The indexes of the lines in front of the first heading that begin with the word, set in or not.
 fn found(lines: &[Line]) -> Vec<usize> {
-    let above = lines.iter().take_while(|line| !is_heading(line));
+    let above = lines[..first_heading(lines)].iter();
     let its = above.enumerate().filter(|(_, line)| line.is_shown());
     let its = its.filter(|(_, line)| line.text().trim_start().starts_with(WORD));
     its.map(|(i, _)| i).collect()
@@ -57,7 +59,7 @@ pub fn gone(lines: &[Line]) -> Gone {
 /// The text in front of the first heading, and the rest.
 fn parted(text: &str) -> (&str, &str) {
     let lines = scan(text);
-    let heading = lines.iter().find(|line| is_heading(line));
+    let heading = lines.get(first_heading(&lines));
     text.split_at(heading.map_or(text.len(), |line| line.start))
 }
 
@@ -95,12 +97,13 @@ fn head_with(head: &str, numbers: &[u32], next: &str) -> String {
     }
 }
 
-/// The text with these numbers in its line, which goes when there are none. `then` is the text as it was before the line came or
-/// changed, where that is known: a line that goes leaves what stood there without it.
-pub fn with_gone(text: &str, numbers: &[u32], then: Option<&str>) -> String {
+/// The text with these numbers in its line, which goes when there are none. `was` is the whole file before the click: without its
+/// last entry the text may have no line end left to take. `then` is the text as it was before the line came or changed, where
+/// that is known: a line that goes leaves what stood there without it.
+pub fn with_gone(text: &str, numbers: &[u32], was: &str, then: Option<&str>) -> String {
     let (head, rest) = parted(text);
-    let lines = scan(rest);
-    let next = lines.first().map_or("\n", |line| line.ending);
+    let was = scan(was);
+    let next = ending(&was[..was.len().min(1)]);
     let now = gone(&scan(head)).numbers;
     let before = then.map(|then| parted(then).0);
     let before = before.filter(|before| head_with(before, &now, next) == head);

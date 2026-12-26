@@ -150,9 +150,10 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
   through, and "Undo" brings it back as the last commit has it, until the desk has committed the change. What you changed at it since
   that commit cannot come back, so there the page asks first. Where the bin is off, the page says why: no commit has the point yet,
   another one says the same, or a wave that has begun is building it.
-- Of a point that is built already the page asks what the program shall do. "Take it out of the program as well" makes an open point
-  for the next wave that says so; "Take only the point out" leaves the program as it is. A number is never given again: the
-  specification keeps those of the points that are gone in a line `Gone:`.
+- Of a point that is built already the page asks what the program shall do. "Take it out of the program as well" makes an open
+  point for the next wave that says so; "Take only the point out" leaves the program as it is. The first needs the point with the
+  words of the last commit: when you have changed its answer since, take that back before, or let the desk commit it. A number is
+  never given again: the specification keeps those of the points that are gone in a line `Gone:`.
 - A click is saved at once, in your main checkout, and changes that entry only. If the desk writes in the same file, nothing of its
   work is lost. If it changed the very same entry, your click is refused, and the page shows how the entry stands now.
 - "Your changes" lists what differs from the last commit, and takes each of it back, except to a text of which a part is hidden here:

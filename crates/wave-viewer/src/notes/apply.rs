@@ -114,7 +114,7 @@ pub fn apply(desk: &Desk, all: &Now, then: &Texts, change: &Change) -> Done<Edit
             lose,
             program,
         } => taken::take(desk, all, then, (*file, mark), *lose, *program),
-        Change::Back { file, mark } => taken::back(now, then, *file, mark),
+        Change::Back { file, mark } => taken::back(all, then, *file, mark),
     }
 }
 

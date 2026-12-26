@@ -238,6 +238,56 @@ fn a_wave_that_has_started_meanwhile_is_left_alone() {
     assert_eq!(v["wave"], json!(null));
 }
 
+/// A wave runs, and its settings cannot be read: it could build any of the points.
+#[test]
+fn no_point_goes_while_nobody_can_tell_which_waves_have_begun() {
+    let project = Project::usual();
+    let v = notes(&project.p);
+    git(&project.root, &["branch", "lane/SE-001-search"]);
+    write(&project.root.join("wave-factory.toml"), "[broken");
+    let before = project.files();
+    for point in v["spec"]["points"].as_array().unwrap() {
+        let take = json!({ "do": "take", "file": "spec", "mark": point["mark"], "lose": true, "program": null });
+        let (status, answer) = project.click(&take);
+        let why = answer["errors"][0]["text"].as_str().unwrap();
+        assert!(
+            status == 422 && why.contains("have come is not known"),
+            "{status} {why}"
+        );
+    }
+    assert_eq!(project.files(), before);
+}
+
+/// It may hold the open point by which the program loses what comes back.
+#[test]
+fn a_point_does_not_come_back_past_open_points_that_cannot_be_read() {
+    let project = Project::usual();
+    let [spec, open] = ["factory/SPEC.md", "factory/OPEN.md"].map(|file| project.root.join(file));
+    let text = FILES[1].1.replace("S1 [open]", "S1 [open, built]");
+    write(&spec, &text);
+    git(&project.root, &["commit", "-q", "-a", "-m", "Built"]);
+    let mark = &notes(&project.p)["spec"]["points"][0]["mark"];
+    let take =
+        json!({ "do": "take", "file": "spec", "mark": mark, "lose": false, "program": true });
+    let (status, v) = project.click(&take);
+    assert_eq!(status, 200, "{v}");
+    let undo = &v["changes"][0]["undo"];
+    let whole = fs::read(&open).unwrap();
+    fs::write(&open, [&whole[..], b"\xff"].concat()).unwrap();
+    let before = fs::read(&spec).unwrap();
+    let (status, answer) = project.click(undo);
+    let why = answer["errors"][0]["text"].as_str().unwrap();
+    assert!(
+        status == 422 && why.contains("shall lose S1: factory/OPEN.md: "),
+        "{status} {why}"
+    );
+    assert_eq!(fs::read(&spec).unwrap(), before);
+    fs::write(&open, whole).unwrap();
+    assert_eq!(project.click(undo).0, 200);
+    assert_eq!(fs::read_to_string(&spec).unwrap(), text);
+    assert_eq!(fs::read_to_string(&open).unwrap(), FILES[2].1);
+}
+
 #[test]
 fn an_agent_s_page_switches_nothing() {
     let project = Project::new(|home| {

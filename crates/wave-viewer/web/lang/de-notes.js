@@ -37,7 +37,7 @@ Object.assign(WV.words.de, {
   'notes.bin.built': 'Das Programm kann das schon.', 'notes.bin.what': 'Was soll passieren?', 'notes.bin.program': 'Auch aus dem Programm ausbauen',
   'notes.bin.only': 'Nur den Punkt entfernen', 'notes.bin.anyway': 'Trotzdem entfernen', 'notes.bin.cancel': 'Abbrechen',
   'notes.bin.lost': 'Dieser Punkt wurde seit dem letzten Commit geändert. „Rückgängig“ bringt ihn nur so zurück, wie er dort steht. Verloren ginge:',
-  'notes.bin.lost_text': 'was seitdem an seinem Text anders ist',
+  'notes.bin.lost_text': 'was seitdem sonst an seinem Text oder seinem Platz anders ist',
   'notes.out': 'wird entfernt', 'notes.out.number': 'wird entfernt, die Nummer wird nicht neu vergeben',
   'notes.back': 'Rückgängig', 'notes.back.of': 'Rückgängig: {text}', 'notes.taken_out': 'entfernt', 'notes.there': 'vorhanden',
 

@@ -72,6 +72,24 @@ test('every kind of open point has a bin, a rule and a group of the project’s 
   assert.equal([...r.all(r.$('large-body'), { cls: 'bin' })].length, 0)
 })
 
+test('an open point of each kind stays in view with its way back, also as the last one of its group', async () => {
+  const without = (kind, ...texts) => texts.reduce((state, text) => withoutEntry(state, kind, text), notes())
+  for (const [doc, name, state, texts] of [
+    ['open', 'ask', without('waiting', 'Which font?'), ['Which font?']],
+    ['open', 'point', without('later', 'A search over all pages.'), ['A search over all pages.']],
+    ['try', 'try', without('try', 'Make a site of your notes.', 'Change a file.', 'Read it on a phone.'), ['Make a site of your notes.', 'Change a file.', 'Read it on a phone.']],
+  ]) {
+    const p = await opened(doc, { state, post: () => notes() })
+    for (const text of texts) {
+      const its = row(p, `${name}:1:${text}:back`)
+      assert.ok(its.classList.contains('gone') && its.textContent.includes(text + 'will be taken out'), text)
+    }
+    await p.click(p.at(`${name}:1:${texts[0]}:back`))
+    assert.deepEqual(p.sent(), [{ do: 'back', file: 'open', mark: 'g:' + texts[0] }])
+    assert.ok(p.at(`${name}:1:${texts[0]}:bin`) && !p.at(`${name}:1:${texts[0]}:back`), texts[0])
+  }
+})
+
 test('neighbours, the last one of an area and all of a group stand where they stood', async () => {
   const p = await opened('spec', { state: without(notes(), 'S5', 'S3', 'S4') })
   // Each was taken out while the ones before it were gone.
@@ -145,10 +163,15 @@ test('what the commit cannot give back is said before it is lost', async () => {
   assert.match(p.main(), /changed since the last commit\. “Undo” brings it back only as it stands there\. This would be lost:Fixed → OpenTake it out all the sameCancel/)
   await p.click(p.at('spec:1:S3:choice:0'))
   assert.deepEqual(p.sent(), [take('spec', 'mS3', { lose: true })])
+  // What no switch changes stands in no list, and is said beside what does.
+  Object.assign(state.spec.points.find((x) => x.id === 'S3'), { more: true })
+  const both = await opened('spec', { state })
+  await both.click(both.at('spec:1:S3:bin'))
+  assert.match(both.main(), /This would be lost:Fixed → Openwhat else is different since then in its words or its placeTake it out all the same/)
   // Where nobody can say what: that there is something. And both questions in one, where it is built as well.
   const q = await opened('spec', { state: spec('S1', { bin: 'changed' }), post: () => notes() })
   await q.click(q.at('spec:1:S1:bin'))
-  assert.match(q.main(), /This would be lost:what is different in its text since thenThe program can do this already\./)
+  assert.match(q.main(), /This would be lost:what else is different since then in its words or its placeThe program can do this already\./)
   await q.click(q.at('spec:1:S1:choice:0'))
   assert.deepEqual(q.sent(), [take('spec', 'mS1', { lose: true, program: true })])
 })

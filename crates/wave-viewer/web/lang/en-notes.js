@@ -37,7 +37,7 @@ Object.assign(WV.words.en, {
   'notes.bin.built': 'The program can do this already.', 'notes.bin.what': 'What shall happen?', 'notes.bin.program': 'Take it out of the program as well',
   'notes.bin.only': 'Take only the point out', 'notes.bin.anyway': 'Take it out all the same', 'notes.bin.cancel': 'Cancel',
   'notes.bin.lost': 'This point was changed since the last commit. “Undo” brings it back only as it stands there. This would be lost:',
-  'notes.bin.lost_text': 'what is different in its text since then',
+  'notes.bin.lost_text': 'what else is different since then in its words or its place',
   'notes.out': 'will be taken out', 'notes.out.number': 'will be taken out, and its number is not given again',
   'notes.back': 'Undo', 'notes.back.of': 'Undo: {text}', 'notes.taken_out': 'taken out', 'notes.there': 'there',
 

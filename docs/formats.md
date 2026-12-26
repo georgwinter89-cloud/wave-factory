@@ -409,11 +409,12 @@ every other byte stays, line ends included.
   In `SPEC.md` its number goes into the line `Gone:`.
 - Until the desk commits it, it can be brought back, with the bytes and at the place that the last commit has. So a point that no
   commit has yet is not taken out here, nor one whose text is there twice. The viewer asks first at one that was
-  changed since the commit, because that change would be lost.
+  changed or moved since the commit, because that would be lost.
 - A point of `SPEC.md` that is `built` leaves an open point under `For the next wave` if the owner wants the program to lose it as
   well. It begins `The program shall no longer do this, S6:`, or `Das soll das Programm nicht mehr tun, S6:` where `[project]
   language` is `de`, has the whole point below, its answer too, and ends with `For agents: it was point S6 of factory/SPEC.md`.
-  When S6 is brought back, that point goes again, unless somebody has changed or committed it. A point with a line
+  When S6 is brought back, that point goes again, unless somebody has changed or committed it. It is known by the words that S6
+  has in the last commit: while S6 has others, its answer included, only the point alone can go. A point with a line
   `For agents:` of its own is refused here: there would be two.
 - A point that a wave builds which has begun and is not merged is not taken out.
 - A rule that is taken back becomes the last proposal, with a line `Was:`. The other rules keep their numbers. It is refused when one

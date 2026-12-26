@@ -87,8 +87,8 @@ export const settings = ({ machine = {}, project = {}, ...over } = {}) => ({
 
 // What the notes say. Every entry has a mark, as the server makes one of the entry's text; here it only tells them apart.
 export const noNotes = (over) => ({ spec: null, open: null, rules: null, wave: null, building: null, changes: [], wrong: [], writable: true, why_not: null, ...over })
-const point = (id, area, text, over) => ({ id, area, text, fixed: false, built: false, question: text.endsWith('?'), answer: null, bin: 'free', wave: null, mark: 'm' + id, ...over })
-const entry = (text, over) => ({ text, mark: 'm:' + text, options: [], answer: null, state: null, date: null, how: null, says: null, for_agents: null, core: null, was: null, bin: 'free', ...over })
+const point = (id, area, text, over) => ({ id, area, text, fixed: false, built: false, question: text.endsWith('?'), answer: null, bin: 'free', wave: null, more: false, mark: 'm' + id, ...over })
+const entry = (text, over) => ({ text, mark: 'm:' + text, options: [], answer: null, state: null, date: null, how: null, says: null, for_agents: null, core: null, was: null, bin: 'free', more: false, ...over })
 // Points that were taken out since the last commit.
 export const gonePoint = (id, area, text, at, over) => ({ id, area, text, fixed: false, built: false, mark: 'g' + id, at, ...over })
 export const goneEntry = (kind, text, at) => ({ kind, text, mark: 'g:' + text, at })

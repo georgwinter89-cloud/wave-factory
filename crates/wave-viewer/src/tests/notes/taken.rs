@@ -20,13 +20,13 @@ fn gone(v: &Value, file: &str) -> Vec<(String, u64)> {
 }
 
 /// Its way back, by the beginning of its text.
-fn back(v: &Value, file: &str, text: &str) -> Value {
+pub fn back(v: &Value, file: &str, text: &str) -> Value {
     let mut all = v[file]["gone"].as_array().unwrap().iter();
     let its = all.find(|p| p["text"].as_str().unwrap().starts_with(text));
     json!({ "do": "back", "file": file, "mark": its.expect(text)["mark"] })
 }
 
-fn bin(v: &Value, text: &str) -> Value {
+pub fn bin(v: &Value, text: &str) -> Value {
     let groups = v["open"]["groups"].as_array().unwrap().iter();
     let points = groups.flat_map(|g| g["points"].as_array().unwrap());
     let mut all = points.chain(v["spec"]["points"].as_array().unwrap());
@@ -120,111 +120,31 @@ fn several_that_are_gone_stand_where_they_stood() {
     assert_eq!(page.texts(), [SPEC, OPEN, RULES, WAVE]);
 }
 
-/// What the commit cannot give back is asked about, and what nothing can give back stays.
+/// Two switches turn the neighbours of a point round. Neither its bin nor its way back stumbles over that.
 #[test]
-fn what_would_be_lost_is_said_before_and_what_cannot_come_back_stays() {
-    let page = Page::new(Trouble::default(), &ALL[..2]);
-    page.click(&page.answer("S3", "blue"));
-    page.click(&json!({ "do": "point", "mark": page.mark("Titles"), "to": "later" }));
-    page.c.change(&Note::Open, |t| {
-        t.replace(
-            "- Titles",
-            "- Twice.\n- Twice.\n- Of today.\n- A sound.\n- Titles",
-        )
-    });
-    page.c
-        .change(&Note::Spec, |t| format!("{t}- S7 [open] Of today, too.\n"));
-    let v = page.state();
-    for (text, want) in [
-        ("Which color?", "changed"),
-        ("Titles", "changed"),
-        ("A dark page.", "free"),
-        ("Of today.", "new"),
-        // It has a group of the project's own in the commit, and none could be put back there.
-        ("A sound.", "twice"),
-        ("Twice.", "twice"),
-        ("Of today, too", "new"),
-        ("It has", "free"),
-    ] {
-        let of_spec = v["spec"]["points"].as_array().unwrap().iter();
-        let mut of_spec = of_spec.filter(|p| p["text"].as_str().unwrap().starts_with(text));
-        let is = of_spec
-            .next()
-            .map_or_else(|| bin(&v, text), |p| p["bin"].clone());
-        assert_eq!(is, want, "{text}");
-    }
-    let before = [Note::Spec, Note::Open].map(|n| page.c.text(&n));
-    for (file, text, part) in [
-        ("spec", "S3", "changed since the last commit"),
-        ("open", "Titles", "changed since the last commit"),
-        ("open", "Of today.", "the desk has to commit it first"),
-        ("spec", "S7", "the desk has to commit it first"),
-    ] {
-        let mut click = take(&page, file, text);
-        let (status, why) = page.refused(&click);
-        assert!(status == 422 && why.contains(part), "{status} {why}");
-        click["lose"] = json!(true);
-        if part.contains("desk") {
-            assert_eq!(page.refused(&click), (422, why));
+fn a_point_goes_and_comes_back_between_neighbours_that_changed_places() {
+    let open = OPEN.replace(
+        "- A dark page.\n",
+        "- A dark page.\n- A search.\n- A bell.\n",
+    );
+    let both = |page: &Page| {
+        for to in ["next", "later"] {
+            page.click(&json!({ "do": "point", "mark": page.mark("A dark page."), "to": to }));
         }
+    };
+    let end = "## Later\n- A bell.\n- A dark page.\n- A search.\n";
+    for is_first in [true, false] {
+        let page = Page::new(Trouble::default(), &[("factory/OPEN.md", &open)]);
+        if is_first {
+            both(&page);
+        }
+        page.click(&take(&page, "open", "A search."));
+        if !is_first {
+            both(&page);
+        }
+        page.click(&back(&page.state(), "open", "A search."));
+        assert!(page.c.text(&Note::Open).contains(end), "{is_first}");
     }
-    let twice = &v["open"]["groups"][1]["points"][1];
-    assert_eq!(twice["text"], "Twice.");
-    let click = json!({ "do": "take", "file": "open", "mark": twice["mark"], "lose": true, "program": null });
-    assert!(page.refused(&click).1.contains("two entries"));
-    assert_eq!([Note::Spec, Note::Open].map(|n| page.c.text(&n)), before);
-
-    // Said and done: it comes back as the commit has it.
-    for (file, text) in [("spec", "S3"), ("open", "Titles")] {
-        let mut click = take(&page, file, text);
-        click["lose"] = json!(true);
-        page.click(&click);
-    }
-    let v = page.state();
-    page.click(&back(&v, "spec", "Which color?"));
-    page.click(&back(&v, "open", "Titles"));
-    assert!(
-        page.c
-            .text(&Note::Spec)
-            .contains("- S3 [open] Which color?\n- S4")
-    );
-    assert!(
-        page.c
-            .text(&Note::Open)
-            .contains("## For the next wave\n- Titles get lost.\n")
-    );
-}
-
-#[test]
-fn a_twin_in_the_other_group_or_only_in_the_commit_has_its_bin_off() {
-    let open = OPEN.replace("- A dark page.\n", "- A dark page.\n- Titles get lost.\n");
-    let page = Page::new(Trouble::default(), &[("factory/OPEN.md", &open)]);
-    page.c
-        .change(&Note::Open, |t| t.replacen("- Titles get lost.\n", "", 1));
-    let (status, why) = page.refused(&take(&page, "open", "Titles"));
-    assert!(
-        status == 422 && why.contains("another point says exactly this"),
-        "{why}"
-    );
-}
-
-/// Without a commit nothing could come back.
-#[test]
-fn without_a_commit_there_is_no_bin_that_works() {
-    let page = Page::new(Trouble::default(), &[]);
-    let v = page.state();
-    assert_eq!([&v["spec"], &v["open"]], [&json!(null), &json!(null)]);
-    let d = super::super::Disk::configured();
-    d.write(&d.root().join("factory/SPEC.md"), SPEC);
-    d.write(&d.root().join("factory/OPEN.md"), OPEN);
-    let v = super::disk::state(&d);
-    for text in ["It keeps", "Titles", "Delete"] {
-        assert_eq!(bin(&v, text), "new", "{text}");
-    }
-    assert_eq!(
-        [&v["spec"]["gone"], &v["open"]["gone"]],
-        [&json!([]), &json!([])]
-    );
 }
 
 /// The mark is that of what the page read; the file may say something else by now.
@@ -366,7 +286,8 @@ fn what_has_no_bin_is_not_taken_out() {
     }
 }
 
-/// The commit has the point, and yet nothing could be put back from it: in its file a comment is never closed.
+/// The commit has the point, and yet nothing could be put back from it: in its file a comment is never closed, or the file has
+/// no such heading any more.
 #[test]
 fn a_point_stays_when_the_way_back_would_be_refused() {
     let open = format!("{OPEN}\n<!-- never closed\n");
@@ -379,4 +300,20 @@ fn a_point_stays_when_the_way_back_would_be_refused() {
         "{status} {why}"
     );
     assert_eq!(page.c.text(&Note::Open), OPEN);
+
+    // The point is below another heading by now, so the page asks before; with the answer the file says why not.
+    let page = Page::usual();
+    page.c
+        .change(&Note::Spec, |t| t.replace("## Looks", "## Appearance"));
+    let before = page.texts();
+    let mut click = take(&page, "spec", "S3");
+    click["lose"] = json!(true);
+    let (status, why) = page.refused(&click);
+    assert!(
+        status == 422
+            && why
+                .contains("could not be brought back from the last commit: SPEC.md no longer has"),
+        "{status} {why}"
+    );
+    assert_eq!(page.texts(), before);
 }

@@ -130,11 +130,12 @@ impl File {
 fn a_point_goes_with_all_its_lines_and_comes_back_byte_for_byte() {
     let tight = "## A\n- S1 [fixed] One.\n- S4 [open] Two.\n";
     let above = "Words\n<!-- c -->\n## A\n- S1 [fixed] One.\n## B\n- S4 [open] Two.\n\nGone.\n";
+    let bare = "## A\n- S1 [open] a\n";
     let noted =
         "# S\n\nGone: S6, S9\n\n## A\n- S1 [fixed] One.\n- S7 [open] Two.\n- S12 [open] Three.\n";
     for (kind, files) in [
         (OF_OPEN, vec![OPEN, LOOSE]),
-        (OF_SPEC, vec![SPEC, tight, above, noted]),
+        (OF_SPEC, vec![SPEC, tight, above, bare, noted]),
     ] {
         for text in files.into_iter().flat_map(shapes) {
             for (line, key) in (kind.points)(&text) {
@@ -241,6 +242,32 @@ fn a_point_comes_back_beside_its_neighbour_when_others_came_or_moved() {
     let now = "# S\n\nGone: S1\n\n## B\n- S2 [open] b\n";
     let why = bring_back_point(now, then, 4).unwrap_err().to_string();
     assert!(why.contains("`## A`, below which S1 stood"), "{why}");
+}
+
+/// Two switches or an editor can turn the neighbours round. The point stands behind the one that was above it, and the bin of
+/// one that is still there works, too.
+#[test]
+fn a_point_comes_back_when_its_neighbours_changed_places() {
+    let then = "## For the next wave\n- a\n- x\n- b\n\n## Later\n- c\n";
+    let moved = |text: &str| {
+        let line = line_of(text, "- a", 0);
+        let later = move_point(text, line, Target::Later).unwrap();
+        move_point(&later, line_of(&later, "- a", 0), Target::Next).unwrap()
+    };
+    for then in shapes(then) {
+        let back = OF_OPEN.undo(&moved(&OF_OPEN.out(&then, "x")), &then, "x");
+        assert_eq!(texts(&back, "For the next wave"), ["b", "a", "x"]);
+        let now = moved(&then);
+        assert_eq!(texts(&now, "For the next wave"), ["x", "b", "a"]);
+        let back = OF_OPEN.undo(&OF_OPEN.out(&now, "x"), &then, "x");
+        assert_eq!(texts(&back, "For the next wave"), ["b", "a", "x"]);
+    }
+    let then = "# S\n\n## A\n- S1 [open] a\n- S2 [open] b\n- S3 [open] c\n\n## B\n- S4 [open] d\n";
+    let now = "# S\n\nGone: S2\n\n## A\n- S3 [open] c\n- S1 [open] a\n\n## B\n- S4 [open] d\n";
+    assert_eq!(
+        OF_SPEC.undo(now, then, "S2"),
+        "# S\n\n## A\n- S3 [open] c\n- S1 [open] a\n- S2 [open] b\n\n## B\n- S4 [open] d\n"
+    );
 }
 
 #[test]

@@ -50,7 +50,7 @@ pub fn take_out_point(text: &str, line: usize) -> Result<String, Refusal> {
     wanted.gone.push(wanted.points.remove(at).number);
     wanted.gone.sort_unstable();
     let rest = without(text, Span::from(&scan(text), line - 1))?;
-    proven(with_gone(&rest, &wanted.gone, None), spec, wanted)
+    proven(with_gone(&rest, &wanted.gone, text, None), spec, wanted)
 }
 
 /// Takes the point on this line out of OPEN.md. Its group stays.
@@ -158,7 +158,8 @@ fn section_like<'a, 'b>(
     same.clone().nth(nth).or_else(|| same.next())
 }
 
-/// The bytes of the section `at` between these two entries, or from its heading and to its end where there is none.
+/// The bytes of the section `at` between these two entries, or from its heading and to its end where there is none. They run
+/// backwards when `to` stands above `from`.
 fn between(
     lines: &[Line],
     all: &[Section],
@@ -224,7 +225,8 @@ fn put_back_in(now: &str, then: &str, line: usize, places: &Now) -> Option<Strin
     let is_away = |e: &&Span| places.contains_key(&old_lines[e.first].n);
     let away: Vec<Span> = between_them.iter().filter(is_away).copied().collect();
     let (rest, end) = all_out(then, &away, was.end);
-    if rest[was.start..end] == now[is.clone()] {
+    // No text at all when the two neighbours stand the other way round by now.
+    if now.get(is.clone()) == Some(&rest[was.start..end]) {
         let others: Vec<Span> = away.into_iter().filter(|e| e.first != first).collect();
         let (rest, end) = all_out(then, &others, was.end);
         return Some(edited(now, vec![(is, rest[was.start..end].into())]));
@@ -275,7 +277,7 @@ pub fn bring_back_point(now: &str, then: &str, line: usize) -> Result<String, Re
         ))
     })?;
     wanted.gone.retain(|number| *number != point.number);
-    let new = with_gone(&new, &wanted.gone, Some(then));
+    let new = with_gone(&new, &wanted.gone, now, Some(then));
     // The place is where the reader finds it; the proof is that nothing else changed.
     let read = spec(&new).points;
     let at = read.iter().position(|p| p.number == point.number);
@@ -323,11 +325,11 @@ fn places_of(now: &Open, then: &Open) -> Now {
             let same = all.iter().filter(|(other, _)| other == text);
             same.map(|(_, line)| *line).collect()
         };
-        if let ([_], []) = (&of(&then)[..], &of(&now)[..]) {
-            places.insert(*line, None);
-        } else if let ([_], [is]) = (&of(&then)[..], &of(&now)[..]) {
-            places.insert(*line, Some(*is));
-        }
+        match (&of(&then)[..], &of(&now)[..]) {
+            ([_], []) => places.insert(*line, None),
+            ([_], [is]) => places.insert(*line, Some(*is)),
+            _ => None,
+        };
     }
     places
 }

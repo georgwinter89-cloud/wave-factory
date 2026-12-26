@@ -109,18 +109,20 @@ function rowEnd(p, file, control) {
 function binQuestion(p, file) {
   if (!isAsked(p)) return null;
   const close = () => updateNotes({ asked: null }), change = items(N.data.changes).find((c) => c.undo && c.undo.mark === p.mark), lines = change ? changedLines(change) : [];
+  // The changes tell only what a switch can change.
+  if (p.more || !lines.length) lines.push(WV.t('notes.bin.lost_text'));
   const choices = [...(p.built ? [['notes.bin.program', () => takeOut(p, file, true)], ['notes.bin.only', () => takeOut(p, file, false)]] : [['notes.bin.anyway', () => takeOut(p, file, null)]]), ['notes.bin.cancel', close]];
   return WV.el('div', {
     class: 'bin-question', role: 'group', 'aria-label': WV.t('notes.bin', { text: inShort(p.text) }),
     // It closes the question alone, not the view around it.
     onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } },
   },
-  p.bin === 'changed' ? WV.el('div', {}, WV.t('notes.bin.lost'), (lines.length ? lines : [WV.t('notes.bin.lost_text')]).map((l) => WV.el('div', { class: 'lost' }, l))) : null,
+  p.bin === 'changed' ? WV.el('div', {}, WV.t('notes.bin.lost'), lines.map((l) => WV.el('div', { class: 'lost' }, l))) : null,
   p.built ? WV.el('div', {}, WV.el('b', {}, WV.t('notes.bin.built')), ' ' + WV.t('notes.bin.what')) : null,
   WV.el('div', { class: 'choices' }, choices.map(([key, act], i) => WV.button(key, act, { 'data-k': `${p.key}:choice:${i}`, 'data-then': p.key + ':bin' }))));
 }
 // Below what an entry of OPEN.md says: why its bin is off, or the question.
-const aboutBin = (p, file) => [binWhy(p) ? small(binWhy(p)) : null, binQuestion(p, file)];
+const aboutBin = (p) => [binWhy(p) ? small(binWhy(p)) : null, binQuestion(p, 'open')];
 
 // A point that was taken out, at its old place.
 function goneRow(p, file) {
@@ -193,11 +195,11 @@ function askRow(p) {
   const given = wordsOf(p), send = (text) => sendWords(p, { do: 'answer', mark: p.mark, text }, text);
   const words = p.answer && p.answer.date === null ? UNDATED : ANSWER;
   return entryRow(given === null ? 'ask' : 'good', [
-    ...entryText(p.text, p.key), ...ownWords(p, { given, options: items(p.options), words, send, clear: () => send(null) }), agentsText(p), ...aboutBin(p, 'open'),
+    ...entryText(p.text, p.key), ...ownWords(p, { given, options: items(p.options), words, send, clear: () => send(null) }), agentsText(p), ...aboutBin(p),
   ], rowEnd(p, 'open', null), given === null ? 'waits' : '');
 }
 
-const pointRow = (now) => (p) => entryRow('bullet', [...entryText(p.text, p.key), agentsText(p), ...aboutBin(p, 'open')], rowEnd(p, 'open', noteSwitch(p, WV.t('notes.when', { text: inShort(p.text) }), now,
+const pointRow = (now) => (p) => entryRow('bullet', [...entryText(p.text, p.key), agentsText(p), ...aboutBin(p)], rowEnd(p, 'open', noteSwitch(p, WV.t('notes.when', { text: inShort(p.text) }), now,
   [{ value: 'next', text: WV.t('notes.group.next') }, { value: 'later', text: WV.t('notes.group.later'), look: 'later' }], 'to',
   ifOther(now, (to) => switchNote({ do: 'point', mark: p.mark, to }, inShort(p.text))))));
 
@@ -241,7 +243,7 @@ function tryRow(p) {
     ...entryText(p.text, p.key), p.how ? WV.el('div', { class: 'small' }, WV.inline(p.how)) : null,
     tried && p.date ? small(WV.t('notes.tried', { date: p.date })) : null,
     ...(p.state === 'fails' ? ownWords(p, { given: wordsOf(p), words: INSTEAD, send: (text) => send('fails', text) }) : []),
-    agentsText(p), ...aboutBin(p, 'open'),
+    agentsText(p), ...aboutBin(p),
   // The state that is on goes back to a new one.
   ], rowEnd(p, 'open', noteSwitch(p, WV.t('notes.result', { text: inShort(p.text) }), p.state, ['works', 'fails'].map((value) => ({ value, text: WV.t('notes.state.' + value), look: value })),
     'state', (state) => send(state === p.state ? 'new' : state, null))));

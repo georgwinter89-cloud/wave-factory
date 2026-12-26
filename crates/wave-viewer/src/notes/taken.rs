@@ -4,12 +4,13 @@
 
 use super::answer::{kind, place_mark};
 use super::apply::{Done, Edits, marked, open_point, receiving, refused, stale, there, wrong};
-use super::wave::in_work;
+use super::bins::{Bin, Bins, all_points};
 use super::{Desk, Note, Now, Texts};
+use crate::settings::Refusal;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::fmt::Display;
 use wave_factory::config::{Config, FILE};
-use wave_factory::notes::{self, Dropped, GroupKind, Open, OpenPoint, Point, is_same_entry};
+use wave_factory::notes::{self, Dropped, GroupKind, OpenPoint, Point};
 
 /// The two files whose points can be taken out.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,112 +20,12 @@ pub enum Which {
     Open,
 }
 
-/// Whether a point can be taken out, for its bin on the page.
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Bin {
-    Free,
-    /// It is not as the last commit has it, and only that would come back.
-    Changed,
-    /// No commit has it.
-    New,
-    /// Another point says the same, so nobody could tell which one went.
-    Twice,
-    /// A wave that has begun and is not merged builds it.
-    Building,
-    /// Nobody can tell whether such a wave does.
-    Unsure,
-}
-
-/// What decides that: the notes of the last commit, and the points that waves are building.
-pub struct Bins<'a> {
-    spec: Option<(&'a str, notes::Spec)>,
-    open: Option<(&'a str, Open)>,
-    /// The texts of all points in OPEN.md as it is now.
-    texts: Vec<String>,
-    in_work: Result<BTreeMap<String, String>, String>,
-}
-
-fn all_points(open: &Open) -> impl Iterator<Item = (GroupKind, &OpenPoint)> {
-    let groups = open.groups.iter();
-    groups.flat_map(|g| g.points.iter().map(|p| (g.kind, p)))
-}
-
-impl<'a> Bins<'a> {
-    pub fn of(desk: &Desk, now: &Now, then: &'a Texts) -> Bins<'a> {
-        let open = now.texts.open.as_deref().map(notes::open);
-        let points = open.iter().flat_map(all_points);
-        Bins {
-            spec: then.spec.as_deref().map(|text| (text, notes::spec(text))),
-            open: then.open.as_deref().map(|text| (text, notes::open(text))),
-            texts: points.map(|(_, p)| p.text.clone()).collect(),
-            in_work: in_work(desk, now),
-        }
-    }
-
-    /// Why nobody can tell which points a wave builds.
-    pub fn unsure(&self) -> Option<&String> {
-        self.in_work.as_ref().err()
-    }
-
-    /// The wave that builds a point.
-    pub fn wave(&self, p: &Point) -> Option<&String> {
-        self.in_work.as_ref().ok()?.get(&p.id())
-    }
-
-    /// `text` is the file as it is now.
-    pub fn point(&self, text: &str, p: &Point) -> Bin {
-        if self.wave(p).is_some() {
-            return Bin::Building;
-        }
-        let old = self.spec.as_ref().and_then(|(then, spec)| {
-            let old = spec.points.iter().find(|old| old.number == p.number)?;
-            Some(&then[old.place.bytes.clone()])
-        });
-        match old {
-            None => Bin::New,
-            Some(_) if self.in_work.is_err() => Bin::Unsure,
-            Some(old) if is_same_entry(old, &text[p.place.bytes.clone()]) => Bin::Free,
-            Some(_) => Bin::Changed,
-        }
-    }
-
-    /// None in a group whose points have no switch, or one of another kind.
-    pub fn entry(&self, text: &str, group: GroupKind, p: &OpenPoint) -> Option<Bin> {
-        if !group.has_a_bin() {
-            return None;
-        }
-        let its = |other: &OpenPoint| other.text == p.text;
-        let old = self.open.as_ref().map(|(then, open)| {
-            let same = all_points(open).filter(|(_, old)| its(old));
-            (then, same.collect::<Vec<_>>())
-        });
-        let is_twice = self.texts.iter().filter(|text| **text == p.text).count() > 1;
-        Some(match &old {
-            Some((_, same)) if is_twice || same.len() > 1 => Bin::Twice,
-            Some((then, same)) => match same.first() {
-                // Out of another group it would not come back.
-                Some((was, old)) if was.has_a_bin() => {
-                    let old = &then[old.place.bytes.clone()];
-                    let is_same = is_same_entry(old, &text[p.place.bytes.clone()]);
-                    match *was == group && is_same {
-                        true => Bin::Free,
-                        false => Bin::Changed,
-                    }
-                }
-                _ => Bin::New,
-            },
-            None => Bin::New,
-        })
-    }
-}
-
 /// Lets a click through only where the page would, too.
-fn allowed(bin: Bin, lose: bool, wave: Option<&String>, unsure: Option<&String>) -> Done<()> {
+fn allowed(bin: Bin, lose: bool) -> Done<()> {
     let why = match bin {
         Bin::Free => return Ok(()),
-        Bin::Changed if lose => return Ok(()),
-        Bin::Changed => {
+        Bin::Changed { .. } if lose => return Ok(()),
+        Bin::Changed { .. } => {
             "this point was changed since the last commit, and only what the commit has can be brought back".into()
         }
         Bin::New => {
@@ -133,14 +34,10 @@ fn allowed(bin: Bin, lose: bool, wave: Option<&String>, unsure: Option<&String>)
         Bin::Twice => {
             "another point says exactly this, so nobody could tell which one is gone: change one of them in the file".into()
         }
-        Bin::Building => format!(
-            "wave {} builds this point: it can be taken out once the wave is merged",
-            wave.map_or("", String::as_str)
-        ),
-        Bin::Unsure => format!(
-            "nobody can tell whether a wave builds this point: {}",
-            unsure.map_or("", String::as_str)
-        ),
+        Bin::Building(wave) => {
+            format!("wave {wave} builds this point: it can be taken out once the wave is merged")
+        }
+        Bin::Unsure(why) => format!("nobody can tell whether a wave builds this point: {why}"),
     };
     Err(wrong("", why))
 }
@@ -153,7 +50,7 @@ pub fn take(
     lose: bool,
     program: Option<bool>,
 ) -> Done<Edits> {
-    let bins = Bins::of(desk, now, then);
+    let bins = Bins::of(now, then);
     if which == Which::Open {
         let text = there(now.texts.open.as_ref(), &Note::Open)?;
         let all = notes::open(text);
@@ -162,26 +59,29 @@ pub fn take(
             return Err(wrong("", "an open point is no part of the program"));
         }
         if let Some(bin) = bins.entry(text, kind, point) {
-            allowed(bin, lose, None, None)?;
+            allowed(bin, lose)?;
         }
         let new = notes::take_out_open(text, point.place.line).map_err(refused(""))?;
         let old = there(then.open.as_ref(), &Note::Open)?;
         let mut gone = notes::gone_open(&new, old).into_iter();
-        let gone = gone.find(|(_, p)| p.text == point.text);
-        comes_back(gone.map(|(_, p)| notes::bring_back_open(&new, old, p.place.line)))?;
+        let (_, was) = gone
+            .find(|(_, p)| p.text == point.text)
+            .ok_or_else(|| no_way_back("change it by hand"))?;
+        notes::bring_back_open(&new, old, was.place.line).map_err(no_way_back)?;
         return Ok(Edits::one(Note::Open, text, new));
     }
     let text = there(now.texts.spec.as_ref(), &Note::Spec)?;
     let all = notes::spec(text);
     let points = all.points.iter().map(|p| (place_mark(text, &p.place), p));
     let point = marked(points, mark)?;
-    let bin = bins.point(text, point);
-    allowed(bin, lose, bins.wave(point), bins.unsure())?;
+    allowed(bins.point(text, point), lose)?;
     let new = notes::take_out_point(text, point.place.line).map_err(refused(""))?;
     let old = there(then.spec.as_ref(), &Note::Spec)?;
     let mut gone = notes::gone_points(&new, old).into_iter();
-    let gone = gone.find(|p| p.number == point.number);
-    comes_back(gone.map(|p| notes::bring_back_point(&new, old, p.place.line)))?;
+    let was = gone
+        .find(|p| p.number == point.number)
+        .ok_or_else(|| no_way_back("change it by hand"))?;
+    notes::bring_back_point(&new, old, was.place.line).map_err(no_way_back)?;
     match (point.built, program) {
         (true, None) => Err(wrong(
             "",
@@ -195,20 +95,24 @@ pub fn take(
             let open = receiving(now.texts.open.as_ref(), &Note::Open)?;
             // First: when only one file can be written, nothing that the owner said is lost.
             let with = with_dropped(desk, open, point)?;
+            // `Undo` knows only the words of the commit to find it by, and it must not stay when the point comes back.
+            if !matches!(notes::dropped(&with, &was), Dropped::Same(_)) {
+                return Err(wrong(
+                    "",
+                    "the words of this point were changed since the last commit, so `Undo` could not find the open point again \
+                     by which the program loses it: take that change back first, or take only the point out",
+                ));
+            }
             Ok(Edits::one(Note::Open, open, with).and(Note::Spec, text, new))
         }
         _ => Ok(Edits::one(Note::Spec, text, new)),
     }
 }
 
-/// Refuses to take out what the last commit could not give back.
-fn comes_back(tried: Option<Result<String, notes::Refusal>>) -> Done<()> {
+/// What the last commit could not give back is not taken out.
+fn no_way_back(why: impl Display) -> Refusal {
     let never = "it could not be brought back from the last commit";
-    match tried {
-        Some(Ok(_)) => Ok(()),
-        Some(Err(why)) => Err(wrong("", format!("{never}: {why}"))),
-        None => Err(wrong("", format!("{never}: change it by hand"))),
-    }
+    wrong("", format!("{never}: {why}"))
 }
 
 /// OPEN.md with the point that the program shall no longer do this; one that says so already is enough.
@@ -226,7 +130,8 @@ fn with_dropped(desk: &Desk, open: &str, point: &Point) -> Done<String> {
     notes::drop_from_program(open, point, &config.project.language).map_err(refused(""))
 }
 
-pub fn back(now: &Texts, then: &Texts, which: Which, mark: &str) -> Done<Edits> {
+pub fn back(read: &Now, then: &Texts, which: Which, mark: &str) -> Done<Edits> {
+    let now = &read.texts;
     let gone = || stale("this point is there again, or the last commit no longer has it");
     match which {
         Which::Open => {
@@ -251,7 +156,16 @@ pub fn back(now: &Texts, then: &Texts, which: Which, mark: &str) -> Done<Edits> 
             let edits = Edits::one(Note::Spec, text, new);
             match &now.open {
                 Some(open) => without_dropped(edits, open, then, point),
-                None => Ok(edits),
+                None => match read.unread(&Note::Open) {
+                    None => Ok(edits),
+                    Some(why) => Err(wrong(
+                        "",
+                        format!(
+                            "nobody can tell whether an open point still says that the program shall lose {}: {why}",
+                            point.id()
+                        ),
+                    )),
+                },
             }
         }
     }
@@ -270,9 +184,10 @@ fn without_dropped(mut edits: Edits, open: &str, then: &Texts, point: &Point) ->
         (Dropped::Changed, _) => "says something else than this point",
     };
     edits.said.push(format!(
-        "The open point that the program shall lose {} {why}, so it stays in {}.",
-        point.id(),
-        Note::Open.path()
+        "The open point that the program shall lose {id} {why}, so it stays in {}. As long as it stands there, the program \
+         shall still lose {id}.",
+        Note::Open.path(),
+        id = point.id()
     ));
     Ok(edits)
 }
@@ -316,8 +231,7 @@ impl Desk<'_> {
         };
         let (old, new) = (notes::spec(then).points, notes::spec(now).points);
         let is = |p: &Point| new.iter().position(|other| other.number == p.number);
-        let at = |p: &Point| {
-            let i = old.iter().position(|o| o.number == p.number).unwrap_or(0);
+        let at = |i: usize, p: &Point| {
             let is_own = |o: &&Point| o.area == p.area;
             // One that stands in another area by now tells nothing.
             let its = |o: &Point| is(o).filter(|&i| new[i].area == p.area);
@@ -332,18 +246,19 @@ impl Desk<'_> {
                 })
             })
         };
-        let gone = notes::gone_points(now, then)
-            .into_iter()
-            .map(|p| GonePoint {
-                id: p.id(),
-                area: self.red.redact(&p.area),
-                text: self.red.text(&p.text),
-                fixed: p.fixed,
-                built: p.built,
-                mark: place_mark(then, &p.place),
-                at: at(&p),
-            });
-        gone.collect()
+        let gone = notes::gone_points(now, then);
+        let is_gone = |p: &Point| gone.iter().any(|other| other.number == p.number);
+        let all = old.iter().enumerate().filter(|(_, p)| is_gone(p));
+        all.map(|(i, p)| GonePoint {
+            id: p.id(),
+            area: self.red.redact(&p.area),
+            text: self.red.text(&p.text),
+            fixed: p.fixed,
+            built: p.built,
+            mark: place_mark(then, &p.place),
+            at: at(i, p),
+        })
+        .collect()
     }
 
     pub fn gone_entries(&self, now: &str, then: Option<&String>) -> Vec<GoneEntry> {
@@ -351,22 +266,26 @@ impl Desk<'_> {
             return Vec::new();
         };
         let (old, new) = (notes::open(then), notes::open(now));
-        let texts = |open: &Open, kind: GroupKind| -> Vec<String> {
-            let its = all_points(open).filter(|(k, _)| *k == kind);
-            its.map(|(_, p)| p.text.clone()).collect()
-        };
-        let gone = notes::gone_open(now, then).into_iter().map(|(group, p)| {
-            let (old, new) = (texts(&old, group), texts(&new, group));
-            let i = old.iter().position(|text| *text == p.text).unwrap_or(0);
-            let is = |text: &String| new.iter().position(|other| other == text);
-            let at = stood(old[..i].iter().rev().map(is), old[i + 1..].iter().map(is));
+        let gone = notes::gone_open(now, then);
+        let is_gone = |p: &OpenPoint| gone.iter().any(|(_, other)| other.place == p.place);
+        let old: Vec<(GroupKind, &OpenPoint)> = all_points(&old).collect();
+        let all = old.iter().enumerate().filter(|(_, (_, p))| is_gone(p));
+        all.map(|(i, (group, p))| {
+            let is_own = |(kind, _): &&(GroupKind, &OpenPoint)| kind == group;
+            let is = |(_, p): &(GroupKind, &OpenPoint)| {
+                let mut its = all_points(&new).filter(|(kind, _)| kind == group);
+                its.position(|(_, other)| other.text == p.text)
+            };
+            let before = old[..i].iter().rev().filter(is_own).map(is);
+            let at = stood(before, old[i + 1..].iter().filter(is_own).map(is));
             GoneEntry {
-                kind: kind(group),
+                kind: kind(*group),
                 text: self.red.text(&p.text),
                 mark: place_mark(then, &p.place),
+                // Nothing of the group is left.
                 at: at.unwrap_or(0),
             }
-        });
-        gone.collect()
+        })
+        .collect()
     }
 }

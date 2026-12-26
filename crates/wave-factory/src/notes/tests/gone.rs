@@ -88,6 +88,12 @@ fn the_line_grows_and_shrinks_with_the_points() {
     let back = bring_back_point(&two, text, 4).unwrap();
     assert!(back.contains("\n\nGone: S9\n\n## A\n- S12"), "{back}");
     assert_eq!(bring_back_point(&back, text, 5).unwrap(), text);
+    // Its line ends are those of the file, also when the file has none left without the point.
+    let of_windows = "## A\r\n- S1 [open] a\r\n- S2 [open] b\r\n";
+    let new = take_out_point(of_windows, 2).unwrap();
+    assert_eq!(new, "Gone: S1\r\n\r\n## A\r\n- S2 [open] b\r\n");
+    let new = take_out_point("## A\r\n- S1 [open] a", 2).unwrap();
+    assert_eq!(new, "Gone: S1\r\n\r\n## A");
     // When somebody wrote above it meanwhile, their words stay, and so does one empty line more.
     let other = two
         .replace("Words", "More words")
