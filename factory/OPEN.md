@@ -39,14 +39,6 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   date can be taken out"). Today only git knows the number of a point that is gone (plugin/skills/spec/SKILL.md): somebody has to
   remember it. The skill plan, section 1, has to know the new
   kind of switch. crates/wave-factory/src/notes/change.rs, crates/wave-viewer/src/notes/, web/notes*.js.
-
-## Later
-
-- A specification of Wave Factory itself, by a walk through it: the owner wants it later, 2026-12-24.
-- When a project's folder is renamed while its commands run, the list of used memory shows them without a folder until they end, since
-  2026-12-25.
-- The live view has no gestures for fingers: a tap works, moving and zooming do not. On a phone the hint in the panel speaks of the
-  mouse wheel and Esc, and held sideways the head and the replay bar take half of the height, since 2026-12-25.
 - The pictures in the documents are taken by hand, and each change of the page makes them old, since 2026-12-25.
   For agents: docs/images/, from the demo.
 - When a wave that was cut off goes on, half-finished work of an agent can be left lying without a word to anybody. Seen in wave 007;
@@ -57,15 +49,6 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   2026-12-26.
   For agents: probably `git worktree list` reads a worktree that another call has only half made. `wave-factory worktree` could list
   under the lock that adds, or try again; the row in KNOWN-REDS.md.
-- In rare cases the live view shows wrong test results, or leaves some out: when an agent sends a test and a script of its own in the
-  background together. The replay of the wave is right in most of these cases, 2026-12-26.
-  For agents: the limits stand in SPEC.md and in the comment at the rule in crates/wave-viewer/src/testlog/bench.rs. The bench would have
-  to decide again when a later record arrives, and take back an event that is already shown.
-- Two tests of the viewer can turn red on a very busy computer, although nothing is wrong, 2026-12-26.
-  For agents: the fixed limit of 20 s for reading in crates/wave-viewer/src/tests/server.rs; wait for the event. Rows in KNOWN-REDS.md.
-- The tests of the setup's script were red once in wave 007, and nobody knows why. More than sixty runs after it were green, 2026-12-26.
-  For agents: plugin/tests/tools.mjs, "tools: 6 failed", at a load of about 50; the names of the checks were not kept. When it comes
-  again, keep the whole output.
 - When the desk reads the messages of a wave, the text of an agent looks the same as the program's own lines. So the desk could take an
   agent's words for an instruction of the program. The text shall be marked, as it is for the agents already, 2026-12-26.
   For agents: `talk wait` and `talk show` set the text in by four spaces, as their own line `answer it: ...` is; the hook puts `> `
@@ -77,12 +60,29 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   memory limit. Only read in the code, not tried, 2026-12-26.
   For agents: RUSTC_WRAPPER and CARGO_BUILD_RUSTC_WRAPPER with a relative path in crates/wave-factory/src/machine/kept.rs; RUSTC was
   repaired in wave 007.
-- Some small places in the code are left to tidy up; the owner notices nothing of them, 2026-12-26.
-  For agents: the pattern `pem` in crates/wave-viewer/src/secrets.rs could stand beside those in crates/wave-factory/src/secrets;
-  documents.rs there writes paths by hand that shapes.rs has; the records of the demo have no `command`.
 - Two small parts of the programs are held by no good test; the owner notices nothing of it, 2026-12-26.
   For agents: `is_open` in crates/wave-viewer/src/quotes.rs is held only by a test that runs without an end when it breaks; the condition
   on `fix <ID>` in `Kept::last_fixer` (crates/wave-factory/src/resume/keep.rs) is probably held by none.
+
+## Later
+
+- A specification of Wave Factory itself, by a walk through it: the owner wants it later, 2026-12-24.
+- When a project's folder is renamed while its commands run, the list of used memory shows them without a folder until they end, since
+  2026-12-25.
+- The live view has no gestures for fingers: a tap works, moving and zooming do not. On a phone the hint in the panel speaks of the
+  mouse wheel and Esc, and held sideways the head and the replay bar take half of the height, since 2026-12-25.
+- In rare cases the live view shows wrong test results, or leaves some out: when an agent sends a test and a script of its own in the
+  background together. The replay of the wave is right in most of these cases, 2026-12-26.
+  For agents: the limits stand in SPEC.md and in the comment at the rule in crates/wave-viewer/src/testlog/bench.rs. The bench would have
+  to decide again when a later record arrives, and take back an event that is already shown.
+- Two tests of the viewer can turn red on a very busy computer, although nothing is wrong, 2026-12-26.
+  For agents: the fixed limit of 20 s for reading in crates/wave-viewer/src/tests/server.rs; wait for the event. Rows in KNOWN-REDS.md.
+- The tests of the setup's script were red once in wave 007, and nobody knows why. More than sixty runs after it were green, 2026-12-26.
+  For agents: plugin/tests/tools.mjs, "tools: 6 failed", at a load of about 50; the names of the checks were not kept. When it comes
+  again, keep the whole output.
+- Some small places in the code are left to tidy up; the owner notices nothing of them, 2026-12-26.
+  For agents: the pattern `pem` in crates/wave-viewer/src/secrets.rs could stand beside those in crates/wave-factory/src/secrets;
+  documents.rs there writes paths by hand that shapes.rs has; the records of the demo have no `command`.
 
 ## Waiting for the owner
 
@@ -95,17 +95,20 @@ These five groups have a meaning, and the owner can switch their points in Wave 
       version_texts = ["README.md"]
 
   Options: yes | later | no
+  Answer (2026-12-26): yes
 - A release can raise the version in the install lines of a README by itself. When that README also has an install line for somebody
   else's project with another version, the release stops and asks to leave this README out, so that it is raised by hand. Shall it stay
   so? Passing over foreign versions would also hide an old one of your own that was forgotten. The desk recommends that it stays,
   2026-12-26.
   For agents: `version_texts`, a tag of a third version; crates/wave-factory/src/release/version_text.rs.
   Options: it stays so | pass over foreign versions
+  Answer (2026-12-26): it stays so
 - Shall the explanations at the head of this file also say that an answer without a date counts? Projects that are set up already
   are told that their explanations are old until somebody renews them. With the next release that happens anyway, because the
   explanations have changed since 0.1.0. So the desk recommends yes, before the next release, 2026-12-26.
   For agents: crates/wave-factory/templates/OPEN.md; `doctor`, line `explanations`.
   Options: yes | no
+  Answer (2026-12-26): yes
 - Shall the quick check that each agent runs also build the documentation of the code? In wave 007 a broken link in it was found only by
   the full tests after the joining. The check takes a little longer then. The desk recommends yes, 2026-12-26.
   For agents: into wave-factory.toml, as the gate has it:
@@ -115,6 +118,7 @@ These five groups have a meaning, and the owner can switch their points in Wave 
       run = "RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked"
 
   Options: yes | later | no
+  Answer (2026-12-26): yes
 
 ## To try by hand
 
