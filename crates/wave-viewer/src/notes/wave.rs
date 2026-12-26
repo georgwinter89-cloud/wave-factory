@@ -1,8 +1,9 @@
 //! The wave that has not started, and the one that is being built.
 
-use super::{Desk, Note, Now, Texts, mark};
+use super::{Desk, Note, Now, Texts, WAVES, mark};
 use crate::redact::Redactor;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use wave_factory::config::Size;
 use wave_factory::wavefile::{self, LaneEntry, WaveFile};
 
@@ -104,13 +105,33 @@ pub fn wave(desk: &Desk, texts: &Texts, wrong: &mut Vec<String>) -> Option<(Wave
     Some((wave, looked.own))
 }
 
-pub fn building(desk: &Desk, now: &Now, wrong: &mut Vec<String>) -> Option<Building> {
-    let note = Note::Wave(now.building.clone()?);
+fn begun(desk: &Desk, name: &str) -> Result<WaveFile, String> {
+    let note = Note::Wave(name.into());
     let text = desk.computer.note(&note);
     let wave = text.and_then(|text| WaveFile::parse(&text.unwrap_or_default()));
-    let wave = wave
-        .map_err(|e| wrong.push(format!("{}: {e}", note.path())))
-        .ok()?;
+    wave.map_err(|e| format!("{}: {e}", note.path()))
+}
+
+/// The points that waves are building which run or wait for their merge, each with the name of its wave. Not only the newest
+/// one counts: an earlier one can still be merged. Else why nobody can tell, because a point that is built is not taken out.
+pub fn in_work(desk: &Desk, now: &Now) -> Result<BTreeMap<String, String>, String> {
+    let names = now.begun.as_ref();
+    let names =
+        names.ok_or_else(|| format!("how far the waves in {WAVES} have come is not known"))?;
+    let mut points = BTreeMap::new();
+    for name in names {
+        let wave = begun(desk, name)?;
+        for point in wave.going().flat_map(|lane| &lane.spec) {
+            points.entry(point.clone()).or_insert(wave.wave.clone());
+        }
+    }
+    Ok(points)
+}
+
+pub fn building(desk: &Desk, now: &Now, wrong: &mut Vec<String>) -> Option<Building> {
+    let name = now.begun.as_ref()?.first()?;
+    let note = Note::Wave(name.clone());
+    let wave = begun(desk, name).map_err(|why| wrong.push(why)).ok()?;
     let mut points: Vec<String> = Vec::new();
     for point in wave.going().flat_map(|lane| &lane.spec) {
         let shown = desk.red.redact(point);

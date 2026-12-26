@@ -3,6 +3,7 @@
 //! was which, and neither is told of.
 
 use super::answer::{Given, kind, place_mark, state};
+use super::taken::Which;
 use super::wave::wave_mark;
 use super::{Change, Desk, Later, Note, State, Texts};
 use serde::Serialize;
@@ -90,6 +91,7 @@ impl Values {
 pub fn differences(desk: &Desk, now: &Texts, then: &Texts, own: Option<Size>) -> Vec<Difference> {
     let mut all = spec(desk, now, then);
     all.extend(points(desk, now, then));
+    all.extend(gone(desk, now, then));
     all.extend(rules(desk, now, then));
     if let Some(own) = own {
         all.extend(wave(desk, now, then, own));
@@ -177,6 +179,30 @@ fn points(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
         values.told(desk, Note::Open, name, desk.red.text(&p.text), undo)
     });
     each.collect()
+}
+
+/// The points that were taken out.
+fn gone(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
+    let mut all = Vec::new();
+    if let (Some(text), Some(old)) = (&now.spec, &then.spec) {
+        let points = notes::gone_points(text, old).into_iter();
+        all.extend(points.map(|p| (Which::Spec, place_mark(old, &p.place), p.text)));
+    }
+    if let (Some(text), Some(old)) = (&now.open, &then.open) {
+        let points = notes::gone_open(text, old).into_iter();
+        all.extend(points.map(|(_, p)| (Which::Open, place_mark(old, &p.place), p.text)));
+    }
+    let told = all.into_iter().filter_map(|(file, mark, text)| {
+        let mut values = Values::default();
+        values.put("out", true, false, true);
+        let note = match file {
+            Which::Spec => Note::Spec,
+            Which::Open => Note::Open,
+        };
+        let undo = Change::Back { file, mark };
+        values.told(desk, note, "gone", desk.red.text(&text), undo)
+    });
+    told.collect()
 }
 
 /// A rule in one of the two files.

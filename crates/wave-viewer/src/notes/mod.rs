@@ -8,6 +8,7 @@ mod changes;
 pub mod disk;
 mod kept;
 mod save;
+mod taken;
 mod wave;
 
 pub use answer::Answer;
@@ -18,6 +19,7 @@ use crate::project::Project;
 use crate::redact::Redactor;
 use serde::{Deserialize, Serialize};
 use std::hash::Hash;
+use taken::Which;
 use wave_factory::config::{Config, Size};
 use wave_factory::wavefile::Look;
 
@@ -112,8 +114,8 @@ struct Texts {
 /// The texts as they are now, and what could not be read, as `<file>: <what>`.
 struct Now {
     texts: Texts,
-    /// The file of the wave that runs or waits for its merge.
-    building: Option<String>,
+    /// The names of the waves that run or wait for their merge, the newest first. None when nobody can tell.
+    begun: Option<Vec<String>>,
     wrong: Vec<String>,
 }
 
@@ -155,6 +157,21 @@ pub enum Change {
         mark: String,
         /// Null takes it out of the file, and the project's own holds.
         size: Option<Size>,
+    },
+    /// Takes a point out.
+    Take {
+        file: Which,
+        mark: String,
+        /// Whether the owner knows that what is not committed of it cannot come back.
+        lose: bool,
+        /// Of a built point, and only of such a one: whether the program shall lose it as well.
+        program: Option<bool>,
+    },
+    /// Brings one back as the last commit has it.
+    Back {
+        file: Which,
+        /// Of the entry in the last commit.
+        mark: String,
     },
 }
 
@@ -224,18 +241,18 @@ impl Now {
         };
         // Whether a wave has started has to be known for sure: the file of one that runs is not changed.
         let waves = c.waves();
-        let newest = |stage: Stage| {
-            let mut all = waves.iter().flatten();
-            all.find(|(_, s)| *s == stage).map(|(name, _)| name.clone())
+        let all = |stage: Stage| {
+            let all = waves.iter().flatten().filter(move |(_, s)| *s == stage);
+            all.map(|(name, _)| name.clone())
         };
-        if let Some(name) = newest(Stage::New) {
+        if let Some(name) = all(Stage::New).next() {
             texts.wave = text(Note::Wave(name.clone())).map(|text| (name, text));
         }
-        let building = newest(Stage::Begun);
+        let begun = waves.is_ok().then(|| all(Stage::Begun).collect());
         wrong.extend(waves.err().map(|e| format!("{WAVES}: {e}")));
         Now {
             texts,
-            building,
+            begun,
             wrong,
         }
     }

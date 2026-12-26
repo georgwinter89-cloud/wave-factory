@@ -138,14 +138,21 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
 
 | Page | What you switch | File |
 |---|---|---|
-| Specification | a point is fixed or open; a question gets fixed with your answer | `factory/SPEC.md` |
-| Open points | a point is for the next wave or for later; your answer to what waits for you | `factory/OPEN.md` |
-| Things to try | it works or it does not, with your words | `factory/OPEN.md` |
+| Specification | a point is fixed or open; a question gets fixed with your answer; a point goes | `factory/SPEC.md` |
+| Open points | a point is for the next wave or for later; your answer to what waits for you; a point goes | `factory/OPEN.md` |
+| Things to try | it works or it does not, with your words; a point goes | `factory/OPEN.md` |
 | Build rules | a proposed rule comes into force, or goes back to the proposals | `factory/BUILD-RULES.md` and `factory/OPEN.md` |
 | The next wave | a lane is in or out, and the size of the wave | `factory/waves/<wave>.json` |
 
 ![The next wave: lanes in or out, its size, and what keeps it from starting](images/plan.png)
 
+- **The bin beside a point takes it out**, in the specification, the open points and the things to try. It stands there struck
+  through, and "Undo" brings it back as the last commit has it, until the desk has committed the change. What you changed at it since
+  that commit cannot come back, so there the page asks first. Where the bin is off, the page says why: no commit has the point yet,
+  another one says the same, or a wave that has begun is building it.
+- Of a point that is built already the page asks what the program shall do. "Take it out of the program as well" makes an open point
+  for the next wave that says so; "Take only the point out" leaves the program as it is. A number is never given again: the
+  specification keeps those of the points that are gone in a line `Gone:`.
 - A click is saved at once, in your main checkout, and changes that entry only. If the desk writes in the same file, nothing of its
   work is lost. If it changed the very same entry, your click is refused, and the page shows how the entry stands now.
 - "Your changes" lists what differs from the last commit, and takes each of it back, except to a text of which a part is hidden here:

@@ -170,6 +170,15 @@ impl GroupKind {
         found.map_or(GroupKind::Other, |(kind, _)| *kind)
     }
 
+    /// Whether the owner can take its points out. The numbers of build rules have rules of their own, and a group of the
+    /// project's own means nothing here.
+    pub fn has_a_bin(self) -> bool {
+        match self {
+            GroupKind::Next | GroupKind::Later | GroupKind::Waiting | GroupKind::Try => true,
+            GroupKind::Rules | GroupKind::Other => false,
+        }
+    }
+
     /// None for a group of the project's own.
     pub fn name(self) -> Option<&'static str> {
         let found = GroupKind::NAMES.iter().find(|(kind, _)| *kind == self);

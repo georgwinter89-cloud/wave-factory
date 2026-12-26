@@ -6,6 +6,8 @@ mod kept;
 mod refused;
 mod shown;
 mod switches;
+mod taken;
+mod taken_built;
 mod undated;
 mod words;
 
@@ -94,8 +96,12 @@ struct Page {
 
 impl Page {
     fn new(trouble: Trouble, notes: &[(&str, &str)]) -> Page {
+        Page::configured(CONFIG, trouble, notes)
+    }
+
+    fn configured(config: &str, trouble: Trouble, notes: &[(&str, &str)]) -> Page {
         // The lanes of its wave work in this area.
-        let config = format!("{CONFIG}[areas.a]\npaths = [\"src\"]\n");
+        let config = format!("{config}[areas.a]\npaths = [\"src\"]\n");
         let c = Test::new(Path::new("/home/alice/notes"), &config, trouble).with_notes(notes);
         Page { c }
     }

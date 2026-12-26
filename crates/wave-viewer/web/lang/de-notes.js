@@ -29,6 +29,18 @@ Object.assign(WV.words.de, {
   'notes.fixed': 'Fest', 'notes.open': 'Offen', 'notes.fixed_or_open': '{id}: fest oder offen', 'notes.built': 'gebaut', 'notes.in_work': 'in Arbeit, Welle {wave}',
   'notes.not_built': 'noch nicht gebaut', 'notes.unconfirmed': 'Vorschlag, von dir noch nicht bestätigt', 'notes.answer_first': 'erst beantworten, dann ist es fest',
 
+  // Taking a point out, and bringing it back.
+  'notes.bin': 'Entfernen: {text}', 'notes.bin.new': 'entfernen geht erst, wenn der Leitstand diesen Punkt eingetragen hat',
+  'notes.bin.twice': 'steht zweimal da, deshalb lässt er sich hier nicht entfernen',
+  'notes.bin.unsure': 'entfernen geht gerade nicht, weil sich nicht feststellen lässt, ob eine Welle daran baut',
+  'notes.bin.after': 'entfernen geht erst danach', 'notes.bin.building': 'Welle {wave} baut daran, entfernen geht erst danach',
+  'notes.bin.built': 'Das Programm kann das schon.', 'notes.bin.what': 'Was soll passieren?', 'notes.bin.program': 'Auch aus dem Programm ausbauen',
+  'notes.bin.only': 'Nur den Punkt entfernen', 'notes.bin.anyway': 'Trotzdem entfernen', 'notes.bin.cancel': 'Abbrechen',
+  'notes.bin.lost': 'Dieser Punkt wurde seit dem letzten Commit geändert. „Rückgängig“ bringt ihn nur so zurück, wie er dort steht. Verloren ginge:',
+  'notes.bin.lost_text': 'was seitdem an seinem Text anders ist',
+  'notes.out': 'wird entfernt', 'notes.out.number': 'wird entfernt, die Nummer wird nicht neu vergeben',
+  'notes.back': 'Rückgängig', 'notes.back.of': 'Rückgängig: {text}', 'notes.taken_out': 'entfernt', 'notes.there': 'vorhanden',
+
   // What is open, and what to try.
   'notes.waiting': 'Wartet auf dich', 'notes.next': 'Für die nächste Welle', 'notes.later': 'Später', 'notes.when': 'Wann: {text}',
   'notes.group.next': 'Nächste Welle', 'notes.group.later': 'Später', 'notes.failed_try': 'Von dir ausprobiert: geht nicht',

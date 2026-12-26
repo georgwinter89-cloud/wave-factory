@@ -31,8 +31,11 @@ Newest first. A version that needs something from you in your projects says so u
 - A `wave-factory` that was built for musl leaves out no runner for test programs any more on a computer with glibc.
 - A compiler that `RUSTC` names by a relative path is found for the tests of a workspace's member as well. Before, they did not start when a runner has a condition.
 
+- The numbers of points that are gone stand in a line `Gone: S9, S12` in `factory/SPEC.md`, and `wave-factory notes` refuses a point that has one of them. `wave-factory plan` says when a lane would build such a point. A file without the line is as right as before.
+
 **The program `wave-viewer`**
 
+- You can take points out of the specification, the open points and the things to try, with the bin beside them, and bring them back until the desk commits it. Of a point that the program can do already the page asks whether the program shall lose it as well: then that becomes an open point for the next wave.
 - Words behind `For agents:` are folded away, so that you read the rest alone.
 - A last fixer has a place of its own in its lane, behind the second looks, and what a second look found shows its answer.
 - The project's documents can be read before the first wave.
@@ -44,6 +47,8 @@ Newest first. A version that needs something from you in your projects says so u
 
 - Update the programs together with the plugin: an earlier `wave-factory` does not know the messages, and then none arrive.
 - Do you name `version_texts` in `wave-factory.toml`? An earlier `wave-factory` or `wave-viewer` refuses the file because of the new key: update both first.
+- `wave-factory doctor` shows a note `explanations`: the head of `factory/OPEN.md` now says that an answer without a date counts and that points can be taken out in the viewer. `plan` offers to bring it in line.
+- Did you take points out of `factory/SPEC.md` earlier? Their numbers are in no line `Gone:` yet. The skill `spec` says how to find them.
 - Run `wave-factory permissions --add` once more. The messages need a new rule, `wave-factory talk:*`; without it Claude Code asks you about each one.
 
 ## 0.1.0

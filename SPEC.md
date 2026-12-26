@@ -266,6 +266,13 @@ one that cannot be read is named in it, too.
   words touches it.
 - An answer that somebody typed into `OPEN.md` without its date, `Answer: <text>`, counts: its date is not known, and the viewer
   says so. A line that only looks like an answer stays in the point's text, below every value. In `SPEC.md` the date is required.
+- A point of `SPEC.md` keeps its number for ever, too. The numbers of those that are gone stand in one line `Gone: S9, S12` in front
+  of the first area; the reader gives them, and a point that has one of them, or a line of another form, is an entry of another
+  form. `plan` says of a lane that builds such a point that it was taken out.
+- The library takes a point out of `SPEC.md` and of the groups of `OPEN.md` that the owner switches, but for the proposed rules, with
+  all its lines, and puts it back from the text of the last commit: byte for byte when nobody wrote between its neighbours meanwhile.
+  A line inside of it that would be lost without belonging to it, a comment above all, refuses this. `docs/formats.md` names the
+  exceptions.
 - A build rule keeps its number for ever. One that goes back to the proposals leaves a gap, and its proposal remembers the number in
   a line `Was: rule <n>`, with `, first of <group>` behind it when it was the first one of its group. Taken up again it gets the
   number and its old place; when somebody has given the number away meanwhile, it gets a new one. A group that the
@@ -994,7 +1001,8 @@ or a relative `XDG_STATE_HOME`.
 - The switches change `factory/SPEC.md`, `factory/OPEN.md`, `factory/BUILD-RULES.md` and the file of the newest wave that has not
   started (no branch, no gate, not merged), always those of the main checkout: a point fixed or open, with the owner's answer to
   a question; a point for the next wave or for later; an answer to a point that waits for the owner; what the owner saw when
-  trying something; a rule in force or proposed; a lane in or out, with those that build on it; the wave's size. What needs
+  trying something; a rule in force or proposed; a lane in or out, with those that build on it; the wave's size; a point of
+  `SPEC.md` or `OPEN.md` taken out, or brought back as the last commit has it. What needs
   the owner's yes has no switch: the start of a wave, a merge, a release, a push. The rules of a wave are those of its base, so
   the page of the rules says while a wave is being built that a click holds from the next one on. The page of plans has the
   goal, the lanes and their texts of the wave that is being built and of the next one.
@@ -1004,6 +1012,12 @@ or a relative `XDG_STATE_HOME`.
   in the file stays and does not refuse the click; an entry that was changed, or that is there twice, does (409). Right before
   the file is replaced it must still say what was read, else the click is applied anew, five times at most. A rule that moves
   changes two files, both or none. A link stays a link, the mode stays, and a link that leads out of the project is not followed.
+- A point is taken out only when the last commit can give it back: one that the commit does not have is refused, one whose text is
+  there twice too, and at one that was changed since then the click has to say that the owner knows what is lost. Of a built point it
+  has to say whether the program shall lose it as well: then `OPEN.md` first gets an open point that says so, in the language of the
+  project, and `SPEC.md` loses the point after that. Bringing it back takes that open point out again, unless somebody changed or
+  committed it. A point that a wave builds which has begun and is not merged is refused, whichever of several that is, and every
+  point of `SPEC.md` is while nobody can tell what such a wave builds. The page shows the same with bins that are off.
 - A text of the owner that the secret scan or `forbid` knows is refused, because these files are committed. An entry with
   something hidden can still be switched, but the page offers no way back to a text that it cannot show whole: the last
   commit has it. The same refusals as for settings: another page or user, an agent, a file that cannot be written.

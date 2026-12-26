@@ -214,6 +214,24 @@ fn the_demo_s_switches_change_its_documents_and_no_other_demo() {
     assert_eq!(of_demo().json(NOTES), before);
 }
 
+/// Whoever tries the demo meets every kind of bin: at a point that is built, that a wave builds, that is free, and that no
+/// commit has.
+#[test]
+fn the_demo_has_a_bin_of_each_kind() {
+    let v = of_demo().json(NOTES);
+    let of = |points: &Value| {
+        let points = points.as_array().unwrap().iter();
+        let kind = |p: &Value| format!("{}{}", p["bin"].as_str().unwrap(), p["built"]);
+        points.map(kind).collect::<Vec<_>>()
+    };
+    let points = of(&v["spec"]["points"]);
+    for kind in ["freetrue", "freefalse", "buildingfalse"] {
+        assert!(points.contains(&kind.to_string()), "{kind}: {points:?}");
+    }
+    let later = &v["open"]["groups"][1]["points"];
+    assert_eq!(of(later), ["freenull", "freenull", "newnull"]);
+}
+
 #[test]
 fn the_demo_changes_only_itself() {
     let s = of_demo();

@@ -1,6 +1,7 @@
 //! What the page gets to see of the notes. Everything that comes from a file is redacted; a mark is that of the real text.
 
 use super::changes::{Difference, differences};
+use super::taken::{Bin, Bins, GoneEntry, GonePoint};
 use super::wave::{Building, Wave, building, wave};
 use super::{Desk, LINE, Note, Now, State, Texts, mark};
 use serde::Serialize;
@@ -23,6 +24,8 @@ pub struct Answer {
 struct Spec {
     file: String,
     points: Vec<SpecPoint>,
+    /// What was taken out since the last commit.
+    gone: Vec<GonePoint>,
 }
 
 #[derive(Serialize)]
@@ -34,6 +37,9 @@ struct SpecPoint {
     built: bool,
     question: bool,
     answer: Option<Given>,
+    bin: Bin,
+    /// The wave because of which it cannot be taken out.
+    wave: Option<String>,
     mark: String,
 }
 
@@ -49,6 +55,7 @@ pub struct Given {
 struct Open {
     file: String,
     groups: Vec<Group>,
+    gone: Vec<GoneEntry>,
 }
 
 #[derive(Serialize)]
@@ -73,6 +80,8 @@ struct Entry {
     core: Option<String>,
     /// The number of a proposed rule that was in force.
     was: Option<usize>,
+    /// Null in a group whose points cannot be taken out here.
+    bin: Option<Bin>,
 }
 
 #[derive(Serialize)]
@@ -120,8 +129,9 @@ impl Desk<'_> {
     pub fn answer(&self) -> Answer {
         let mut now = Now::read(self.computer);
         let committed = Texts::committed(self.computer, &now.texts);
-        let texts = &now.texts;
         let mut wrong = std::mem::take(&mut now.wrong);
+        let bins = Bins::of(self, &now, &committed);
+        let texts = &now.texts;
         let mut note = |note: Note, all: &[Wrong]| {
             let line = |w: &Wrong| format!("{}:{}: {}", note.path(), w.line, w.what);
             wrong.extend(all.iter().map(line));
@@ -131,7 +141,12 @@ impl Desk<'_> {
             note(Note::Spec, &spec.wrong);
             Spec {
                 file: Note::Spec.path(),
-                points: spec.points.iter().map(|p| self.point(text, p)).collect(),
+                points: spec
+                    .points
+                    .iter()
+                    .map(|p| self.point(text, p, &bins))
+                    .collect(),
+                gone: self.gone_points(text, committed.spec.as_ref()),
             }
         });
         let open = texts.open.as_deref().map(|text| {
@@ -140,11 +155,15 @@ impl Desk<'_> {
             let group = |g: &notes::Group| Group {
                 name: self.red.redact(&g.name),
                 kind: kind(g.kind),
-                points: g.points.iter().map(|p| self.entry(text, p)).collect(),
+                points: {
+                    let entry = |p| self.entry(text, p, bins.entry(text, g.kind, p));
+                    g.points.iter().map(entry).collect()
+                },
             };
             Open {
                 file: Note::Open.path(),
                 groups: open.groups.iter().map(group).collect(),
+                gone: self.gone_entries(text, committed.open.as_ref()),
             }
         });
         let rules = texts.rules.as_deref().map(|text| {
@@ -157,6 +176,8 @@ impl Desk<'_> {
         });
         let (wave, own) = wave(self, texts, &mut wrong).unzip();
         let building = building(self, &now, &mut wrong);
+        wrong.extend(bins.unsure().filter(|_| now.begun.is_some()).cloned());
+        wrong.dedup();
         let why_not = self.why_not(&now);
         Answer {
             changes: differences(self, &now.texts, &committed, own),
@@ -178,7 +199,7 @@ impl Desk<'_> {
         }
     }
 
-    fn point(&self, text: &str, p: &Point) -> SpecPoint {
+    fn point(&self, text: &str, p: &Point, bins: &Bins) -> SpecPoint {
         SpecPoint {
             id: p.id(),
             area: self.red.redact(&p.area),
@@ -187,11 +208,13 @@ impl Desk<'_> {
             built: p.built,
             question: p.is_question(),
             answer: p.answer.clone().map(|a| self.given(&a.into())),
+            bin: bins.point(text, p),
+            wave: bins.wave(p).map(|wave| self.red.redact(wave)),
             mark: place_mark(text, &p.place),
         }
     }
 
-    fn entry(&self, text: &str, p: &OpenPoint) -> Entry {
+    fn entry(&self, text: &str, p: &OpenPoint, bin: Option<Bin>) -> Entry {
         let shown = |s: &String| self.red.text(s);
         let tried = p.tried.as_ref().map(state);
         Entry {
@@ -206,6 +229,7 @@ impl Desk<'_> {
             for_agents: p.for_agents.as_ref().map(shown),
             core: p.core.as_ref().map(shown),
             was: p.was,
+            bin,
         }
     }
 

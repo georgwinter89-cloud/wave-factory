@@ -53,20 +53,12 @@ pub fn take_out_point(text: &str, line: usize) -> Result<String, Refusal> {
     proven(with_gone(&rest, &wanted.gone, None), spec, wanted)
 }
 
-/// Whether the owner can take a point out of a group of this kind.
-fn has_a_bin(kind: GroupKind) -> bool {
-    match kind {
-        GroupKind::Next | GroupKind::Later | GroupKind::Waiting | GroupKind::Try => true,
-        GroupKind::Rules | GroupKind::Other => false,
-    }
-}
-
 /// Takes the point on this line out of OPEN.md. Its group stays.
 pub fn take_out_open(text: &str, line: usize) -> Result<String, Refusal> {
     closed(text)?;
     let mut wanted = open(text);
     let (kind, _) = point_on(&mut wanted, line)?;
-    if !has_a_bin(kind) {
+    if !kind.has_a_bin() {
         return Err(unfit(
             "a proposed build rule and a point of the project's own groups are not taken out here",
         ));
@@ -146,7 +138,7 @@ pub fn gone_open(now: &str, then: &str) -> Vec<(GroupKind, OpenPoint)> {
         let all = old.groups.iter().flat_map(|g| &g.points);
         all.filter(|p| p.text == text).count()
     };
-    let groups = old.groups.iter().filter(|g| has_a_bin(g.kind));
+    let groups = old.groups.iter().filter(|g| g.kind.has_a_bin());
     let points = groups.flat_map(|g| g.points.iter().map(|p| (g.kind, p)));
     points
         .filter(|(_, p)| !is_there(&p.text) && count(&p.text) == 1)
