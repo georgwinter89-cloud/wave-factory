@@ -149,7 +149,7 @@ fn is_for_the_desk(record: &Record, m: &Message, now: u64, after: u64) -> bool {
             let is_late = || now.saturating_sub(m.at) >= after;
             record.is_open(m) && (m.is_for(DESK) || is_late())
         }
-        Kind::Answer | Kind::Tell => m.is_for(DESK),
+        Kind::Answer | Kind::Tell | Kind::Allow => m.is_for(DESK),
     }
 }
 

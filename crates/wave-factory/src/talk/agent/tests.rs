@@ -24,6 +24,7 @@ impl Talk {
             to,
             re,
             text,
+            files: &[],
         };
         self.exchange.append(&draft).unwrap()
     }
@@ -53,6 +54,20 @@ fn the_longest_message_fits_in_one_piece() {
     }
     let n = t.say(Kind::Ask, DESK, "PB", None, &escaped);
     let last = t.say(Kind::Answer, DESK, "PA", Some(n), &lines);
+    // A leave with the longest list and the dearest reason.
+    let files = ["x".repeat(1498)];
+    let leave = |files: &[String]| {
+        let draft = Draft {
+            kind: Kind::Allow,
+            from: DESK,
+            to: "PA",
+            re: Some(n),
+            text: &lines,
+            files,
+        };
+        t.exchange.append(&draft).unwrap()
+    };
+    let last = last.max(leave(&files));
     let agent = agent("a1");
     let mut pieces = 0;
     while let Some(text) = agent.held_back(&t.exchange).unwrap() {

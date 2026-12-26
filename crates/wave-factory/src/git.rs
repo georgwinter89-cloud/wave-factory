@@ -158,6 +158,28 @@ pub fn paths(dir: &Path, args: &[&str]) -> Res<Vec<PathBuf>> {
     Ok(names.map(|n| OsStr::from_bytes(n).into()).collect())
 }
 
+/// The files in which `to` differs from the commit where it left `from`; of one that was moved both names.
+pub fn changed_since(dir: &Path, from: &str, to: &str) -> Res<Vec<PathBuf>> {
+    let range = format!("{from}...{to}");
+    paths(dir, &["diff", "--name-only", "-z", "--no-renames", &range])
+}
+
+/// The files with uncommitted changes, each new one by itself, also in a new folder.
+pub fn uncommitted(dir: &Path) -> Res<Vec<PathBuf>> {
+    let how = ["-z", "--no-renames", "--untracked-files=all"];
+    let entries = paths(dir, &[&["status", "--porcelain"], &how[..]].concat())?;
+    // Two letters and a space stand before each path.
+    let path =
+        |entry: &PathBuf| Some(OsStr::from_bytes(entry.as_os_str().as_bytes().get(3..)?).into());
+    let all: Option<Vec<PathBuf>> = entries.iter().map(path).collect();
+    all.ok_or_else(|| {
+        broken(format!(
+            "cannot read what git status says of {}",
+            dir.display()
+        ))
+    })
+}
+
 pub fn branch_exists(dir: &Path, branch: &str) -> Res<bool> {
     let name = format!("refs/heads/{branch}");
     asks(dir, &["show-ref", "--verify", "--quiet", &name])

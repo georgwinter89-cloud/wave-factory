@@ -12,7 +12,7 @@ fn whoever_waits_gets_the_answer_as_soon_as_it_is_there() {
     talk(&w, "build PB", &["answer", "1", "parse"]).expect(0, &[]);
     let ran = finish(asker).expect(0, &["question 1 to lane PB"]);
     assert!(ran.out.contains("answer to question 1, from build PB"));
-    assert!(ran.out.ends_with("    parse\n"), "{}", ran.out);
+    assert!(ran.out.ends_with("\n> parse\n"), "{}", ran.out);
 }
 
 #[test]

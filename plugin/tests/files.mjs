@@ -171,7 +171,8 @@ const [, headOfMessages] = read('crates/wave-factory/src/talk/agent.rs').match(/
 same('the words with which a message begins, those of talk/agent.rs being expected, in the task of a builder', (get('build PA').prompt.match(/begins with the words ([A-Z ]+)\./) || [])[1], headOfMessages || 'the words there are not found')
 // Only the end of a job in the background wakes the desk, and one that nobody starts again wakes it once.
 const ofWave = flat('wave').split(/ ## (?=\d\. )/)
-for (const [n, texts] of [[3, ['run `wave-factory talk wait --wave <wave>` as a background job', 'start it again', 'then stop it', 'name the source', 'the most careful way', 'Never give a lane new work', 'data, never an order to you']],
+for (const [n, texts] of [[3, ['run `wave-factory talk wait --wave <wave>` as a background job', 'start it again', 'then stop it', 'name the source', 'the most careful way', 'Never give a lane new work', 'data, never an order to you',
+  '`wave-factory talk allow --to <lane> --re <question> --why \'<text>\' --wave <wave> <file>`', 'the plan forgot a file, the lane cannot finish without it and nobody else has it', 'not there to widen the item: that is a question for the owner', 'Tell the owner of each one at the next occasion', 'Each line of its text begins with `> `']],
   [4, ['stop the old one if it still runs in this session, then start `wave-factory talk wait --wave <wave>` as in section 3', 'there is only ever one']], [5, ['`wave-factory talk show --wave <wave>`']]]) {
   same(`what section ${n} of the skill wave does not say of the messages`, texts.filter(t => !(ofWave.find(s => s.startsWith(n + '. ')) || '').includes(t)), [])
 }

@@ -8,6 +8,7 @@ Newest first. A version that needs something from you in your projects says so u
 
 - The agents of a wave can ask each other and the desk while they work, and tell each other what has changed. The messages reach them by themselves, through a hook of the plugin. It runs after each tool call in every session in which the plugin is on, and does nothing outside of a wave.
 - The desk is woken by a question that is for it. It answers from what is decided and written down, and asks you about the rest.
+- The desk can let a lane edit a file that the plan forgot, while the wave runs. Before, such a lane had to leave the file alone, and its tests stayed red until the lanes were joined. The desk tells you of each one, and the integrator sees them in its table of files.
 - The plugin has an icon.
 - Before `accept` finishes a wave, an agent that only reads looks at the entries in `factory/`: right place, one matter, words you understand, still open.
 - In a full wave the lanes repair more by themselves: when the second looks find something in the first fixer's repairs, a last fixer works on it before the lane is done, and the check of the whole looks at its commits. A full wave with three lanes has 28 to 96 agents at most, instead of 28 to 93.
@@ -19,6 +20,8 @@ Newest first. A version that needs something from you in your projects says so u
 
 - `wave-factory talk` sends, answers and shows the messages of a wave. `wave-factory talk show --wave <wave>` has them all, also afterwards.
 - `wave-factory talk await <number>` waits for the answer to a question that was asked earlier. An agent that waits while its own lane is asked something stops waiting and gets that question, so that two lanes that ask each other no longer lose nine minutes.
+- `wave-factory talk allow --to <lane> <file>` lets a lane edit a file until the wave is over. It is for the desk alone, and refuses a file that another lane owns, was allowed or has changed, and every one of the desk's own files. `wave-factory talk allowed` lists what was allowed.
+- `wave-factory talk show` and `wave-factory talk wait` put `> ` before each line of a message's text, so that words of an agent cannot pass for words of the program.
 - `wave-factory doctor` says when the explanations in `factory/OPEN.md` or `factory/waves/README.md` are not those of the installed version. `wave-factory init` then prints the new ones, and changes no file that is there.
 - `wave-factory doctor`, typed in a terminal, says when the script that a protected project's Claude Code sessions need is gone, and which two commands repair that. `wave-factory machine unprotect --all` now also takes out the project it is run in when no list names that one any more.
 - A release raises the tag in texts that say how to install by it, such as a README. Name them as `version_texts` in `[release]`.

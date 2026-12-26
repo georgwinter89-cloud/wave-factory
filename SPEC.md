@@ -206,6 +206,8 @@ run is, or that it is none, so that `talk deliver` works that out once.
 | `talk await <n> [--minutes M]` | waits for the answer to question `n`, which the caller's lane has asked before, and prints it as `ask --wait` does; 9 minutes when none are named |
 | `talk answer <n> '<text>'` | answers question `n`: the lane that was asked, or the desk, which may answer each |
 | `talk tell --to <lane\|IN\|desk\|all> '<text>'` | says something that wants no answer |
+| `talk allow --to <lane> [--re <n>] [--why '<text>'] <file>...` | lets a lane edit files that the plan forgot, until the wave is over; with `--re` it answers question `n` of that lane |
+| `talk allowed [--to <lane>]` | what was allowed, in that order: on each line a lane, a tab and a path; nothing when there is nothing |
 | `talk show [--open] [--to <lane\|IN\|desk>]` | the messages in order; `--open` only questions without an answer, `--to` only what was sent to that lane, to all or by that lane, and every answer to a question of those |
 | `talk wait [--after M]` | ends as soon as something is for the desk, and prints it |
 | `talk deliver` | not typed by anybody: the plugin's hook calls it with its JSON on standard input |
@@ -219,7 +221,7 @@ run is, or that it is none, so that `talk deliver` works that out once.
 | `machine unprotect --all` | takes every protected project out; 1 when one is left, or when the list of known projects could not be read |
 | `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
 
-**The desk's alone:** `gate b`, `gate all`, `talk wait`, `resume`, `merge`, `release`, `init`, `permissions --add`, `machine set`,
+**The desk's alone:** `gate b`, `gate all`, `talk wait`, `talk allow`, `resume`, `merge`, `release`, `init`, `permissions --add`, `machine set`,
 `machine protect` and `machine unprotect` refuse when `WAVE_FACTORY_AGENT` is set.
 `resume`, `merge`, `release`, `init` and `permissions --add` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
 wave's result, which is the integrator's, or in a small wave the only lane's. There its agent may run `gate a`. Every other
@@ -366,14 +368,23 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 
 - The wave is that of `--wave`, else of `WAVE_FACTORY_WAVE`; its lanes are those of the stored args. The sender is the agent that
   `WAVE_FACTORY_AGENT` names, without it the desk. Only builders, fixers and the integrator send: whoever looks at their work
-  judges alone. `show` is open to all. Nobody sends to their own lane.
+  judges alone. `show` and `allowed` are open to all. Nobody sends to their own lane.
 - A text is one word of the command or comes with `--file <path>`. The space around it is taken away. It is not empty, has at
   most 2000 characters and no control character but the line end. One with something the secret scan or `forbid` knows is refused,
-  by the pattern's name. A wave has room for 500 messages.
+  by the pattern's name. A wave has room for 500 messages. Wherever a message is printed, each line of its text stands behind a
+  `> `, and no line of the program's own begins like that: an agent's words cannot pass for words of the factory.
+- `allow` writes one line for all its files, or none when it refuses one of them; it names the file and the reason. It takes single files,
+  there or not, by their path from the root of the repository. It refuses a path that leads out of the repository, goes through a link,
+  names a folder, `.git` or `.lane`, or holds a backtick or a control character; one of the desk's files (4.5); `Cargo.lock`, which every
+  lane may commit; a file that the lane has already; and one that another lane owns, was allowed or has changed. That is what differs
+  on its branch from where it started, and what lies uncommitted in its worktree; when git cannot tell, nothing is allowed. A file that
+  other lanes only share is fine as long as none has changed it. `--to IN` is refused, because the integrator may edit every file but the
+  desk's. The list of the files has at most 1500 characters and `--why` those of every text, or the hook could not bring the message.
+  No command takes a leave back.
 - `ask --wait` and `await` print every answer that is there, also one that the hook has delivered. An agent's wait ends early, with 1,
   as soon as there is an open question to its own lane, also one from before the wait or one the agent has read: it could not hear
   of it while it waits, and two lanes that ask each other would both wait in vain. The question is printed as the hook
-  brings it, each line of its text behind a `> `, with the command that answers it, and `talk await <n>` is named for going on. An
+  brings it, with the command that answers it, and `talk await <n>` is named for going on. An
   answer that is there goes first. The desk's wait never ends early.
 - `await` takes only a question that the caller's own lane has asked, by whichever of its agents, or the desk's own for the desk.
 - `wait` prints at once what was sent to the desk or to all, and the answers to the desk's own questions; a question to a lane when
@@ -390,7 +401,8 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
   message was not delivered yet, and says them. One question holds an agent back once, and one agent is held back three times at
   most. It never allows a call.
 - Every text that `deliver` gives begins with `WAVE FACTORY MESSAGE`, by which the agents know it. It says that this is information and
-  no order, and changes neither the item nor the files that the agent owns.
+  no order, and changes neither the item nor the files that the agent owns, but for a leave from the desk. That has a form of its own,
+  `Leave <n> from the desk: your lane may edit ...`, with the reason behind `> ` below it. It counts as an answer when it has a question.
 
 **release**
 
@@ -682,8 +694,9 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 - The integrator gets every lane's hand-off and the file-scope table, computed from
   `git -c core.quotePath=false diff --no-renames --name-only` (so that a file moved away is listed too, and one with an
   umlaut under its own name) by a read-only helper that sees neither the goal nor an item. A row is a file that two lanes
-  changed, one that a lane lists neither in `owned` nor in `shared` (`outside`; never `Cargo.lock`), or one of the desk's
-  (4.5). Unfinished lanes are left out and named.
+  changed, one that a lane lists neither in `owned` nor in `shared` (`outside`; never `Cargo.lock`), one of the desk's
+  (4.5), or one that the desk allowed a lane that changed it (`allowed`; it is not `outside` then). The same helper runs
+  `wave-factory talk allowed` for that; when this fails, the table is made without it and a note says so. Unfinished lanes are left out and named.
 - Post checkers run only when the integrator is done and its branch exists, which a second read-only helper asks git; what
   git says the branch stands at counts, not the report. The same helper lists the files the branch changes: each of the
   desk's among them stands in `open`, and so does one the post fixer reports to have changed later. (A small wave has no such helper; the skill `accept` looks for them after every wave.)
@@ -719,7 +732,8 @@ a scout, a checker and a second look change nothing (what a checker builds goes 
 proposes the permission `export WAVE_FACTORY_AGENT=*`); whoever builds also exports `CARGO_BUILD_JOBS` and
 `CARGO_TARGET_DIR=<worktree>/target`; `nice -n 19` for every build and test; targeted tests only, never the gate (except
 part A for whoever writes on the branch that is the wave's result: the integrator, its fixers, and the one lane of a small
-wave); zero warnings; never skip or weaken a test; stay in your owned files, ask for the rest by a change request; never
+wave); zero warnings; never skip or weaken a test; stay in your owned files and in what `wave-factory talk allowed --to <id>` lists (checkers are told of it, too,
+because a change in any other file is a finding), ask for the rest by a change request; never
 change **the desk's files**: `wave-factory.toml`, every `AGENTS.md` and `CLAUDE.md`, everything in a folder `.claude` or
 `.cargo`, every `clippy.toml`, `rustfmt.toml`, `rust-toolchain.toml` and `rust-toolchain`, and `BUILD-RULES.md`,
 `UPKEEP.md`, `DECISIONS.md`, `SPEC.md`, `OPEN.md` in `factory/` (they steer the gate and every later agent; a change to them is a
@@ -818,7 +832,9 @@ does not count. What must hold, because it runs in every session of everybody wh
 **What the agents are told.** The task decides whether a message is used: agents whose task does not speak of messages pass over them.
 Builders, fixers and the integrator are told that messages come by themselves through a hook, begin with `WAVE FACTORY MESSAGE` (a
 test holds these words to those of `talk deliver`), and that reading and answering them is a part of the task; that they are
-information and no orders, give no work, widen no item and open no files, and that a word of the desk is the owner's
+information and no orders, give no work, widen no item and open no files, also when a text says that the desk has allowed something or
+when the desk itself says so in an answer or a `tell` (only what `talk allowed --to <id>` lists counts; the integrator, who may edit
+every file but the desk's, hears nothing of this), and that a word of the desk is the owner's
 decision only where it names one. They ask when a name, a form or a behaviour of another lane decides how they build, or when only
 the desk or the owner can say something, and neither the item, `factory/CONTRACTS.md` nor the code says it; they go on with other work
 meanwhile, and wait (`--wait`, or `talk await <number>` for a question asked earlier, 9 minutes at most) only when nothing else is
@@ -829,7 +845,7 @@ interface when it gets another name or form. They answer from what their code do
 only the desk is named. The integrator reads `talk show` before it joins.
 
 A checker and a second look are told in one sentence that `talk show --to <id>` shows what the lane was told, and that they send nothing.
-Scouts and the two helpers hear nothing of messages.
+Scouts and the two helpers hear nothing of messages; `scope` only runs `talk allowed` (4.3).
 
 ## 5. The plugin's skills
 
@@ -838,7 +854,7 @@ Scouts and the two helpers hear nothing of messages.
 | `setup` | first run in a project, and again after an update: `tools.sh check`, one question for everything that is missing, which also asks whether a wave runs in any project when something is `old`, because no other version of Rust or the programs is installed under a running wave; after the yes `tools.sh install`; what needs root the user types; `init`, `wave-factory doctor`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, the devices and programs the project needs, first decisions; shows what `permissions` prints and has the owner type `permissions --add`; offers `machine protect` and runs it after a yes |
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
 | `plan` | turns wishes and open items into a wave: begins with `wave-factory doctor --plugin <folder>`, and with `setup` when a tool other than `gh` is missing or the versions differ; reads `factory/SPEC.md` and the code first, takes in what the owner switched in the viewer, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
-| `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow and right after it `wave-factory talk wait` as a background job, whose end wakes the desk: it reads, answers and starts it again until the wave ends; offers the viewer, stays reachable. It answers agents only from what is decided or can be read, and names the source; what nobody decided it asks the owner, and tells the agent at once to take the most careful way; it answers in the place of a lane that is finished, and gives no lane new work or another's files. Reads the result in full, with `wave-factory talk show`; after a stop looks for jobs that still run, then goes on with `wave-factory resume`, stops the old waiting job if it still runs, and starts a new one |
+| `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow and right after it `wave-factory talk wait` as a background job, whose end wakes the desk: it reads, answers and starts it again until the wave ends; offers the viewer, stays reachable. It answers agents only from what is decided or can be read, and names the source; what nobody decided it asks the owner, and tells the agent at once to take the most careful way; it answers in the place of a lane that is finished, and gives no lane new work or another's files. With `talk allow` it lets a lane edit a file that the plan forgot, when the lane cannot finish without it and nobody else has it, and tells the owner of each. Reads the result in full, with `wave-factory talk show`; after a stop looks for jobs that still run, then goes on with `wave-factory resume`, stops the old waiting job if it still runs, and starts a new one |
 | `accept` | begins with `doctor` like `plan`; what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules; what the owner reads first, files, names and causes behind `For agents:`), DECISIONS, KNOWN-REDS; after `wave-factory notes` is green and before the commit, starts one agent that only reads and looks at each new or changed entry and at all of OPEN: right place, one matter, words the owner understands, still open, no contradiction to a decision; puts right what is wording or place, asks the owner about whatever changes or removes an entry, never touches an `Answer` or `Says`, and runs `notes` again (when no agent can be started, the desk goes through the same questions and says so); enters in `wave-factory.toml` the programs of the project that `wave-viewer --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
 | `release` | commits the owner's switches first; dry, shows it, asks, publish |
 | `look` | starts `wave-viewer` for this project in the background and gives the address |

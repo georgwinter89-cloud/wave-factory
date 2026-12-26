@@ -1,6 +1,8 @@
 //! `talk show`, and how a message is written for whoever reads it.
 
+use super::allow::listed;
 use super::record::{ALL, DESK, Exchange, Kind, Message, Record};
+use super::text::set_off;
 use crate::clock;
 use crate::fail::Res;
 use crate::out;
@@ -19,19 +21,45 @@ fn sender(from: &str) -> &str {
     if from == DESK { "the desk" } else { from }
 }
 
-/// What it is and from whom, then the text, set in.
+/// What it is and from whom, then the text, set off as an agent gets it from the hook.
 pub fn written(m: &Message, is_open: bool) -> String {
     let from = sender(&m.from);
     let to = named(&m.to);
     let what = match m.re {
         Some(question) => format!("answer to question {question}, from {from} to {to}"),
-        None if m.kind == Kind::Ask => format!("question from {from} to {to}"),
-        None => format!("information from {from} to {to}"),
+        None => match m.kind {
+            Kind::Ask => format!("question from {from} to {to}"),
+            Kind::Allow => format!("leave from {from} to {to}"),
+            Kind::Answer | Kind::Tell => format!("information from {from} to {to}"),
+        },
+    };
+    let leave = if m.kind == Kind::Allow {
+        format!("\n    {to} may edit {}", what_it_allows(m))
+    } else {
+        String::new()
     };
     let open = if is_open { ", no answer yet" } else { "" };
     let at = clock::local_time(m.at / 1000);
-    let text = m.text.replace('\n', "\n    ");
-    format!("{}  {what}, {at}{open}\n    {text}", m.n)
+    let text = set_off(&m.text);
+    format!("{}  {what}, {at}{open}{leave}{text}", m.n)
+}
+
+/// The end of the sentence that tells a leave.
+pub fn what_it_allows(m: &Message) -> String {
+    format!(
+        "{} until the wave is over, with small local edits that its report names",
+        listed(&m.files)
+    )
+}
+
+/// Says which lines are left out, beside what the command prints.
+pub fn name_broken(exchange: &Exchange, record: &Record) {
+    for line in &record.broken {
+        out::note(format!(
+            "line {line} of {} cannot be read and is left out",
+            exchange.path().display()
+        ));
+    }
 }
 
 /// Whether it was sent to the lane or by it, or answers a question that was.
@@ -43,12 +71,7 @@ fn concerns(record: &Record, m: &Message, lane: &str) -> bool {
 
 pub fn show(exchange: &Exchange, wave: &str, only_open: bool, to: Option<&str>) -> Res<u8> {
     let record = exchange.read()?;
-    for line in &record.broken {
-        out::note(format!(
-            "line {line} of {} cannot be read and is left out",
-            exchange.path().display()
-        ));
-    }
+    name_broken(exchange, &record);
     let wanted = record.messages.iter().filter(|m| {
         (!only_open || record.is_open(m)) && to.is_none_or(|lane| concerns(&record, m, lane))
     });
