@@ -1,5 +1,6 @@
 //! `release`: a version for the public. `dry` shows it, `publish` does it, and nothing else does.
 
+mod cargo;
 mod checks;
 mod glob;
 mod history;
@@ -67,8 +68,8 @@ pub fn dry(p: &Project, version: &str) -> Res<u8> {
             ),
         });
     }
-    for name in &plan.lock_files {
-        out::plain(format!("  set the version in {name}"));
+    for file in &plan.lock_files {
+        out::plain(format!("  set the version in {}", file.name));
     }
     out::plain(if plan.to_set().next().is_some() {
         "  commit that"

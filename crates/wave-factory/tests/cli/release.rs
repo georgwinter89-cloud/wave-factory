@@ -9,6 +9,9 @@ use std::path::PathBuf;
 pub const CHANGES: &str =
     "# Changes\n\n## 0.2.0\n\nReads nested lists.\n\n## 0.1.0\n\nThe first one.\n";
 
+/// Where a lock file says that a package of crates.io comes from.
+pub const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
 /// Builds one file that carries the version of the moment.
 pub const RELEASE: &str = "[release]\n\
     build = \"mkdir -p target/dist && grep ^version Cargo.toml > target/dist/parser.txt\"\n\

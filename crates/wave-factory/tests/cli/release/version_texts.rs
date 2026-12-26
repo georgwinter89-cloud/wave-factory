@@ -3,9 +3,8 @@
 use super::version_files::{site, steps, text};
 use super::{Site, gated};
 use crate::harness::{finish, pid_in, send};
-use crate::release_safety::PUBLISH;
+use crate::release_safety::{DRY, PUBLISH};
 
-const DRY: [&str; 3] = ["release", "dry", "0.2.0"];
 const GUIDE: &str = "docs/install.txt";
 
 /// Every form that a release knows, and beside it what it must leave alone, with both kinds of line ends.

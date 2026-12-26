@@ -62,8 +62,8 @@ fn prepare(p: &Project, plan: &Plan, said: &str, lock: &Lock, work: &mut Work) -
     for text in plan.version_texts.iter().filter(|t| t.places() > 0) {
         work.write(p, text.shown(), || text.set())?;
     }
-    for name in &plan.lock_files {
-        work.write(p, name, || lock_files::update(&p.root, name))?;
+    for file in &plan.lock_files {
+        work.write(p, &file.name, || lock_files::update(&p.root, file))?;
     }
     signals::go_on()?;
     let artifacts = super::build(p, plan, lock)?;
@@ -138,7 +138,7 @@ fn commit(p: &Project, plan: &Plan, said: &str, work: &mut Work) -> Res<String> 
         let name = text.shown();
         taken(name, text.is_raised_in(&committed(name)?))?;
     }
-    for name in &plan.lock_files {
+    for name in plan.lock_files.iter().map(|file| &file.name) {
         let here = lock_files::read(&p.root, name)?;
         taken(name, lock_files::parse(name, &committed(name)?)? == here)?;
     }

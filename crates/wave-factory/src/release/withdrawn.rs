@@ -9,11 +9,11 @@ use super::lock_files::{self, LockFile, Locked};
 use super::remote::without_login;
 use crate::fail::{Fail, OrBroken, Res, broken, stopped};
 use crate::files;
-use crate::git;
 use crate::locks::Lock;
 use crate::out;
 use crate::project::Project;
 use crate::supervise::{self, Output, Stop};
+use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -60,6 +60,10 @@ fn notes(p: &Project, plan: &Plan, lock: &Lock) -> Res<Vec<String>> {
             out::count(n, "package")
         )),
     }
+    // cargo asks for more than the name of these, wherever they come from.
+    let mut names = BTreeSet::new();
+    let again = locked.package.iter().filter(|p| !names.insert(&p.name));
+    let twice: BTreeSet<String> = again.map(|p| p.name.clone()).collect();
     locked
         .package
         .retain(|p| is_from(p, |s| CRATES_IO.contains(&s)));
@@ -70,13 +74,12 @@ fn notes(p: &Project, plan: &Plan, lock: &Lock) -> Res<Vec<String>> {
     // A run that was killed may have left it.
     remove(&folder)?;
     let beside = p.root.join(&name);
-    let asked = stand_in(&folder, &locked)
-        .and_then(|()| ask(question(&folder, &beside), LIMIT, Some(lock)));
+    let asked =
+        stand_in(&folder, &locked).and_then(|()| ask(question(&folder, &beside), LIMIT, lock));
     remove(&folder)?;
     let withdrawn = withdrawn(&asked?, &locked)?;
     notes.extend(withdrawn.into_iter().map(|gone| {
-        let twice = locked.package.iter().filter(|p| p.name == gone.name).count() > 1;
-        let which = if twice {
+        let which = if twice.contains(&gone.name) {
             format!("{}@{}", gone.name, gone.version)
         } else {
             gone.name.clone()
@@ -90,18 +93,31 @@ fn notes(p: &Project, plan: &Plan, lock: &Lock) -> Res<Vec<String>> {
     Ok(notes)
 }
 
-/// The lock file of the project's workspace, None when git tracks none: then no user gets it.
+/// The lock file of the project's workspace, None when git does not track it: then no user gets it.
 fn lock_file(root: &Path, plan: &Plan) -> Res<Option<String>> {
-    let Some(first) = plan.version_files.first() else {
-        return Ok(None);
+    let mut manifests = plan.version_files.iter().filter(|f| f.is_manifest());
+    let manifest = match manifests.next() {
+        Some(file) => Some(file.shown().to_string()),
+        None => manifest_above(root, plan),
     };
-    for folder in Path::new(first.shown()).ancestors().skip(1) {
-        let name = folder.join("Cargo.lock").display().to_string();
-        if git::tracks(root, &name)? {
-            return Ok(Some(name));
-        }
+    if let Some(manifest) = manifest {
+        return lock_files::of_workspace(root, &manifest);
     }
-    Ok(None)
+    if lock_files::tracked(root)?.is_empty() {
+        return Ok(None);
+    }
+    Err(broken(
+        "no version file is a Cargo.toml and none lies beside the first one or above it, so it is not known which \
+         Cargo.lock is the project's",
+    ))
+}
+
+/// For a project whose version stands in a JSON file alone.
+fn manifest_above(root: &Path, plan: &Plan) -> Option<String> {
+    let folders = Path::new(plan.version_files.first()?.shown()).ancestors();
+    let mut manifests = folders.skip(1).map(|f| f.join("Cargo.toml"));
+    let found = manifests.find(|m| root.join(m).exists())?;
+    Some(found.display().to_string())
 }
 
 fn remove(folder: &Path) -> Res<()> {
@@ -169,10 +185,10 @@ fn question(stand_in: &Path, lock_file: &Path) -> Command {
 }
 
 /// Gives cargo's words, when it has done what it was asked for.
-fn ask(cargo: Command, limit: Duration, lock: Option<&Lock>) -> Res<String> {
+fn ask(cargo: Command, limit: Duration, lock: &Lock) -> Res<String> {
     let mut words = Vec::new();
     let mut keep = |bytes: &[u8]| words.extend_from_slice(bytes);
-    let ended = supervise::run(cargo, lock, Some(limit), Output::To(&mut keep))
+    let ended = supervise::run(cargo, Some(lock), Some(limit), Output::To(&mut keep))
         .or_broken(|| "cannot run cargo".into())?;
     let words = String::from_utf8_lossy(&words).into_owned();
     match ended.stopped {
@@ -232,13 +248,14 @@ mod tests {
 
     #[test]
     fn a_cargo_that_gives_no_answer_in_time_is_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = Lock::take(&dir.path().join("lock"), "a release", "the test").unwrap();
         let limit = Duration::from_secs(1);
-        let why = ask(sh("sleep 600"), limit, None).unwrap_err().to_string();
+        let why = ask(sh("sleep 600"), limit, &lock).unwrap_err().to_string();
         assert_eq!(why, "cargo gave no answer within 1 second");
-        assert_eq!(
-            ask(sh("echo a; echo b >&2"), limit, None).unwrap(),
-            "a\nb\n"
-        );
+        // This one has to end, however busy the computer is.
+        let words = ask(sh("echo a; echo b >&2"), LIMIT, &lock).unwrap();
+        assert_eq!(words, "a\nb\n");
     }
 
     #[test]

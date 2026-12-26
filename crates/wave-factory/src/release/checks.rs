@@ -1,6 +1,6 @@
 //! What must hold before a version can go out. Both `dry` and `publish` ask all of it.
 
-use super::lock_files;
+use super::lock_files::{self, Follower};
 use super::remote::Remote;
 use super::scan;
 use super::version::Version;
@@ -24,7 +24,7 @@ pub struct Plan {
     /// The texts that name the tag of the version, also those that need nothing.
     pub version_texts: Vec<VersionText>,
     /// The lock files of cargo that have to follow them.
-    pub lock_files: Vec<String>,
+    pub lock_files: Vec<Follower>,
     /// The text of the release.
     pub notes: String,
     pub main: String,
@@ -97,9 +97,10 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
         .iter()
         .map(|name| VersionText::read(&p.root, name, old, &version))
         .collect::<Res<Vec<_>>>()?;
-    let lock_files = lock_files::of(&p.root, &version_files, &version)?;
-    for path in &lock_files {
-        no_link(&p.root, path, "put the file itself in its place")?;
+    let mut lock_files = Vec::new();
+    for name in lock_files::of(&p.root, &version_files, &version)? {
+        no_link(&p.root, &name, "put the file itself in its place")?;
+        lock_files.push(Follower::read(&p.root, name)?);
     }
     let remote = Remote::of(p)?;
     if doctor::starts("gh", &["--version"]).is_none() {

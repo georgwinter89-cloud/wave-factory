@@ -1,12 +1,10 @@
 //! Lock files of workspaces that only depend on a raised package by its path, as `fuzz/` often does.
 
 use super::version_files::{steps, text};
-use super::{Site, gated};
-use crate::release_safety::PUBLISH;
+use super::{CRATES_IO, Site, gated};
+use crate::release_safety::{DRY, PUBLISH};
 
-const DRY: [&str; 3] = ["release", "dry", "0.2.0"];
 const FUZZ: &str = "fuzz/Cargo.lock";
-const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
 /// A package with a workspace of its own that needs `needs` by its path.
 fn manifest(name: &str, needs: &str, path: &str) -> String {
@@ -194,9 +192,57 @@ fn one_that_is_a_link_is_refused() {
     assert_eq!(shared, locked("a-fuzz", "parser", "0.1.0"));
 }
 
-/// The gate has tested the packages of others as they are.
+/// A lock file that a member left behind is not read by cargo, and a member with a version of its own is not raised.
+#[test]
+fn a_leftover_and_a_member_with_its_own_version_bring_no_lock_file_along() {
+    let s = Site::new("[release]\n");
+    let package = |name: &str| {
+        format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n")
+    };
+    s.w.write(
+        "Cargo.toml",
+        &(package("parser") + "\n[workspace]\nmembers = [\"helper\"]\nexclude = [\"fuzz\"]\n"),
+    );
+    s.w.write(
+        "Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"helper\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"parser\"\n\
+         version = \"0.1.0\"\n",
+    );
+    s.w.write("helper/Cargo.toml", &package("helper"));
+    s.w.write("helper/src/lib.rs", "");
+    s.w.write("helper/Cargo.lock", &locked("helper", "parser", "0.1.0"));
+    s.w.write(
+        "fuzz/Cargo.toml",
+        &manifest("a-fuzz", "helper", "../helper"),
+    );
+    s.w.write("fuzz/src/lib.rs", "");
+    s.w.write(FUZZ, &locked("a-fuzz", "helper", "0.1.0"));
+    commit(&s);
+    let ran = s.w.run(&DRY).expect(0, &["GREEN"]);
+    assert_eq!(
+        steps(&ran),
+        [
+            "set the version in Cargo.toml",
+            "set the version in Cargo.lock",
+            "commit that",
+        ]
+    );
+}
+
+/// The gate has tested the packages of others as they are, and with what they need.
 #[test]
 fn a_change_of_another_package_takes_everything_back() {
+    for (change, named) in [
+        ("s/1\\.0\\.0/1.0.1/", "demo 1.0.0, demo 1.0.1"),
+        ("$ a dependencies = [\"x\"]", ": demo 1.0.0. The file"),
+    ] {
+        changed_by_cargo(change, named);
+    }
+}
+
+/// cargo does `change` to the entry of a foreign package, which stands last.
+#[track_caller]
+fn changed_by_cargo(change: &str, named: &str) {
     let s = with_fuzz();
     let more =
         format!("\n[[package]]\nname = \"demo\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\n");
@@ -207,7 +253,7 @@ fn a_change_of_another_package_takes_everything_back() {
     s.w.fake(
         "cargo",
         &format!(
-            "case \"$1 $PWD\" in update*/fuzz) exec sed -i 's/1\\.0\\.0/1.0.1/; s/0\\.1\\.0/0.2.0/' Cargo.lock ;; esac\n\
+            "case \"$1 $PWD\" in update*/fuzz) exec sed -i -e '{change}' -e 's/0\\.1\\.0/0.2.0/' Cargo.lock ;; esac\n\
              exec '{real}' \"$@\""
         ),
     );
@@ -217,7 +263,7 @@ fn a_change_of_another_package_takes_everything_back() {
         &[
             "nothing was published, and the checkout is as it was",
             "cargo would change more in fuzz/Cargo.lock",
-            "demo 1.0.0, demo 1.0.1",
+            named,
         ],
     );
     assert_eq!(s.state(), before);

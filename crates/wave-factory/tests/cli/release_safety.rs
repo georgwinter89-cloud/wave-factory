@@ -4,7 +4,7 @@ use crate::harness::{finish, first_word, pid_in, send, until};
 use crate::release::{RELEASE, Site};
 
 pub const PUBLISH: [&str; 5] = ["release", "publish", "0.2.0", "--owner-said", "Yes"];
-const DRY: [&str; 3] = ["release", "dry", "0.2.0"];
+pub const DRY: [&str; 3] = ["release", "dry", "0.2.0"];
 
 fn with_build(line: &str) -> Site {
     Site::new(&format!("[release]\nbuild = '''{line}'''\n"))
@@ -195,9 +195,11 @@ fn only_the_project_s_own_packages_move_in_the_lock_file() {
         &format!("echo \"$@\" >> '{}'; exec '{real}' \"$@\"", log.display()),
     );
     s.w.run(&PUBLISH).expect(0, &[]);
+    // Asked twice where the lock file lies: for what follows the version, and for the look at withdrawn packages.
+    let asks = "locate-project --workspace --message-format plain\n";
     assert_eq!(
         std::fs::read_to_string(log).unwrap(),
-        "locate-project --workspace --message-format plain\nupdate --workspace --offline\n"
+        format!("{asks}{asks}update --workspace --offline\n")
     );
 }
 

@@ -146,9 +146,10 @@ that of another project: the message names file and line. No such file may be la
 
 Packages from crates.io can be withdrawn by their authors (yanked). They still build, but users see a warning when they install
 your program with `--locked`. `dry` and `publish` ask cargo about the packages in the `Cargo.lock` of the project's workspace and
-print a `note:` for each such package, with the command that takes another version. After that command run the gate again. The note
-never stops a release. When it cannot be found out, without a network for example, one note says so and why. Packages of another
-registry are not looked at, and a note says how many.
+print a `note:` for each such package, with the command that takes another version. After that command run the gate again. The
+workspace is that of the first version file which is a `Cargo.toml`, else of the nearest `Cargo.toml` beside the first version file
+or above it. The note never stops a release. When it cannot be found out, without a network for example, one note says so and why.
+Packages of another registry are not looked at, and a note says how many.
 
 The remote of the main branch, else `origin`, is where a release goes. It must push to one address of the form
 host/owner/name, because `gh` is told that repository.
