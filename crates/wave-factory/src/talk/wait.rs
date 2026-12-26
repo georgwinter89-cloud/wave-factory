@@ -1,7 +1,7 @@
 //! Waiting for an answer, and the desk's wait for whatever is for it.
 
 use super::record::{DESK, Exchange, Kind, Message, Record};
-use super::show;
+use super::{Sender, show};
 use crate::clock;
 use crate::fail::{Res, broken, refused};
 use crate::out;
@@ -12,17 +12,17 @@ use std::time::{Duration, Instant};
 const TICK: Duration = Duration::from_millis(200);
 
 /// A command of an agent may last ten minutes.
-const MOST_MINUTES: f64 = 9.0;
+pub const MOST_MINUTES: f64 = 9.0;
 /// The desk waits for hours, but no wave does so for an answer.
 const MOST_AFTER: f64 = 24.0 * 60.0;
 
-/// The time that `ask --wait` names.
-pub fn for_an_answer(minutes: f64) -> Res<Duration> {
+/// The time that this option of `ask` or `await` names.
+pub fn for_an_answer(option: &str, minutes: f64) -> Res<Duration> {
     if minutes > 0.0 && minutes <= MOST_MINUTES {
         return Ok(Duration::from_secs_f64(minutes * 60.0));
     }
     Err(broken(format!(
-        "--wait {minutes}: want more than 0 and at most {MOST_MINUTES} minutes, because an agent's command may last ten"
+        "{option} {minutes}: want more than 0 and at most {MOST_MINUTES} minutes, because an agent's command may last ten"
     )))
 }
 
@@ -52,21 +52,51 @@ impl<'a> Watch<'a> {
     }
 }
 
-/// Waits until question `n`, which `by` has asked, has an answer, and prints it.
-pub fn for_answer(exchange: &Exchange, by: &str, n: u64, patience: Duration) -> Res<u8> {
+/// `talk await`: waits for the answer to a question that an agent of the lane has asked before.
+pub fn for_an_earlier(exchange: &Exchange, by: &Sender, n: u64, patience: Duration) -> Res<u8> {
+    let record = exchange.read()?;
+    let asker = record.asked(n)?.sender();
+    if asker != by.lane {
+        return Err(refused(format!(
+            "question {n} is from {}: whoever asked waits for the answer, and you are {}",
+            show::named(&asker),
+            show::named(&by.lane)
+        )));
+    }
+    for_answer(exchange, by, n, patience)
+}
+
+/// Waits until question `n`, which the lane of `by` has asked, has an answer, and prints it. An agent waits no longer while
+/// its lane is asked something: the hook could bring that question only after this command, and two lanes that ask each
+/// other would both wait for all of their time.
+pub fn for_answer(exchange: &Exchange, by: &Sender, n: u64, patience: Duration) -> Res<u8> {
     let start = Instant::now();
     let mut watch = Watch::new(exchange);
     loop {
         // Before the look, so that what comes in the last moment is still seen.
         let is_over = start.elapsed() >= patience;
-        let answers: Vec<&Message> = watch.now()?.answers(n).collect();
+        let record = watch.now()?;
+        let answers: Vec<&Message> = record.answers(n).collect();
         if !answers.is_empty() {
             for m in &answers {
                 out::plain(show::written(m, false));
             }
             // The hook would else bring it once more, right behind this command.
-            exchange.mark(by, answers.iter().map(|m| m.n))?;
+            exchange.mark(&by.label, answers.iter().map(|m| m.n))?;
             return Ok(0);
+        }
+        let asked = asked_itself(record, &by.lane);
+        if !asked.is_empty() {
+            for m in &asked {
+                out::plain(show::written(m, true));
+                out::plain(format!("    {}", show::answering(m.n)));
+            }
+            exchange.mark(&by.label, asked.iter().map(|m| m.n))?;
+            return Err(refused(format!(
+                "this waited no longer for the answer to question {n}, because {} is asked something itself: answer \
+                 that, then `wave-factory talk await {n}` goes on waiting",
+                show::named(&by.lane)
+            )));
         }
         if is_over {
             return Err(refused(format!(
@@ -75,6 +105,12 @@ pub fn for_answer(exchange: &Exchange, by: &str, n: u64, patience: Duration) -> 
         }
         std::thread::sleep(TICK);
     }
+}
+
+/// The open questions to an agent's lane. None for the desk, whose own `talk wait` brings them.
+fn asked_itself<'r>(record: &'r Record, lane: &str) -> Vec<&'r Message> {
+    let is_due = |m: &&Message| lane != DESK && m.is_for(lane) && record.is_open(m);
+    record.messages.iter().filter(is_due).collect()
 }
 
 /// `talk wait`: ends as soon as something is for the desk, which wakes it.

@@ -2,8 +2,10 @@
 //! `deliver`, through the plugin's script in `hook`, and when it says nothing in `silent`.
 
 mod deliver;
+mod earlier;
 mod hook;
 mod silent;
+mod two_ask;
 mod wait;
 
 use crate::harness::{PLAIN, Ran, World, finish, spawn, wait_for, write};
@@ -172,7 +174,7 @@ fn two_askers_at_the_same_moment_get_a_number_and_a_whole_line_each() {
 #[test]
 fn the_help_leaves_out_what_only_the_hook_calls() {
     let ran = World::empty().run(&["talk", "--help"]);
-    let ran = ran.expect(0, &["ask", "answer", "tell", "show", "wait"]);
+    let ran = ran.expect(0, &["ask", "answer", "await", "tell", "show", "wait"]);
     assert!(!ran.out.contains("deliver"), "{}", ran.out);
 }
 

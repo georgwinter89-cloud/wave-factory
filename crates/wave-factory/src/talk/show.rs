@@ -34,6 +34,14 @@ pub fn written(m: &Message, is_open: bool) -> String {
     format!("{}  {what}, {at}{open}\n    {text}", m.n)
 }
 
+/// The command by which an agent answers question `n`. The desk's one names the wave, too.
+pub fn answering(n: u64) -> String {
+    format!(
+        "The command that answers it, with your variables before it as before every one: \
+         `wave-factory talk answer {n} '<text>'`"
+    )
+}
+
 /// Whether it was sent to the lane or by it, or answers a question that was.
 fn concerns(record: &Record, m: &Message, lane: &str) -> bool {
     let touches = |m: &Message| m.to == lane || m.is_to_all() || m.sender() == lane;

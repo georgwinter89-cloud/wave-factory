@@ -4,7 +4,7 @@
 
 use super::text;
 use crate::clock;
-use crate::fail::{OrBroken, Res, refused};
+use crate::fail::{OrBroken, Res, broken, refused};
 use crate::files;
 use crate::transcripts::labels;
 use crate::wavefile::check::lane_id;
@@ -117,6 +117,21 @@ impl Record {
     pub fn question(&self, n: u64) -> Option<&Message> {
         let mut all = self.messages.iter();
         all.find(|m| m.n == n && m.kind == Kind::Ask)
+    }
+
+    /// The question with this number, which somebody has named.
+    pub fn asked(&self, n: u64) -> Res<&Message> {
+        self.question(n).ok_or_else(|| {
+            let is_there = self.messages.iter().any(|m| m.n == n);
+            let why = if is_there {
+                "is no question"
+            } else {
+                "is not there"
+            };
+            broken(format!(
+                "message {n} {why}: `wave-factory talk show --open` has the questions without an answer"
+            ))
+        })
     }
 
     pub fn answers(&self, n: u64) -> impl Iterator<Item = &Message> {

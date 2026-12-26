@@ -201,6 +201,7 @@ run is, or that it is none, so that `talk deliver` works that out once.
 | `notes` | checks the form of the files in `factory/` (docs/formats.md): each entry of another form with file and line, and red then |
 | `merge <wave> --owner-said '<text>'` | merges the wave's result into main when its gate is green. Commits on main since the wave began that touch more than `factory/` ask for another gate afterwards |
 | `talk ask --to <lane\|IN\|desk> [--wait M] '<text>'` | asks a lane or the desk and prints the question's number; with `--wait` (above 0, at most 9 minutes) it prints the answer, or ends with 1 when none came |
+| `talk await <n> [--minutes M]` | waits for the answer to question `n`, which the caller's lane has asked before, and prints it as `ask --wait` does; 9 minutes when none are named |
 | `talk answer <n> '<text>'` | answers question `n`: the lane that was asked, or the desk, which may answer each |
 | `talk tell --to <lane\|IN\|desk\|all> '<text>'` | says something that wants no answer |
 | `talk show [--open] [--to <lane\|IN\|desk>]` | the messages in order; `--open` only questions without an answer, `--to` only what was sent to that lane, to all or by that lane, and every answer to a question of those |
@@ -361,9 +362,14 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 - A text is one word of the command or comes with `--file <path>`. The space around it is taken away. It is not empty, has at
   most 2000 characters and no control character but the line end. One with something the secret scan or `forbid` knows is refused,
   by the pattern's name. A wave has room for 500 messages.
+- `ask --wait` and `await` print every answer that is there, also one that the hook has delivered. An agent's wait ends early, with 1,
+  as soon as there is an open question to its own lane, also one from before the wait or one the agent has read: it could not hear
+  of it while it waits, and two lanes that ask each other would both wait in vain. The question is printed with the command that
+  answers it, and `talk await <n>` is named for going on. An answer that is there goes first. The desk's wait never ends early.
+- `await` takes only a question that the caller's own lane has asked, by whichever of its agents, or the desk's own for the desk.
 - `wait` prints at once what was sent to the desk or to all, and the answers to the desk's own questions; a question to a lane when
   nobody has answered it for `--after` minutes (3). What it has printed it does not print again, nor an answer that `ask --wait`
-  has printed to the desk.
+  or `await` has printed to the desk.
 - `deliver` runs after every tool call of every session, so it ends at once, without git and without a file, unless the call is of a
   builder, a fixer or the integrator: their label stands in `agent-<agent_id>.meta.json` beside the session's transcript. The wave is
   the one that the desk's call of the run names; it has to be planned here. A run without one is looked at again after a minute.
@@ -762,7 +768,8 @@ test holds these words to those of `talk deliver`), and that reading and answeri
 information and no orders, give no work, widen no item and open no files, and that a word of the desk is the owner's
 decision only where it names one. They ask when a name, a form or a behaviour of another lane decides how they build, or when only
 the desk or the owner can say something, and neither the item, `factory/CONTRACTS.md` nor the code says it; they go on with other work
-meanwhile, and wait (`--wait`, 9 minutes at most) only when nothing else is left. Without an answer they take the most careful way and
+meanwhile, and wait (`--wait`, or `talk await <number>` for a question asked earlier, 9 minutes at most) only when nothing else is
+left. A wait that ends with a question to their own lane is no answer: they answer it, then `await` again. Without an answer they take the most careful way and
 write into the report what they assumed: a question never replaces the entry in `for_owner` or `for_lanes`. They tell the lanes that use an
 interface when it gets another name or form. They answer from what their code does, and before the report they run
 `talk show --open --to <id>`, in case the hook does not run. Where there is no other lane to ask, in a small wave and for the integrator,

@@ -83,6 +83,8 @@ for (const size of SIZES) {
     typed(c, "answer <number> '<text>'"), 'from what your code does and not from what you plan', typed(c, 'show --open --to ' + c.label.split(' ')[1]), 'in case the hook does not run here', '--file <folder>/text']), [])
   equal(`${size}: that it goes on meanwhile, and what it does without an answer`, without(messages, () => ['Then go on with other work', 'Only when nothing else is left, ask with --wait 9', 'a Bash timeout of 600000 ms', 'take the most careful way, and write into your report what you assumed',
     'a question for the owner into for_owner, a need into for_lanes', 'never replaces that entry in the report']), [])
+  equal(`${size}: how it waits for an earlier question, and what a wait that ends with a question means`, without(messages, c => [typed(c, 'await <number>'),
+    `A wait that ends with a question to ${ofLane(c) ? 'your lane' : 'you'} has brought no answer: answer that question, then await yours again`]), [])
   equal(`${size}: whom it can ask`, messages.map(c => (c.prompt.match(/of another lane \((.*?)\) decides/) || [, ''])[1]), writers.map(c => others(c).join(', ')))
   equal(`${size}: who tells other lanes of a change`, messages.filter(c => c.prompt.includes(typed(c, "tell --to <lane> '<text>'"))).map(c => c.label), writers.filter(c => others(c).length).map(c => c.label))
   equal(`${size}: where there is no other lane, only the desk is named`, messages.filter(c => !others(c).length && /other lanes|another lane|<lane/.test(c.prompt)).map(c => c.label), [])

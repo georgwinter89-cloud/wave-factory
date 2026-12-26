@@ -57,6 +57,14 @@ enum Commands {
         #[command(flatten)]
         words: Words,
     },
+    /// Wait for the answer to a question that your lane has asked before, and print it; 1 when none came
+    Await {
+        /// The question's number
+        number: u64,
+        /// How long, at most 9
+        #[arg(long, value_name = "MINUTES", default_value_t = wait::MOST_MINUTES)]
+        minutes: f64,
+    },
     /// Say something that wants no answer
     Tell {
         /// A lane's id, IN for the integrator, desk or all
@@ -98,7 +106,8 @@ pub fn run(talk: Talk) -> Res<u8> {
     let exchange = Exchange::of(&p.results(), &args.wave);
     match talk.command {
         Commands::Ask { to, wait, words } => {
-            let wait = wait.map(wait::for_an_answer).transpose()?;
+            let patience = |minutes| wait::for_an_answer("--wait", minutes);
+            let wait = wait.map(patience).transpose()?;
             let from = Sender::here(&args)?;
             let to = receiver(&args, &to, false)?;
             send::ask(&exchange, &from, &to, &words.checked(&p)?, wait)
@@ -106,6 +115,11 @@ pub fn run(talk: Talk) -> Res<u8> {
         Commands::Answer { number, words } => {
             let from = Sender::here(&args)?;
             send::answer(&exchange, &from, number, &words.checked(&p)?)
+        }
+        Commands::Await { number, minutes } => {
+            let patience = wait::for_an_answer("--minutes", minutes)?;
+            let by = Sender::here(&args)?;
+            wait::for_an_earlier(&exchange, &by, number, patience)
         }
         Commands::Tell { to, words } => {
             let from = Sender::here(&args)?;
@@ -182,7 +196,8 @@ impl Sender {
         })?;
         if !labels::is_writer(known.role) {
             return Err(refused(format!(
-                "{set} says this is the agent {label:?}: only builders, fixers and the integrator send messages. \
+                "{set} says this is the agent {label:?}: only builders, fixers and the integrator send messages and \
+                 wait for answers. \
                  Whoever looks at their work judges alone, so put it into your report"
             )));
         }
