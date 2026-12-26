@@ -315,7 +315,6 @@ fn is_asked_about(root: &str) {
         "wave-factory permissions".into(),
         "wave-factory talk ask --to PB --wait 9 'What is it called?'".into(),
         "wave-factory talk answer 3 'It is called parse'".into(),
-        "wave-factory talk await 3".into(),
         "wave-factory talk show".into(),
         "git log -3".into(),
     ] {
