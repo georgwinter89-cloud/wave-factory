@@ -52,6 +52,12 @@ fn the_arguments_have_exactly_the_fields_of_the_sample() {
     let (mut have, mut want) = (BTreeSet::new(), BTreeSet::new());
     fields(&args, "", &mut have);
     fields(&sample, "", &mut want);
+    if cfg!(target_os = "macos") {
+        assert_eq!(args["system"], "macos");
+        assert!(have.remove("system"));
+    } else {
+        assert!(args.get("system").is_none());
+    }
     assert_eq!(have, want);
 }
 
