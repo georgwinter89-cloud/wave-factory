@@ -12,15 +12,18 @@ pub enum Word {
     How,
     Says,
     Was,
+    /// Files, names and causes. The owner reads the rest alone.
+    ForAgents,
 }
 
 impl Word {
-    const ALL: [Word; 5] = [
+    const ALL: [Word; 6] = [
         Word::Answer,
         Word::Options,
         Word::How,
         Word::Says,
         Word::Was,
+        Word::ForAgents,
     ];
 
     pub fn text(self) -> &'static str {
@@ -30,11 +33,13 @@ impl Word {
             Word::How => "How",
             Word::Says => "Says",
             Word::Was => "Was",
+            Word::ForAgents => "For agents",
         }
     }
 }
 
-/// Whether a set-in line with these words at its start could be read as the start of a value.
+/// Whether a set-in line with these words at its start could be read as the start of a value. One value has a name of two
+/// words, so a line's first word alone does not tell.
 pub fn begins_a_value(words: &str) -> bool {
     Word::ALL.iter().any(|word| words.starts_with(word.text()))
 }
@@ -102,6 +107,14 @@ pub fn value_in<'a>(line: &Line<'a>, word: Word) -> Option<(Option<String>, &'a 
     is_date(date).then(|| (Some(date.to_string()), text))
 }
 
+/// Whether the line is an answer that somebody wrote in another form, `Answer: yes` for example. In the specification such a
+/// line is an error, so its reader looks for less; here it only keeps the words in the owner's sight.
+fn is_nearly_an_answer(line: &Line) -> bool {
+    let behind = line.text().trim_start().strip_prefix(Word::Answer.text());
+    let is_the_word = behind.is_some_and(|b| b.is_empty() || b.starts_with([' ', ':', '(']));
+    is_the_word && line.is_shown() && line.is_set_in
+}
+
 /// The options of a value `<a> | <b>`; none when it is only a sentence.
 pub fn options(text: &str) -> Vec<String> {
     let all: Vec<String> = text.split('|').map(|o| o.trim().to_string()).collect();
@@ -113,7 +126,7 @@ pub fn options(text: &str) -> Vec<String> {
 
 /// The text of an entry or one of its values, by the indexes of its lines.
 struct Part<'a> {
-    /// None for the text.
+    /// None for the text, which can go on behind a value.
     start: Option<(Word, Option<String>)>,
     /// What stands in its first line.
     rest: &'a str,
@@ -144,7 +157,21 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
                 first: i,
                 last: i,
             }),
-            None => parts.last_mut().expect("the first line's").last = i,
+            None => {
+                let part = parts.last_mut().expect("the first line's");
+                let is_for_agents = matches!(part.start, Some((Word::ForAgents, _)));
+                // Folded away with the words for agents, the owner's answer would be missed by everybody.
+                if is_for_agents && words.contains(&Word::Answer) && is_nearly_an_answer(line) {
+                    parts.push(Part {
+                        start: None,
+                        rest: line.text(),
+                        first: i,
+                        last: i,
+                    });
+                } else {
+                    part.last = i;
+                }
+            }
         }
     }
     let mut text = String::new();
@@ -159,7 +186,9 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
         let further = &lines[first + 1..=last];
         match start {
             Some((word, date)) => {
-                let value = joined(rest, further, ' ');
+                // Files and names often stand in a list, as the text of an entry may.
+                let glue = if word == Word::ForAgents { '\n' } else { ' ' };
+                let value = joined(rest, further, glue);
                 if word == Word::Options && options(&value).is_empty() {
                     // Somebody's own words that begin alike: they stay part of the text.
                     text.push('\n');
@@ -179,7 +208,12 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
                     last,
                 });
             }
-            None => text += &joined(rest, further, '\n'),
+            None => {
+                if first > span.first {
+                    text.push('\n');
+                }
+                text += &joined(rest, further, '\n');
+            }
         }
     }
     Body { text, fields }

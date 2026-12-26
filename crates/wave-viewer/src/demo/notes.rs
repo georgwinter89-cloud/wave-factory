@@ -45,6 +45,7 @@ const OPEN: &str = "\
 ## For the next wave
 
 - A link in a heading loses its title.
+  For agents: `crates/inkwell-html/src/render.rs`, `heading` writes the text alone; found by the checker of lane HT
 - Two files of the same name overwrite each other's page.
 
 ## Later
@@ -56,6 +57,7 @@ const OPEN: &str = "\
 
 - Shall `--watch` look at pictures, too?
   Options: Yes | No
+  For agents: `crates/inkwell/src/watch.rs` looks at `.md` files alone
 - Which font do the pages get?
   Options: The system's | One with serifs | Leave it as it is
 

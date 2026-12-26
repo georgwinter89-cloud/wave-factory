@@ -109,7 +109,7 @@ footer#replay { display: flex; align-items: center; gap: 10px; padding: 8px 14px
 #rp-play { width: 40px; }
 
 /* Pieces that the side panel and the large view share. */
-button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 button.link { background: none; border: 0; padding: 0; color: #5fb8ff; font-size: inherit; text-align: left; overflow-wrap: anywhere; }
 button.link:hover { text-decoration: underline; }
 .sub { color: var(--dim); }

@@ -155,6 +155,9 @@ pub struct OpenPoint {
     pub how: Option<String>,
     /// Of a point to try by hand: the owner's words.
     pub says: Option<String>,
+    /// Of any point but a proposed build rule: files, names and causes, which the owner need not read. Its line ends are kept,
+    /// as those of the text.
+    pub for_agents: Option<String>,
     /// Of a proposed build rule, and only of such a one: its bold words.
     pub core: Option<String>,
     /// Of a proposed build rule that held before: the number it had, which it gets again.

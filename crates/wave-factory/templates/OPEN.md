@@ -1,8 +1,10 @@
 # Open
 
 What is still to do. The desk keeps it: it takes in what waves leave open and what the owner reports, and removes what is
-done. An entry is one bullet below its group, a line `## <group>`: what, where (file or symptom), since when, and who must
-decide. For example: `- The writer drops empty comments (src/writer.rs), since 2027-03-04, the owner: keep them?`
+done. An entry is one bullet below its group, a line `## <group>`: what, since when, and who must decide, in words that the
+owner understands. For example: `- The writer drops empty comments, since 2027-03-04, the owner: keep them?`
+Files, names and causes stand below it in a line `For agents: <...>`, set in, which Wave Factory Viewer folds away; only a
+proposed build rule has none, because all of it is for agents.
 
 These five groups have a meaning, and the owner can switch their points in Wave Factory Viewer. Others may stand beside them.
 

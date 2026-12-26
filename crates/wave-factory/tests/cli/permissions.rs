@@ -313,6 +313,9 @@ fn is_asked_about(root: &str) {
         "nice -n 19 cargo test -p parser publish".into(),
         "wave-factory machine".into(),
         "wave-factory permissions".into(),
+        "wave-factory talk ask --to PB --wait 9 'What is it called?'".into(),
+        "wave-factory talk answer 3 'It is called parse'".into(),
+        "wave-factory talk show".into(),
         "git log -3".into(),
     ] {
         assert!(rules.is_free(&command), "{command}");

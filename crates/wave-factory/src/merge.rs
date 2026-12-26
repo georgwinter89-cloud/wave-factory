@@ -9,7 +9,6 @@ use crate::locks::Lock;
 use crate::out;
 use crate::overwrite;
 use crate::project::Project;
-use crate::secrets::Writing;
 use crate::signals;
 use crate::steps::record::{self, Record};
 use crate::supervise;
@@ -215,16 +214,10 @@ pub fn words(p: &Project, owner_said: &str) -> Res<String> {
             "--owner-said is empty: nothing happens without the owner's yes, in the owner's own words",
         ));
     }
-    let patterns = p.config.patterns()?;
-    for line in said.lines().filter(|line| !patterns.is_allowed(line)) {
-        let mut hits = patterns.secrets(line, Writing::Text);
-        hits.extend(patterns.forbidden(line));
-        if let Some(hit) = hits.first() {
-            return Err(refused(format!(
-                "--owner-said has something that must not get into the history ({}): leave it out",
-                hit.name
-            )));
-        }
+    if let Some(name) = p.config.patterns()?.in_text(said) {
+        return Err(refused(format!(
+            "--owner-said has something that must not get into the history ({name}): leave it out"
+        )));
     }
     Ok(format!("The owner said: \"{said}\""))
 }

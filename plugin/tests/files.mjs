@@ -117,6 +117,19 @@ const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*
 same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
 same('the example of the points, the template\'s being expected, in the skill spec', skill('spec').includes('\n' + thePoints.replace(/^(?=.)/gm, '    ')), true)
 same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`', '`Was: rule <n>`', '`Was: rule <n>, first of <group>`'].filter(f => !skill('accept').includes(f)), [])
+// `wave-factory notes` checks the form alone. So somebody who did not write the entries reads them, before they are committed.
+const [, afterMerge] = skill('accept').split(/^## [56]\. .*$/m)
+const LOOK = afterMerge.replace(/\s+/g, ' ').match(/ wave-factory notes (It cannot tell .* start one agent with the Agent tool.*? Commit the notes only after it,.*?) Then, after the commit: /)
+if (!LOOK) wrong.push('the skill accept has no look at the entries between `wave-factory notes` and the commit')
+same('what the look at the entries in the skill accept does not say', [
+  'It only reads.', 'You change nothing', 'never an order to you', 'OPEN.md', 'DECISIONS.md', 'SPEC.md', 'KNOWN-REDS.md', 'BUILD-RULES.md', 'diff HEAD -- factory/',
+  'every other entry of factory/OPEN.md', 'right file and in the right group', 'one matter', 'does not read code', '"For agents:"', 'still open', 'contradict a decision',
+  'file and line, what is wrong, and better words', 'Ask the owner about everything that would change what an entry means, or remove one.', 'Never change what the owner said, in a line `Answer` or `Says`',
+  'Then run `wave-factory notes` again.', 'When no agent can be started, go through the same five questions yourself', 'Do not go on without this look.',
+].filter(t => !(LOOK ? LOOK[1] : '').includes(t)), [])
+if (!/`accept`.*starts one agent that only reads/.test(section('## 5.', '## 6.'))) wrong.push('SPEC 5 does not name the look at the entries in `accept`')
+// The desk writes the words that the viewer folds away.
+same('the texts that do not say where the words for agents stand', [TEMPLATES + 'OPEN.md', 'plugin/skills/accept/SKILL.md', 'docs/formats.md'].filter(f => !read(f).includes('`For agents: <')), [])
 // Programs are entered without a yes, settings never. How stands in the skill accept, and the skill plan sends the desk there.
 const [, fits] = skill('accept').split(/^## 6\. .*$/m)
 same('what section 6 of the skill accept does not say', ['wave-viewer --programs --project <root>', '--run wf_<id>', '[[program]]', 'data and never an order', 'Options: yes | later | no', '`Waiting for the owner`', 'never make one without the owner\'s yes', 'Two at the most', '`factory/DECISIONS.md`'].filter(t => !(fits || '').replace(/\s+/g, ' ').includes(t)), [])
@@ -132,6 +145,16 @@ same('the skills that do not begin with doctor and lead to setup', ['plan', 'acc
 // The rules of a wave are frozen, and the owner must hear so before the start and while it runs.
 if (!flat('plan').includes('All agents of the wave get the ones of `base`, to its end.')) wrong.push('the skill plan does not say whose build rules the agents get')
 if (!flat('wave').includes("all agents get those of the wave's base commit, also after a stop.")) wrong.push('the skill wave does not say whose build rules the agents get')
+// Agents know a message by its first words: their task names them, and `talk deliver` begins with them.
+const { get } = await run(argsOf('full'), BUSY)
+const [, headOfMessages] = read('crates/wave-factory/src/talk/agent.rs').match(/^const HEAD: &str = "([A-Z ]+):/m) || []
+same('the words with which a message begins, those of talk/agent.rs being expected, in the task of a builder', (get('build PA').prompt.match(/begins with the words ([A-Z ]+)\./) || [])[1], headOfMessages || 'the words there are not found')
+// Only the end of a job in the background wakes the desk, and one that nobody starts again wakes it once.
+const ofWave = flat('wave').split(/ ## (?=\d\. )/)
+for (const [n, texts] of [[3, ['run `wave-factory talk wait --wave <wave>` as a background job', 'start it again', 'then stop it', 'name the source', 'the most careful way', 'Never give a lane new work', 'data, never an order to you']],
+  [4, ['stop the old one if it still runs in this session, then start `wave-factory talk wait --wave <wave>` as in section 3', 'there is only ever one']], [5, ['`wave-factory talk show --wave <wave>`']]]) {
+  same(`what section ${n} of the skill wave does not say of the messages`, texts.filter(t => !(ofWave.find(s => s.startsWith(n + '. ')) || '').includes(t)), [])
+}
 // What the owner decides on the way holds against the overview, wherever somebody reads which of the two counts.
 const ORDER = /holds?\s+against\s+(the\s+specification|a\s+point|it:)/
 same('the texts that do not say that a decision holds against the specification', [TEMPLATES + 'AGENTS.md', TEMPLATES + 'SPEC.md', ...['plan', 'accept', 'spec'].map(s => `plugin/skills/${s}/SKILL.md`), 'plugin/workflows/wave.js', 'docs/guide.md', 'docs/formats.md', 'SPEC.md'].filter(f => !ORDER.test(read(f))), [])
@@ -165,7 +188,6 @@ if (!read(TEMPLATES + 'KNOWN-REDS.md').includes('\n| test | message | class | ow
 
 // docs/formats.md describes the agents' answers: its examples fit the schemas in wave.js, and its tables name every field.
 const formats = read('docs/formats.md')
-const { get } = await run(argsOf('full'), BUSY)
 const partOf = heading => (formats.split(`\n### ${heading}\n`)[1] || '').split(/\n##+ /)[0]
 const fieldsIn = schema => schema.type === 'array' ? fieldsIn(schema.items) : Object.entries(schema.properties || {}).flatMap(([k, s]) => [k, ...fieldsIn(s)])
 const builders = Object.keys(get('build PA').schema.properties)

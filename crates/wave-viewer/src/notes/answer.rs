@@ -67,6 +67,8 @@ struct Entry {
     date: Option<String>,
     how: Option<String>,
     says: Option<String>,
+    /// Files, names and causes, which the page folds away.
+    for_agents: Option<String>,
     core: Option<String>,
     /// The number of a proposed rule that was in force.
     was: Option<usize>,
@@ -200,6 +202,7 @@ impl Desk<'_> {
             date: tried.and_then(|(_, date)| date.cloned()),
             how: p.how.as_ref().map(shown),
             says: p.says.as_ref().map(shown),
+            for_agents: p.for_agents.as_ref().map(shown),
             core: p.core.as_ref().map(shown),
             was: p.was,
         }

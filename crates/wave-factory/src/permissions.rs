@@ -17,7 +17,7 @@ pub use missing::{command, note};
 use std::path::Path;
 
 /// What every agent and the desk do all day.
-const ALLOW: [&str; 23] = [
+const ALLOW: [&str; 24] = [
     "wave-factory doctor:*",
     "wave-factory config:*",
     "wave-factory plan:*",
@@ -29,6 +29,8 @@ const ALLOW: [&str; 23] = [
     "wave-factory reds overdue:*",
     "wave-factory notes:*",
     "wave-factory device status:*",
+    // `ask`, `answer` and `tell` write into the state folder alone, and an agent that waits for a yes answers nobody.
+    "wave-factory talk:*",
     // Without a star: `set`, `protect` and `unprotect` stay a question.
     "wave-factory machine",
     // It only shows; what adds is in `ASK`.
