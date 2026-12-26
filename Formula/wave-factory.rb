@@ -35,7 +35,8 @@ class WaveFactory < Formula
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/wave-factory --version")
-    assert_match version.to_s, shell_output("#{bin}/wave-viewer --version")
+    expected = version.head? ? /\d+\.\d+\.\d+/ : version.to_s
+    assert_match expected, shell_output("#{bin}/wave-factory --version")
+    assert_match expected, shell_output("#{bin}/wave-viewer --version")
   end
 end
