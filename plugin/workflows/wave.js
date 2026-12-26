@@ -6,7 +6,7 @@ export const meta = {
     { title: 'Scout', detail: 'full size: a read-only map of the code for each lane' },
     { title: 'Build', detail: 'one builder per lane, in its own worktree' },
     { title: 'Check', detail: 'read-only checkers, each with one lens (small and lean: one checker with all four)' },
-    { title: 'Fix', detail: 'a fixer with a verdict for every finding; full size: a second look at its commits' },
+    { title: 'Fix', detail: 'a fixer with a verdict for every finding; full size: a second look at its commits, and in a lane a last fixer for what that finds' },
     { title: 'Integrate', detail: 'lean and full: the finished lanes joined on one branch, gate part A' },
     { title: 'Post', detail: 'lean and full: wiring and integration checked on the joined branch' },
   ],
@@ -117,9 +117,9 @@ const checkArgs = a => {
     needText(l.text, 'lenses[' + i + '].text')
   })
   checkNamed(a.devices, 'devices')
-  // Args that an earlier version stored have neither of these two.
+  // Args that an earlier version stored have none of these three.
   if (a.programs !== undefined) checkNamed(a.programs, 'programs')
-  if (a.has_build_rules !== undefined && typeof a.has_build_rules !== 'boolean') bad('has_build_rules', 'must be true or false')
+  for (const k of ['has_build_rules', 'has_upkeep']) if (a[k] !== undefined && typeof a[k] !== 'boolean') bad(k, 'must be true or false')
   // Only a wave that goes on after a stop has these three.
   for (const k of ['have', 'notes']) if (a[k] !== undefined && !isObject(a[k])) bad(k, 'must be an object with labels as its keys')
   for (const [label, note] of Object.entries(a.notes || {})) needText(note, `notes["${label}"]`)
@@ -227,10 +227,12 @@ const mergeOf = (message, label) => `-m ${quote(message)} -m ${quote(madeBy(labe
 
 const gitIn = (ctx, kind) => `git -C ${quote(kind === 'read' ? P.root : ctx.worktree)}`
 
-// The build rules are frozen with the wave: every agent gets those of the base, also after a stop. In the desk's checkout the
-// owner may have switched some meanwhile, and the later agents would work by other rules than the earlier ones.
+// The build rules and what the lens for upkeep looks for are frozen with the wave: every agent gets those of the base, also
+// after a stop. In the desk's checkout some may be others by now, and the later agents would work by other rules than the
+// earlier ones.
+const ofBase = file => cmd(`${gitIn(null, 'read')} show ${A.base}:factory/${file}`)
 const BUILD_RULES = A.has_build_rules === false ? ', which holds for you'
-  : `, and the build rules that ${cmd(`${gitIn(null, 'read')} show ${A.base}:factory/BUILD-RULES.md`)} prints; both hold for you. The file in a checkout may say something else by now: that does not hold for this wave`
+  : `, and the build rules that ${ofBase('BUILD-RULES.md')} prints; both hold for you. The file in a checkout may say something else by now: that does not hold for this wave`
 
 // The messages of wave-factory's `talk`, which the plugin's hook brings to the agents. In a trial those whose task did not
 // speak of messages got them and passed over them: one said that the question was no part of its task. The words by which a
@@ -314,12 +316,19 @@ const LENSES = {
   correctness: 'CORRECTNESS. Does the code do what the item says, all of it and nothing else? Compare it with the item\'s text, with the reference the item names (a standard, a protocol, another program), and with the documentation of std and of the crates it calls. When points of the specification stand below the item, check each of them by its number: one that is not met, or met only in part, is a finding, and its problem names the number. Go through the edge cases: empty, one, very many, the largest and smallest number, overflow, non-ASCII text, input cut off in the middle, a repeated or concurrent call. Follow every error path: is the error handled or passed on with what the caller needs, and is the state still whole after it? Does a test compare with an expected value from outside, or only the code with itself? A difference from the reference without a real consequence is no finding.',
   safety: 'SAFETY. This is a defensive review of the owner\'s own project: find what could do harm, and say how to fix it. Every unsafe block: is it needed, and does its SAFETY comment name what must hold and why it holds here? Can input make it panic (index, slice, unwrap, arithmetic, recursion depth) or use memory, time or disk without a bound? Who can reach each new interface, and are lengths, counts and paths that cross it checked? Data loss: files overwritten or half written, writes outside the folder meant for them, a symlink followed, a check that is stale when the file is used. Threads and async: races, lock order, a lock held across an await or a slow call, a wait that never ends. An error swallowed, or a fallback that hides one. A secret in git, a log or an error text. Anything that could push, publish, delete or spend by itself, and processes left behind.',
   tests: 'TESTS. Run `wave-factory precheck` and the tests of the touched crates yourself. Does each new part have a test that fails without it? Try some in a throwaway copy by undoing the part. Is the new code reached from the real program, not only from tests? Was a test deleted, loosened, ignored or a case cut, or a time limit raised, without a reason that holds? Do tests depend on the clock, on their order, on a fixed port or on the network? Do the numbers in the report (tests, test_count, warnings) match what you see?',
-  upkeep: `UPKEEP. Read ${P.factory}/UPKEEP.md whole and hold the change to it, the way it says: did the code get simpler to keep alive, or messier?`,
+  upkeep: A.has_upkeep === false ? 'UPKEEP. Did the code get simpler to keep alive, or messier?'
+    : `UPKEEP. Read all of what ${ofBase('UPKEEP.md')} prints and hold the change to it, the way it says: did the code get simpler to keep alive, or messier? The file in a checkout may say something else by now: that does not hold for this wave.`,
 }
-const postLenses = () => {
+// What the last fixers of the lanes committed: no checker of a lane has seen it. One that only gave verdicts has committed
+// nothing, and what one that is not done left is not joined.
+const lastRepairs = lanes => lanes.filter(h => h.last_fix && !h.last_fix.why && !sameCommit(h.last_fix.head, h.last_fix.from))
+// `good`: the hand-offs of the joined lanes.
+const postLenses = good => {
+  const repairs = lastRepairs(good).map(h => `\n- ${h.id}: ${cmd(`${gitIn(IN)} log -p ${h.last_fix.from}..${h.last_fix.head}`)}, the answer to these findings: ${JSON.stringify(h.second_look)}`).join('')
+
   const lenses = {
     wiring: `WIRING. List what the wave added: public functions, trait methods, commands, options, config keys, routes, messages, features. Prove for each that the real program reaches it: follow the calls from a real entry point (main, a command, a request handler, the public API of a library) with file and line at each step. Findings: code only tests reach, an option nothing reads, a branch behind a condition that is never true, a trait method only a fake overrides, a feature a report calls done that has no entry point, a stub still used where the real part now exists, a change request marked as applied that is not in the code. When points of the specification are named above, follow each from an entry point in the same way: one that a user of the joined program does not get is a finding, and its problem names the number.`,
-    integration: `INTEGRATION. (1) Read every change the integrator made itself (${cmd(`${gitIn(IN)} log ${A.base}..${IN.branch}`)}: merge resolutions, applied change requests, own fixes). Is each one right and complete, and did a resolution drop what one side meant? Did two lanes build the same thing twice? (2) Build the whole workspace with all targets and run clippy, under nice -n 19, and list every warning with file and line. (3) Hold the integrator\'s report against the code: numbers, claims and lanes that do not match.`,
+    integration: `INTEGRATION. (1) Read every change the integrator made itself (${cmd(`${gitIn(IN)} log ${A.base}..${IN.branch}`)}: merge resolutions, applied change requests, own fixes). Is each one right and complete, and did a resolution drop what one side meant? Did two lanes build the same thing twice? (2) Build the whole workspace with all targets and run clippy, under nice -n 19, and list every warning with file and line. (3) Hold the integrator\'s report against the code: numbers, claims and lanes that do not match.${repairs && ` (4) Check the last repairs in the lanes. A second look at a lane had findings, and a last fixer answered them; no checker has seen its commits. Hold each commit against the finding it answers: is that really fixed, was a test or a check deleted, weakened or ignored, did something else break?${repairs}`}`,
   }
   return FULL ? lenses : { post: together(lenses) }
 }
@@ -388,24 +397,30 @@ const verdictOf = (fixed, n, head) => {
   return { verdict: v.verdict, reason: v.reason }
 }
 
-const NOTHING = { done: false, head: null, unchecked: [], findings: [], fixed: null, second_look: [] }
+const NOTHING = { done: false, head: null, unchecked: [], findings: [], fixed: null, second_look: [], last: null }
 
-// The checkers, the fixer and the second look over the work at `head`. There is no third round: what a second look
-// finds stands in the hand-off.
+// The checkers, the fixer and the second look over the work at `head`. What a second look finds in a lane, one last fixer
+// answers. There is no third round: nobody in the lane looks at its commits, so the check of the whole does. What a second
+// look finds at the joined work stands in the hand-off.
 const review = async ({ ctx, tag, lenses, head, phases, subject }) => {
   const keys = Object.keys(lenses)
   const open = (role, label, kind) => `${brief(ctx, role, label, kind)}\n\n${where(ctx, kind)}\n\n${subject}\n\n`
   const look = (label, phase, role, task) => twice(l => open(role, l, 'check') + LOOK_ONLY(ctx, l) + '\n\n' + task + '\n\n' + GOOD_FINDING, { label, phase, schema: FIND })
+  // One round of a fixer that starts at the commit `from`: its report, why it does not count as done, and the findings with the
+  // verdicts that count. `more` stands behind the findings.
+  const answer = async ({ role, label, from, task, heading, found, more = '' }) => {
+    const numbered = found.map((f, i) => ({ n: i + 1, ...f }))
+    const report = await askWriter(`${open('fixer', label, 'write')}YOUR TASK. ${task} ${FIX_RULES}\n\n${DONE}\n\n${heading}\n${JSON.stringify(numbered)}${more}`, { label, phase: phases.fix, schema: FIX })
+    return { report, why: notDone(report, role, label), findings: numbered.map(f => ({ ...f, ...verdictOf(report, f.n, from) })) }
+  }
 
   const checked = await parallel(keys.map(k => () => look(`check ${tag} ${k}`, phases.check, k + ' checker', `YOUR LENS. Check the change ${ctx.from}..${head}.\n\n${lenses[k]}`)))
   const unchecked = keys.filter((k, i) => !checked[i]).map(k => 'unchecked: ' + k)
-  const found = keys.flatMap((k, i) => checked[i] ? checked[i].findings.map(f => ({ lens: k, ...f })) : []).map((f, i) => ({ n: i + 1, ...f }))
+  const found = keys.flatMap((k, i) => checked[i] ? checked[i].findings.map(f => ({ lens: k, ...f })) : [])
   if (!found.length) return { ...NOTHING, done: true, status: keys.length ? 'no findings' : 'built', head, unchecked }
 
-  const label = `fix ${tag}`
-  const fixed = await askWriter(`${open('fixer', label, 'write')}YOUR TASK. Answer the checkers' findings on the change ${ctx.from}..${head}. ${FIX_RULES}\n\n${DONE}\n\nFINDINGS\n${JSON.stringify(found)}`, { label, phase: phases.fix, schema: FIX })
-  const findings = found.map(f => ({ ...f, ...verdictOf(fixed, f.n, head) }))
-  const why = notDone(fixed, 'fixer', label)
+  const { report: fixed, why, findings } = await answer({ role: 'fixer', label: `fix ${tag}`, from: head, found, heading: 'FINDINGS',
+    task: `Answer the checkers' findings on the change ${ctx.from}..${head}.` })
   if (why) return { ...NOTHING, status: 'unfixed: ' + why, head, unchecked, findings, fixed }
   const answered = { ...NOTHING, done: true, status: 'fixed', head: fixed.head, unchecked, findings, fixed }
   if (!FULL) return answered
@@ -414,7 +429,15 @@ const review = async ({ ctx, tag, lenses, head, phases, subject }) => {
   const seconds = await parallel(hit.map(k => () => look(`second ${tag} ${k}`, phases.fix, k + ' checker, second look', `YOUR TASK. The fixer answered your lens's findings. Look only at its commits ${head}..${fixed.head} and at its verdicts: is each finding really fixed, or rightly rejected or left for later? Above all: was a test or a check deleted, weakened, ignored, or a case cut? Did a fix break something else?\n\nYOUR FINDINGS WITH THE FIXER'S VERDICTS\n${JSON.stringify(findings.filter(f => f.lens === k))}\n\nTHE FIXER'S REPORT\n${JSON.stringify(fixed)}\n\nYOUR LENS\n${lenses[k]}`)))
   hit.forEach((k, i) => { if (!seconds[i]) unchecked.push('unchecked: second look ' + k) })
   const second_look = hit.flatMap((k, i) => seconds[i] ? seconds[i].findings.map(f => ({ lens: k, ...f })) : [])
-  return { ...answered, second_look }
+  if (!ctx.lane || !second_look.length) return { ...answered, second_look }
+
+  const { report: last, why: lastWhy, findings: left } = await answer({ role: 'last fixer', label: `fix ${tag} last`, from: fixed.head, found: second_look, heading: 'FINDINGS OF THE SECOND LOOKS',
+    task: `You are the last fixer of this lane. The first one answered the checkers' findings with its commits ${head}..${fixed.head}, and the second looks at these found what stands below: answer that. Nobody in the lane looks at your commits after you, so a repair that is not small and sure gets the verdict later.`,
+    more: `\n\nTHE FIRST FIXER'S REPORT\n${JSON.stringify(fixed)}` })
+  const last_fix = { from: fixed.head, head: last && COMMIT.test(last.head) ? last.head : null, why: lastWhy }
+  // The lane is done without it: its commits stay behind, and so does every finding, whatever it said to them.
+  if (lastWhy) return { ...answered, status: `fixed, but not what the second looks found: ${lastWhy}`, second_look: left.map(f => ({ ...f, verdict: 'later', reason: lastWhy })), last, last_fix }
+  return { ...answered, head: last.head, second_look: left, last, last_fix }
 }
 
 // One item from the map to the last fix: a lane, or the integrator. `item` is its whole task text.
@@ -437,15 +460,24 @@ const runItem = async (ctx, role, item, readFrom, lenses, phases) => {
 
 const recordOf = ({ id, title, branch, worktree, from }) => ({ id, title, branch, worktree, from })
 
-// The builder's and the fixer's reports as one, the way FIX_RULES asks for it: the state of the branch is the fixer's,
-// lists are joined. A test that ran again counts with its later result.
+// Whether a last fixer worked on the lane and does not count: its worktree then does not stand at the lane's head.
+const strays = h => !!(h.last_fix && h.last_fix.why)
+
+// The reports of the builder and of the fixers as one, the way FIX_RULES asks for it: the state of the branch is the last
+// one's, lists are joined. A test that ran again counts with its later result.
 const handOff = (built, r) => {
-  const last = r.fixed || built || {}
-  const both = (k, key = JSON.stringify) => [...new Map([...((built && built[k]) || []), ...((r.fixed && r.fixed[k]) || [])].map(x => [key(x), x])).values()]
+  const all = [built, r.fixed, r.last].filter(Boolean)
+  // The commits of a last fixer that is not done stay behind, and with them what it says of the branch. What it asks of
+  // others is still heard.
+  const joined = strays(r) ? all.filter(x => x !== r.last) : all
+  const state = joined[joined.length - 1] || {}
+  const every = (k, reports = joined, key = JSON.stringify) => [...new Map(reports.flatMap(x => x[k] || []).map(x => [key(x), x])).values()]
   return {
-    done: r.done, head: r.done ? r.head : null, summary: last.summary || '', files: both('files'), tests: both('tests', t => t.run), test_count: last.test_count || '',
-    warnings: Number.isInteger(last.warnings) ? last.warnings : null, reds: last.reds || [], for_owner: both('for_owner'), for_lanes: both('for_lanes'),
-    shared_files: both('shared_files'), later: both('later'), findings: r.findings, second_look: r.second_look,
+    done: r.done, head: r.done ? r.head : null, summary: state.summary || '', files: every('files'), tests: every('tests', joined, t => t.run), test_count: state.test_count || '',
+    warnings: Number.isInteger(state.warnings) ? state.warnings : null, reds: state.reds || [], for_owner: every('for_owner', all), for_lanes: every('for_lanes', all),
+    shared_files: every('shared_files'), later: every('later', all), findings: r.findings, second_look: r.second_look,
+    // Only where there was a last fixer: else it is not in the integrator's text either.
+    last_fix: r.last_fix,
   }
 }
 // For an item that never started, or that this script itself failed on.
@@ -466,7 +498,10 @@ const runLane = async l => {
   if (source && !source.done) r = withoutResult({ ...l, from: null }, `not started: ${source.id} is not done (${source.status})`)
   else {
     const ctx = { ...recordOf({ ...l, from }), ports: l.ports, lane: l, result: A.size === 'small' }
-    const readFrom = source ? `The code to read is the finished branch of ${source.id} in ${source.worktree}, at ${from}.` : `The code to read is ${P.root} at ${from}; where the checkout stands elsewhere, use ${cmd(`${gitIn(null, 'read')} show ${from}:<path>`)}.`
+    const show = cmd(`${gitIn(null, 'read')} show ${from}:<path>`)
+    const readFrom = !source ? `The code to read is ${P.root} at ${from}; where the checkout stands elsewhere, use ${show}.`
+      : strays(source) ? `The code to read is the finished branch of ${source.id} at ${from}. Read it with ${show} and not in ${source.worktree}: that folder may hold commits and edits of a last fixer that do not count.`
+      : `The code to read is the finished branch of ${source.id} in ${source.worktree}, at ${from}.`
     // The last resort: lost agents are handled above, and one lane must not take the others with it.
     try { r = await runItem(ctx, 'builder', withPoints(l.text, pointsOf([l], false)), readFrom, LANE_LENSES, LANE_PHASES) } catch (e) { r = withoutResult(ctx, 'the lane broke off: ' + e.message) }
   }
@@ -498,6 +533,24 @@ const scopeText = ({ rows, notes }) => (rows.map(r => `${r.file} | changed by ${
 const depth = l => l.after ? 1 + depth(laneOf(l.after)) : 0
 const inOrder = lanes => [...lanes].sort((a, b) => depth(laneOf(a.id)) - depth(laneOf(b.id)))
 
+// Commits of a last fixer that is not done: named, never joined.
+const leftBehind = h => {
+  if (!strays(h)) return []
+  const { from, head, why } = h.last_fix
+  if (head && sameCommit(head, from)) return []
+  return [head ? `${h.id}: the last fixer left ${head} on ${h.branch}; the lane counts as done at ${from} without it, because ${why}`
+    : `${h.id}: ${h.branch} may hold commits of the last fixer after ${from}; the lane counts as done without them, because ${why}`]
+}
+const readLanes = good => ['The lanes are not joined yet: read their branches in the worktrees the hand-off names.',
+  ...good.filter(strays).map(h => `Not so ${h.id}: its worktree may hold commits and edits of a last fixer that do not count, so read it with ${cmd(`${gitIn(null, 'read')} show ${h.head}:<path>`)}.`)].join(' ')
+const secondLooks = all => {
+  if (!all.some(h => h.last_fix)) return 'Look at every second_look point and at every red.'
+  const open = all.flatMap(h => h.second_look.filter(f => f.verdict !== 'fixed').map(f => `${h.id} ${f.n}`))
+  return ['The last fixers of the lanes answered the second_look points: what has the verdict fixed you need not repair again.',
+    open.length ? `Not fixed are these, by their n: ${open.join(', ')}. Look at each of them and at every red.` : 'All of them are fixed. Look at every red.',
+    ...all.flatMap(leftBehind).map(t => t + '. Do not join that.')].join(' ')
+}
+
 const integratorItem = (good, all, points, scope) => {
   const missing = all.filter(h => !h.done)
   const unsure = good.filter(h => h.unchecked.length)
@@ -505,7 +558,7 @@ const integratorItem = (good, all, points, scope) => {
     `Join the finished lanes on your branch in this order, each with its own merge; the message tells later readers whose work came in:\n${good.map(h => `- ${h.id}: ${cmd(`${gitIn(IN)} merge --no-ff ${mergeOf('Merge ' + h.branch, 'build IN')} ${h.head}`)}`).join('\n')}\nResolve conflicts by hand so that what both sides meant survives; the merge keeps its message, both paragraphs, when you finish it with ${cmd(`${gitIn(IN)} commit --no-edit`)}. Of a Cargo.lock take one side, ${cmd(`${gitIn(IN)} checkout-index --force --stage=2 Cargo.lock`)} (its path from the root), then let any cargo build complete it and add it with ${cmd(`${gitIn(IN)} add Cargo.lock`)}.`,
     missing.length ? `NOT finished, so leave out and name in your report: ${missing.map(h => `${h.id} (${h.status})`).join('; ')}. Never finish a lane yourself.` : '',
     unsure.length ? `A lens never answered for these lanes, so hold them to it yourself: ${unsure.map(h => `${h.id} (${h.unchecked.join(', ')})`).join('; ')}.` : '',
-    `Then the joining work. Apply the lanes' change requests (for_lanes); the ones you refuse go into your own for_lanes with the reason. Join what two lanes built twice. Look at every second_look point and at every red. Bring factory/CONTRACTS.md and the rows of factory/KNOWN-REDS.md up to date in your worktree, each row with all the cells of its table: programs read them, and the gate is red for another form. Run the lanes' targeted tests on the joined code and commit.`,
+    `Then the joining work. Apply the lanes' change requests (for_lanes); the ones you refuse go into your own for_lanes with the reason. Join what two lanes built twice. ${secondLooks(all)} Bring factory/CONTRACTS.md and the rows of factory/KNOWN-REDS.md up to date in your worktree, each row with all the cells of its table: programs read them, and the gate is red for another form. Run the lanes' targeted tests on the joined code and commit.`,
     points,
     `FILE SCOPE (made from git; a table to read, not a refusal)\n${scopeText(scope)}`,
     `HAND-OFF OF EVERY LANE\n${JSON.stringify(all)}`,
@@ -521,13 +574,13 @@ const integrate = async (good, all, points) => {
   const answer = await twice(l => `${HELPER(l)}\n\nList the files each branch changed. Run exactly these commands and give the files of each as printed, with error empty; for a command that fails give no files and its message in error.\n${commands}`, { label, phase: 'Integrate', schema: SCOPE, ...HELPER_MODEL })
   const scope = scopeTable(good, answer)
   const one = { scout: 'Integrate', build: 'Integrate', check: 'Integrate', fix: 'Integrate' }
-  const r = await runItem(IN, 'integrator', integratorItem(good, all, points, scope), 'The lanes are not joined yet: read their branches in the worktrees the hand-off names.', FULL ? LENSES : {}, one)
+  const r = await runItem(IN, 'integrator', integratorItem(good, all, points, scope), readLanes(good), FULL ? LENSES : {}, one)
   log(`IN: ${r.done ? 'done at ' + r.head : 'NOT DONE'}, ${r.status}`)
   return { ...r, scope, unchecked: answer ? r.unchecked : ['unchecked: file scope', ...r.unchecked] }
 }
 
 // The last check, of the joined branch. It corrects the integration's head to what git says.
-const checkWhole = async (integration, points) => {
+const checkWhole = async (integration, points, good) => {
   // An integrator can report a branch it never made: nobody reviews one that git does not know.
   const label = `branch ${IN.branch}`
   const ref = `refs/heads/${IN.branch}`
@@ -545,7 +598,7 @@ const checkWhole = async (integration, points) => {
     ...b.files.filter(isDeskFile).map(f => `IN: ${IN.branch} changes ${f} (${authors(f)}), which only the desk may change: read it before the gate runs`),
   ]
   integration.head = commit
-  const whole = await review({ ctx: IN, tag: 'IN post', lenses: postLenses(), head: commit, phases: { check: 'Post', fix: 'Post' },
+  const whole = await review({ ctx: IN, tag: 'IN post', lenses: postLenses(good), head: commit, phases: { check: 'Post', fix: 'Post' },
     subject: `${withPoints('THE CHECK OF THE WHOLE. The lanes were built one by one and joined by the integrator. Their checkers saw one lane each; you look at the joined work.', points)}\n\nTHE INTEGRATOR'S REPORT\n${JSON.stringify(integration)}` })
   const status = withUnchecked(whole.status, whole.unchecked)
   log(`IN post: ${whole.findings.length} finding(s), ${status}`)
@@ -572,7 +625,7 @@ if (IN) {
   // The last resort again: the lanes' results must reach the desk whatever happens here.
   try { integration = await integrate(good, lanes, points) } catch (e) { integration = withoutResult(IN, 'the integration broke off: ' + e.message) }
   if (integration.done) {
-    try { ({ post, trouble } = await checkWhole(integration, points)) } catch (e) { trouble = ['IN: the check of the whole broke off: ' + e.message] }
+    try { ({ post, trouble } = await checkWhole(integration, points, good)) } catch (e) { trouble = ['IN: the check of the whole broke off: ' + e.message] }
   }
 }
 const result = integration || lanes[0]
@@ -589,8 +642,10 @@ const open = [
   ...parts.filter(([, h]) => !h.done).map(([id, h]) => `${id} is not done: ${h.status}`),
   ...trouble,
   ...(post && !post.done ? [`IN post: ${IN.branch} may hold commits after ${head}`] : []),
+  ...lanes.flatMap(leftBehind),
+  ...(post && !post.unchecked.includes('unchecked: integration') ? [] : lastRepairs(lanes).map(h => `${h.id}: nobody has checked its last repairs, ${h.last_fix.from}..${h.last_fix.head}`)),
   ...parts.flatMap(([id, h]) => h.findings.filter(f => f.verdict === 'later').map(f => `${id} later (${f.lens}) ${f.file}: ${f.problem} [${f.reason}]`)),
-  ...parts.flatMap(([id, h]) => h.second_look.map(f => `${id} second look (${f.lens}) ${f.file}: ${f.problem}`)),
+  ...parts.flatMap(([id, h]) => h.second_look.filter(f => f.verdict !== 'fixed').map(f => `${id} second look (${f.lens}) ${f.file}: ${f.problem}${f.verdict ? ` [${f.verdict}: ${f.reason}]` : ''}`)),
   ...parts.flatMap(([id, h]) => h.later.map(x => `${id} later: ${x}`)),
   ...reds.flatMap(([id, h]) => h.reds.map(x => `${id} red ${x.test}: ${x.message} [${x.cause}]`)),
   ...current.flatMap(([id, h]) => h.for_lanes.map(x => `${id} asks ${x.lane} for ${x.file}: ${x.need}`)),

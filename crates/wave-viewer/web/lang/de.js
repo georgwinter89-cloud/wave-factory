@@ -103,7 +103,7 @@ WV.words.de = {
   'state.none': 'noch nicht gestartet',
   'rack.lane': 'Spur {id}', 'rack.after': 'startet nach {id}', 'rack.count': '{active} aktiv · {done} fertig',
   'rack.waits': 'wartet, bis Spur {id} fertig ist', 'rack.soon': 'startet gleich', 'rack.never': 'hier hat niemand gearbeitet',
-  'slot.post': 'Nachprüfung: {role}', 'slot.second': '2. {lens}', 'slot.empty': 'nicht gebraucht',
+  'slot.post': 'Nachprüfung: {role}', 'slot.second': '2. {lens}', 'slot.last': 'Letzter Nachbesserer', 'slot.empty': 'nicht gebraucht',
 
   // What events are.
   'kind.build': 'Bauen', 'kind.test': 'Testen', 'kind.precheck': 'Vorprüfung', 'kind.device': 'Testgerät',
@@ -207,6 +207,7 @@ WV.words.de = {
   'report.fix': 'Vorschlag: ', 'report.lanes': 'Dateien der Spuren', 'report.other': 'Antwort', 'report.none': 'Keine.',
   'severity.high': 'schwer', 'severity.medium': 'mittel', 'severity.low': 'klein', 'verdict.fixed': 'behoben',
   'verdict.rejected': 'abgelehnt', 'verdict.later': 'später', 'verdict.none': 'keine Antwort',
+  'report.unfinished': 'Der letzte Nachbesserer wurde nicht fertig, darum zählt seine Antwort nicht.',
 
   // How full an agent's context is.
   'context.of': '{tokens} von etwa {full} Token', 'context.tokens': '{tokens} Token', 'context.times': '{n}× zusammengefasst',

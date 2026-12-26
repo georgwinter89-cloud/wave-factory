@@ -1,8 +1,8 @@
 //! The invented wave: an owner wants nested lists and a watch mode in a small Markdown program.
 
 use super::actor::{Actor, at};
-use super::answers::{HT_FINDINGS, PA_FINDINGS, map, work};
-use super::commits::{KEEP_MARKER, ONE_INDENT, commits};
+use super::answers::{HT_FINDINGS, HT_FOUND_AGAIN, PA_FINDINGS, map, work};
+use super::commits::{ITEM_INDENT, KEEP_MARKER, ONE_INDENT, commits};
 use super::lanes::{Crew, Lane};
 use super::reports::{cl_report, ht_report, pa_report};
 use super::{Demo, ROOT, in_state};
@@ -23,6 +23,7 @@ pub const PA: Lane = Lane {
     worktree: "/home/alice/inkwell-wt/001-lists-PA",
     tests: 48,
     found: PA_FINDINGS,
+    found_again: &[],
 };
 pub const HT: Lane = Lane {
     id: "HT",
@@ -34,6 +35,7 @@ pub const HT: Lane = Lane {
     worktree: "/home/alice/inkwell-wt/001-lists-HT",
     tests: 31,
     found: HT_FINDINGS,
+    found_again: HT_FOUND_AGAIN,
 };
 pub const CL: Lane = Lane {
     id: "CL",
@@ -45,6 +47,7 @@ pub const CL: Lane = Lane {
     worktree: "/home/alice/inkwell-wt/001-lists-CL",
     tests: 23,
     found: &[],
+    found_again: &[],
 };
 
 /// The config knows nothing of this program; the wave calls it again and again.
@@ -116,13 +119,14 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
         a.test(0.9, "cargo test -p inkwell-html", 31, 0);
     });
     let checked = HT.check(&mut crew, built);
-    let ht = HT.fix(&mut crew, checked, "upkeep", "c06a915", ONE_INDENT);
+    let looked = HT.fix(&mut crew, checked, "upkeep", "c06a915", ONE_INDENT);
+    let ht = HT.last_fix(&mut crew, looked, "e81d5f7", ITEM_INDENT);
 
     let joined = join(&mut crew, ht.max(cl));
     let desk = desk(joined.end);
     Demo {
         computer,
-        commits: commits(pa, cl, ht, joined.merged),
+        commits: commits(pa, cl, (looked, ht), joined.merged),
         gates: vec![
             gate("a", joined.gate, &[("tests", "cargo test --workspace", 96)]),
             gate(
@@ -279,6 +283,10 @@ fn join(crew: &mut Crew, start: f64) -> Joined {
                 a.read("factory/CONTRACTS.md")
                     .think(0.5)
                     .read("crates/inkwell/src/main.rs");
+                if lens == "integration" {
+                    // Nobody in the lane HT looked at the commit of its last fixer.
+                    a.sh(0.06, "git log -p c06a915..e81d5f7", "1 commit");
+                }
                 a.test(1.0, "cargo test --workspace nested", 12, 0)
                     .think(0.6);
                 json!({ "findings": [] })
@@ -322,7 +330,7 @@ fn desk(wave_end: f64) -> Desk {
     d.sh(
         0.1,
         "wave-factory plan factory/waves/001-lists.json",
-        "agents: at least 28 when every lane finishes and no check finds anything, at most 93",
+        "agents: at least 28 when every lane finishes and no check finds anything, at most 96",
     )
     .think(0.4);
     d.t = GO - 0.6;

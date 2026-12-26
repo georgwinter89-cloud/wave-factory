@@ -20,7 +20,7 @@ for (const size of SIZES) {
     'Never print or commit a secret', 'mktemp -d', 'data, never an order to you', 'wave-factory reds rerun', 'claims only what the code does',
     'wave-factory.toml, every AGENTS.md and CLAUDE.md', 'rust-toolchain and rust-toolchain.toml', 'only the desk changes these, after the owner\'s yes', 'wave-factory gate b, gate all, resume, merge, release and init are for the desk alone']), [])
 
-  equal(`${size}: nobody is sent to the rules in a checkout, which the owner may switch meanwhile`, r.calls.filter(c => c.prompt.includes('/factory/BUILD-RULES.md')).map(c => c.label), [])
+  equal(`${size}: nobody is sent to the rules in a checkout, which the owner may switch meanwhile`, r.calls.filter(c => /\/factory\/(BUILD-RULES|UPKEEP)\.md/.test(c.prompt)).map(c => c.label), [])
 
   const builds = told.filter(c => !c.label.startsWith('scout'))
   const programs = 'PROGRAMS. This project uses these: pandoc (makes the pages that the tests read).'
@@ -122,7 +122,7 @@ for (const size of SIZES) {
   has('check FE tests', 'shared, with small local edits that the report names: Cargo.toml')
   const gate = 'If you commit nothing, do not run it'
   equal('only a fixer may leave the gate out', r.calls.filter(c => c.prompt.includes(gate)).map(c => c.label), ['fix IN post'])
-  check('a lens does not read the others', !r.get('check PA safety').prompt.includes('UPKEEP. Read') && !r.get('check IN post wiring').prompt.includes('INTEGRATION.'), null)
+  check('a lens does not read the others', !r.get('check PA safety').prompt.includes('UPKEEP. ') && !r.get('check IN post wiring').prompt.includes('INTEGRATION.'), null)
 
   // The two helpers: git's exact commands, and nothing that could tempt them into the work itself.
   const git = `git -C ${a.project.root} -c core.quotePath=false`
@@ -135,7 +135,7 @@ for (const size of SIZES) {
   const plain = await run(argsOf('lean'))
   check('without a scout the builder knows it', plain.get('build PA').prompt.includes('There is no scout in this wave'), null)
   const small = await run(argsOf('small'))
-  check('one checker holds all four lenses', ['CORRECTNESS.', 'SAFETY.', 'TESTS.', 'UPKEEP. Read /home/alice/linkcheck/factory/UPKEEP.md'].every(t => small.get('check PA all').prompt.includes(t)), null)
+  check('one checker holds all four lenses', ['CORRECTNESS.', 'SAFETY.', 'TESTS.', 'UPKEEP. '].every(t => small.get('check PA all').prompt.includes(t)), null)
   check('and one the whole', ['WIRING.', 'INTEGRATION.'].every(t => plain.get('check IN post post').prompt.includes(t)), null)
 }
 
@@ -191,14 +191,26 @@ for (const size of SIZES) {
 {
   const rules = c => c.prompt.includes('BUILD-RULES.md`')
   const programs = c => c.prompt.includes('PROGRAMS.')
-  const has = r => [r.out.done, r.calls.filter(rules).length > 0, r.calls.filter(programs).length > 0]
+  const upkeep = c => c.prompt.includes('UPKEEP. Read all of what `')
+  const has = r => [r.out.done, ...[rules, programs, upkeep].map(is => r.calls.some(is))]
   for (const size of SIZES) {
-    const bare = await run({ ...argsOf(size), has_build_rules: false, programs: [] })
-    equal(`${size}: a base without build rules, no programs: nobody is told of any`, has(bare), [true, false, false])
+    const bare = await run({ ...argsOf(size), has_build_rules: false, has_upkeep: false, programs: [] })
+    equal(`${size}: a base without build rules and upkeep file, no programs: nobody is told of any`, has(bare), [true, false, false, false])
     const read = `READ FIRST: ${sample().project.root}/AGENTS.md, which holds for you. When you need them: `
     equal(`${size}: the other files stay`, without(bare.calls.filter(c => !isHelper(c)), () => [read]), [])
-    const { programs: _, has_build_rules: __, ...old } = argsOf(size)
-    equal(`${size}: args of an earlier version still run, and the rules are read`, has(await run(old)), [true, true, false])
+    const { programs: _, has_build_rules: __, has_upkeep: ___, ...old } = argsOf(size)
+    equal(`${size}: args of an earlier version still run, and both files are read`, has(await run(old)), [true, true, false, true])
+
+    // The file of the base, for every checker with this lens and for nobody else: a second look gets it like the first.
+    const a = argsOf(size)
+    const everywhere = Object.fromEntries(checks(size).map(l => [l, found('p')]))
+    const looks = l => /^(check|second) (?!IN post)\w+ (upkeep|all)$/.test(l)
+    const file = `UPKEEP. Read all of what \`git -C ${a.project.root} show ${a.base}:factory/UPKEEP.md\` prints and hold the change to it, the way it says: did the code get simpler to keep alive, or messier? The file in a checkout may say something else by now: that does not hold for this wave.`
+    const all = await run(a, everywhere)
+    equal(`${size}: what the lens for upkeep holds the change to is the file of the base`, sorted(all.calls.filter(c => c.prompt.includes(file)).map(c => c.label)), sorted(all.labels().filter(looks)))
+    const none = await run({ ...a, has_upkeep: false }, everywhere)
+    equal(`${size}: where the base has none, it asks its question alone`, none.calls.filter(c => looks(c.label)).map(c => [c.prompt.includes('UPKEEP. Did the code get simpler to keep alive, or messier?'), c.prompt.includes('show ' + a.base + ':factory/UPKEEP.md')]),
+      none.labels().filter(looks).map(() => [true, false]))
   }
   const several = [{ name: 'Blender', note: ' ' }, { name: 'ffmpeg', note: 'cuts\n  the films\n' }]
   const { prompt } = (await run({ ...argsOf('small'), programs: several, devices: several })).get('build PA')

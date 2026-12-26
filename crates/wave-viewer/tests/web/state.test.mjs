@@ -60,6 +60,18 @@ test('an answer goes to the next step that exists', () => {
   assert.deepEqual([...small.nextOf(small.agents.get('a2'))], ['g:A'])
 })
 
+test('a second look’s answer goes to the last fixer where there is one, and that one’s out of the lane', () => {
+  const { run, agents } = wave({ size: 'full', lanes: 2 })
+  const last = { ...agents.find((a) => a.lane === 'PA' && a.role === 'fix'), id: 'last', label: 'fix PA last' }
+  const b = new WV.Board([...agents, last], run, project())
+  const from = (key) => [...b.nextOf(b.agents.get(b.L.parts.get(key).agents[0]))]
+  assert.deepEqual(from('slot:PA:check:safety'), ['slot:PA:fix'])
+  assert.equal(from('slot:PA:fix').length, 4)
+  assert.deepEqual(from('slot:PA:second:tests'), ['slot:PA:last'])
+  assert.deepEqual(from('slot:PA:last'), ['rack:IN'])
+  assert.deepEqual(from('slot:HT:second:tests'), ['rack:IN'])
+})
+
 test('a gate record lights its station until it is over', () => {
   const b = board()
   const gate = { who: 'gate', target: 'g:A', call: 'gate-a/x' }

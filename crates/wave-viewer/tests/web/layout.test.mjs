@@ -116,6 +116,23 @@ test('every agent has a slot in its own rack', () => {
   })
 })
 
+test('a last fixer has a slot of its own behind the second looks, and a wave without one looks as before', () => {
+  const { run, agents } = wave({ size: 'full', lanes: 2, live: true })
+  const before = [...WV.layout(agents, run, project()).parts.get('rack:PA').slots]
+  assert.ok(!before.includes('slot:PA:last'), 'not even while the wave runs')
+  const last = { ...agents.find((a) => a.lane === 'PA' && a.role === 'fix'), id: 'last', label: 'fix PA last' }
+  const L = WV.layout([...agents, last], run, project())
+  assert.deepEqual([...L.parts.get('rack:PA').slots], [...before, 'slot:PA:last'])
+  assert.deepEqual([...L.parts.get('rack:HT').slots].filter((s) => s.endsWith('last')), [])
+  const slot = L.parts.get('slot:PA:last'), first = L.parts.get('slot:PA:fix')
+  assert.deepEqual([[...slot.agents], slot.role, slot.lens, first.agents.length], [['last'], 'fix', '', 1])
+  for (const [lang, title, other] of [['en', 'Last fixer', 'Fixer'], ['de', 'Letzter Nachbesserer', 'Nachbesserer']]) {
+    WV.lang = lang
+    assert.deepEqual([WV.slotTitle(slot), WV.slotTitle(first)], [title, other])
+  }
+  WV.lang = 'en'
+})
+
 test('a small wave has no empty places', () => {
   const { run, agents } = wave({ size: 'small', lanes: 1 })
   const L = WV.layout(agents.filter((a) => a.role !== 'fix'), run, project(0, false))

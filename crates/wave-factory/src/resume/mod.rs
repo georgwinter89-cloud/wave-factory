@@ -55,7 +55,7 @@ pub fn resume(p: &Project, wave: &str, run: Option<&str>, claude: Option<&Path>)
     let kept = keep::sort(&works, &plan);
     is_unfinished(&last, &kept)?;
     let left = rescue::look(&plan, &works, &p.config.patterns()?)?;
-    let notes = rescue::save(&left, wave, &last.at.id, &kept)?;
+    let notes = rescue::save(&left, &plan, &last.at.id, &kept)?;
     let script = script::write(&plan, &kept, &notes).map_err(|size| {
         refused(format!(
             "the answers make a script of {} KB, and the Workflow tool takes {} KB: this run cannot be taken over. What \

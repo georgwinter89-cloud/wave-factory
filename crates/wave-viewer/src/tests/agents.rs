@@ -66,12 +66,31 @@ fn a_phase_nobody_knows_is_told_by_the_role() {
     for (label, want) in [
         ("scout PA", "scout"),
         ("second PA tests", "fix"),
+        ("fix PA last", "fix"),
         ("scope IN", "integrate"),
         ("check IN safety", "integrate"),
         ("check IN post wiring", "post"),
     ] {
         assert_eq!(phase(label), want, "{label}");
     }
+}
+
+/// Its role is that of every fixer, so that colours, forms and machines need nothing new. Its label tells it apart.
+#[test]
+fn the_last_fixer_of_a_lane_is_a_fixer_beside_the_first() {
+    let journal = lines(&[started("a1", "fix PA"), started("a2", "fix PA last")]);
+    let list = agents(&rules().red, &journal, &[]);
+    let seen: Vec<_> = list
+        .iter()
+        .map(|a| (&*a.label, &*a.role, &*a.lane, &*a.lens))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("fix PA", "fix", "PA", ""),
+            ("fix PA last", "fix", "PA", "")
+        ]
+    );
 }
 
 #[test]

@@ -1,13 +1,13 @@
 //! What an agent that was cut off left in its worktree: committed as it is, and told to the agent that takes over.
 
 use super::journal::Works;
-use super::keep::Kept;
+use super::keep::{Kept, Starts};
 use crate::fail::{Res, refused};
 use crate::git;
 use crate::out;
 use crate::release;
 use crate::secrets::Patterns;
-use crate::transcripts::labels::INTEGRATOR;
+use crate::transcripts::labels::{self, INTEGRATOR};
 use crate::wavefile::args::{Args, Place};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -87,9 +87,11 @@ fn has_no_secret(worktree: &Path, patterns: &Patterns) -> Res<()> {
 /// The labels that write in an item's worktree, in their order.
 fn writers(id: &str) -> Vec<String> {
     let mut all = vec![format!("build {id}"), format!("fix {id}")];
-    if id == INTEGRATOR {
-        all.push(format!("fix {id} post"));
-    }
+    all.push(if id == INTEGRATOR {
+        format!("fix {id} post")
+    } else {
+        labels::last_fixer(id)
+    });
     all
 }
 
@@ -104,7 +106,7 @@ fn half_done(place: &Place) -> Res<Option<&'static str>> {
 }
 
 /// Commits what was left, and gives the notes for those who take over, by label.
-pub fn save(all: &[Left], wave: &str, run: &str, kept: &Kept) -> Res<BTreeMap<String, String>> {
+pub fn save(all: &[Left], plan: &Args, run: &str, kept: &Kept) -> Res<BTreeMap<String, String>> {
     let mut notes = BTreeMap::new();
     for left in all {
         let folder = left.place.worktree.display();
@@ -117,16 +119,34 @@ pub fn save(all: &[Left], wave: &str, run: &str, kept: &Kept) -> Res<BTreeMap<St
             }
             continue;
         };
-        let found = secure(left, writer, wave, run)?;
+        let found = secure(left, writer, &plan.wave, run)?;
         // Whoever writes there next: the same label, or a later one when an earlier answer of this one counts. When the
         // work went on without it, nobody waits for what it left.
-        let labels = writers(left.place.id).into_iter();
+        let id = left.place.id;
+        let last = labels::last_fixer(id);
+        let labels = writers(id).into_iter();
         let next = labels
             .skip_while(|l| l != writer)
             .take_while(|_| !kept.lost.contains(writer))
-            .find(|l| !kept.have.contains_key(l));
+            .find(|l| !kept.have.contains_key(l))
+            .map(|l| {
+                let starts = if l == last {
+                    kept.last_fixer(plan, id)
+                } else {
+                    Starts::Yes
+                };
+                (l, starts)
+            })
+            .filter(|(_, starts)| *starts != Starts::No);
+        if let Some((label, Starts::Perhaps)) = &next {
+            out::say(format!(
+                "{label} takes over what {writer} left in {folder}{}, but starts only when a second look finds \
+                 something: else look at it yourself",
+                found.place()
+            ));
+        }
         match next {
-            Some(label) => {
+            Some((label, _)) => {
                 let cut = format!("{writer} was at work in {folder} and was cut off.");
                 notes.insert(label, format!("{cut} {} Do not start over.", found.task()));
             }

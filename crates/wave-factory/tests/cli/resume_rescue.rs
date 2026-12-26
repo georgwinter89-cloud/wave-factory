@@ -6,6 +6,8 @@ use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
+mod last;
+
 #[test]
 fn what_a_cut_agent_left_is_committed_and_told_to_the_next() {
     let s = Stopped::small();

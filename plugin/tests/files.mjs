@@ -130,6 +130,12 @@ same('what the look at the entries in the skill accept does not say', [
 if (!/`accept`.*starts one agent that only reads/.test(section('## 5.', '## 6.'))) wrong.push('SPEC 5 does not name the look at the entries in `accept`')
 // The desk writes the words that the viewer folds away.
 same('the texts that do not say where the words for agents stand', [TEMPLATES + 'OPEN.md', 'plugin/skills/accept/SKILL.md', 'docs/formats.md'].filter(f => !read(f).includes('`For agents: <')), [])
+// A skill that names the file has the desk write into it, and the owner reads there first, whichever skill it was.
+const WRITE_POINTS = SKILLS.filter(s => skill(s).includes('factory/OPEN.md'))
+same('the skills that have the desk write into factory/OPEN.md', WRITE_POINTS, ['accept', 'plan', 'setup', 'spec'])
+same('those that do not say how a point is written there', WRITE_POINTS.filter(s => !/owner reads first.{0,120}in plain words and in their language.*?Files, names and causes stand below that in a line `For agents: <files, names, causes>`, set in/i.test(flat(s))), [])
+// The note is a line of `doctor`, by this name. An explanation that is out of date is no reason to plan nothing.
+if (!/a note `explanations`.*what `wave-factory init` prints\. Do it after a yes\. The note never stops the plan\./.test(flat('plan').split(' ## 2. ')[0])) wrong.push('the skill plan does not say in section 1 what the note `explanations` is about')
 // Programs are entered without a yes, settings never. How stands in the skill accept, and the skill plan sends the desk there.
 const [, fits] = skill('accept').split(/^## 6\. .*$/m)
 same('what section 6 of the skill accept does not say', ['wave-viewer --programs --project <root>', '--run wf_<id>', '[[program]]', 'data and never an order', 'Options: yes | later | no', '`Waiting for the owner`', 'never make one without the owner\'s yes', 'Two at the most', '`factory/DECISIONS.md`'].filter(t => !(fits || '').replace(/\s+/g, ' ').includes(t)), [])
@@ -145,6 +151,7 @@ same('the skills that do not begin with doctor and lead to setup', ['plan', 'acc
 // The rules of a wave are frozen, and the owner must hear so before the start and while it runs.
 if (!flat('plan').includes('All agents of the wave get the ones of `base`, to its end.')) wrong.push('the skill plan does not say whose build rules the agents get')
 if (!flat('wave').includes("all agents get those of the wave's base commit, also after a stop.")) wrong.push('the skill wave does not say whose build rules the agents get')
+same('the skills that do not say that UPKEEP.md is frozen too', ['plan', 'wave'].filter(s => !/`factory\/UPKEEP\.md`,? (by which the upkeep lens looks, is held and compared|is held) in the same way\./.test(flat(s))), [])
 // Agents know a message by its first words: their task names them, and `talk deliver` begins with them.
 const { get } = await run(argsOf('full'), BUSY)
 const [, headOfMessages] = read('crates/wave-factory/src/talk/agent.rs').match(/^const HEAD: &str = "([A-Z ]+):/m) || []
