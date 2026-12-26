@@ -2,13 +2,13 @@
 // desk allowed on the way, and what of it the lanes' commits changed.
 'use strict';
 
-const fileLine = (f, more = null) => WV.el('div', { class: 'file' }, WV.el('code', {}, f.path),
+const fileLine = (f, more = null) => WV.el('div', { class: 'own-file' }, WV.el('code', {}, f.path),
   f.changed ? WV.el('em', { class: 'p' }, WV.t('talk.changed')) : null, more);
 
 // A file that the desk allowed, with the way to the message that says so.
 function allowedLine(f, m) {
   const at = WV.link(WV.t('talk.to_message', { t: WV.clock(m.at) }), () => openLarge({ view: 'messages', tab: '', show: '', with: '', n: String(m.n) }), { 'data-k': `allow:${m.n}:${f.path}` });
-  return WV.el('div', { class: 'file rel' }, WV.el('code', {}, f.path), f.changed ? WV.el('em', { class: 'p' }, WV.t('talk.changed')) : null, WV.el('em', {}, at));
+  return WV.el('div', { class: 'own-file rel' }, WV.el('code', {}, f.path), f.changed ? WV.el('em', { class: 'p' }, WV.t('talk.changed')) : null, WV.el('em', {}, at));
 }
 
 function laneFiles(board, lane, messages) {
@@ -29,7 +29,7 @@ function laneFiles(board, lane, messages) {
 function foreignFiles(board, foreign) {
   if (!foreign) return [WV.dim(WV.t('talk.foreign.unknown'))];
   if (!foreign.length) return [WV.dim(WV.t('talk.foreign.none'))];
-  return [title('talk.foreign'), ...WV.some(foreign, 'foreign', 60, (f) => WV.el('div', { class: 'file' }, laneSquare(board, f.lane),
+  return [title('talk.foreign'), ...WV.some(foreign, 'foreign', 60, (f) => WV.el('div', { class: 'own-file' }, laneSquare(board, f.lane),
     laneNamed(board, f.lane), placeLink(f.path)))];
 }
 
@@ -67,6 +67,7 @@ VIEWS.messages = {
       onlyCard(parts, parts[1], 'no wave', WV.el('div', { class: 'card' }, WV.t('large.no_wave')));
       return WV.t('talk.title');
     }
+    if (![...board.L.lanes, WV.INTEGRATOR, 'desk'].includes(o.with)) o.with = '';
     // Live, a message or a commit brings news.
     const news = A.mode === 'live' ? [stampOfAll(), board.talk.all.length, board.machines.git.commits].join('|') : '';
     const a = want('view:messages', ofRun('/api/messages', run.id), news);

@@ -106,7 +106,7 @@ WV.words.en = {
 
   // What events are.
   'kind.build': 'Compiling', 'kind.test': 'Testing', 'kind.precheck': 'Quick checks', 'kind.device': 'Test device',
-  'kind.app': 'Program', 'kind.git': 'Git', 'kind.web': 'Web', 'kind.read': 'Reading', 'kind.write': 'Writing', 'kind.msg': 'Task, report, message',
+  'kind.app': 'Program', 'kind.git': 'Git', 'kind.web': 'Web', 'kind.read': 'Reading', 'kind.write': 'Writing', 'kind.msg': 'Task or message',
   'kind.wait': 'Waiting',
   'legend.title': 'Legend', 'legend.bad': 'Failed', 'legend.light': 'Light: {state}',
   'legend.about': 'Every ball is a real event: an agent sends a build to the compiler, reads a knowledge file, makes a commit. The bigger the ball, the more data. Traces light up when they are first used.',

@@ -93,7 +93,7 @@ test('the choices show what they say, each with its count', async () => {
   const p = await replay()
   await p.show(messages())
   at(p, 9)
-  const count = () => [...p.all(side(p), { cls: 'choice' })].map((b) => b.textContent)
+  const count = () => [...p.all(side(p), { cls: 'show' })].map((b) => b.textContent)
   assert.deepEqual(count(), ['All8', 'Waiting for an answer1', 'Questions3', 'Information1', 'Leaves1',
     ' PA · Work of PA4', ' HT · Work of HT4', ' CL · Work of CL5', 'Integrator1', ' Desk4'].map((t) => (t === 'Integrator1' ? ' ' + t : t)))
   const pick = async (key) => { await p.click(p.find(side(p), { at: key })); return numbers(p) }
@@ -194,7 +194,8 @@ test('the address leads to a tab, a choice and a message, whatever it holds', as
   const files = await replay({ open_: '&open=messages&tab=files', answer: FILES })
   assert.equal([...files.all(main(files), { cls: 'lane-files' })].length, 3)
   const odd = await replay({ open_: '&open=messages&tab=toString&show=__proto__&with=%3Cb%3E&n=x' })
-  assert.match(main(odd).textContent, /No message fits/)
+  at(odd, 9)
+  assert.deepEqual([numbers(odd).length, odd.get('A.open.with')], [5, ''])
 })
 
 test('the page opens from the panels, too, and Escape brings the keyboard back', async () => {

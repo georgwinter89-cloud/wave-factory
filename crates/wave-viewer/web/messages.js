@@ -129,7 +129,7 @@ function messageCard(board, m) {
 
 // A choice on the left, with how many messages it shows.
 const choice = (key, on, words, n, hot, act) => WV.el('button', {
-  class: 'choice' + (on ? ' on' : ''), 'aria-pressed': String(on), 'data-k': key, onclick: act,
+  class: 'show' + (on ? ' on' : ''), 'aria-pressed': String(on), 'data-k': key, onclick: act,
 }, WV.el('span', {}, words), WV.el('span', { class: hot && n ? hot : 'n' }, String(n)));
 
 function talkChoices(o, board) {

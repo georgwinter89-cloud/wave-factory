@@ -33,6 +33,7 @@ Newest first. A version that needs something from you in your projects says so u
 
 **The program `wave-viewer`**
 
+- The board has a card for the messages of a wave. It says who waits for an answer and since when, and a ball runs over it for each message. A click opens a page with all of them, live and in a replay; its second tab shows which files belong to which lane, and what a lane changed that is not its own.
 - Words behind `For agents:` are folded away, so that you read the rest alone.
 - A last fixer has a place of its own in its lane, behind the second looks, and what a second look found shows its answer.
 - The project's documents can be read before the first wave.

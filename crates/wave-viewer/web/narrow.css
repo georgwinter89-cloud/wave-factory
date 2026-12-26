@@ -28,7 +28,7 @@
   #large-body.doc .lst { display: flex; flex-wrap: wrap; gap: 2px; }
   #large-body.doc .lst .f { padding: 5px 9px; }
   #large-body.doc .lst .at { display: none; }
-  #large-body.changes .lst { max-height: 40vh; overflow: auto; }
+  #large-body.changes .lst, #large-body.messages .lst { max-height: 40vh; overflow: auto; }
 
   /* The list of the tests draws only the rows in view, so it stays a scroller of its own; a file lies over it. */
   #large-body.tests { display: flex; flex-direction: column; overflow: hidden; }
