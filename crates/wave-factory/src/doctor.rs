@@ -5,6 +5,7 @@ mod programs;
 use crate::config::FILE;
 use crate::fail::{Fail, Res};
 use crate::git;
+use crate::init;
 use crate::machine;
 use crate::out;
 use crate::permissions;
@@ -157,7 +158,24 @@ fn of_project(p: &Project) -> Vec<(&'static str, State)> {
         ));
     }
     lines.extend(texts(p));
+    lines.extend(explanations(p).map(|state| ("explanations", state)));
     lines
+}
+
+/// Whether the project still explains its files with the words of an earlier version. It works with those, too.
+fn explanations(p: &Project) -> Option<State> {
+    Some(match init::outdated(&p.here, &p.config) {
+        Ok(None) => return None,
+        Ok(Some(files)) if files.is_empty() => {
+            State::Ok("the explanations in factory/ are those of this version".into())
+        }
+        Ok(Some(files)) => State::Note(format!(
+            "the explanations in {} are not those of this version, because they are from an earlier one or because somebody \
+             changed them: `wave-factory init` prints the ones of this version and changes nothing in a file that is there",
+            files.join(" and ")
+        )),
+        Err(e) => State::Note(e.to_string()),
+    })
 }
 
 /// The Markdown files in `factory/`. Nothing is missing when an entry has another form, so it is a hint here; `plan`

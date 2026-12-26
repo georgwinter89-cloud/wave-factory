@@ -187,7 +187,7 @@ run is, or that it is none, so that `talk deliver` works that out once.
 | Command | What it does |
 |---|---|
 | `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, makes the folder of the worktrees, names the two forms of `permissions`, offers the protection of 3.5 |
-| `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), whether there is a specification, and whether the explanations in `factory/OPEN.md` and `factory/waves/README.md` are those of this version; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, other explanations, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
 | `permissions [--add] [--unattended]` | shows as JSON what of the permission proposal is missing in the project's `.claude/settings.local.json`; `--add` adds it there |
 | `config` | checks `wave-factory.toml`, the expressions of `[release]` too, and says in one line that it is good |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
@@ -229,7 +229,9 @@ where the agents of a wave build, wherever the Cargo workspace lies (4.5); `work
 clone. With no `Cargo.toml` at the root and one workspace in a folder below it (its `Cargo.toml` known to git or new), areas
 and steps are made for that one: `cd <folder> && cargo ...`. Several are named, and the owner adapts the file. To an
 `AGENTS.md` that does not name `factory/BUILD-RULES.md`, `init` prints the template's sections on hard rules, commands and
-files, filled in. A git repository is made only when there is none at or above the folder, and never in the home folder; a
+files, filled in. When the explanations of `factory/OPEN.md`, all that stands before its first line `## ...`, or those of
+`factory/waves/README.md`, the whole file, are not those of the template, filled in and compared without regard to how the lines
+are wrapped, it prints the template's. A git repository is made only when there is none at or above the folder, and never in the home folder; a
 repository git cannot read is an error. Nothing is written before the config it would write has passed the program's own
 check. Without `--name` the project is called like its folder, with a dash for what a name cannot hold. For the one workspace
 `init` also says when git does not ignore its `target/`, or its `Cargo.lock` is missing or not yet known to git: a build
@@ -241,7 +243,8 @@ else `main`, else `master`, else the one checked out, and then `init` says so.
 **doctor** starts no more than each program's `--version` and git, and never uses the network: rustup is told not to fetch a
 toolchain. It never shows the name or the address that git has for the commits. A cargo that is there and fails is told apart
 from one that is missing, with the first line of its own complaint; clippy and rustfmt, which are asked through it, then get no
-line.
+line. The line `explanations` compares the same two files in the same way as `init`. It names those that differ, because they are
+from an earlier version or because somebody changed them, and names `init`. A file that is missing is no matter of this line.
 
 **notes**
 
