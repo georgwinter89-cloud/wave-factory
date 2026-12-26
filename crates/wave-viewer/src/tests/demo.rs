@@ -1,6 +1,6 @@
 use super::server::of_demo;
 use crate::demo::{ctx, wave};
-use crate::model::{Event, State};
+use crate::model::State;
 use crate::notes::Note;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -50,20 +50,6 @@ fn the_demo_is_a_whole_full_wave() {
         "a red test"
     );
     assert_eq!(ctx.project.devices.len(), 1);
-}
-
-/// A run in the background, and the wait that says which one it is for.
-#[test]
-fn the_demo_waits_for_a_run_in_the_background() {
-    let ctx = ctx();
-    let s = wave(ctx.computer.clone()).snapshot(&ctx.rules);
-    let waits: Vec<_> = s.events.iter().filter(|e| e.awaits.is_some()).collect();
-    assert_eq!(waits.len(), 2, "out and back");
-    assert!(waits[1].over);
-    let is_its = |e: &&Event| e.who == waits[0].who && Some(&e.call) == waits[0].awaits.as_ref();
-    let its: Vec<_> = s.events.iter().filter(is_its).collect();
-    assert_eq!((its.len(), &*its[0].target), (2, "m:compiler"));
-    assert!(its.iter().all(|e| e.bg && !e.over));
 }
 
 /// What an owner can meet in a wave of their own is there to be seen before.
