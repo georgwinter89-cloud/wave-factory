@@ -57,6 +57,45 @@ fn a_change_is_written_and_what_cannot_be_is_refused() {
         .expect(0, &["slots: 7"]);
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn doctor_says_macos_has_no_shared_limit_and_names_a_broken_file() {
+    let w = World::new(PLAIN);
+    let doctor = w.run(&["doctor"]).expect(
+        0,
+        &[
+            "note    shared memory: macOS has no counterpart to the shared memory limit",
+            "ok      slots: ",
+        ],
+    );
+    for word in ["systemctl", "systemd", "cgroup", "machine protect"] {
+        assert!(!doctor.out.contains(word), "{word}: {}", doctor.out);
+    }
+    list(&w, "");
+    w.run(&["doctor"]).expect(0, &["macOS has no counterpart"]);
+    write(&settings_file(&w), "slot = 3\n");
+    w.run(&["doctor"])
+        .expect(2, &["missing machine.toml: ", "slot", "the defaults hold"]);
+    w.run(&["machine"]).expect(2, &["machine.toml", "slot"]);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn protect_says_in_one_sentence_that_macos_has_no_counterpart_and_writes_nothing() {
+    let w = World::new(PLAIN);
+    let refused = w.run(&["machine", "protect", "."]).expect(
+        1,
+        &["macOS has no counterpart to the shared memory limit, so nothing is protected here"],
+    );
+    for word in ["systemctl", "systemd", "cgroup"] {
+        assert!(!refused.err.contains(word), "{word}: {}", refused.err);
+    }
+    assert!(!w.root.join(".claude").exists());
+    assert!(!settings_file(&w).exists());
+    w.run(&["machine"]).expect(0, &["slots"]);
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 fn doctor_says_whether_the_project_is_protected_and_names_a_broken_file() {
     let w = World::new(PLAIN);

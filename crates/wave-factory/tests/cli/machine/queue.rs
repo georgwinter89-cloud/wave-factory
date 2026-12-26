@@ -3,8 +3,8 @@
 mod paused;
 
 use super::{
-    PROGRAM, cargo, computes, holds, list, most, notes, package, protected, ran, runtime, shows,
-    waits,
+    PROGRAM, cargo, computes, holds, host_target, list, most, notes, package, protected, ran, runner_key,
+    runtime, shows, waits,
 };
 use crate::harness::{World, finish, finish_within, pid_in, runs, send, spawn, wait_for, write};
 use std::process::Command;
@@ -49,10 +49,7 @@ fn two_cargos_together_never_have_more_than_the_slots() {
         }
     }
     let line = "cargo test -q --lib --workspace";
-    let key = format!(
-        "CARGO_TARGET_{}_UNKNOWN_LINUX_GNU_RUNNER",
-        std::env::consts::ARCH.to_uppercase()
-    );
+    let key = runner_key(&host_target());
     let both = [&w.root, &other].map(|root| {
         let mut command = cargo(&w, line);
         // The same script for both, so that tests count beside compilers.
