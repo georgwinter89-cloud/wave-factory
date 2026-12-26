@@ -4,11 +4,11 @@
 
 const jitter = (s, n) => ((WV.hash(s) % (2 * n + 1)) - n) * 3;
 
-// The part that an event's target stands for. A program without a card of its own lies in the one that holds several; a
-// target without any part, as a program that ran once, keeps its name and has no trace.
+// The part that an event's target stands for. A program or a device without a card of its own lies in the one that holds
+// several; a target without any part, as a program that ran once, keeps its name and has no trace.
 WV.partFor = function (L, target) {
   const id = WV.targetKey(target);
-  return L.gathered.has(id.slice(2)) ? 'm:apps' : id;
+  return L.gathered.get(id.slice(2)) || id;
 };
 
 WV.route = function (L, a, b) {

@@ -150,6 +150,35 @@ test('a new word for a device and a new check reach the board, each for itself',
   assert.ok(gate.get("A.board.L.parts.has('g:B')"))
 })
 
+test('another name of the project, a note or another count of runs moves nothing', async () => {
+  const p = await live({ list: [{ name: 'jq', note: '' }] })
+  p.get('A.was = A.board')
+  p.s.say('info', config([{ name: 'jq', note: '' }], { project: 'other' }))
+  assert.deepEqual([p.$('project').textContent, p.get('A.was === A.board')], ['other', true])
+  p.s.say('info', config([{ name: 'jq', note: '' }], { project: 'other', notes: [{ key: 'note.live_broke', args: {} }] }))
+  assert.ok(p.get('A.info.notes.length === 1 && A.was === A.board'))
+  p.s.say('events', calls('jq', 4))
+  p.s.say('noticed', [])
+  assert.ok(p.get('A.was === A.board'))
+  assert.equal(p.get("A.board.machines['app-jq'].uses"), 4)
+})
+
+test('new words for a program reach its place in the shared card, and the way to what is in focus', async () => {
+  const p = await live({ list: programs(20) })
+  p.get('A.was = A.board')
+  const said = p.focus('m:apps')
+  assert.match(said, /Program 19 ran 0× · failed 0draws pictures/)
+  p.s.say('info', config(programs(20).map((x, i) => (i === 19 ? { name: 'PROGRAM 19', note: 'cuts films' } : i ? x : { ...x, name: 'PROGRAM 0' }))))
+  p.frames(1, 500)
+  assert.match(p.text('panel'), /PROGRAM 19 ran 0× · failed 0cuts films/)
+  // One with a card of its own is named by the breadcrumbs, too.
+  p.focus('m:app-program 0')
+  assert.match(p.text('crumbs'), /PROGRAM 0$/)
+  p.s.say('info', config(programs(20)))
+  assert.match(p.text('crumbs'), /Program 0$/)
+  assert.ok(p.get('A.was === A.board'))
+})
+
 test('what the config got while no stream was open is asked for when one opens', async () => {
   const p = await live({ seen: noticed('ffmpeg') })
   p.page.info = config([{ name: 'ffmpeg', note: 'cuts films' }])

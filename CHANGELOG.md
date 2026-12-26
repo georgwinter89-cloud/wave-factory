@@ -34,6 +34,8 @@ Newest first. A version that needs something from you in your projects says so u
 - A last fixer has a place of its own in its lane, behind the second looks, and what a second look found shows its answer.
 - The project's documents can be read before the first wave.
 - An answer that you type into `factory/OPEN.md` by hand counts without a date, too: `Answer: yes`. The page says that it has none.
+- A test run counts for the command that started it, also when an agent runs tests in the background and others beside them. This needs the `wave-factory` of the same version.
+- The board has room for any number of test devices: when there are too many, those that ran least share one card.
 
 **In your project**
 

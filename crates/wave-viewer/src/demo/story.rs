@@ -97,7 +97,13 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
         a.write(CL.file)
             .think(0.6)
             .edit("crates/inkwell/src/main.rs");
-        a.sh(1.1, "cargo build -p inkwell", "Finished in 64.80s")
+        // A long build in the background, and the wait for its process.
+        a.sh(
+            0.02,
+            "nohup cargo build -p inkwell > target/build.log 2>&1 & echo $!",
+            "48213",
+        );
+        a.sh(0.96, "timeout 540 tail --pid=48213 -f /dev/null", "")
             .think(0.3);
         let hold =
             "wave-factory device hold pi --who 'build CL' --minutes 10 -- ssh pi inkwell --watch";

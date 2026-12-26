@@ -130,6 +130,7 @@ const PANELS = {
   computer: (p, board, m, killedAt) => WV.computerPage(p, board, m, killedAt),
 
   machine(board, p) {
+    if (p.holds) return PANELS.program(board, p);
     const m = board.machines[p.key], busy = board.busy(p.key);
     const rows = [
       ['panel.now', busy.length ? busy.map((b) => WV.shortWho(board, b.who)).join(', ') : WV.t('machine.idle')],
@@ -154,7 +155,7 @@ const PANELS = {
     ];
   },
 
-  // One program, or the several that share a card.
+  // One program, or the several programs or devices that share a card.
   program(board, p) {
     const calls = (p.holds || [p]).flatMap((m) => board.machines[m.key].last).sort((a, b) => a.t - b.t).slice(-30);
     const names = (ids) => [...new Set(ids.map((who) => WV.shortWho(board, who)))].join(', ');
@@ -170,7 +171,7 @@ const PANELS = {
         ['panel.now', busy.length ? names(busy) : WV.t('machine.idle')], ['panel.users', names(users) || '–'],
         ['panel.runs', String(uses)], ['panel.errors', String(bad)],
       ]),
-      ...(p.holds ? [title('panel.programs'), ...p.holds.map(one)] : []),
+      ...(p.holds ? [title(p.program ? 'panel.programs' : 'set.devices'), ...p.holds.map(one)] : []),
       title('panel.last'), ...(calls.length ? calls.reverse().map((e) => eventRow(e, WV.shortWho(board, e.who))) : [WV.dim(WV.t('panel.nothing_yet'))]),
     ];
   },

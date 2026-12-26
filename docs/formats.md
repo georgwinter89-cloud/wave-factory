@@ -172,6 +172,7 @@ the gate's.
 | `format` | `wave-factory/tests/1` |
 | `wave` | the wave |
 | `agent` | `gate a` or `gate b` in a gate (`WAVE_FACTORY_GATE_PART`), else the agent's label from `WAVE_FACTORY_AGENT`, `""` for a person |
+| `command` | when the command of Claude Code that the program belongs to was started, in unix milliseconds (`WAVE_FACTORY_COMMAND`); `null` when nobody knows it, as for a command that is typed by hand. New: a record from before lacks it, which means the same as `null` |
 | `commit` | the full commit the worktree stood at when the program started, `""` when git did not say it |
 | `dirty` | whether there were uncommitted changes; true as well when git did not say it |
 | `crate` | the package, `""` when cargo did not start the program |
@@ -210,6 +211,7 @@ the gate's.
   "format": "wave-factory/tests/1",
   "wave": "001-parser",
   "agent": "build PA",
+  "command": 1798012345120,
   "commit": "8c2f1e0a7b3d495566e1f0a97c3d2b4415ab60de",
   "dirty": true,
   "crate": "linkcheck-parser",
