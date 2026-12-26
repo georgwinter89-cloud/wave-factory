@@ -196,7 +196,7 @@ fn of_two_calls_sent_together_each_keeps_its_own_runs() {
 fn a_record_that_is_read_early_is_not_lost_to_a_script() {
     let (dir, d) = live();
     let mut p = Page::new(&d, None);
-    let mut feed = |p: &mut Page, lines: &[Value]| {
+    let feed = |p: &mut Page, lines: &[Value]| {
         for line in lines {
             append(&dir.join("agent-a0000001.jsonl"), &format!("{line}\n"));
         }
