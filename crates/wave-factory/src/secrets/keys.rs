@@ -3,7 +3,8 @@
 //!
 //! There are two ways to read. [`Keys::find`], and [`Trail`] line by line, is the scan's: what it finds stops a release, so it
 //! must be a key. [`lines_to_hide`] is for showing a text: there a line too many costs nothing, so it takes more, such as any
-//! line of base64 above an end.
+//! line of base64 above an end. A key that lies in one line it leaves to `pem` in `crates/wave-viewer/src/secrets.rs`, which has
+//! the patterns of `keys/shown.rs` once more: whoever changes one changes both.
 
 mod shown;
 

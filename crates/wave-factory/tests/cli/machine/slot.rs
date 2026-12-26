@@ -215,7 +215,35 @@ fn a_runner_whose_condition_hangs_on_the_flags_is_found() {
     }
 }
 
-/// A program that was built for musl cannot know from itself for which target cargo builds here.
+/// A path to the compiler in a variable begins at cargo's folder, and the tests of a member run in that of the member.
+#[test]
+fn a_compiler_with_a_path_is_asked_from_the_folder_of_cargo() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    let (runner, log) = notes(&w, "runner");
+    write(
+        &w.root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"m\"]\nresolver = \"3\"\n",
+    );
+    let member = "[package]\nname = \"m\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+    write(&w.root.join("m/Cargo.toml"), member);
+    write(&w.root.join("m/src/lib.rs"), "#[test]\nfn t() {}\n");
+    let runs = format!("[target.'cfg(unix)']\nrunner = \"{}\"\n", runner.display());
+    write(&w.root.join(".cargo/config.toml"), &runs);
+    w.script(&w.root.join("compiler"), "exec rustc \"$@\"");
+    let mut before = 0;
+    for key in ["RUSTC", "CARGO_BUILD_RUSTC"] {
+        without_and_with_the_queue(&w, |protected| {
+            let mut command = cargo(&w, "cargo test -q -p m --lib");
+            finish(spawn(command.env(key, "./compiler"))).expect(0, &["1 passed"]);
+            let now = count(&log);
+            assert_eq!(now - before, 1, "{key}, protected: {protected}");
+            before = now;
+        });
+    }
+}
+
+/// A program that was built for musl cannot know from itself for which target cargo builds here. That matters only when there
+/// is a runner, for whatever target.
 #[test]
 fn only_a_program_for_musl_asks_the_compiler_for_its_host_and_that_once() {
     let w = protected("slots = 1\nreserve_gb = 0");
@@ -233,6 +261,9 @@ fn only_a_program_for_musl_asks_the_compiler_for_its_host_and_that_once() {
         let all = std::fs::read_to_string(&log).unwrap();
         all.lines().filter(|name| *name == "run-slot").count()
     };
+    assert_eq!(asked(), 0, "no runner");
+    let other = "[target.thumbv7em-none-eabihf]\nrunner = \"/nowhere/runner\"\n";
+    write(&w.root.join(".cargo/config.toml"), other);
     let once = usize::from(cfg!(target_env = "musl"));
     assert_eq!((asked(), asked()), (once, once));
 }

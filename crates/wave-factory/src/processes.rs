@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -66,6 +67,13 @@ pub fn folder(pid: u32) -> Option<PathBuf> {
 /// Whether its current folder is `dir`, which must be without links, or lies below it.
 pub fn is_below(pid: u32, dir: &Path) -> bool {
     folder(pid).is_some_and(|at| at.starts_with(dir))
+}
+
+/// The user it runs for. Unlike its file, that can be read for a process of any user.
+pub fn owner(pid: u32) -> Option<u32> {
+    std::fs::metadata(format!("/proc/{pid}"))
+        .ok()
+        .map(|it| it.uid())
 }
 
 /// The number of the user this program runs for.

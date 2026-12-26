@@ -1,130 +1,13 @@
-//! Private keys in texts of every kind: which lines are hidden, and that none is shown that the secret scan would find.
+//! Private keys in texts of every kind: no line is shown that is hidden, or that the secret scan would find.
 
-use super::{key_line, rules};
+// One table for both programs. `lines_to_hide` is held to it in its own crate, and here what the page makes of that.
+#[path = "../../../../wave-factory/src/secrets/keys/tests/shown/texts.rs"]
+mod texts;
+
+use super::rules;
 use crate::secrets::HIDDEN;
-use wave_factory::secrets::{Patterns, Writing, lines_to_hide};
-
-/// Texts line by line, one letter for each as [`line`] has it, and behind that `#` for each line that is hidden as a whole.
-const TEXTS: [(&str, &str, &str); 44] = [
-    ("RSA", "tBkksEt", ".#####."),
-    ("PGP", "tPv_kks=Qt", ".########."),
-    ("OpenSSH", "tOkkot", ".####."),
-    ("with a password", "tBh_kksEt", ".#######."),
-    ("a certificate", "tCkksct", ".#####."),
-    ("only its first and last line", "tBEt", ".##."),
-    ("prose inside", "tBktkEt", ".#####."),
-    ("two keys", "tBksEBksEt", ".########."),
-    ("two keys, prose between", "tBksEtBksEt", ".####.####."),
-    ("without its end", "tBkkst", ".####."),
-    ("without its end, at the end", "tBkk", ".###"),
-    (
-        "without its end, another one below",
-        "tBkkBkkEt",
-        ".#######.",
-    ),
-    ("only named", "tBt", ".#."),
-    ("named, and a word", "tBwt", ".##."),
-    ("the end of another one", "tBkkQt", ".####."),
-    ("its last lines", "kksEt", "####."),
-    ("its last lines, PGP", "kks=Qt", "#####."),
-    ("its last lines, headers", "h_kkEt", "#####."),
-    ("an end alone", "tEt", ".#."),
-    ("an end below a word", "twEt", ".##."),
-    ("ends", "tEEkEt", ".####."),
-    ("two in a line", "tB2Et", ".###."),
-    ("written line ends", "tBnEt", ".###."),
-    ("dashes in common", "tGt", ".#."),
-    ("dashes in common, the key goes on", "tGkkst", ".####."),
-    ("end and beginning", "tBkgkEt", ".#####."),
-    ("apart", "tBkxkEt", ".#####."),
-    ("in one line", "tWt", "..."),
-    ("in one line, a key below", "tWBkEt", "..###."),
-    ("in one line, cut", "tUkkst", ".####."),
-    ("in one line, its last lines", "tTt", ".#."),
-    ("in one line, its last lines, more above", "kkTt", "###."),
-    ("no key at all", "tkkkst", "......"),
-    ("words", "twwt", "...."),
-    // Here the scan finds a key where only some of its lines looked like one before.
-    ("PGP without its end", "tPv_kks=t", ".#######."),
-    ("its last lines, PGP's header", "v_kkkQt", "######."),
-    ("two in a line, cut", "tB2st", ".###."),
-    ("two in a line, its last lines", "2kEt", "###."),
-    ("two in a line, three full ones", "2kkEt", "####."),
-    ("written line ends, cut", "tBnst", ".###."),
-    ("written line ends, its last lines", "nkEt", "###."),
-    ("end and beginning, cut", "tBkgkst", ".#####."),
-    ("end and beginning, its last lines", "kkkgkkEt", "#######."),
-    ("apart, its last lines", "kkkxkkEt", "#######."),
-];
-
-/// How a line may be written: what stands before it, and what behind it.
-const WRITTEN: [(&str, &str); 9] = [
-    ("", ""),
-    ("", "\r"),
-    ("  \"", "\\n\" +"),
-    ("// ", ""),
-    (" * ", ""),
-    ("> ", ""),
-    ("[", "],"),
-    // To the scan these can be words of the line. Of several words in one line neither reading makes a key then.
-    ("- ", ""),
-    ("+", ""),
-];
-
-fn written(letters: &str) -> &'static [(&'static str, &'static str)] {
-    let most = if letters.contains('2') {
-        7
-    } else {
-        WRITTEN.len()
-    };
-    &WRITTEN[..most]
-}
-
-/// The first or the last line of a block. Put together at run time, or the scan finds it in this repository.
-fn mark(word: &str, label: &str) -> String {
-    let label = label.replace('*', &format!("PRIVATE {}", "KEY"));
-    format!("{0}{word} {label}{0}", "-".repeat(5))
-}
-
-fn line(letter: char) -> String {
-    let (begin, end, key) = (mark("BEGIN", "RSA *"), mark("END", "RSA *"), key_line(1));
-    match letter {
-        'B' => begin,
-        'E' => end,
-        'P' => mark("BEGIN", "PGP * BLOCK"),
-        'Q' => mark("END", "PGP * BLOCK"),
-        'O' => mark("BEGIN", "OPENSSH *"),
-        'o' => mark("END", "OPENSSH *"),
-        'C' => mark("BEGIN", "CERTIFICATE"),
-        'c' => mark("END", "CERTIFICATE"),
-        // The body: a full line, two with other line ends, the last one, and PGP's checksum.
-        'k' => key,
-        '2' => format!("{key} {key}"),
-        'n' => format!("{key}\\n{key}"),
-        's' => "c2hvcnQ=".into(),
-        '=' => "=aB1x".into(),
-        // What may stand above it.
-        'h' => "Proc-Type: 4,ENCRYPTED".into(),
-        'v' => "Version: 2".into(),
-        '_' => String::new(),
-        // Two marks in one line, with their dashes in common or not.
-        'G' => format!("{begin}{}", &end[5..]),
-        'g' => format!("{end}{}", &begin[5..]),
-        'x' => format!("{end} {begin}"),
-        // A key in one line: whole, without its end, and without its beginning.
-        'W' => format!("it = \"{begin}\\n{key}\\n{end}\""),
-        'U' => format!("it = \"{begin}\\n{key}\\n"),
-        'T' => format!("it = \"{key}\\n{key}\\n{key}\\n{end}\""),
-        'w' => "after".into(),
-        't' => "a line of prose".into(),
-        _ => unreachable!("{letter}"),
-    }
-}
-
-fn lines(letters: &str, (before, behind): (&str, &str)) -> Vec<String> {
-    let all = letters.chars().map(line);
-    all.map(|line| format!("{before}{line}{behind}")).collect()
-}
+use texts::{TEXTS, line, lines, written};
+use wave_factory::secrets::{Patterns, Writing};
 
 #[test]
 fn of_a_key_over_several_lines_no_line_is_shown() {
@@ -133,10 +16,6 @@ fn of_a_key_over_several_lines_no_line_is_shown() {
         for written in written(letters) {
             let lines = lines(letters, *written);
             let case = format!("{name}, {written:?}");
-            let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
-            let found = lines_to_hide(&refs).into_iter();
-            let found: String = found.map(|h| if h { '#' } else { '.' }).collect();
-            assert_eq!(found, hidden, "{case}");
             // In a patch each line has a sign, and that stays.
             for (sign, writing) in [
                 ("", Writing::Text),

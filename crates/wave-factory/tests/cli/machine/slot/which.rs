@@ -10,7 +10,13 @@ use std::process::Command;
 #[test]
 fn a_cargo_of_another_name_counts_before_the_one_above_it() {
     let w = protected("slots = 1\nreserve_gb = 0");
-    package(&w.root, &[("src/lib.rs", "#[test]\nfn t() {}\n")]);
+    package(
+        &w.root,
+        &[
+            ("src/lib.rs", "#[test]\nfn t() {}\n"),
+            (".cargo/config.toml", "alias.strict = \"test --lib\"\n"),
+        ],
+    );
     let ((outer, outer_log), (inner, inner_log)) = (notes(&w, "outer"), notes(&w, "inner"));
     let copy = w.dir.path().join("cargo-1.99");
     std::fs::copy(real_cargo(), &copy).unwrap();
@@ -18,16 +24,48 @@ fn a_cargo_of_another_name_counts_before_the_one_above_it() {
         |runner: &Path| format!("--config=target.'cfg(unix)'.runner='{}'", runner.display());
     let above = shell_named_cargo(&w);
     let line = format!(
-        "'{PROGRAM}' shell -- \"'{}' test -q --lib $OWN\"; exit $?",
+        "'{PROGRAM}' shell -- \"'{}' $WORDS\"; exit $?",
         copy.display()
     );
-    for (own, called) in [(String::new(), 0), (format!("\"{}\"", given(&inner)), 1)] {
+    for (words, called) in [
+        // Without a `--config` it is known only when its command is one that starts compilers.
+        ("test -q --lib".to_string(), 0),
+        ("t -q --lib".into(), 0),
+        ("strict -q".into(), 0),
+        (format!("test -q --lib \"{}\"", given(&inner)), 1),
+    ] {
         let mut command = Command::new(&above);
         command.args(["-c", &line, "cargo", "test", &given(&outer)]);
         w.prepare(command.current_dir(&w.root));
         command.env("CARGO_HOME", w.dir.path().join("cargo"));
-        finish(spawn(command.env("OWN", &own))).expect(0, &["1 passed"]);
-        assert_eq!((count(&inner_log), count(&outer_log)), (called, 0), "{own}");
+        finish(spawn(command.env("WORDS", &words))).expect(0, &["1 passed"]);
+        assert_eq!(
+            (count(&inner_log), count(&outer_log)),
+            (called, 0),
+            "{words}"
+        );
+    }
+}
+
+/// Its file does not say that it is a cargo, so only the variable can.
+#[test]
+fn the_program_that_the_variable_names_is_a_cargo() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    ran(&mut shell(&w, "true")).expect(0, &[]);
+    let (runner, log) = notes(&w, "runner");
+    let named = w.dir.path().join("cargo-1.99");
+    std::fs::copy("/bin/sh", &named).unwrap();
+    let line = format!(
+        "'{}' /bin/echo it runs; exit $?",
+        link(&w, "run-slot").display()
+    );
+    let given = format!("--config=target.'cfg(unix)'.runner='{}'", runner.display());
+    for (variable, called) in [("/nowhere/cargo".as_ref(), 0), (named.as_path(), 1)] {
+        let mut command = Command::new(&named);
+        command.args(["-c", &line, "cargo", "test", &given]);
+        w.prepare(command.current_dir(&w.root));
+        ran(command.env("CARGO", variable)).expect(0, &["it runs"]);
+        assert_eq!(count(&log), called, "{}", variable.display());
     }
 }
 
@@ -47,6 +85,13 @@ fn a_subcommand_that_starts_the_tests_is_no_cargo() {
         let mut command = cargo(&w, &format!("cargo {line}"));
         finish(spawn(&mut command)).expect(0, &[&format!("it runs with {line}")]);
     }
+    // This program has the words of the line as its own, and would be taken for a cargo if its file held the sign of one.
+    let line = "reds rerun cargo shown --config nowhere.toml";
+    let mut command = cargo(&w, &format!("'{PROGRAM}' {line}"));
+    finish(spawn(&mut command)).expect(0, &["green 3 of 3"]);
+    let sign = format!("Rust's {}", "package manager");
+    let own = std::fs::read(PROGRAM).unwrap();
+    assert!(!own.windows(sign.len()).any(|part| part == sign.as_bytes()));
 }
 
 /// Its `--config` may name a runner that locks the program in, so it is not passed over. Without one nothing is lost.

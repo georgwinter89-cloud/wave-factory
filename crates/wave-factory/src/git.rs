@@ -257,8 +257,8 @@ pub fn exclude(dir: &Path, line: &str) -> Res<()> {
 pub struct Excluded {
     /// The list's folder, when it was not there before.
     pub folder: Option<PathBuf>,
-    /// The list, without links, and whether it was not there before.
-    pub file: PathBuf,
+    /// The list, without links; None when it was not opened to write. And whether it was not there before.
+    pub file: Option<PathBuf>,
     pub is_new: bool,
     /// What was added at its end, and where in the file the line began. It has a line end in front when there was none.
     pub text: String,
@@ -285,7 +285,7 @@ pub fn exclude_noting(dir: &Path, line: &str, noted: &mut Excluded) -> Res<()> {
         .open(&file)
         .or_broken(doing)?;
     // Only now: a link may have led to no file yet.
-    noted.file = files::real(&file);
+    noted.file = Some(files::real(&file));
     noted.is_new = there.is_none();
     let has_end = before.is_empty() || before.ends_with('\n');
     let gap = if has_end { "" } else { "\n" };

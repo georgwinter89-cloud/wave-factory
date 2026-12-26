@@ -66,7 +66,9 @@ impl Undo {
         if let Some(settings) = &self.settings {
             note("entry in", &settings.file, settings.back());
         }
-        note("line in", &self.excluded.file, take_out(&self.excluded));
+        if let Some(file) = &self.excluded.file {
+            note("line in", file, take_out(file, &self.excluded));
+        }
         // They are empty only now.
         for folder in self.folder.iter().chain(&self.excluded.folder) {
             note("folder", folder, remove_folder(folder));
@@ -105,32 +107,43 @@ fn write(file: &Path, text: &str) -> Res<()> {
 }
 
 /// Takes exactly our text out of git's list as that is by now.
-fn take_out(ours: &Excluded) -> Res<()> {
-    let now = files::text(&ours.file)?;
-    match now.as_deref().and_then(|now| without(now, ours)) {
-        Some(left) if left.is_empty() && ours.is_new => files::remove(&ours.file),
-        Some(left) if Some(&left) != now.as_ref() => write(&ours.file, &left),
-        _ => Ok(()),
+fn take_out(file: &Path, ours: &Excluded) -> Res<()> {
+    let Some(now) = files::text(file)? else {
+        return Ok(());
+    };
+    match without(&now, ours)? {
+        Some(left) if left.is_empty() && ours.is_new => files::remove(file),
+        Some(left) if left != now => write(file, &left),
+        // Nothing of ours is there.
+        Some(_) | None => Ok(()),
     }
 }
 
-/// None when it is gone. When somebody has written before it since, the nearest line that begins with it counts; but a part of
-/// our line that is neither in its place nor at the end may be the beginning of one of theirs.
-fn without(now: &str, ours: &Excluded) -> Option<String> {
+/// None when our line is gone. When somebody has written before it since, the nearest line that begins with it counts. But a
+/// part of ours that is neither in its place nor at the end may as well be the beginning of one of theirs: that is an error.
+fn without(now: &str, ours: &Excluded) -> Res<Option<String>> {
     let line = ours.text.trim_start();
     let places = now.match_indices(line).map(|(at, _)| at);
     let starts = places.filter(|at| *at == 0 || now[..*at].ends_with('\n'));
-    let at = starts.min_by_key(|at| at.abs_diff(ours.at))?;
+    let Some(at) = starts.min_by_key(|at| at.abs_diff(ours.at)) else {
+        return Ok(None);
+    };
     let (before, behind) = (&now[..at], &now[at + line.len()..]);
     if !line.ends_with('\n') && at != ours.at && !behind.is_empty() {
-        return None;
+        // Of the line itself nothing was written.
+        if line.is_empty() {
+            return Ok(None);
+        }
+        return Err(broken(
+            "only a part of it was written, and that cannot be told from another line by now",
+        ));
     }
     // The line end that we put in front stays when somebody has written behind ours, or their line would begin in another.
     let gap = &ours.text[..ours.text.len() - line.len()];
     let before = before
         .strip_suffix(gap)
         .filter(|_| behind.is_empty() && at == ours.at);
-    Some(before.unwrap_or(&now[..at]).to_string() + behind)
+    Ok(Some(before.unwrap_or(&now[..at]).to_string() + behind))
 }
 
 #[cfg(test)]
@@ -159,7 +172,7 @@ mod tests {
     fn excluded(file: &Path, is_new: bool, at: usize, text: &str) -> Excluded {
         Excluded {
             folder: is_new.then(|| file.parent().unwrap().into()),
-            file: file.into(),
+            file: Some(file.into()),
             is_new,
             text: text.into(),
             at,
@@ -189,16 +202,18 @@ mod tests {
             ("a\n", 2, "\n", Some("a")),
             ("a\nb\n", 2, "\n", Some("a\nb\n")),
             ("a\n", 2, "", Some("a\n")),
+            ("xyz\nb\n", 2, "", None),
+            ("b\n", 0, part, None),
             // Lines of theirs that look like ours.
             ("!/ours\n", 1, all, None),
             ("b\n/ours\n!/ours\n", 2, all, Some("b\n!/ours\n")),
-            ("b\n/outer\n", 0, part, None),
             // Gone, and with it more than that.
             ("a\n", 2, all, None),
             ("", 2, all, None),
         ] {
             let ours = excluded(Path::new("/list"), false, at, added);
-            assert_eq!(without(now, &ours).as_deref(), left, "{now:?}, {added:?}");
+            let without = without(now, &ours).unwrap();
+            assert_eq!(without.as_deref(), left, "{now:?}, {added:?}");
         }
     }
 
@@ -227,17 +242,26 @@ mod tests {
     #[test]
     fn what_cannot_be_taken_back_is_said() {
         let dir = tempfile::tempdir().unwrap();
-        let (gone, folder) = (dir.path().join("gone"), dir.path().join("folder"));
+        let [gone, folder, list] = ["gone", "folder", "list"].map(|name| dir.path().join(name));
         std::fs::create_dir(&folder).unwrap();
-        for (file, stays) in [(&gone, 0), (&folder, 1)] {
+        // Somebody wrote before it and behind it. The second line may be theirs, or the part of ours with their words.
+        std::fs::write(&list, "b\n/outer\n").unwrap();
+        for (file, added, stays) in [
+            (&gone, "/ours\n", 0),
+            (&folder, "/ours\n", 1),
+            (&list, "/ou", 1),
+        ] {
             let undo = Undo {
-                excluded: excluded(file, false, 0, "/ours\n"),
+                excluded: excluded(file, false, 0, added),
                 ..Undo::default()
             };
             let said = undo.back();
             assert_eq!(said.len(), stays, "{said:?}");
-            let line = format!("the line in {} stays (", folder.display());
+            let line = format!("the line in {} stays (", file.display());
             assert!(said.iter().all(|said| said.starts_with(&line)), "{said:?}");
         }
+        let text = std::fs::read_to_string(&list).unwrap();
+        assert_eq!(text, "b\n/outer\n");
+        assert_eq!(Undo::default().back(), Vec::<String>::new());
     }
 }

@@ -62,7 +62,7 @@ pub fn cargo() -> Res<Option<u32>> {
             "cargo" => return Ok(Some(pid)),
             RUSTC_LINK | RUN_LINK => return Ok(None),
             _ if told.is_some() && processes::program(pid) == told => return Ok(Some(pid)),
-            _ if is_cargo(pid)? => return Ok(Some(pid)),
+            _ if is_cargo(pid, processes::user())? => return Ok(Some(pid)),
             _ => match processes::parent(pid) {
                 Some(parent) => pid = parent,
                 None => return Ok(None),
@@ -73,8 +73,9 @@ pub fn cargo() -> Res<Option<u32>> {
 }
 
 /// Whether the process is a cargo, whatever its file is called. The file says it, and that is read only when the command line
-/// could be one of cargo's: this runs for every compiler, with a shell or a build script in between perhaps.
-fn is_cargo(pid: u32) -> Res<bool> {
+/// could be one of cargo's: this runs for every compiler, with a shell or a build script in between perhaps. `user` is whom
+/// this program runs for.
+fn is_cargo(pid: u32, user: u32) -> Res<bool> {
     let words = processes::words(pid).unwrap_or_default();
     let (has_config, command) = match line(words.get(1..).unwrap_or_default()) {
         Ok(line) => (!line.values.is_empty(), line.command),
@@ -90,8 +91,10 @@ fn is_cargo(pid: u32) -> Res<bool> {
     }
     match processes::file(pid).and_then(|file| holds_sign(BufReader::new(file))) {
         Ok(is_cargo) => Ok(is_cargo),
-        // Nothing would be lost but its folder, and a program of another user, such as a `make build`, is no cargo of ours.
+        // Nothing would be lost but its folder.
         Err(_) if !has_config => Ok(false),
+        // Such as the service that started the login, with a `--config` of its own: no cargo that works for us.
+        Err(_) if processes::owner(pid) != Some(user) => Ok(false),
         Err(e) => Err(e).or_broken(|| {
             format!(
                 "cannot tell whether process {pid} is a cargo, whose --config may name a runner or a wrapper, so the program \
@@ -101,15 +104,19 @@ fn is_cargo(pid: u32) -> Res<bool> {
     }
 }
 
-/// Whether this is a cargo's program: "Rust's package manager" is the first line of its help, and has been in all versions.
-/// It is looked for piece by piece, each up to the next `R`, because the file has 36 MB.
+/// The first line of cargo's help, in all versions, but for its `R`; from right to left, so that it does not stand in this
+/// program's own file: `wave-factory reds rerun cargo ...` is no cargo.
+const SIGN: &[u8] = b"reganam egakcap s'tsu";
+
+/// Whether this is a cargo's program. The sign is looked for piece by piece, each up to the next `R`, because the file has
+/// 36 MB.
 fn holds_sign(mut file: impl BufRead) -> std::io::Result<bool> {
     let mut piece = Vec::new();
     file.read_until(b'R', &mut piece)?;
     while piece.ends_with(b"R") {
         piece.clear();
         file.read_until(b'R', &mut piece)?;
-        if piece.starts_with(b"ust's package manager") {
+        if piece.len() >= SIGN.len() && piece.iter().zip(SIGN.iter().rev()).all(|(a, b)| a == b) {
             return Ok(true);
         }
     }
@@ -298,6 +305,41 @@ mod tests {
         ] {
             assert_eq!(holds_sign(text.as_bytes()).unwrap(), is_cargo, "{text}");
         }
+    }
+
+    /// A process of another user cannot be made here, so the test says that it is somebody else.
+    #[test]
+    fn a_program_that_cannot_be_read_is_an_error_only_when_it_is_ours() {
+        let dir = tempfile::tempdir().unwrap();
+        let hidden = dir.path().join("service");
+        // Not copied by this process: another test's child could still hold the file open, and then it does not start.
+        let mut copy = std::process::Command::new("install");
+        copy.args(["-m", "0111", "/bin/sh"]).arg(&hidden);
+        assert!(copy.status().unwrap().success());
+        let mut service = std::process::Command::new(&hidden)
+            .args([
+                "-c",
+                "echo up; read end",
+                "service",
+                "--config",
+                "/etc/some.yaml",
+            ])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // For a moment after its start a program has no command line yet.
+        let mut up = String::new();
+        let mut said = BufReader::new(service.stdout.take().unwrap());
+        said.read_line(&mut up).unwrap();
+        let (ours, theirs) = (processes::user(), processes::user() + 1);
+        let found = [ours, theirs].map(|user| is_cargo(service.id(), user));
+        drop(service.stdin.take());
+        service.wait().unwrap();
+        let [ours, theirs] = found;
+        let why = ours.unwrap_err().to_string();
+        assert!(why.contains("cannot tell whether process"), "{why}");
+        assert!(!theirs.unwrap());
     }
 
     #[test]

@@ -33,8 +33,10 @@ pub fn of(started: &Path, is_cargo_run: bool, configs: &Configs) -> Res<String> 
 /// well. One for musl runs everywhere and knows nothing of the computer from itself.
 fn built(started: &Path, is_for_musl: bool, host: impl FnOnce() -> Res<String>) -> Res<String> {
     let targets = host_targets();
-    let named = |target: &String| started.iter().any(|part| part == target.as_str());
-    if let Some(told) = targets.iter().find(|target| named(target)) {
+    // The nearest folder is cargo's own; one above may have such a name as well.
+    let mut parts = started.iter().rev();
+    let told = parts.find_map(|part| targets.iter().find(|target| part == target.as_str()));
+    if let Some(told) = told {
         return Ok(told.clone());
     }
     if !is_for_musl {
@@ -49,18 +51,29 @@ fn built(started: &Path, is_for_musl: bool, host: impl FnOnce() -> Res<String>) 
     })
 }
 
-/// The target of cargo's compiler, asked once in a login for each compiler. Where a login keeps nothing it is asked every
-/// time.
+/// The target of cargo's compiler, asked once in a login for each compiler.
 fn kept_host(configs: &Configs) -> Res<String> {
+    let set = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty());
     let compiler = cfg::compiler(configs);
-    let kept = match runtime::folder() {
-        Ok(folder) => folder.join(format!("host-{}", project::short_hash(&meant(&compiler)?))),
-        Err(_) => return host(&compiler),
+    let folder = std::env::current_dir().or_broken(|| "cannot read the current folder".into())?;
+    let path = set("PATH").unwrap_or_default();
+    let meant = meant(&compiler, set("RUSTUP_TOOLCHAIN"), &folder, &path);
+    kept_in(runtime::folder().ok().as_deref(), &meant, || {
+        host(&compiler)
+    })
+}
+
+/// The answer for this compiler that lies in the folder, or else a new one. Where a login keeps nothing there is no folder, and
+/// it is asked every time.
+fn kept_in(folder: Option<&Path>, meant: &Path, ask: impl FnOnce() -> Res<String>) -> Res<String> {
+    let Some(folder) = folder else {
+        return ask();
     };
+    let kept = folder.join(format!("host-{}", project::short_hash(meant)));
     if let Some(host) = files::text(&kept)? {
         return Ok(host);
     }
-    let host = host(&compiler)?;
+    let host = ask()?;
     // Several test programs may be the first at once, so no two write into the same file.
     files::replace_as(&kept, &host, 0o600)?;
     Ok(host)
@@ -68,17 +81,9 @@ fn kept_host(configs: &Configs) -> Res<String> {
 
 /// Everything by which the same name can mean another compiler. The `rustc` of rustup goes by its variable, and without
 /// that by the folder.
-fn meant(compiler: &OsStr) -> Res<PathBuf> {
-    let set = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty());
-    let chosen = match set("RUSTUP_TOOLCHAIN") {
-        Some(toolchain) => toolchain,
-        None => std::env::current_dir()
-            .or_broken(|| "cannot read the current folder".into())?
-            .into(),
-    };
-    let path = set("PATH").unwrap_or_default();
-    let all = [compiler, &chosen, &path];
-    Ok(all.join(OsStr::new("\n")).into())
+fn meant(compiler: &OsStr, toolchain: Option<OsString>, folder: &Path, path: &OsStr) -> PathBuf {
+    let chosen = toolchain.unwrap_or_else(|| folder.into());
+    [compiler, &chosen, path].join(OsStr::new("\n")).into()
 }
 
 fn host(compiler: &OsStr) -> Res<String> {
@@ -119,6 +124,14 @@ mod tests {
                 assert_eq!(of, *target);
             }
         }
+        // A folder above may be called like the other one.
+        for (above, target) in [(&gnu, &musl), (&musl, &gnu)] {
+            let started = format!("/cache/{above}/{target}/debug/deps/t-0123456789abcdef");
+            for is_for_musl in [false, true] {
+                let of = built(Path::new(&started), is_for_musl, never).unwrap();
+                assert_eq!(of, *target);
+            }
+        }
         assert_eq!(built(Path::new(&not_told), false, never).unwrap(), gnu);
         // The compiler's word counts, also for a computer of another name.
         for host in [&*gnu, &*musl, "x86_64-alpine-linux-musl"] {
@@ -128,6 +141,46 @@ mod tests {
         let none = built(Path::new(&not_told), true, || Err(broken("no rustc")));
         let why = none.unwrap_err().to_string();
         assert!(why.contains("does not start: no rustc"), "{why}");
+    }
+
+    #[test]
+    fn the_answer_is_kept_for_one_compiler_and_no_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let asked = std::cell::Cell::new(0);
+        let ask = |folder: Option<&Path>, meant: &Path| {
+            let host = || {
+                asked.set(asked.get() + 1);
+                Ok(format!("host {}", asked.get()))
+            };
+            kept_in(folder, meant, host).unwrap()
+        };
+        let of = |compiler: &str, toolchain: Option<&str>, folder: &str, path: &str| {
+            let (compiler, path) = (OsStr::new(compiler), OsStr::new(path));
+            meant(
+                compiler,
+                toolchain.map(OsString::from),
+                Path::new(folder),
+                path,
+            )
+        };
+        let all = [
+            of("rustc", None, "/p", "/bin"),
+            of("rustc-1.99", None, "/p", "/bin"),
+            of("rustc", Some("nightly"), "/p", "/bin"),
+            of("rustc", None, "/q", "/bin"),
+            of("rustc", None, "/p", "/usr/bin"),
+        ];
+        for _ in 0..2 {
+            for (n, meant) in all.iter().enumerate() {
+                let host = format!("host {}", n + 1);
+                assert_eq!(ask(Some(dir.path()), meant), host, "{meant:?}");
+            }
+        }
+        assert_eq!(asked.get(), all.len());
+        assert_eq!(
+            [ask(None, &all[0]), ask(None, &all[0])],
+            ["host 6", "host 7"]
+        );
     }
 
     #[test]

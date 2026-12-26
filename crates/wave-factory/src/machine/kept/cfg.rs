@@ -1,7 +1,7 @@
 //! `cfg(...)` as the name of a table in cargo's config. What holds for a target the compiler says, as it does for cargo: a
 //! list of our own would be wrong for whatever it does not know.
 
-use super::{Configs, build_program, split};
+use super::{Configs, build_program, program, split};
 use crate::fail::{OrBroken, Res, broken};
 use std::collections::{BTreeSet, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -14,9 +14,12 @@ const DEEPEST: usize = 32;
 /// Lines such as `unix` and `target_os="linux"`.
 pub type Facts = HashSet<String>;
 
-/// The compiler that cargo uses.
+/// The compiler that cargo uses. A path in a variable begins at cargo's folder, and a test runs in another one.
 pub fn compiler(configs: &Configs) -> OsString {
-    let set = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty());
+    let set = |key: &str| {
+        let value = std::env::var_os(key).filter(|v| !v.is_empty())?;
+        Some(program(&configs.folder, &value))
+    };
     set("RUSTC")
         .or_else(|| build_program(&configs.given, "rustc"))
         .or_else(|| set("CARGO_BUILD_RUSTC"))
@@ -27,17 +30,25 @@ pub fn compiler(configs: &Configs) -> OsString {
 /// Asks that compiler, with the flags that cargo gives it.
 pub fn of(target: &str, configs: &Configs) -> Res<Facts> {
     let compiler = compiler(configs);
-    let ask = |flags: &[String]| -> Res<Facts> {
+    let facts_with = |flags: &[String]| -> Res<Facts> {
         let question = ["--print", "cfg", "--target", target].map(String::from);
         let said = ask(&compiler, &[&question, flags].concat())?;
         Ok(said.lines().map(String::from).collect())
     };
     let some = flags(target, configs, None);
-    let facts = ask(&some)?;
+    let facts = facts_with(&some)?;
     // A table with a condition may have flags as well. As cargo does, those that hold are added, and it is asked once more.
     let all = flags(target, configs, Some(&facts));
-    if all == some { Ok(facts) } else { ask(&all) }
+    if all == some {
+        Ok(facts)
+    } else {
+        facts_with(&all)
+    }
 }
+
+/// So many words of a question an error shows: they say what was asked, such as `--print cfg`. Behind them come the target and
+/// the owner's flags, which can be very long.
+const SHOWN: usize = 2;
 
 /// What the compiler says to a question.
 pub fn ask(compiler: &OsStr, question: &[impl AsRef<OsStr>]) -> Res<String> {
@@ -48,7 +59,7 @@ pub fn ask(compiler: &OsStr, question: &[impl AsRef<OsStr>]) -> Res<String> {
         .output()
         .or_broken(|| format!("cannot run {shown}"))?;
     if !done.status.success() {
-        let words = question.iter().take(2);
+        let words = question.iter().take(SHOWN);
         let asked: Vec<_> = words.map(|word| word.as_ref().to_string_lossy()).collect();
         let said = String::from_utf8_lossy(&done.stderr);
         let asked = asked.join(" ");

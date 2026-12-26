@@ -1,6 +1,9 @@
-//! What is hidden in a text that is shown, beside what the scan finds in it. Which lines more, the viewer's tests say.
+//! What is hidden in a text that is shown: what the scan finds in it, and more.
+
+mod texts;
 
 use super::*;
+use texts::{TEXTS, lines, written};
 
 /// The lines that are hidden as a whole, and those that a key of the scan reaches over; one in a single line is not among them.
 fn both(text: &str) -> (Vec<usize>, Vec<usize>) {
@@ -39,17 +42,16 @@ fn every_line_of_a_key_that_the_scan_finds_is_hidden() {
     assert!(keys > 80, "{keys}");
 }
 
-/// Two marks in one line: each belongs to a key of its own, above and below.
+/// The table says which, for keys that are whole, cut, or of a kind that the scan does not take for one.
 #[test]
-fn an_end_and_a_beginning_in_one_line_hide_both_ways() {
-    let label = format!("PRIVATE {}", "KEY");
-    let (begin, end) = (mark("BEGIN", &label), mark("END", &label));
-    for both_marks in [
-        format!("{end} {begin}"),
-        format!("{end}{}", &begin[DASHES.len()..]),
-    ] {
-        // So short that the scan makes nothing of it.
-        let text = format!("some text\nabc=\n{both_marks}\nabc=\nand more");
-        assert_eq!(both(&text), (vec![1, 2, 3], vec![]), "{text}");
+fn of_a_key_over_several_lines_every_line_is_hidden() {
+    for (name, letters, hidden) in TEXTS {
+        for written in written(letters) {
+            let lines = lines(letters, *written);
+            let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+            let found = lines_to_hide(&lines).into_iter();
+            let found: String = found.map(|h| if h { '#' } else { '.' }).collect();
+            assert_eq!(found, hidden, "{name}, {written:?}");
+        }
     }
 }
