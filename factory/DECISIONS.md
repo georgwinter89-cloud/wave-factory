@@ -107,3 +107,11 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## Each wave starts with an empty message board (2026-12-26)
 - That the messages are temporary means: with each new wave the board is empty again. The messages of earlier waves may stay on the
   computer as an archive; nothing has to delete them.
+
+## What stands under "For the next wave" is all in it (2026-12-26)
+- Every point that the owner puts under `For the next wave` is built in the next wave. When it is much, the wave gets more lanes;
+  the desk does not divide the points between two waves.
+- Wave 007 has all 22 points, in five lanes, and is a full one.
+
+## The plugin's icon (2026-12-26)
+- The plugin gets an icon: a green factory that stands on a blue wave. Its source lies in `docs/images/icon.svg`.

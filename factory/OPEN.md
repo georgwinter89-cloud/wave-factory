@@ -97,8 +97,6 @@ These five groups have a meaning, and the owner can switch their points in Wave 
 
 - [new] The setup in a small project, in a new session: does it ask once, install what is missing, and lead to the first plan?
   How: `/wave-factory:setup`
-- [works 2026-12-26] The permissions with one line: does a wave run through afterwards without a question, but for merging and pushing?
-  How: `! wave-factory permissions --add` in the chat, then a new session and a small wave
 - [new] The messages in a wave: do agents and the desk reach each other? When it says that the wave has no message, nobody had to ask;
   then try it again with the next wave.
   How: tell the desk to install the new programs and the new plugin from this project; type `! wave-factory permissions --add` and start
