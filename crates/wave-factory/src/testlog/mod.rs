@@ -8,6 +8,7 @@ mod place;
 mod record;
 mod tee;
 
+pub use place::COMMAND;
 pub use tee::Tee;
 
 use crate::clock;

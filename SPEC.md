@@ -158,7 +158,8 @@ hash written with 16 digits.
   to no project with a `wave-factory.toml`, to the one that `WAVE_FACTORY_PROJECT` names. A submodule belongs to the project
   around it. When git cannot read the checkout there is no record, and that is said once. A record has the number of tests that
   the program announced (`total`) and, when a signal or an abort ended the program, the test that ran (`running`), as far as the
-  output holds that: with one thread. The newest 500 of a wave stay.
+  output holds that: with one thread. And it has the time at which the command of Claude Code that the program belongs to was
+  started (`command`), when `shell` (3.5) started it; of the command itself it holds nothing. The newest 500 of a wave stay.
 - `results/<wave>/talk.jsonl`: the **messages** of the wave's lanes and the desk, one JSON object per line, only ever appended to
   and under a flock. A line that cannot be read is skipped, and `talk show` names it. Beside it, in `talk/`:
   `agent-<agent id>.json`, what the hook has delivered to that agent and which questions held it back, and `read.jsonl`, what was
@@ -458,6 +459,8 @@ number, streams, descriptors and folder, and so with the same end. Before that, 
   `WAVE_FACTORY_PROJECT` to the main checkout. The links lie in the runtime folder, for each program file in a folder of its
   own (8 hex of its path's hash, as in 3.2), so that another copy cannot turn them. What the two were set to before is kept in
   `WAVE_FACTORY_KEPT_<name>`.
+- It sets `WAVE_FACTORY_COMMAND` to the time at which it was called, in unix milliseconds, new for each command and whatever was set
+  before. In a project that is not protected it takes the variable away.
 - It never stops the line. Without systemd, in a container, with a broken file, the line runs with what is left of the
   protection, and one note on standard error says what is missing: once for each reason, and again when it had worked in
   between. What a compiler has to say, the next `shell` or `machine` says: cargo would keep the compiler's own words and
@@ -838,10 +841,12 @@ or a relative `XDG_STATE_HOME`.
   wave script, one rack per lane with the agents that size has (a small wave has no empty slots for missing ones), the
   integrator, the gate (from `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`,
   each program, web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run`
-  lines. How many tests passed and failed comes from the test records (3.2) that were written while the call ran; a record that
-  no such call covers, as of a run in the background, counts by itself, and one of the gate, of a person or of an agent's own
-  script does not count. One in the background is taken to be of the newest test run there, and a wait to be for the run whose
-  process it names, when the call that began it printed that number alone, else for the newest run not known to be over. A call without records has what it printed: the summary of cargo-nextest, and a line `test result` whose numbers add up
+  lines. How many tests passed and failed comes from the test records (3.2): each counts for the call whose command started it, or,
+  when it does not say that, for the call during which it was written. A record of no such call, as of a run in the background,
+  counts by itself, and one of the gate, of a person or of an agent's own script does not count. One in the background that does
+  not say its command is taken to be of the newest test run there, and a wait to be for the run whose process it names, when the
+  call that began it printed that number alone, else for the newest run not known to be over.
+  A call without records has what it printed: the summary of cargo-nextest, and a line `test result` whose numbers add up
   to what its own program announced before it (`running N tests`). A line that does not fit is no result, because a test can
   print one itself. A `FAILED` that does not fit still makes the call red, without numbers, as behind `tail` or in an output that
   was cut, unless a program that was announced before it ends with a result of its own afterwards: then a test of it printed it.
