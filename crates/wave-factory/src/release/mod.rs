@@ -5,11 +5,14 @@ mod glob;
 mod history;
 mod lock_files;
 mod publish;
+mod raised;
 mod remote;
 mod scan;
 mod undo;
 mod version;
 mod version_file;
+mod version_text;
+mod withdrawn;
 
 pub use publish::publish;
 pub use scan::{listed, uncommitted as uncommitted_secrets};
@@ -33,6 +36,7 @@ pub fn dry(p: &Project, version: &str) -> Res<u8> {
     let (p, lock) = &begin(p, what)?;
     let plan = checks::check(p, version, what)?;
     signals::watch();
+    withdrawn::look(p, &plan, lock)?;
     let artifacts = build(p, &plan, lock)?;
     checks::still_there(p, &plan)?;
     let changes = git::changes(&p.root)?;
@@ -51,6 +55,16 @@ pub fn dry(p: &Project, version: &str) -> Res<u8> {
             format!("  {} has this version already", file.shown())
         } else {
             format!("  set the version in {}", file.shown())
+        });
+    }
+    for text in &plan.version_texts {
+        out::plain(match text.places() {
+            0 => format!("  {} has this version already", text.shown()),
+            n => format!(
+                "  set the version in {}, in {}",
+                text.shown(),
+                out::count(n, "place")
+            ),
         });
     }
     for name in &plan.lock_files {

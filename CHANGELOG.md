@@ -8,11 +8,15 @@ Newest first. A version that needs something from you in your projects says so u
 
 - The agents of a wave can ask each other and the desk while they work, and tell each other what has changed. The messages reach them by themselves, through a hook of the plugin. It runs after each tool call in every session in which the plugin is on, and does nothing outside of a wave.
 - The desk is woken by a question that is for it. It answers from what is decided and written down, and asks you about the rest.
+- The plugin has an icon.
 - Before `accept` finishes a wave, an agent that only reads looks at the entries in `factory/`: right place, one matter, words you understand, still open.
 
 **The program `wave-factory`**
 
 - `wave-factory talk` sends, answers and shows the messages of a wave. `wave-factory talk show --wave <wave>` has them all, also afterwards.
+- A release raises the tag in texts that say how to install by it, such as a README. Name them as `version_texts` in `[release]`.
+- The `Cargo.lock` of a second workspace that depends on the released package, as `fuzz/` often does, follows in the release's commit.
+- `wave-factory release` names packages you use that were withdrawn from crates.io. It is a hint and stops nothing.
 - A point in `factory/OPEN.md` may have a line `For agents: <files, names, causes>`.
 
 **The program `wave-viewer`**
@@ -23,6 +27,7 @@ Newest first. A version that needs something from you in your projects says so u
 **In your project**
 
 - Update the programs together with the plugin: an earlier `wave-factory` does not know the messages, and then none arrive.
+- Do you name `version_texts` in `wave-factory.toml`? An earlier `wave-factory` or `wave-viewer` refuses the file because of the new key: update both first.
 - Run `wave-factory permissions --add` once more. The messages need a new rule, `wave-factory talk:*`; without it Claude Code asks you about each one.
 
 ## 0.1.0

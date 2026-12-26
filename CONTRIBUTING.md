@@ -12,7 +12,8 @@ wave nor the plugin to contribute.
   400 lines. Comments say why.
 - What an agent reads (`plugin/workflows/wave.js`, the skills, `crates/wave-factory/templates/`) speaks of Rust and of the
   project it works on, never of another project. Examples are invented.
-- The pictures in `docs/images/` show the invented wave of `wave-viewer --demo`, never a real project.
+- The pictures in `docs/images/` show the invented wave of `wave-viewer --demo`, never a real project. `icon.svg` there is the source
+  of the plugin's icon: `rsvg-convert -w 1024 -h 1024 docs/images/icon.svg -o plugin/.claude-plugin/icon.png` makes it.
 - Every new part has a test that fails without it. No test is skipped or weakened. Zero warnings.
 
 Before a pull request:
@@ -28,9 +29,13 @@ node plugin/tests/tools.mjs              # the setup's script against stand-ins 
 claude plugin validate --strict .        # if you changed the plugin; also for ./plugin
 ```
 
-Before a release, raise the version everywhere by one commit: in `Cargo.toml` (a build then brings `Cargo.lock` in line), in
-`plugin/.claude-plugin/plugin.json`, in every `--tag v<version>` of the README and `docs/`, and in the section of `CHANGELOG.md`.
-`files.mjs` is red until they fit. Do not leave it to `wave-factory release`: it does not know the tags in the texts. When the version
-is there already, it makes no commit of its own.
+For a release, `wave-factory release publish <version>` raises the version everywhere by one commit: in `Cargo.toml` and `Cargo.lock`,
+and in every file that `[release]` in `wave-factory.toml` names. Those are `plugin/.claude-plugin/plugin.json` in
+`more_version_files`, and in `version_texts` the files with a `--tag v<version>`, today `README.md`. Write the section of `CHANGELOG.md`
+before, and look with `wave-factory release dry <version>`: it names each file. `files.mjs` runs in the release's build and is red
+when one was forgotten; then nothing goes out.
+
+Does `[release]` not name them yet? Then raise all of them by hand in one commit, with the section of `CHANGELOG.md`, and run the gate:
+when the version is there already, the release makes no commit of its own. The version in SPEC.md, section 2, always goes by hand.
 
 By contributing you agree that your work is licensed like the project, under MIT or Apache 2.0.

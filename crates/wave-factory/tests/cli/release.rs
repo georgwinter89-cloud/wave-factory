@@ -1,4 +1,7 @@
+mod other_locks;
 mod version_files;
+mod version_texts;
+mod withdrawn;
 
 use crate::harness::World;
 use std::path::PathBuf;

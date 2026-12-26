@@ -15,6 +15,19 @@ same('the version of plugin.json, the workspace\'s being expected', plugin.versi
 if (!read('CHANGELOG.md').includes(`\n## ${workspace}\n`)) wrong.push(`CHANGELOG.md has no section for ${workspace}`)
 same('the plugin in marketplace.json', JSON.parse(read('.claude-plugin/marketplace.json')).plugins.map(p => [p.name, p.source, p.description]), [[plugin.name, './plugin', plugin.description]])
 
+// The plugin directory takes only a square PNG, 512 to 2048 px wide and under 2 MB. The size stands in the PNG's head.
+const ICON = new URL('plugin/.claude-plugin/icon.png', root)
+if (!fs.existsSync(ICON)) wrong.push('the plugin has no icon.png')
+else {
+  const png = fs.readFileSync(ICON)
+  if (png.length < 24 || png.toString('hex', 0, 8) !== '89504e470d0a1a0a') wrong.push('icon.png is no PNG')
+  else {
+    const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)]
+    if (width !== height || width < 512 || width > 2048) wrong.push(`icon.png is ${width} x ${height} px, expected a square of 512 to 2048`)
+  }
+  if (png.length >= 2_000_000) wrong.push(`icon.png has ${png.length} bytes, expected less than 2 MB`)
+}
+
 // What a stranger reads first: the lines that install fetch this version, and every link leads somewhere.
 const filesIn = (folder, end) => fs.readdirSync(new URL(folder, root)).filter(f => f.endsWith(end)).map(f => folder + f)
 const TEXTS = [...filesIn('', '.md'), ...filesIn('docs/', '.md'), ...filesIn('.github/', '.md'), ...filesIn('.github/ISSUE_TEMPLATE/', '.yml')]
