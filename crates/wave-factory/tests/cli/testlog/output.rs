@@ -158,10 +158,7 @@ fn an_output_that_cannot_be_written_is_said() {
     // Alone, `echo` would have told it.
     let mut command = slot(&w, "echo x");
     let said = ran(command.stdout(full()));
-    said.expect(
-        1,
-        &["cannot pass on the output of sh", why],
-    );
+    said.expect(1, &["cannot pass on the output of sh", why]);
     assert_eq!(only(&w)["exit"], 0, "the program itself was fine");
     // Its own red stays what it is, and its end is waited for.
     let mut command = slot(&w, "echo x; sleep 0.2; exit 7");

@@ -150,7 +150,8 @@ fn a_command_of_apple_whose_environment_is_hidden_has_the_label_of_its_parent() 
     s.journal(RUN, &[started("a1", "build PA")]);
     let lane = s.w.worktree(WAVE, "PA");
     write(&lane.join("src/new.rs"), "// half\n");
-    let source = "fn main() { std::process::Command::new(\"sleep\").arg(\"60\").status().unwrap(); }";
+    let source =
+        "fn main() { std::process::Command::new(\"sleep\").arg(\"60\").status().unwrap(); }";
     let parent = compiled(s.w.dir.path(), "wrapper", source);
     let mut wrapper = Command::new(parent);
     wrapper.current_dir(&lane).process_group(0);
