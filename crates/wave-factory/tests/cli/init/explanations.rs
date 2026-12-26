@@ -127,3 +127,20 @@ fn a_file_that_is_missing_is_no_matter_of_theirs() {
     std::fs::remove_file(w.root.join(OPEN)).unwrap();
     assert_eq!(said(&w), None);
 }
+
+/// The project works without them, and one that cannot be read hides nothing of the other.
+#[test]
+fn a_file_that_cannot_be_read_is_a_note_beside_the_other_one() {
+    let w = set_up();
+    std::fs::write(w.root.join(OPEN), b"# Open \xff\n\n## Later\n").unwrap();
+    let note = said(&w).unwrap();
+    assert!(note.starts_with("note "), "{note}");
+    assert!(note.contains(&format!("cannot read {OPEN}")), "{note}");
+    assert!(!note.contains(WAVES), "{note}");
+    w.write(WAVES, "Ours.\n");
+    let note = said(&w).unwrap();
+    assert!(note.starts_with("note "), "{note}");
+    for words in [&format!("cannot read {OPEN}"), &format!("in {WAVES} are")] {
+        assert!(note.contains(words), "{words} in {note}");
+    }
+}

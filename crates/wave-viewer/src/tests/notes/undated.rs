@@ -72,7 +72,7 @@ fn the_page_s_hand_made_answer_is_the_server_s() {
         .args(["--input-type=module", "-e", script, made])
         .env_remove("NODE_OPTIONS")
         .output()
-        .unwrap();
+        .expect("the tests of the page need Node.js 20 or newer in the PATH");
     assert!(out.status.success(), "{out:?}");
     let made: Value = serde_json::from_slice(&out.stdout).unwrap();
     let groups = made["open"]["groups"].as_array().unwrap();

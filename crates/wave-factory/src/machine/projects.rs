@@ -2,7 +2,7 @@
 
 mod unprotect;
 
-use super::claude::{self, Entry, Ours, Undo};
+use super::claude::{self, Ours, Undo};
 use super::owner::Owner;
 use super::settings::{Protected, Settings, changing};
 use super::slice::Slice;
@@ -87,14 +87,21 @@ pub(crate) fn unprotect_all() -> Res<u8> {
     let folder = std::env::current_dir().ok();
     // Outside of a project there is none to add.
     let here = folder.and_then(|folder| project::main_checkout(&folder).ok());
-    let is_ours = |root: &PathBuf| claude::entry(root).is_ok_and(|entry| entry == Entry::Ours);
-    if let Some(root) = here.filter(is_ours)
-        && let Err(e) = remember(&root)
+    let mut is_left = false;
+    if let Some(root) = here.filter(|root| claude::may_have_entry(root))
+        && remember(&root).is_err()
     {
-        // It keeps none of the others from being free.
-        out::say(format!("{} may be left: {e}", root.display()));
+        // That list leads nowhere now, and this project needs none. If it refuses, the others are still taken out.
+        match unprotect(&root) {
+            Ok(said) => said.iter().for_each(out::say),
+            Err(e) => {
+                out::say(e.to_string());
+                is_left = true;
+            }
+        }
     }
-    unprotect::unprotect_all()
+    let code = unprotect::unprotect_all()?;
+    Ok(code.max(u8::from(is_left)))
 }
 
 /// The caller holds [`changing`]; `root` is canonical.

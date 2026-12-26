@@ -167,7 +167,7 @@ fn length(text: &str) -> usize {
 
 /// One message for an agent. Its text is set off line by line, so that it cannot pass for words of the factory. The longest
 /// one is much shorter than what goes out at once.
-fn block(record: &Record, m: &Message) -> String {
+pub(super) fn block(record: &Record, m: &Message) -> String {
     let from = named(&m.sender());
     let to_all = if m.is_to_all() { " to all" } else { "" };
     let text = format!("> {}", m.text.replace('\n', "\n> "));

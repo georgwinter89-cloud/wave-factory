@@ -244,7 +244,8 @@ else `main`, else `master`, else the one checked out, and then `init` says so.
 toolchain. It never shows the name or the address that git has for the commits. A cargo that is there and fails is told apart
 from one that is missing, with the first line of its own complaint; clippy and rustfmt, which are asked through it, then get no
 line. The line `explanations` compares the same two files in the same way as `init`. It names those that differ, because they are
-from an earlier version or because somebody changed them, and names `init`. A file that is missing is no matter of this line.
+from an earlier version or because somebody changed them, and names `init`. A file that is missing is no matter of this line, and
+one that cannot be read is named in it, too.
 
 **notes**
 
@@ -369,8 +370,9 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
   by the pattern's name. A wave has room for 500 messages.
 - `ask --wait` and `await` print every answer that is there, also one that the hook has delivered. An agent's wait ends early, with 1,
   as soon as there is an open question to its own lane, also one from before the wait or one the agent has read: it could not hear
-  of it while it waits, and two lanes that ask each other would both wait in vain. The question is printed with the command that
-  answers it, and `talk await <n>` is named for going on. An answer that is there goes first. The desk's wait never ends early.
+  of it while it waits, and two lanes that ask each other would both wait in vain. The question is printed as the hook
+  brings it, each line of its text behind a `> `, with the command that answers it, and `talk await <n>` is named for going on. An
+  answer that is there goes first. The desk's wait never ends early.
 - `await` takes only a question that the caller's own lane has asked, by whichever of its agents, or the desk's own for the desk.
 - `wait` prints at once what was sent to the desk or to all, and the answers to the desk's own questions; a question to a lane when
   nobody has answered it for `--after` minutes (3). What it has printed it does not print again, nor an answer that `ask --wait`
@@ -543,10 +545,12 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
   refuses stays on the list, so that the next call finds it also when the state folder is gone by then.
 - The entry must be the path of a script and nothing else, because Claude Code starts the servers of a project with it as one
   program. So nothing in it can catch that the script is gone: before the state folder is deleted, every project has to be
-  taken out. `unprotect --all` works without that folder too, and also takes out the project it is run in when no list names it.
+  taken out. `unprotect --all` works without that folder too, and also takes out the project it is run in when no list names it, or
+  when the list of known projects can be neither read nor written.
 - When the script that our entry of this project names is gone or cannot be read and run, `doctor` says so as missing, before all
   else about the shared memory: the file, the script, that no command of Claude Code works here, and the two ways out,
-  `machine protect <folder>` and `machine unprotect --all`. Its usual line about the shared memory is left out then.
+  `machine protect <folder>` and `machine unprotect --all`. Its usual line about the shared memory is left out then,
+  and also when the settings file cannot be read: a note says why.
 
 **In the library**, for the viewer: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
 waiters without a lock and without starting a program; what cannot be read is None and never 0. Each `Share` of the use has the

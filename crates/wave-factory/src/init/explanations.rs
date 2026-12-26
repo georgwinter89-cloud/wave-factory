@@ -4,37 +4,57 @@
 
 use super::templates::{TEMPLATES, filled};
 use crate::config::Config;
-use crate::fail::{OrBroken, Res, broken};
+use crate::fail::{Fail, OrBroken, Res, broken};
 use std::io::ErrorKind;
 use std::path::Path;
 
 const OPEN: &str = "factory/OPEN.md";
 const WAVES: &str = "factory/waves/README.md";
 
-/// The files in this checkout whose explanations are there and not those of this version; None when no such file is there.
-pub fn outdated(here: &Path, config: &Config) -> Res<Option<Vec<&'static str>>> {
+/// What is found out about those of the two files that are there.
+#[derive(Default)]
+pub struct Outdated {
+    /// Their explanations are not those of this version.
+    pub files: Vec<&'static str>,
+    /// Why nobody can tell it of the others.
+    pub unread: Vec<Fail>,
+}
+
+/// None when neither file is in this checkout.
+pub fn outdated(here: &Path, config: &Config) -> Option<Outdated> {
     let mut found = None;
     for (path, template) in TEMPLATES {
         if part(path, template).is_none() {
             continue;
         }
-        let text = match std::fs::read_to_string(here.join(path)) {
-            Err(e) if e.kind() == ErrorKind::NotFound => continue,
-            text => text.or_broken(|| format!("cannot read {path}"))?,
-        };
-        let value = |word: &str| match word {
-            "name" => Some(config.project.name.as_str()),
-            "main" => Some(config.project.main.as_str()),
-            "worktrees" => Some(config.wave.worktrees.as_str()),
-            // The others come from the project's crates and stand in no explanation.
-            _ => None,
-        };
-        let template =
-            filled(template, value).map_err(|e| broken(format!("the template of {path}: {e}")))?;
-        let found = found.get_or_insert_with(Vec::new);
-        found.extend(renewed(path, &text, &template).map(|_| *path));
+        let text = std::fs::read_to_string(here.join(path));
+        if matches!(&text, Err(e) if e.kind() == ErrorKind::NotFound) {
+            continue;
+        }
+        let found = found.get_or_insert_with(Outdated::default);
+        let text = text.or_broken(|| format!("cannot read {path}"));
+        match text.and_then(|text| is_other(path, &text, template, config)) {
+            Ok(true) => found.files.push(path),
+            Ok(false) => {}
+            // It hides nothing of the other file.
+            Err(e) => found.unread.push(e),
+        }
     }
-    Ok(found)
+    found
+}
+
+/// Whether the text explains the file in other words than the template does with the project's values.
+fn is_other(path: &str, text: &str, template: &str, config: &Config) -> Res<bool> {
+    let value = |word: &str| match word {
+        "name" => Some(config.project.name.as_str()),
+        "main" => Some(config.project.main.as_str()),
+        "worktrees" => Some(config.wave.worktrees.as_str()),
+        // The others come from the project's crates and stand in no explanation.
+        _ => None,
+    };
+    let template =
+        filled(template, value).map_err(|e| broken(format!("the template of {path}: {e}")))?;
+    Ok(renewed(path, text, &template).is_some())
 }
 
 /// The explanations of this version for a file that has others; None when they are the same, or when this file has none. `template`

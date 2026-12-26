@@ -1,5 +1,6 @@
 //! Waiting for an answer, and the desk's wait for whatever is for it.
 
+use super::agent::block;
 use super::record::{DESK, Exchange, Kind, Message, Record};
 use super::{Sender, show};
 use crate::clock;
@@ -88,8 +89,7 @@ pub fn for_answer(exchange: &Exchange, by: &Sender, n: u64, patience: Duration) 
         let asked = asked_itself(record, &by.lane);
         if !asked.is_empty() {
             for m in &asked {
-                out::plain(show::written(m, true));
-                out::plain(format!("    {}", show::answering(m.n)));
+                out::plain(block(record, m));
             }
             exchange.mark(&by.label, asked.iter().map(|m| m.n))?;
             return Err(refused(format!(

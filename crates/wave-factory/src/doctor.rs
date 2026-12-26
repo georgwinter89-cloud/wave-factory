@@ -164,17 +164,19 @@ fn of_project(p: &Project) -> Vec<(&'static str, State)> {
 
 /// Whether the project still explains its files with the words of an earlier version. It works with those, too.
 fn explanations(p: &Project) -> Option<State> {
-    Some(match init::outdated(&p.here, &p.config) {
-        Ok(None) => return None,
-        Ok(Some(files)) if files.is_empty() => {
-            State::Ok("the explanations in factory/ are those of this version".into())
-        }
-        Ok(Some(files)) => State::Note(format!(
+    let found = init::outdated(&p.here, &p.config)?;
+    let mut said: Vec<String> = found.unread.iter().map(Fail::to_string).collect();
+    if !found.files.is_empty() {
+        said.push(format!(
             "the explanations in {} are not those of this version, because they are from an earlier one or because somebody \
              changed them: `wave-factory init` prints the ones of this version and changes nothing in a file that is there",
-            files.join(" and ")
-        )),
-        Err(e) => State::Note(e.to_string()),
+            found.files.join(" and ")
+        ));
+    }
+    Some(if said.is_empty() {
+        State::Ok("the explanations in factory/ are those of this version".into())
+    } else {
+        State::Note(said.join("; "))
     })
 }
 

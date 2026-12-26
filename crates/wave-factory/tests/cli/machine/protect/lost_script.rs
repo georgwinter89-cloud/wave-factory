@@ -3,7 +3,7 @@
 use super::{KEY, SETTINGS, protect, script, settings_file, text, through, unprotect};
 use crate::harness::{PLAIN, Ran, World};
 use crate::machine::{PROGRAM, ran};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -140,4 +140,86 @@ fn a_project_without_our_entry_has_nothing_to_repair() {
     let ran = w.run(&["doctor"]).expect(2, &["missing machine.toml: "]);
     let at = |words: &str| ran.out.find(words).unwrap();
     assert!(at("missing shared memory: ") < at("missing machine.toml: "));
+}
+
+const ALL: &str = "wave-factory machine unprotect --all";
+
+/// A protected project after the state folder and the list of protected projects were deleted.
+fn on_no_list() -> World {
+    let w = World::new(PLAIN);
+    protect(&w).expect(0, &[]);
+    std::fs::remove_dir_all(state(&w)).unwrap();
+    std::fs::remove_file(settings_file(&w)).unwrap();
+    w
+}
+
+/// A full disk is like that, too: the lock is there and the list of known projects cannot be written.
+#[test]
+fn it_is_taken_out_when_no_list_can_be_written() {
+    let w = on_no_list();
+    crate::harness::write(&state(&w).join("machine.lock"), "");
+    let mode = |mode| {
+        std::fs::set_permissions(state(&w), PermissionsExt::from_mode(mode)).unwrap();
+    };
+    mode(0o500);
+    let ran = typed(&w, ALL);
+    mode(0o700);
+    ran.expect(0, &["parser", "not protected any more"]);
+    assert!(!text(&w).contains(KEY), "{}", text(&w));
+}
+
+/// Whether the list of protected projects still names it or not.
+#[test]
+fn it_is_taken_out_when_the_list_of_known_projects_is_broken() {
+    for is_listed in [true, false] {
+        let w = World::new(PLAIN);
+        protect(&w).expect(0, &[]);
+        if !is_listed {
+            std::fs::remove_file(settings_file(&w)).unwrap();
+        }
+        crate::harness::write(&state(&w).join("projects.json"), "{");
+        // Others may be left, so it is no success.
+        let ran = typed(&w, ALL).expect(1, &["not protected any more", "could not be looked for"]);
+        assert!(!text(&w).contains(KEY), "{}", text(&w));
+        assert!(!ran.out.contains("may be left"), "{}", ran.out);
+        assert_eq!(ran.out.matches("is no list of folders").count(), 1);
+    }
+}
+
+/// Nobody hears of a success while the entry is still there.
+#[test]
+fn an_entry_that_cannot_be_taken_out_is_named() {
+    let spoiled: [fn(&World); 2] = [
+        |w| w.write(SETTINGS, &text(w).replacen('{', "{,", 1)),
+        |w| {
+            let (link, kept) = (w.root.join(SETTINGS), w.dir.path().join("kept.json"));
+            std::fs::rename(&link, &kept).unwrap();
+            symlink(&kept, &link).unwrap();
+        },
+    ];
+    for spoil in spoiled {
+        // Also when it cannot be put on the list of known projects.
+        for known in ["[]", "{"] {
+            let w = on_no_list();
+            spoil(&w);
+            crate::harness::write(&state(&w).join("projects.json"), known);
+            let before = text(&w);
+            typed(&w, ALL).expect(1, &["its entry stays", SETTINGS]);
+            assert_eq!(text(&w), before);
+        }
+    }
+}
+
+/// The usual line about the shared memory does not always get as far as this file.
+#[test]
+fn settings_that_cannot_be_read_are_named_whatever_else_is_wrong() {
+    let w = World::new(PLAIN);
+    protect(&w).expect(0, &[]);
+    w.write(SETTINGS, &text(&w).replacen('{', "{,", 1));
+    let ran = ran(w
+        .program(&w.root, &["doctor"])
+        .env("WAVE_FACTORY_SLICE", "no slice"));
+    let said = memory(&ran);
+    assert_eq!(said.len(), 1, "{}", ran.out);
+    assert!(said[0].starts_with("note ") && said[0].contains(SETTINGS));
 }

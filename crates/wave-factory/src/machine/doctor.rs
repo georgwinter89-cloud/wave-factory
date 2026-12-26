@@ -21,17 +21,17 @@ pub fn doctor() -> Lines {
     let folder = std::env::current_dir().ok();
     let root = folder.and_then(|folder| project::main_checkout(&folder).ok());
     // First, because until that is repaired nothing else here helps.
-    let lost = root.as_deref().and_then(lost_script);
-    let is_lost = lost.is_some();
-    let mut lines = Vec::from_iter(lost.map(|word| ("shared memory", word)));
+    let wrong = root.as_deref().and_then(wrong_entry);
+    let is_wrong = wrong.is_some();
+    let mut lines = Vec::from_iter(wrong.map(|word| ("shared memory", word)));
     let settings = Settings::in_force();
     if let Some(wrong) = &settings.wrong {
         let wrong = wrong.replace('\n', "\n        ");
         lines.push(("machine.toml", Word::Missing(wrong)));
     }
     let state = state();
-    // What it says of a protected project does not hold without the script.
-    if !is_lost {
+    // What it says of a protected project does not hold then.
+    if !is_wrong {
         lines.push(("shared memory", memory(&settings, &state, root.as_deref())));
     }
     lines.push(("slots", slots(&state)));
@@ -48,10 +48,12 @@ fn full(folder: &'static str, found: Res<Option<String>>) -> Option<(&'static st
     Some((folder, Word::Note(why)))
 }
 
-/// The line about a script that our entry names and nobody can run.
-fn lost_script(root: &Path) -> Option<Word> {
-    // `memory` reads the same file, and says what is wrong with it.
-    let script = claude::lost_script(root).ok()??;
+/// The line about a script that our entry names and nobody can run, or about settings that nobody can read.
+fn wrong_entry(root: &Path) -> Option<Word> {
+    let script = match claude::lost_script(root) {
+        Ok(script) => script?,
+        Err(e) => return Some(Word::Note(e.to_string())),
+    };
     Some(Word::Missing(format!(
         "{} names the script {}, which is gone or cannot be run: no command of Claude Code works in this project until that is \
          repaired. In a terminal, {} writes the script again; or `wave-factory machine unprotect --all`, run in this \

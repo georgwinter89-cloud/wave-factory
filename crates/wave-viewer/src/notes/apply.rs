@@ -7,7 +7,7 @@ use super::wave::wave_mark;
 use super::{Change, Desk, Later, Note, State, Texts};
 use crate::secrets::HIDDEN;
 use crate::settings::{Refusal, Wrong};
-use wave_factory::notes::{self, Answer, GroupKind, OpenPoint, Target, Tried};
+use wave_factory::notes::{self, Answer, GroupKind, OpenPoint, Reply, Target, Tried};
 use wave_factory::today;
 use wave_factory::wavefile::{self, WaveFile};
 
@@ -143,14 +143,19 @@ fn words(desk: &Desk, key: &str, note: &Note, sent: &str, known: &[&str]) -> Don
 }
 
 /// An answer of today, unless the same one was given before: then it keeps its date, so that taking a change back leaves
-/// the file as it was. The later ones of `known` count less.
-fn dated(text: String, known: [Option<Answer>; 2]) -> Answer {
+/// the file as it was. The later ones of `given` count less.
+fn dated(text: String, given: &[Option<Reply>]) -> Answer {
     let same = |a: &Answer| is_same(Some(&a.text), Some(&text));
-    let same = known.into_iter().flatten().find(same);
+    let same = given.iter().flatten().filter_map(Reply::dated).find(same);
     same.unwrap_or_else(|| Answer {
         date: today(),
         text,
     })
+}
+
+fn texts_of(given: &[Option<Reply>]) -> Vec<&str> {
+    let given = given.iter().flatten();
+    given.map(|reply| reply.text.as_str()).collect()
 }
 
 fn spec(
@@ -171,12 +176,13 @@ fn spec(
     let given = [
         old.filter_map(|p| p.answer.as_ref()).next(),
         point.answer.as_ref(),
-    ];
-    let known: Vec<&str> = given.iter().flatten().map(|a| a.text.as_str()).collect();
+    ]
+    .map(|answer| answer.cloned().map(Reply::from));
+    let known = texts_of(&given);
     let answer = sent
         .map(|sent| {
             let words = words(desk, "answer", &Note::Spec, sent, &known)?;
-            Ok(dated(words, given.map(Option::<&Answer>::cloned)))
+            Ok(dated(words, &given))
         })
         .transpose()?;
     let new = notes::set_point(text, point.place.line, fixed, answer.as_ref());
@@ -233,13 +239,13 @@ fn answer(desk: &Desk, now: &Texts, then: &Texts, mark: &str, sent: Option<&str>
     let all = notes::open(text);
     let (kind, point) = open_point(text, &all, mark)?;
     let old = committed(then, kind, &point.text).and_then(|p| p.answer);
-    let given = [old.as_ref(), point.answer.as_ref()];
-    let mut known: Vec<&str> = given.iter().flatten().map(|a| a.text.as_str()).collect();
+    let given = [old, point.answer.clone()];
+    let mut known = texts_of(&given);
     known.extend(point.options.iter().map(String::as_str));
     let answer = sent
         .map(|sent| {
             let words = words(desk, "text", &Note::Open, sent, &known)?;
-            Ok(dated(words, given.map(|reply| reply?.dated())))
+            Ok(dated(words, &given))
         })
         .transpose()?;
     let new = notes::set_answer(text, point.place.line, answer.as_ref());
