@@ -89,10 +89,14 @@ WV.Board = class {
     // the agent. `last` holds any event, the log only those with a part of the board.
     const before = ag.last, again = WV.sameCall(before, e);
     ag.last = e;
+    // Of waits that were sent together, one can end the run that the others named: the server says which one they are for now.
+    for (const [call, run] of Object.entries(e.still_awaits || {})) {
+      if (ag.waits.has(call)) ag.waits.get(call).run = WV.callKey({ who: e.who, call: run });
+    }
     if (e.dir === 'out') {
       if (again) return this.logCall(ag, e);
       if (e.kind !== 'other') { ag.now = e.say; ag.nowKind = e.kind; }
-      if (e.kind === 'wait') ag.waits.set(e.call, { t: e.t, run: WV.awaited(e) });
+      if (e.kind === 'wait') ag.waits.set(e.call, { t: e.t, run: WV.awaitedKey(e) });
       ag.waiting = e.kind === 'wait' ? e.say : null;
     } else if (e.kind === 'wait') {
       ag.waits.delete(e.call);
@@ -109,7 +113,7 @@ WV.Board = class {
 
   // A wait came back: its background run is over on every machine it uses, or it is known to run until now.
   awaited(e) {
-    const run = WV.awaited(e);
+    const run = WV.awaitedKey(e);
     if (!run || e.dir !== 'back') return;
     for (const m of Object.values(this.machines)) {
       const b = m.busy.get(run);
@@ -300,7 +304,7 @@ WV.sameCall = (a, b) => !!a && a.t === b.t && a.who === b.who && a.dir === b.dir
 WV.callKey = (e) => e.who + '/' + e.call;
 
 // The key of the background run that a wait is taken to be for, which the server says; empty when there is none.
-WV.awaited = (e) => (e.awaits ? e.who + '/' + e.awaits : '');
+WV.awaitedKey = (e) => (e.awaits ? WV.callKey({ who: e.who, call: e.awaits }) : '');
 
 WV.isWork = (k) => ['build', 'test', 'precheck', 'device', 'app', 'git', 'web'].includes(k);
 WV.failed = (e) => e.dir === 'back' && e.ok === false && WV.isWork(e.kind);

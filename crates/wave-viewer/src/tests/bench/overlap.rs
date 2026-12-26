@@ -175,6 +175,36 @@ fn a_call_in_the_background_may_be_answered_before_its_command_begins() {
     );
 }
 
+/// The same with a call in the foreground sent together with it, which is taken to begin with that answer.
+#[test]
+fn a_late_command_in_the_background_leaves_the_next_call_alone() {
+    let lines = |first: &str, second: &str| {
+        let mut start = bash(10, "r1", first);
+        start["message"]["content"][0]["input"]["run_in_background"] = json!(true);
+        vec![
+            told(0, "none", "ITEM PA: Lists"),
+            script(1),
+            result(2, "c6", "ok", false),
+            start,
+            bash(10, "c1", second),
+            result(12, "r1", "Command running in background with ID: b1", false),
+            result(30, "c1", HUGE, false),
+        ]
+    };
+    let (tests, faults) = ("cargo test", "bash /tmp/faults.sh");
+    let started = (12, None, None, false);
+    let late = (13, Some(0), Some(1), true);
+    let own = (30, Some(1), Some(0), false);
+    for command in [11.999, 12.004] {
+        let records = [of(13, command, &[RED]), of(14, 12.1, &[OK])];
+        let told = |first, second| told_by(lines(first, second), &records);
+        assert_eq!(told(tests, tests), [started, late, own], "{command}");
+        assert_eq!(told(faults, tests), [started, own], "{command}");
+        let script = (30, None, None, false);
+        assert_eq!(told(tests, faults), [started, late, script], "{command}");
+    }
+}
+
 /// One in the background and one in the foreground: the second begins when the first is answered, not when both were sent.
 #[test]
 fn of_two_calls_sent_together_each_keeps_its_own_runs() {

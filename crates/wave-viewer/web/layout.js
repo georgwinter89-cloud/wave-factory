@@ -44,7 +44,7 @@ WV.withPrograms = function (info, noticed, events, order = []) {
 // The machines and their heights at rest; the project's devices and programs come after the quick checks.
 WV.machines = (info) => [
   { key: 'compiler', h: 150 }, { key: 'tests', h: 120 }, { key: 'precheck', h: 84 },
-  ...info.devices.map((d) => ({ key: 'dev-' + d.name, h: 72, name: d.name, note: d.note, uses: d.uses || 0, device: true })),
+  ...info.devices.map((d) => ({ ...d, key: 'dev-' + d.name, h: 72, device: true })),
   ...(info.programs || []).map((p) => ({ ...p, h: 72, program: true })),
   { key: 'web', h: 70 }, { key: 'files', h: 84 }, { key: 'git', h: 92 },
 ];

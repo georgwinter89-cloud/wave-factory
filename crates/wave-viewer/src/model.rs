@@ -2,6 +2,7 @@
 
 use crate::say::Say;
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 /// The kind of an event decides its colour on the board.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -61,6 +62,9 @@ pub struct Event {
     /// A wait: the call of the background run it is taken to be for. Out and back can differ: a run may end in between.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub awaits: Option<String>,
+    /// The end of a background run: the waits of its agent that go on, and the run that each is for from now on, by their calls.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub still_awaits: BTreeMap<String, String>,
     /// A result: when its call began, which is after the one before it had ended. Only the counts need it.
     #[serde(skip)]
     pub began: i64,
@@ -84,6 +88,7 @@ impl Event {
             bg: false,
             over: false,
             awaits: None,
+            still_awaits: BTreeMap::new(),
             began: t,
         }
     }

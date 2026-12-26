@@ -10,6 +10,18 @@ const event = (t, who, dir, over) => ({ t, who, dir, kind: 'test', target: 'g:A'
 const gate = (t, step, over = {}) => event(t, 'gate', step === 'start' ? 'out' : 'back', { call: 'gate-a/' + step, over: step === 'end', ...over })
 const hold = { kind: 'device', target: 'm:dev-device0', say: say('act.device', { name: 'device0' }) }
 const rerun = { target: 'g:reds', say: say('act.reds_rerun') }
+// Two runs of one agent in the background, and a wait that names one of them.
+const at = { bg: true, call: 'c1' }, tests = { target: 'm:tests', say: say('act.test_all'), bg: true, call: 'c2' }
+const wait = (t, dir, call, awaits, over) => event(t, 'a0', dir, { kind: 'wait', target: '', say: say('act.waits'), call, awaits, ...over })
+// The board of a replay at a moment.
+const boardAt = (events, t) => {
+  const { run, agents } = wave({ size: 'small', lanes: 1 })
+  const b = new WV.Board(agents, run, project())
+  for (const e of events) if (e.t <= t) b.apply(e, false)
+  b.t = t
+  b.lockRuns = WV.lockRuns(events)
+  return b
+}
 // The runs in short: whose lock, who, from, to, and whether the end is known.
 const runs = (events) => JSON.parse(JSON.stringify(WV.lockRuns(events).map((r) => [r.id, r.who, r.from, r.to, r.ends])))
 
@@ -93,20 +105,14 @@ test('a hold is known by the device, whatever runs under it and whoever wrote th
 })
 
 test('a wait ends the same background run on the machines and in the locks, on all its parts', () => {
-  const { run, agents } = wave({ size: 'small', lanes: 1 })
-  const at = { bg: true, call: 'c1' }, tests = { target: 'm:tests', say: say('act.test_all'), bg: true, call: 'c2' }
-  const wait = (t, call, awaits) => event(t, 'a0', 'back', { kind: 'wait', target: '', say: say('act.waits'), call, awaits, over: true })
   const events = [
     // Under the device, tests run as well.
     event(1100, 'a0', 'out', { ...hold, ...at }), event(1100, 'a0', 'out', { ...hold, ...at, target: 'm:compiler' }),
     event(1101, 'a0', 'back', { ...hold, ...at }), event(1101, 'a0', 'back', { ...hold, ...at, target: 'm:compiler' }),
-    event(1200, 'a0', 'out', tests), event(1201, 'a0', 'back', tests), wait(1400, 'c3', 'c2'), wait(1600, 'c4', 'c1'),
+    event(1200, 'a0', 'out', tests), event(1201, 'a0', 'back', tests), wait(1400, 'back', 'c3', 'c2', { over: true }), wait(1600, 'back', 'c4', 'c1', { over: true }),
   ]
   for (const [t, device, bench] of [[1300, 1, 1], [1500, 1, 0], [1700, 0, 0]]) {
-    const b = new WV.Board(agents, run, project())
-    for (const e of events) if (e.t <= t) b.apply(e, false)
-    b.t = t
-    b.lockRuns = WV.lockRuns(events)
+    const b = boardAt(events, t)
     assert.deepEqual(['dev-device0', 'compiler', 'tests'].map((k) => b.busy(k).length), [device, device, bench], `${t}`)
     assert.equal(b.locks().find((l) => l.id === 'dev-device0').state, device ? 'held' : 'free', `${t}`)
   }
@@ -114,9 +120,6 @@ test('a wait ends the same background run on the machines and in the locks, on a
 
 // The page does not guess: the run that began first can be the first to end, and only the server knows which one a wait names.
 test('a wait ends the run that it names, also when a newer one goes on', () => {
-  const { run, agents } = wave({ size: 'small', lanes: 1 })
-  const at = { bg: true, call: 'c1' }, tests = { target: 'm:tests', say: say('act.test_all'), bg: true, call: 'c2' }
-  const wait = (t, dir, call, awaits, over) => event(t, 'a0', dir, { kind: 'wait', target: '', say: say('act.waits'), call, awaits, ...over })
   const events = [
     event(1100, 'a0', 'out', { ...hold, ...at }), event(1101, 'a0', 'back', { ...hold, ...at }),
     event(1200, 'a0', 'out', tests), event(1201, 'a0', 'back', tests),
@@ -125,10 +128,7 @@ test('a wait ends the run that it names, also when a newer one goes on', () => {
     wait(1700, 'out', 'c5', 'c2'), wait(1800, 'back', 'c5', 'c2', { over: true }),
   ]
   for (const [t, device, bench, waited] of [[1250, 1, 1, ''], [1350, 1, 1, 'a0/c1'], [1450, 1, 1, ''], [1650, 0, 1, ''], [1750, 0, 1, 'a0/c2'], [1850, 0, 0, '']]) {
-    const b = new WV.Board(agents, run, project())
-    for (const e of events) if (e.t <= t) b.apply(e, false)
-    b.t = t
-    b.lockRuns = WV.lockRuns(events)
+    const b = boardAt(events, t)
     assert.deepEqual(['dev-device0', 'tests'].map((k) => b.busy(k).length), [device, bench], `${t}`)
     assert.equal(b.locks().find((l) => l.id === 'dev-device0').state, device ? 'held' : 'free', `${t}`)
     assert.deepEqual(['a0/c1', 'a0/c2'].filter((key) => b.waitedFor(key, { who: 'a0' })), waited ? [waited] : [], `${t}`)
@@ -137,18 +137,12 @@ test('a wait ends the run that it names, also when a newer one goes on', () => {
 })
 
 test('a run with two parts is one run, also when it is the newer one', () => {
-  const { run, agents } = wave({ size: 'small', lanes: 1 })
-  const at = { bg: true, call: 'c1' }, tests = { target: 'm:tests', say: say('act.test_all'), bg: true, call: 'c2' }
-  const wait = (t, call, awaits) => event(t, 'a0', 'back', { kind: 'wait', target: '', say: say('act.waits'), call, awaits, over: true })
   const events = [
     event(1100, 'a0', 'out', { ...hold, ...at }), event(1101, 'a0', 'back', { ...hold, ...at }),
     event(1200, 'a0', 'out', tests), event(1200, 'a0', 'out', { ...tests, target: 'm:compiler' }),
-    event(1201, 'a0', 'back', tests), event(1201, 'a0', 'back', { ...tests, target: 'm:compiler' }), wait(1400, 'c3', 'c2'), wait(1600, 'c4', 'c1'),
+    event(1201, 'a0', 'back', tests), event(1201, 'a0', 'back', { ...tests, target: 'm:compiler' }), wait(1400, 'back', 'c3', 'c2', { over: true }), wait(1600, 'back', 'c4', 'c1', { over: true }),
   ]
-  const b = new WV.Board(agents, run, project())
-  for (const e of events) b.apply(e, false)
-  b.t = 1700
-  b.lockRuns = WV.lockRuns(events)
+  const b = boardAt(events, 1700)
   assert.deepEqual(['dev-device0', 'compiler', 'tests'].map((k) => b.busy(k).length), [0, 0, 0])
   assert.equal(b.locks().find((l) => l.id === 'dev-device0').state, 'free')
 })

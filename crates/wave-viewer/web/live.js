@@ -104,7 +104,7 @@ function projectNow() {
 }
 
 // The board is laid out anew only when a card or a station comes or goes: that ends the balls and the glows, and in a full
-// hall it chooses anew which programs share a card. Else the cards take their new words where they are.
+// hall it chooses anew which programs and devices share a card. Else the cards take their new words where they are.
 function hallChanged() {
   if (!A.board) return;
   const { L } = A.board, info = projectNow();
@@ -115,7 +115,6 @@ function hallChanged() {
     A.balls.clear();
     return layAnew();
   }
-  L.info = info;
   const holds = [...L.parts.values()].flatMap((p) => p.holds || []);
   for (const m of WV.machines(info).filter((x) => x.name)) {
     Object.assign(L.parts.get('m:' + m.key) || holds.find((p) => p.key === m.key), WV.cardWords(m));

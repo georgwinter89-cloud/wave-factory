@@ -39,6 +39,41 @@ test('a background run goes on after its call and ends with its wait', () => {
   assert.equal(b.agents.get('a0').waiting, null)
 })
 
+test('a run that is waited for in pieces stays on its machine from one wait to the next', () => {
+  const b = board(), MIN = 60000, tests = { bg: true }
+  const busyAt = (t) => { b.t = t; return b.busy('tests').length }
+  const wait = { kind: 'wait', target: '', call: 'c2', say: say('act.waits'), awaits: 'c1' }
+  b.apply(event(tests))
+  b.apply(event({ ...tests, t: 2000, dir: 'back', ok: true }))
+  b.apply(event({ ...wait, t: MIN }))
+  assert.equal(busyAt(9 * MIN), 1, 'waited for')
+  // Its time is up and the run goes on, longer than the board remembers one that nobody asks for.
+  b.apply(event({ ...wait, t: 10 * MIN, dir: 'back' }))
+  assert.equal(busyAt(10 * MIN + 5000), 1, 'between two waits')
+  assert.equal(busyAt(17 * MIN), 1)
+  // A wait that never gets an answer holds nothing for ever.
+  b.apply(event({ ...wait, call: 'c3', t: 17 * MIN }))
+  assert.equal(busyAt(46 * MIN), 1)
+  assert.equal(busyAt(48 * MIN), 0)
+})
+
+test('of two waits sent together, the second keeps the older run once the first has ended the newer one', () => {
+  const MIN = 60000
+  const at = (t, still_awaits) => {
+    const b = board(), build = { kind: 'build', target: 'm:compiler', call: 'c2', bg: true }
+    const wait = { kind: 'wait', target: '', say: say('act.waits'), awaits: 'c2' }
+    for (const e of [
+      { bg: true }, { t: 1100, dir: 'back', bg: true }, { ...build, t: 1200 }, { ...build, t: 1300, dir: 'back' },
+      { ...wait, call: 'c3', t: 6000 }, { ...wait, call: 'c4', t: 6000 }, { ...wait, call: 'c3', t: 5 * MIN, dir: 'back', over: true, still_awaits },
+      { ...wait, awaits: 'c1', call: 'c4', t: 14 * MIN, dir: 'back', over: true },
+    ]) if ((e.t || 0) <= t) b.apply(event(e))
+    b.t = t
+    return ['compiler', 'tests'].map((k) => b.busy(k).length)
+  }
+  assert.deepEqual([4, 8.5, 13, 14].map((m) => at(m * MIN, { c4: 'c1' })), [[1, 1], [0, 1], [0, 1], [0, 0]])
+  assert.deepEqual(at(13 * MIN), [0, 0], 'nobody says that the second wait is for it')
+})
+
 test('a forgotten call does not keep a machine busy for ever', () => {
   const b = board()
   b.apply(event({}))

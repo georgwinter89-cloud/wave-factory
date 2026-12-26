@@ -118,16 +118,14 @@ impl Bench {
     fn answered(&mut self, since: i64, events: &mut [Event], runs: &mut Vec<&Run>) {
         let first = &events[0];
         let calls = self.calls.entry(first.who.clone()).or_default();
-        if first.over && first.awaits.is_some() {
-            let run = calls
-                .iter_mut()
-                .find(|c| first.awaits.as_ref() == Some(&c.id));
-            if let Some(run) = run.filter(|c| c.until.is_none()) {
+        if let (true, Some(id)) = (first.over, &first.awaits) {
+            let mut its = calls.iter_mut();
+            if let Some(run) = its.find(|c| c.id == *id && c.until.is_none()) {
                 run.until = Some(first.t);
             }
         }
-        let its = |kinds: &[Kind]| events.iter().any(|e| kinds.contains(&e.kind));
-        let call = Call {
+        let is_test = |e: &Event| matches!(e.kind, Kind::Test | Kind::Device);
+        let mut call = Call {
             id: first.call.clone(),
             since,
             began: first.began,
@@ -135,9 +133,18 @@ impl Bench {
             // A wait has no run of its own.
             bg: first.bg && first.kind != Kind::Wait,
             until: first.over.then_some(first.t),
-            is_test: its(&[Kind::Test, Kind::Device]) && first.kind != Kind::Wait,
+            is_test: first.kind != Kind::Wait && events.iter().any(is_test),
             is_script: first.say.key == Key::OwnScript,
         };
+        // One in the background can be answered before its command begins, which then lies in the time of the call sent together
+        // with it. A call has one command, so of several the last one is its own.
+        let is_behind_bg = calls
+            .last()
+            .is_some_and(|c| c.bg && c.answered == call.began);
+        if is_behind_bg && !call.bg {
+            let its = runs.iter().filter(|r| call.covers(when(r)));
+            call.began = its.filter_map(|r| r.command).max().unwrap_or(call.began);
+        }
         // The numbers of a record that became an event of its own are on the board already.
         let mut apart = self.apart.iter();
         let is_told = apart.any(|(who, run)| *who == first.who && call.covers(*run));
@@ -149,13 +156,14 @@ impl Bench {
         } else if call.is_test {
             let its: Vec<&Run> = runs.extract_if(.., |r| call.covers(when(r))).collect();
             self.told.extend(its.iter().map(|r| id(r)));
-            if call.is_script {
-                // Nothing of it counts.
-            } else if !its.is_empty() {
-                put_numbers(events, &its);
-            } else if is_told {
-                // Live, a record can be read before the line that begins its call: then its numbers are on the board already.
-                forget_numbers(events);
+            // Nothing of an own script counts.
+            if !call.is_script {
+                if !its.is_empty() {
+                    put_numbers(events, &its);
+                } else if is_told {
+                    // Live, a record can be read before the line that begins its call: then its numbers are on the board already.
+                    forget_numbers(events);
+                }
             }
         }
         calls.push(call);

@@ -16,7 +16,7 @@ use std::path::PathBuf;
 const HUGE: &str =
     "running 4294967295 tests\ntest result: ok. 4294967295 passed; 0 failed; 0 ignored\n";
 
-fn bash(t: i64, id: &str, command: &str) -> Value {
+pub fn bash(t: i64, id: &str, command: &str) -> Value {
     call(t, id, "Bash", json!({ "command": command }))
 }
 

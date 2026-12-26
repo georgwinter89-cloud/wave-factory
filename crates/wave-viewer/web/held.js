@@ -21,7 +21,7 @@ WV.lockRuns = function (events) {
       continue;
     }
     // A call that uses several parts comes as one event for each of them, and may take more than one lock.
-    const key = WV.callKey(e), its = open.get(key) || [], over = e.over ? WV.awaited(e) : '';
+    const key = WV.callKey(e), its = open.get(key) || [], over = e.over ? WV.awaitedKey(e) : '';
     if (e.dir === 'out') {
       const id = lockOf(e.target), call = { id, target: e.target, who: e.who, from: e.t, to: Infinity, ends: false };
       if (!id && !GATES.includes(e.target)) continue;

@@ -229,6 +229,13 @@ fn a_long_text_of_open_brackets_is_read_once() {
     assert_eq!(crate::quotes::words(&text), ["echo", &text[6..]]);
 }
 
+/// Once a bracket has no end, none is looked for behind it: the next quote ends the text, and the bar parts two commands.
+#[test]
+fn a_bracket_that_is_never_closed_hides_no_command_behind_it() {
+    let segments = crate::quotes::segments(r#"echo "$( $(grep "a|b" f)"#);
+    assert_eq!(segments.len(), 2, "{segments:?}");
+}
+
 /// Where the config names no folder for the worktrees they lie where `wave-factory` puts them.
 #[test]
 fn a_tool_in_a_worktree_is_the_project_s_own_without_a_word_in_the_config() {

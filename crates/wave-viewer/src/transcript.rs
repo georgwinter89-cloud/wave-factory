@@ -10,10 +10,10 @@ use crate::rules::Rules;
 use crate::say::{Key, Say};
 use crate::scripts::Scripts;
 use crate::secrets::{self, HIDDEN};
-use crate::waits::{Runs, Wait, over, pid, pid_of, wait_of};
+use crate::waits::{Runs, Wait, over, pid, wait_of};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 #[derive(Deserialize)]
@@ -89,9 +89,8 @@ struct Block {
 struct Open {
     call: Call,
     since: i64,
-    wait: Wait,
-    /// The process that it waits for, and how many background runs had begun before it.
-    pid: Option<u32>,
+    wait: Option<Wait>,
+    /// How many background runs had begun before it.
     runs: usize,
 }
 
@@ -261,8 +260,8 @@ impl Parser {
         }
         let id = b.id.clone().unwrap_or_default();
         self.tools += 1;
-        let (pid, runs) = (pid_of(cmd), self.runs.count());
-        let awaits = self.awaits(&mut c, runs, pid);
+        let (wait, runs) = (wait_of(cmd), self.runs.count());
+        let awaits = self.awaits(&mut c, runs, wait);
         // A wait that itself runs in the background is no run to wait for.
         if c.bg && c.kind != Kind::Wait {
             let is_shown = targets(&c).next().is_some();
@@ -282,21 +281,31 @@ impl Parser {
             Open {
                 call: c,
                 since: t,
-                wait: wait_of(cmd),
-                pid,
+                wait,
                 runs,
             },
         );
     }
 
     /// The call of the run that this one waits for, if it is a wait; its words then name that run.
-    fn awaits(&self, c: &mut Call, runs: usize, pid: Option<u32>) -> Option<String> {
+    fn awaits(&self, c: &mut Call, runs: usize, wait: Option<Wait>) -> Option<String> {
         if c.kind != Kind::Wait {
             return None;
         }
-        let (call, say) = self.runs.awaited(runs, pid)?;
+        let (call, say) = self.runs.awaited(runs, wait)?;
         c.say = Say::new(Key::WaitsFor).with("job", say.clone());
         Some(call.into())
+    }
+
+    /// The runs that the waits still open are for, by the calls of the waits: of several sent together, one may have ended the
+    /// run that the others named.
+    fn still_awaits(&self) -> BTreeMap<String, String> {
+        let waits = self.open.iter().filter(|(_, o)| o.call.kind == Kind::Wait);
+        let named = waits.filter_map(|(id, o)| {
+            let (run, _) = self.runs.awaited(o.runs, o.wait)?;
+            Some((short_id(id), run.into()))
+        });
+        named.collect()
     }
 
     fn result(&mut self, t: i64, b: &Block, out: &mut Vec<Event>) {
@@ -307,7 +316,6 @@ impl Parser {
             call: mut c,
             since,
             wait,
-            pid: its_pid,
             runs,
         }) = self.open.remove(&id)
         else {
@@ -317,12 +325,14 @@ impl Parser {
         let began = since.max(before);
         let over = over(wait, t - began, error);
         // Of waits that were sent together, one may have ended the run that the next one named.
-        let awaits = self.awaits(&mut c, runs, its_pid);
+        let awaits = self.awaits(&mut c, runs, wait);
         let text = result_text(b.content.as_ref());
         let call = short_id(&id);
         self.runs.answered(&call, pid(&text));
+        let mut still_awaits = BTreeMap::new();
         if over {
             self.runs.end(awaits.as_ref().unwrap_or(&call));
+            still_awaits = self.still_awaits();
         }
         // An own script judges its runs itself; what it prints is no verdict.
         let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
@@ -351,6 +361,7 @@ impl Parser {
             e.bg = c.bg;
             e.over = over;
             e.awaits = awaits.clone().filter(|_| kind == Kind::Wait);
+            e.still_awaits = still_awaits.clone();
             e.began = began;
             out.push(e);
         }
