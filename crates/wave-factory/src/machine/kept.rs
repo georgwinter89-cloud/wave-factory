@@ -5,13 +5,13 @@
 
 mod cfg;
 mod given;
+mod target;
 
 use super::runtime;
 use crate::fail::{OrBroken, Res, broken};
 use crate::processes;
 use cfg::Facts;
 use std::ffi::OsString;
-use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
@@ -65,9 +65,9 @@ pub fn wrapper() -> Res<Option<OsString>> {
 /// lock the program in, so it is never left out by a guess. For `cargo run` this process itself was cargo, and what that was
 /// given is gone: a cargo above is another one.
 pub fn runner(started: &Path, is_cargo_run: bool) -> Res<Vec<OsString>> {
-    let target = target_of(started, is_cargo_run)?;
     let cargo = given::cargo().filter(|_| !is_cargo_run);
     let configs = Configs::of_cargo(cargo)?;
+    let target = target::of(started, is_cargo_run, &configs)?;
     let set = || {
         let set = std::env::var_os(name(&runner_key(&target)))?;
         let set = set.to_string_lossy();
@@ -83,42 +83,6 @@ pub fn runner(started: &Path, is_cargo_run: bool) -> Res<Vec<OsString>> {
         Some(first) if !runtime::is_own(first) => words,
         _ => Vec::new(),
     })
-}
-
-/// The target that the program was built for. When cargo was told one, its name is a folder in the program's path; without,
-/// the program is for this computer. A doc test lies in a folder of rustdoc's own, and rustdoc, which starts it, was told.
-fn target_of(started: &Path, is_cargo_run: bool) -> Res<String> {
-    let [gnu, musl] = host_targets();
-    if started.ends_with(DOC_TEST) && !is_cargo_run {
-        let rustdoc = parent_id();
-        let words = processes::words(rustdoc).ok_or_else(|| {
-            broken(format!(
-                "cannot read for which target rustdoc (pid {rustdoc}) made this doc test, and a runner may be meant for that, \
-                 so the program does not start"
-            ))
-        })?;
-        if let Some(target) = target_in(words) {
-            return Ok(target);
-        }
-    }
-    let named = |target: &str| started.iter().any(|part| part == target);
-    let is_musl = named(&musl) || (cfg!(target_env = "musl") && !named(&gnu));
-    Ok(if is_musl { musl } else { gnu })
-}
-
-/// The target in a command line of rustdoc, as cargo writes it.
-fn target_in(words: Vec<OsString>) -> Option<String> {
-    let mut words = words.into_iter();
-    while let Some(word) = words.next() {
-        if word == "--target" {
-            return Some(words.next()?.to_string_lossy().into_owned());
-        }
-        // The next word is for the test or the runner, whatever it looks like.
-        if word == "--test-args" || word == "--test-runtool-arg" {
-            words.next();
-        }
-    }
-    None
 }
 
 /// Every runner in these configs, with the name of its table.
@@ -334,28 +298,6 @@ mod tests {
         let cfg = Some(vec!["sudo-less".into(), "a b".into()]);
         assert_eq!(runner_in(&[other, list]), cfg);
         assert_eq!(runner_in(&[other, "[target.x]\nlinker = \"cc\"\n"]), None);
-    }
-
-    #[test]
-    fn a_target_is_only_what_rustdoc_itself_was_told() {
-        for (line, target) in [
-            (
-                "rustdoc --test a.rs --target one --test-args x",
-                Some("one"),
-            ),
-            (
-                "rustdoc --test a.rs --test-args --target --test-args one",
-                None,
-            ),
-            (
-                "rustdoc --test-runtool-arg --target --target one",
-                Some("one"),
-            ),
-            ("rustdoc --test a.rs", None),
-        ] {
-            let words = line.split(' ').map(OsString::from).collect();
-            assert_eq!(target_in(words).as_deref(), target, "{line}");
-        }
     }
 
     #[test]

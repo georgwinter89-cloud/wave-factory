@@ -214,6 +214,28 @@ fn a_runner_whose_condition_hangs_on_the_flags_is_found() {
     }
 }
 
+/// A program that was built for musl cannot know from itself for which target cargo builds here.
+#[test]
+fn only_a_program_for_musl_asks_the_compiler_for_its_host_and_that_once() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    package(&w.root, &[("src/lib.rs", "#[test]\nfn t() {}\n")]);
+    let (compiler, log) = (w.dir.path().join("compiler"), w.dir.path().join("asked"));
+    // cargo asks the same, so only what comes from our runner counts.
+    let text = format!(
+        "[ \"$*\" != -vV ] || cat /proc/$PPID/comm >> '{}'; exec rustc \"$@\"",
+        log.display()
+    );
+    w.script(&compiler, &text);
+    let asked = || {
+        let mut command = cargo(&w, "cargo test -q --lib");
+        finish(spawn(command.env("RUSTC", &compiler))).expect(0, &["1 passed"]);
+        let all = std::fs::read_to_string(&log).unwrap();
+        all.lines().filter(|name| *name == "run-slot").count()
+    };
+    let once = usize::from(cfg!(target_env = "musl"));
+    assert_eq!((asked(), asked()), (once, once));
+}
+
 /// Usual for an agent of a protected session: it runs `wave-factory precheck`, and that sends cargo to the queue again.
 #[test]
 fn a_command_of_the_program_inside_a_line_builds_once_through_the_queue() {

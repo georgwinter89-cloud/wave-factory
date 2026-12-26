@@ -500,7 +500,9 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
   whose program takes cargo's place, so that the line is gone (its compilers are covered); the `--config` of a subcommand of its
   own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name when
   `CARGO` was set before to yet another one.
-- The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it.
+- The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it. With
+  none there it is that of this computer. A `wave-factory` built for musl asks `rustc -vV` which one that is, and keeps the
+  answer as `host-<hash>` in the queue's folder until the login ends.
 - The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
   while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
   the shared limit when the slice was at it, else the memory of the whole computer.

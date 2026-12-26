@@ -4,7 +4,7 @@
 use super::{Configs, build_program, split};
 use crate::fail::{OrBroken, Res, broken};
 use std::collections::{BTreeSet, HashSet};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::process::{Command, Stdio};
 use toml::Value;
 
@@ -14,39 +14,47 @@ const DEEPEST: usize = 32;
 /// Lines such as `unix` and `target_os="linux"`.
 pub type Facts = HashSet<String>;
 
-/// Asks the compiler that cargo uses, with the flags that cargo gives it.
-pub fn of(target: &str, configs: &Configs) -> Res<Facts> {
+/// The compiler that cargo uses.
+pub fn compiler(configs: &Configs) -> OsString {
     let set = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty());
-    let compiler = set("RUSTC")
+    set("RUSTC")
         .or_else(|| build_program(&configs.given, "rustc"))
         .or_else(|| set("CARGO_BUILD_RUSTC"))
         .or_else(|| build_program(&configs.files, "rustc"))
-        .unwrap_or_else(|| "rustc".into());
-    let some = flags(target, configs, None);
-    let facts = ask(&compiler, target, &some)?;
-    // A table with a condition may have flags as well. As cargo does, those that hold are added, and it is asked once more.
-    let all = flags(target, configs, Some(&facts));
-    if all == some {
-        Ok(facts)
-    } else {
-        ask(&compiler, target, &all)
-    }
+        .unwrap_or_else(|| "rustc".into())
 }
 
-fn ask(compiler: &OsStr, target: &str, flags: &[String]) -> Res<Facts> {
+/// Asks that compiler, with the flags that cargo gives it.
+pub fn of(target: &str, configs: &Configs) -> Res<Facts> {
+    let compiler = compiler(configs);
+    let ask = |flags: &[String]| -> Res<Facts> {
+        let question = ["--print", "cfg", "--target", target].map(String::from);
+        let said = ask(&compiler, &[&question, flags].concat())?;
+        Ok(said.lines().map(String::from).collect())
+    };
+    let some = flags(target, configs, None);
+    let facts = ask(&some)?;
+    // A table with a condition may have flags as well. As cargo does, those that hold are added, and it is asked once more.
+    let all = flags(target, configs, Some(&facts));
+    if all == some { Ok(facts) } else { ask(&all) }
+}
+
+/// What the compiler says to a question.
+pub fn ask(compiler: &OsStr, question: &[impl AsRef<OsStr>]) -> Res<String> {
     let shown = compiler.to_string_lossy();
     let done = Command::new(compiler)
-        .args(["--print", "cfg", "--target", target])
-        .args(flags)
+        .args(question)
         .stdin(Stdio::null())
         .output()
         .or_broken(|| format!("cannot run {shown}"))?;
     if !done.status.success() {
+        let words = question.iter().take(2);
+        let asked: Vec<_> = words.map(|word| word.as_ref().to_string_lossy()).collect();
         let said = String::from_utf8_lossy(&done.stderr);
-        return Err(broken(format!("{shown} --print cfg: {}", said.trim())));
+        let asked = asked.join(" ");
+        return Err(broken(format!("{shown} {asked}: {}", said.trim())));
     }
-    let text = String::from_utf8_lossy(&done.stdout);
-    Ok(text.lines().map(String::from).collect())
+    Ok(String::from_utf8_lossy(&done.stdout).into_owned())
 }
 
 /// The compiler's flags, from the first of cargo's four places that has some. What the configs and the variable of one place
