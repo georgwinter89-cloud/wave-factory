@@ -32,6 +32,8 @@ pub struct Args {
     /// look.
     #[serde(default = "yes")]
     pub has_build_rules: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
 }
 
 fn yes() -> bool {
@@ -190,6 +192,7 @@ impl Args {
                 .collect(),
             has_gate_b: !config.steps(Part::B).is_empty(),
             has_build_rules,
+            system: cfg!(target_os = "macos").then(|| "macos".to_string()),
             wave: name,
         }
     }

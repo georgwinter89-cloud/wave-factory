@@ -120,6 +120,7 @@ const checkArgs = a => {
   // Args that an earlier version stored have neither of these two.
   if (a.programs !== undefined) checkNamed(a.programs, 'programs')
   if (a.has_build_rules !== undefined && typeof a.has_build_rules !== 'boolean') bad('has_build_rules', 'must be true or false')
+  if (a.system !== undefined && a.system !== 'macos') bad('system', 'must be macos, or left out')
   // Only a wave that goes on after a stop has these three.
   for (const k of ['have', 'notes']) if (a[k] !== undefined && !isObject(a[k])) bad(k, 'must be an object with labels as its keys')
   for (const [label, note] of Object.entries(a.notes || {})) needText(note, `notes["${label}"]`)
@@ -131,6 +132,7 @@ const checkArgs = a => {
 const A = checkArgs(args)
 const P = A.project
 const FULL = A.size === 'full'
+const MAC = A.system === 'macos'
 const laneOf = id => A.lanes.find(l => l.id === id)
 // The integrator is an item like a lane, but owns no files of its own.
 const IN = A.integrator && { ...A.integrator, title: `the integration of wave ${A.wave}`, from: A.base, ports: A.lanes.flatMap(l => l.ports), lane: null, result: true }
@@ -187,13 +189,13 @@ const MAY_WRITE = {
 const HELPER_FILES = (ctx, kind) => {
   const beside = quote(ctx.worktree.replace(/\/[^/]*$/, '') || '/')
   // A scout comes before the first worktree.
-  const make = `${kind === 'read' ? `mkdir -p ${beside} && ` : ''}mktemp -d -p ${beside}`
+  const make = `${kind === 'read' ? `mkdir -p ${beside} && ` : ''}mktemp -d ${MAC ? beside + '/tmp.XXXXXXXX' : '-p ' + beside}`
   return `HELPER FILES. ${MAY_WRITE[kind]} Make that folder when you first need it, with ${cmd(make)}; it is called <folder> below, and you write its path out each time. Every script, log, exit file and scratch copy of yours lies in it. Before your report remove it with ${cmd('rm -rf <folder>')}: this one folder by its full name, never a pattern like tmp.*, which would take the folders of agents at work. Never use a folder that agents share, such as the session's scratchpad, and never run a file there that you did not write: two agents pick the same obvious file name, and one then runs the other's script.`
 }
 
 // The limit stands outside the shell: inside it, timeout makes a process group of its own that the kill misses. The
 // semicolon keeps cd and export out of the job, so that $! is the head of the job's group.
-const WAITING = (ctx, label, kind) => `WAITING. Your turn must never end while a job of yours runs: the job and your answer would be lost. Never use run_in_background and never wait in a sleep loop. Run commands in the foreground, with a Bash timeout of up to 600000 ms. A command that can take longer than nine minutes starts detached: ${cmd(`${start(ctx, label, kind)}; setsid nohup timeout <minutes>m sh -c '<command> > <folder>/<name>.log 2>&1; echo $? > <folder>/<name>.exit' > /dev/null 2>&1 & echo $!`)}. Give each job a new <name>, or the exit file of an old one passes for its end. Then wait with this command, repeated until the process is gone: ${cmd('timeout 540 tail --pid=<pid> -f /dev/null; cat <folder>/<name>.exit')}. If it is gone without an exit file, it was stopped, by its time limit or by somebody: that is no green. To stop it yourself use ${cmd('kill -- -<pid>')}, with the minus: the number alone leaves its children running.`
+const WAITING = (ctx, label, kind) => `WAITING. Your turn must never end while a job of yours runs: the job and your answer would be lost. Never use run_in_background and never wait in a sleep loop. Run commands in the foreground, with a Bash timeout of up to 600000 ms. A command that can take longer than nine minutes starts detached: ${cmd(`${start(ctx, label, kind)}; ${MAC ? 'wave-factory detach --minutes <minutes> --' : 'setsid nohup timeout <minutes>m'} sh -c '<command> > <folder>/<name>.log 2>&1; echo $? > <folder>/<name>.exit' > /dev/null 2>&1 & echo $!`)}. Give each job a new <name>, or the exit file of an old one passes for its end. Then wait with this command, repeated until the process is gone: ${cmd(`${MAC ? 'wave-factory await <pid> --seconds 540' : 'timeout 540 tail --pid=<pid> -f /dev/null'}; cat <folder>/<name>.exit`)}. If it is gone without an exit file, it was stopped, by its time limit or by somebody: that is no green. To stop it yourself use ${cmd('kill -- -<pid>')}, with the minus: the number alone leaves its children running.`
 
 // In one line, whatever the notes hold.
 const named = all => all.map(one => (one.name + (one.note.trim() ? ' (' + one.note.trim() + ')' : '')).replace(/\s+/g, ' ')).join('; ')

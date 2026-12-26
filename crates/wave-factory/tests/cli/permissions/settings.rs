@@ -322,7 +322,11 @@ fn adding_is_the_owner_s_and_happens_in_the_main_checkout() {
 #[test]
 fn what_runs_any_command_comes_only_when_asked_for() {
     let rules = [
-        "Bash(setsid:*)",
+        if cfg!(target_os = "macos") {
+            "Bash(wave-factory detach:*)"
+        } else {
+            "Bash(setsid:*)"
+        },
         "Bash(kill -- -*)",
         "Bash(wave-factory reds rerun:*)",
     ];
