@@ -1,13 +1,13 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "wave-factory",
-  "description": "Build Rust projects on Linux with waves of parallel Claude Code agents",
+  "description": "Build Rust projects on Linux and macOS with waves of parallel Claude Code agents",
   "owner": { "name": "georgwinter89-cloud" },
   "plugins": [
     {
       "name": "wave-factory",
       "source": "./plugin",
-      "description": "Build a Rust project with waves of parallel agents that check each other, and watch them live in the browser. You plan with one Claude Code session and decide what is merged and released. Linux only. Begin with /wave-factory:setup: it installs what is missing after your yes."
+      "description": "Build a Rust project with waves of parallel agents that check each other, and watch them live in the browser. You plan with one Claude Code session and decide what is merged and released. Linux and macOS. Begin with /wave-factory:setup: it installs what is missing after your yes."
     }
   ]
 }

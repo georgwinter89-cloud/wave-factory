@@ -187,7 +187,7 @@ not at all when an agent started the viewer.
 | a note that Git shows no commits | Git cannot read the project; its own reason stands in the note. Everything else is shown |
 | a note that the address names no wave | the run in the page's address does not exist here; the live board is shown instead |
 | a note that the live view hit an error | it has started again by itself. The note goes away once the view has worked for five minutes. If it comes back, please report it, with what the terminal shows |
-| a lock that is "unknown" | `/proc/locks` or the lock's file cannot be read, so nobody can say whether it is held. In a replay: no run of the wave shows this lock, or the run that held it was killed |
+| a lock that is "unknown" | `/proc/locks` (on macOS the open files of the processes) or the lock's file cannot be read, so nobody can say whether it is held. In a replay: no run of the wave shows this lock, or the run that held it was killed |
 | a note about skipped lines | some lines of the transcripts were broken or of a shape the viewer does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
 | settings that cannot be saved | an agent started this viewer, or one of the two files cannot be written or read, or Wave Factory's list of known projects (`projects.json` in its state folder) is broken. Start it yourself in a terminal, or repair the file |
 | switches that cannot be used | an agent started this viewer, or one of the files in `factory/` cannot be written |
@@ -201,7 +201,7 @@ not at all when an agent started the viewer.
 ## What it reads, and what it never does
 
 It reads the transcripts Claude Code writes on your computer (`~/.claude/projects/`), the project's `wave-factory.toml`,
-the records of gates, waves and tests in Wave Factory's state folder, the locks from `/proc/locks`, the shared memory and its
+the records of gates, waves and tests in Wave Factory's state folder, the locks from `/proc/locks` (on macOS from the open files of the processes), the shared memory and its
 queue, the project's knowledge files and wave files, and from Git the wave's commits, the files of its tests, the last commit of
 the notes, and what its agents have not committed yet.
 
@@ -213,7 +213,8 @@ the notes, and what its agents have not committed yet.
   That goes by known shapes and can miss one: look at a screenshot before you share it.
 - Other users logged in on the same computer can open the page while it runs, and read there what you can. They cannot save or switch.
 
-The locks are only right where the wave runs: a container has a view of its own of `/proc/locks`, so a viewer inside
+The locks are only right where the wave runs: on Linux a container has a view of its own of `/proc/locks`, so a viewer inside
 one does not see what is held outside, or the other way round.
 
-It runs on Linux only, because it reads the locks from `/proc`, and it understands Claude Code only.
+It runs on Linux and macOS, because it reads the locks from `/proc` or, on macOS, through libproc. It understands Claude Code only. On
+macOS there is no memory limit and no queue.

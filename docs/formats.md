@@ -156,7 +156,7 @@ There is one for each test program, benchmark and bundle of doc tests that cargo
 session of a **protected** project (`wave-factory machine protect`), and only when the wave is known: from `WAVE_FACTORY_WAVE`,
 which the gate and the workflow set, from the lane's worktree, or from its branch. There is none for `--list`, for
 cargo-nextest, for a doc test that rustdoc makes a program of its own from, for a test program that a test starts, and while the
-queue cannot be used.
+queue cannot be used. On macOS there is no queue, so there are none there.
 
 The project is the one whose checkout or worktree the program runs in, also when the session was started for another one and
 this one is not protected. A submodule belongs to the project around it; a copy made with `git clone` is a project of its own.

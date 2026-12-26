@@ -15,17 +15,17 @@ really happened, such as a build or a commit. [Try it](#look-first-without-a-wav
 
 ## Is it for you?
 
-**Yes,** if you have a Rust project under git, work on Linux with Claude Code, and want larger pieces built while you decide what
-gets built and what is merged.
+**Yes,** if you have a Rust project under git, work on Linux or macOS with Claude Code, and want larger pieces built while you decide
+what gets built and what is merged.
 
-**No,** if you use another language, macOS or Windows, or if your subscription's limits are tight already. Wave Factory is free, but
+**No,** if you use another language or Windows, or if your subscription's limits are tight already. Wave Factory is free, but
 a wave starts many Claude sessions; the [table below](#sizes-and-what-they-cost) says how many. For a change of a few lines a wave is
 too much: just ask Claude.
 
 ## Install
 
-You need Linux and Claude Code, with a paid plan or with access through the API. On the Pro plan, turn on the row
-*Dynamic workflows* in `/config` first.
+You need Linux or macOS and Claude Code, with a paid plan or with access through the API. On the Pro plan, turn on the row
+*Dynamic workflows* in `/config` first. What is different on macOS stands under [Questions](#questions).
 
 Open your project in Claude Code and type these four lines, one after the other:
 
@@ -67,6 +67,28 @@ the setup shows.
 
 **Then start a new session** of Claude Code in this folder before the first wave. A running one does not surely take new permissions
 into a wave, and agents that lack one wait for an answer that nobody gives.
+
+### With Homebrew
+
+You can get the two programs from Homebrew instead. This repository is not called `homebrew-wave-factory`, so the tap
+needs its address:
+
+```sh
+brew tap georgwinter89-cloud/wave-factory https://github.com/georgwinter89-cloud/wave-factory
+brew install georgwinter89-cloud/wave-factory/wave-factory
+```
+
+The plugin comes separately with the four lines above, or from the copy that Homebrew keeps: `brew info wave-factory` shows the
+two lines for that.
+
+The released version 0.1.0 does not build on macOS yet. There a plain `brew install` stops at once and says that the formula needs
+Linux. Until a release holds the port to macOS, install the current state of `main`:
+
+```sh
+brew install --HEAD georgwinter89-cloud/wave-factory/wave-factory
+```
+
+It builds the programs with Rust from Homebrew, so it takes a few minutes.
 
 ### By hand
 
@@ -164,7 +186,13 @@ Read that file before you use Wave Factory in a project of somebody else. [SECUR
 **Why only Rust?** Because the checks know Rust. The setup divides the work along crates, a warning of cargo makes the gate red, test
 results are read in the form that Rust's test programs print, and what the agents are told speaks of cargo, clippy and `unsafe`.
 
-**macOS or Windows?** No. The programs read locks and processes from `/proc`, and the shared memory limit uses systemd.
+**macOS?** Yes, with limits, and so far only from `main`: the released version 0.1.0 does not build there. It was tried on Apple Silicon
+only, not on an Intel Mac. The setup script works there. There is **no shared memory limit** on macOS, because that one rests on
+systemd and cgroups and macOS has nothing like them. So `wave-factory machine protect` refuses there, and with it goes the queue that
+lets only a few builds run at once. Several waves at once can fill the memory: start fewer, or watch it. Where the Linux commands in
+the plugin use `setsid` and `tail --pid`, macOS has `wave-factory detach` and `wave-factory await` instead.
+
+**Windows?** No.
 
 **Which Linux?** It is built and used on x86-64 with glibc, as most distributions have it. For musl (Alpine) and ARM the programs are
 only compiled in the automatic checks, and nobody has tried them by hand. WSL is not tried either.
@@ -206,7 +234,8 @@ claude plugin marketplace update wave-factory
 claude plugin update wave-factory@wave-factory
 ```
 
-Then start Claude Code again in your project and type `/wave-factory:setup`. It sees that the programs have another version than the
+If you installed with Homebrew, update the programs with `brew upgrade wave-factory` (with `--fetch-HEAD` for a build from `main`)
+when no wave runs. Then start Claude Code again in your project and type `/wave-factory:setup`. It sees that the programs have another version than the
 plugin, and installs the fitting ones after your yes. As long as there is no new version, `claude plugin update` does nothing. The
 [changelog](CHANGELOG.md) says when a project needs a change.
 
@@ -225,6 +254,9 @@ claude plugin uninstall wave-factory@wave-factory
 claude plugin marketplace remove wave-factory
 cargo uninstall wave-factory wave-viewer
 ```
+
+If you installed the programs with Homebrew, use `brew uninstall wave-factory` in the place of `cargo uninstall`, and `brew untap
+georgwinter89-cloud/wave-factory` after it if you want the tap gone too.
 
 Then restart Claude Code. After that, and not before, you can delete `~/.config/wave-factory` and `~/.local/state/wave-factory`. The second
 one holds that script and the records of your waves.
