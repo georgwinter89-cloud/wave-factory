@@ -780,11 +780,13 @@ as in section 7), or from the one `--run` names:
   with nobody to start again, and a worktree on another branch.
 - What a builder, fixer or integrator without an answer left uncommitted in its worktree becomes one commit, `WIP: <label> of
   wave <wave> was cut off` with the label as its `Wave-Agent`, without hooks and signature; its successor's note names it:
-  read it first, an edit may be half done, do not start over. When the work went on without that agent, or no writer comes after
-  it, nobody takes over: the commit is named instead. A last fixer counts as the successor only where one starts, so in a full wave
-  whose second looks have a finding; while these are still to come it gets the note, and the commit is named as well. Of no other
-  successor is it asked whether it will start: a lane's first fixer and `fix IN post` get the note also when no checker has found
-  anything. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of nobody known is named
+  read it first, an edit may be half done, do not start over. Its successor is the first writer in that worktree that starts in
+  the next run. A builder starts when its answer is missing or does not count any more. A fixer, whichever it is, starts for
+  sure when a checker whose findings it answers has one, not at all when all of them are over without one or when the work before
+  them failed, and perhaps while one is to come; `fix IN` and `fix <ID> last` exist only in a full wave. One that perhaps starts
+  gets the note, and the desk is told as well, with folder and commit. When nobody starts, or the work went on without that
+  agent, nobody takes over, and the desk is told that with folder and commit.
+  A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of nobody known is named
   and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the
   whole command before anything is changed.
 - The script is `factory/waves/<wave>.<run>.resume.js`, named after the run it goes on from and readable by its owner alone.
