@@ -30,6 +30,7 @@ Newest first. A version that needs something from you in your projects says so u
 - Lanes that start at the same moment do not disturb each other any more. `wave-factory worktree` failed now and then with `failed to read ... commondir` while another git was making a worktree. It now waits for that one, and names an entry that a killed git left half made.
 - What a cargo of another name, such as `cargo-1.99`, got with `--config` counts for the queue also when another cargo has started it: its runner and its wrapper are no longer passed over.
 - A `wave-factory` that was built for musl leaves out no runner for test programs any more on a computer with glibc.
+- In a protected project a wrapper that `RUSTC_WRAPPER` or `CARGO_BUILD_RUSTC_WRAPPER` names by a relative path is looked for in the folder cargo was started in, as cargo does it. Before, a build from a member's folder, or with a package outside of the workspace, failed or took another file of that name.
 - A compiler that `RUSTC` names by a relative path is found for the tests of a workspace's member as well. Before, they did not start when a runner has a condition.
 
 **The program `wave-viewer`**

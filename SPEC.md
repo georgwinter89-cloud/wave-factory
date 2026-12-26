@@ -526,6 +526,7 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
 - A wrapper or a runner that was set, in the environment, in cargo's `config.toml` and what that includes, or with
   `cargo --config`, gets its call inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the
   flags that cargo gives it; when it does not answer, the program does not start, because the runner may be there to lock it in.
+  A wrapper that a variable names by a path begins at the folder cargo was started in; a bare name is looked for in `PATH`.
 - What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
   cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
   understood, the program does not start either; nor does it with a config from a pipe, which only cargo could read. A cargo
