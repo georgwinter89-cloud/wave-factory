@@ -134,9 +134,6 @@ fn builders_outside() -> Res<Vec<PathBuf>> {
 
 /// Whether [`protect`] would take this folder; writes nothing. The answer is the main checkout without links.
 pub fn may_protect(folder: &Path) -> Res<PathBuf> {
-    if cfg!(target_os = "macos") {
-        return Err(refused(format!("{NO_LIMIT}, so nothing is protected here")));
-    }
     let root = main_checkout(folder)?;
     claude::may_add(&Owner::named(&root)?)?;
     Ok(root)

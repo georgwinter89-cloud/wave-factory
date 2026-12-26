@@ -2,7 +2,6 @@
 //! their own: `World` sets the variables that lead there.
 
 mod commands;
-#[cfg(target_os = "linux")]
 mod protect;
 mod queue;
 mod shell;
