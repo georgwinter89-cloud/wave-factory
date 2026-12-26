@@ -90,14 +90,15 @@ fn push(out: &mut Vec<(String, bool)>, cur: &mut String, bg: bool) {
 /// The commands inside of double quotes: `"$(grep "a|b" f)"`. The quotes in them are their own and end nothing outside.
 #[derive(Default)]
 struct Inner {
-    /// One had no end, so there is none to look for behind it either. A long text is then read once and not again and again.
-    is_open: bool,
+    /// The signs that were read for a command without an end. When there are any, no end is looked for again: behind that one
+    /// is none either, and a long text would be read again at each bracket in it.
+    read_in_vain: usize,
 }
 
 impl Inner {
     /// Where the `$(…)` that begins at `at` ends, behind its bracket; none when there is no whole one.
     fn end(&mut self, chars: &[char], at: usize) -> Option<usize> {
-        if self.is_open || chars[at..].get(..2) != Some(&['$', '(']) {
+        if self.read_in_vain > 0 || chars[at..].get(..2) != Some(&['$', '(']) {
             return None;
         }
         // What closes each part that is open.
@@ -128,7 +129,7 @@ impl Inner {
             }
             i += 1;
         }
-        self.is_open = true;
+        self.read_in_vain += chars.len() - at;
         None
     }
 }
@@ -179,4 +180,21 @@ pub fn words(s: &str) -> Vec<String> {
         out.push(cur);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The work is counted and not timed: with a look at each bracket this is red at the second one, and does not run on.
+    #[test]
+    fn a_text_of_brackets_without_an_end_is_not_read_again_at_each_of_them() {
+        let text: Vec<char> = "$(".repeat(100_000).chars().collect();
+        let mut inner = Inner::default();
+        for at in (0..text.len()).step_by(2) {
+            assert_eq!(inner.end(&text, at), None);
+            let read = inner.read_in_vain;
+            assert_eq!(read, text.len(), "read once, at bracket {}", at / 2 + 1);
+        }
+    }
 }
