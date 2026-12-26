@@ -370,3 +370,5 @@ fn a_long_line_is_kept_once() {
         assert!(kept.get() <= 2, "{}", kept.get());
     }
 }
+
+mod shown;

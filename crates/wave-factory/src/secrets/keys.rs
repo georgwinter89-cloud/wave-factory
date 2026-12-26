@@ -1,10 +1,15 @@
 //! Private keys as a whole: the lines below the first one are as secret as any token, and nothing in them says so. Only the
 //! line at the end does, or the one at the beginning, so nothing is looked at more closely without one of them.
 //!
-//! The viewer has a reader of its own for the texts it shows (`crates/wave-viewer/src/long.rs`). It hides more on purpose, such
-//! as any line of base64 above an end: there a line too many costs nothing, here it would stop a release.
+//! There are two ways to read. [`Keys::find`], and [`Trail`] line by line, is the scan's: what it finds stops a release, so it
+//! must be a key. [`lines_to_hide`] is for showing a text: there a line too many costs nothing, so it takes more, such as any
+//! line of base64 above an end. A key that lies in one line it leaves to `pem` in `crates/wave-viewer/src/secrets.rs`, which has
+//! the patterns of `keys/shown.rs` once more: whoever changes one changes both.
+
+mod shown;
 
 use regex_lite::{Match, Regex};
+pub use shown::lines_to_hide;
 use std::ops::Range;
 
 /// So long a line of the body is exactly, but for the last one: PEM and PGP have 64, OpenSSH has 70.
@@ -319,8 +324,11 @@ enum Kind {
     Other,
 }
 
+fn in_base64(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/')
+}
+
 fn kind(bare: &str) -> Kind {
-    let in_base64 = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/');
     if bare.is_empty() {
         Kind::Empty
     } else if bare.trim_end_matches('=').bytes().all(in_base64) || is_checksum(bare) {
@@ -342,10 +350,14 @@ fn is_checksum(bare: &str) -> bool {
     bare.len() == 5 && bare.starts_with('=')
 }
 
+/// What a quoted text, a list or a comment puts around a line.
+fn is_around(c: char) -> bool {
+    c.is_whitespace() || "\"'`,;#*|>\\()[]".contains(c)
+}
+
 /// The line without what a quoted text, a list or a comment puts around it. A + or / can be base64 and stays, unless a
 /// space or a quote stands between.
 fn bare(line: &str) -> &str {
-    let is_around = |c: char| c.is_whitespace() || "\"'`,;#*|>\\()[]".contains(c);
     let mut bare = line.trim_matches(is_around);
     // With nothing beside it, it is an empty line of the comment.
     if let Some(rest) = bare.strip_prefix("//")
@@ -354,7 +366,7 @@ fn bare(line: &str) -> &str {
         bare = rest.trim_start_matches(is_around);
     }
     if let Some(rest) = bare.strip_suffix('+')
-        && (rest.is_empty() || rest.ends_with(|c: char| is_around(c)))
+        && (rest.is_empty() || rest.ends_with(is_around))
     {
         bare = rest.trim_end_matches(is_around);
     }

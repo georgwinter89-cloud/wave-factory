@@ -5,13 +5,14 @@
 
 mod cfg;
 mod given;
+mod target;
 
 use super::runtime;
 use crate::fail::{OrBroken, Res, broken};
 use crate::processes;
 use cfg::Facts;
-use std::ffi::OsString;
-use std::os::unix::process::parent_id;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
@@ -52,7 +53,7 @@ pub fn wrapper() -> Res<Option<OsString>> {
     let found = match std::env::var_os(name(RUSTC_WRAPPER)) {
         Some(set) => Some(set),
         None => {
-            let configs = Configs::of_cargo(given::cargo())?;
+            let configs = Configs::of_cargo(given::cargo()?)?;
             build_program(&configs.given, key)
                 .or_else(|| std::env::var_os("CARGO_BUILD_RUSTC_WRAPPER"))
                 .or_else(|| build_program(&configs.files, key))
@@ -65,60 +66,36 @@ pub fn wrapper() -> Res<Option<OsString>> {
 /// lock the program in, so it is never left out by a guess. For `cargo run` this process itself was cargo, and what that was
 /// given is gone: a cargo above is another one.
 pub fn runner(started: &Path, is_cargo_run: bool) -> Res<Vec<OsString>> {
-    let target = target_of(started, is_cargo_run)?;
-    let cargo = given::cargo().filter(|_| !is_cargo_run);
+    let cargo = if is_cargo_run { None } else { given::cargo()? };
     let configs = Configs::of_cargo(cargo)?;
-    let set = || {
-        let set = std::env::var_os(name(&runner_key(&target)))?;
-        let set = set.to_string_lossy();
-        Some(set.split_whitespace().map(OsString::from).collect())
-    };
-    let words = match set() {
-        Some(words) => words,
-        None => {
-            configured_runner(&target, &configs, || cfg::of(&target, &configs))?.unwrap_or_default()
-        }
-    };
+    let kept = |target: &str| std::env::var_os(name(&runner_key(target)));
+    let target = || target::of(started, is_cargo_run, &configs);
+    let words = runner_for(&configs, kept, target)?;
     Ok(match words.first() {
         Some(first) if !runtime::is_own(first) => words,
         _ => Vec::new(),
     })
 }
 
-/// The target that the program was built for. When cargo was told one, its name is a folder in the program's path; without,
-/// the program is for this computer. A doc test lies in a folder of rustdoc's own, and rustdoc, which starts it, was told.
-fn target_of(started: &Path, is_cargo_run: bool) -> Res<String> {
-    let [gnu, musl] = host_targets();
-    if started.ends_with(DOC_TEST) && !is_cargo_run {
-        let rustdoc = parent_id();
-        let words = processes::words(rustdoc).ok_or_else(|| {
-            broken(format!(
-                "cannot read for which target rustdoc (pid {rustdoc}) made this doc test, and a runner may be meant for that, \
-                 so the program does not start"
-            ))
-        })?;
-        if let Some(target) = target_in(words) {
-            return Ok(target);
-        }
+/// The runner for the target, from what the variables kept and the configs have. `target` may ask the compiler, so it is only
+/// called when there is a runner for any target at all.
+fn runner_for(
+    configs: &Configs,
+    kept: impl Fn(&str) -> Option<OsString>,
+    target: impl FnOnce() -> Res<String>,
+) -> Res<Vec<OsString>> {
+    let is_kept = host_targets().iter().any(|target| kept(target).is_some());
+    let mut configured = runners(&configs.given).chain(runners(&configs.files));
+    if !is_kept && configured.next().is_none() {
+        return Ok(Vec::new());
     }
-    let named = |target: &str| started.iter().any(|part| part == target);
-    let is_musl = named(&musl) || (cfg!(target_env = "musl") && !named(&gnu));
-    Ok(if is_musl { musl } else { gnu })
-}
-
-/// The target in a command line of rustdoc, as cargo writes it.
-fn target_in(words: Vec<OsString>) -> Option<String> {
-    let mut words = words.into_iter();
-    while let Some(word) = words.next() {
-        if word == "--target" {
-            return Some(words.next()?.to_string_lossy().into_owned());
-        }
-        // The next word is for the test or the runner, whatever it looks like.
-        if word == "--test-args" || word == "--test-runtool-arg" {
-            words.next();
-        }
+    let target = target()?;
+    if let Some(set) = kept(&target) {
+        let set = set.to_string_lossy();
+        return Ok(set.split_whitespace().map(OsString::from).collect());
     }
-    None
+    let words = configured_runner(&target, configs, || cfg::of(&target, configs))?;
+    Ok(words.unwrap_or_default())
 }
 
 /// Every runner in these configs, with the name of its table.
@@ -164,7 +141,7 @@ fn configured_runner(
 fn build_program(configs: &[Config], key: &str) -> Option<OsString> {
     configs.iter().find_map(|(folder, config)| {
         let value = config.get("build")?.get(key)?.as_str()?;
-        Some(program(folder, value))
+        Some(program(folder, value.as_ref()))
     })
 }
 
@@ -183,15 +160,16 @@ fn words(folder: &Path, runner: &Value) -> Option<Vec<OsString>> {
     let (first, rest) = words.split_first()?;
     let rest = rest.iter().map(OsString::from);
     Some(
-        std::iter::once(program(folder, first))
+        std::iter::once(program(folder, first.as_ref()))
             .chain(rest)
             .collect(),
     )
 }
 
-/// A program in a config: a bare name is looked up on PATH, a path begins at the folder that holds `.cargo`.
-fn program(folder: &Path, value: &str) -> OsString {
-    if value.contains('/') {
+/// A program that is set for cargo: a bare name is looked up on PATH, a path begins at this folder. For a config file that is
+/// the one that holds `.cargo`.
+fn program(folder: &Path, value: &OsStr) -> OsString {
+    if value.as_bytes().contains(&b'/') {
         folder.join(value).into()
     } else {
         value.into()
@@ -205,6 +183,8 @@ type Config = (PathBuf, Table);
 /// front.
 #[derive(Default)]
 struct Configs {
+    /// The one that cargo runs in.
+    folder: PathBuf,
     /// From `cargo --config`.
     given: Vec<Config>,
     files: Vec<Config>,
@@ -226,7 +206,11 @@ impl Configs {
             Some(cargo) => given::configs(cargo, &folder, &files)?,
             None => Vec::new(),
         };
-        Ok(Configs { given, files })
+        Ok(Configs {
+            folder,
+            given,
+            files,
+        })
     }
 
     fn all(&self) -> impl Iterator<Item = &Table> {
@@ -336,25 +320,39 @@ mod tests {
         assert_eq!(runner_in(&[other, "[target.x]\nlinker = \"cc\"\n"]), None);
     }
 
+    /// To find the target the compiler may be asked, and when that fails no test starts.
     #[test]
-    fn a_target_is_only_what_rustdoc_itself_was_told() {
-        for (line, target) in [
-            (
-                "rustdoc --test a.rs --target one --test-args x",
-                Some("one"),
-            ),
-            (
-                "rustdoc --test a.rs --test-args --target --test-args one",
-                None,
-            ),
-            (
-                "rustdoc --test-runtool-arg --target --target one",
-                Some("one"),
-            ),
-            ("rustdoc --test a.rs", None),
+    fn the_target_is_looked_for_only_when_there_is_a_runner() {
+        let [gnu, _] = host_targets();
+        let configs = |text: &str| vec![(PathBuf::from("/"), text.parse().unwrap())];
+        let mine = format!("[target.{gnu}]\nrunner = \"r\"\n");
+        let never = || -> Res<String> { panic!("looked for without need") };
+        let none = |_: &str| None;
+        for text in ["", "[target.'cfg(unix)']\nlinker = \"cc\"\n"] {
+            let files = Configs {
+                files: configs(text),
+                ..Configs::default()
+            };
+            assert_eq!(runner_for(&files, none, never).unwrap(), [""; 0], "{text}");
+        }
+        let files = Configs {
+            files: configs(&mine),
+            ..Configs::default()
+        };
+        assert_eq!(runner_for(&files, none, || Ok(gnu.clone())).unwrap(), ["r"]);
+        let kept = |target: &str| (target == gnu).then(|| "k -v".into());
+        let of = runner_for(&files, kept, || Ok(gnu.clone())).unwrap();
+        assert_eq!(of, ["k", "-v"], "what the variable kept counts first");
+        // Here cargo calls the runner itself, but whether another one is meant hangs on the target.
+        let given = Configs {
+            given: configs(&mine),
+            ..Configs::default()
+        };
+        for (configs, kept) in [
+            (&given, &none as &dyn Fn(&str) -> Option<OsString>),
+            (&Configs::default(), &kept),
         ] {
-            let words = line.split(' ').map(OsString::from).collect();
-            assert_eq!(target_in(words).as_deref(), target, "{line}");
+            runner_for(configs, kept, || Err(broken("no rustc"))).unwrap_err();
         }
     }
 

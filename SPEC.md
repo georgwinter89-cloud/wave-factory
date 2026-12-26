@@ -522,11 +522,14 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
 - What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
   cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
   understood, the program does not start either; nor does it with a config from a pipe, which only cargo could read. A cargo
-  whose file has another name, such as `cargo-1.99`, is known by the variable `CARGO` that it sets. Not covered: `cargo run`,
-  whose program takes cargo's place, so that the line is gone (its compilers are covered); the `--config` of a subcommand of its
-  own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name when
-  `CARGO` was set before to yet another one.
-- The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it.
+  whose file has another name, such as `cargo-1.99`, is known by the variable `CARGO`, or, where that names another cargo, by
+  what the file holds; one of the same user with a `--config` whose file cannot be read stops the
+  program. Not covered: `cargo run`, whose program takes cargo's place, so that the line is gone (its compilers are covered);
+  the `--config` of a subcommand of its own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name, with
+  `CARGO` set to yet another one, that runs a script file (`cargo -Zscript <file>`) without a `--config`.
+- The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it. With
+  none there it is that of this computer. When a runner is set for any target, a `wave-factory` built for musl asks
+  `rustc -vV` which one that is, and keeps the answer as `host-<hash>` in the queue's folder until the login ends.
 - The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
   while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
   the shared limit when the slice was at it, else the memory of the whole computer.
@@ -1006,7 +1009,8 @@ or a relative `XDG_STATE_HOME`.
   events with a key and values; every visible word is in `web/lang/`, for each language in two files (`en.js` and
   `en-notes.js`, the switches' words, and the same for `de`); a test holds both languages to the same keys.
 - Redaction of secrets and of what `forbid` matches before anything leaves the program: everything the secret scan (3.3)
-  finds and more shapes, because a command line writes a secret in more ways than a file (values never shown); of a file or
+  finds and more shapes, because a command line writes a secret in more ways than a file (values never shown); above an END
+  line and below a BEGIN line, of whatever block, every line that may be one of a key goes, however short; of a file or
   command that touches secrets, no output at all. A name like `x.key` is taken for such a file unless the text shows a field
   of source code: a search for it, a numbered line of another file, an assignment, a comparison or a call.
 - Answers only requests whose Host is `127.0.0.1` or `localhost` with its port, and its data only to its own page, not to

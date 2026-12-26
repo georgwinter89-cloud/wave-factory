@@ -249,25 +249,54 @@ pub fn common_dir(dir: &Path) -> Res<PathBuf> {
 
 /// Keeps files out of git in every worktree, without touching the project's own .gitignore. `line` is one of its lines.
 pub fn exclude(dir: &Path, line: &str) -> Res<()> {
-    let file = common_dir(dir)?.join("info/exclude");
+    exclude_noting(dir, line, &mut Excluded::default())
+}
+
+/// What [`exclude_noting`] has made and written: nothing when the line was there already.
+#[derive(Debug, Default)]
+pub struct Excluded {
+    /// The list's folder, when it was not there before.
+    pub folder: Option<PathBuf>,
+    /// The list, without links; None when it was not opened to write. And whether it was not there before.
+    pub file: Option<PathBuf>,
+    pub is_new: bool,
+    /// What was added at its end, and where in the file the line began. It has a line end in front when there was none.
+    pub text: String,
+    pub at: usize,
+}
+
+/// The same as [`exclude`]. `noted` says what was written also when it breaks off, on a full disk for example.
+pub fn exclude_noting(dir: &Path, line: &str, noted: &mut Excluded) -> Res<()> {
+    let folder = common_dir(dir)?.join("info");
+    let file = folder.join("exclude");
     let doing = || format!("cannot write {}", file.display());
-    let text = files::text(&file)?.unwrap_or_default();
-    if text.lines().any(|l| l.trim() == line) {
+    let there = files::text(&file)?;
+    let before = there.as_deref().unwrap_or_default();
+    if before.lines().any(|l| l.trim() == line) {
         return Ok(());
     }
-    std::fs::create_dir_all(file.parent().expect("a file in info/")).or_broken(doing)?;
-    let gap = if text.is_empty() || text.ends_with('\n') {
-        ""
-    } else {
-        "\n"
-    };
+    match std::fs::create_dir(&folder) {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        made => noted.folder = made.map(|()| Some(folder)).or_broken(doing)?,
+    }
     let mut open = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
         .open(&file)
         .or_broken(doing)?;
-    open.write_all(format!("{gap}{line}\n").as_bytes())
-        .or_broken(doing)
+    // Only now: a link may have led to no file yet.
+    noted.file = Some(files::real(&file));
+    noted.is_new = there.is_none();
+    let has_end = before.is_empty() || before.ends_with('\n');
+    let gap = if has_end { "" } else { "\n" };
+    noted.at = before.len() + gap.len();
+    let text = format!("{gap}{line}\n");
+    // A disk that is nearly full takes a part, and gives the error only for the rest.
+    let part = open.write(text.as_bytes()).or_broken(doing)?;
+    noted.text = String::from_utf8_lossy(&text.as_bytes()[..part]).into();
+    open.write_all(&text.as_bytes()[part..]).or_broken(doing)?;
+    noted.text = text;
+    Ok(())
 }
 
 pub fn top(dir: &Path) -> Res<PathBuf> {

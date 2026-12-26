@@ -3,7 +3,7 @@
 
 mod keys;
 
-pub use keys::{Key, Trail};
+pub use keys::{Key, Trail, lines_to_hide};
 
 use keys::Keys;
 use regex_lite::Regex;

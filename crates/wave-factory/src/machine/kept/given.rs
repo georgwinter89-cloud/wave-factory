@@ -7,6 +7,7 @@ use crate::fail::{OrBroken, Res, broken};
 use crate::machine::runtime::{RUN_LINK, RUSTC_LINK};
 use crate::processes;
 use std::ffi::{OsStr, OsString};
+use std::io::{BufRead, BufReader};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::parent_id;
 use std::path::Path;
@@ -20,6 +21,9 @@ const OWN: [&str; 12] = [
     "bench", "build", "check", "doc", "fix", "install", "package", "publish", "run", "rustc",
     "rustdoc", "test",
 ];
+
+/// cargo's own short names for some of them.
+const SHORT: [&str; 5] = ["b", "c", "d", "r", "t"];
 
 /// The options whose value is the next word, as far as they may stand before the command or belong to `run`. What stands
 /// behind the first other word of `run` is for the program.
@@ -47,19 +51,76 @@ const WITH_VALUE: [&str; 18] = [
 /// The cargo that this process works for: the nearest one above. One behind another program in a slot is not meant: it has
 /// started a test, and whatever runs in there does not know its options. None is no error: a subcommand such as
 /// `cargo nextest` takes cargo's place and starts the tests itself.
-pub fn cargo() -> Option<u32> {
-    // Its file may have another name, such as `cargo-1.99`. It tells whatever it starts where that is.
+///
+/// It is known by its name, by the variable `CARGO`, or by what its file holds. A cargo whose file has another name, such as
+/// `cargo-1.99`, names that in `CARGO`, but only where nothing stood there before: below another cargo it names the other.
+pub fn cargo() -> Res<Option<u32>> {
     let told = std::env::var_os("CARGO").and_then(|file| Path::new(&file).canonicalize().ok());
     let mut pid = parent_id();
     for _ in 0..FARTHEST {
         match processes::name(pid).as_str() {
-            "cargo" => return Some(pid),
-            RUSTC_LINK | RUN_LINK => return None,
-            _ if told.is_some() && processes::program(pid) == told => return Some(pid),
-            _ => pid = processes::parent(pid)?,
+            "cargo" => return Ok(Some(pid)),
+            RUSTC_LINK | RUN_LINK => return Ok(None),
+            _ if told.is_some() && processes::program(pid) == told => return Ok(Some(pid)),
+            _ if is_cargo(pid, processes::user())? => return Ok(Some(pid)),
+            _ => match processes::parent(pid) {
+                Some(parent) => pid = parent,
+                None => return Ok(None),
+            },
         }
     }
-    None
+    Ok(None)
+}
+
+/// Whether the process is a cargo, whatever its file is called. The file says it, and that is read only when the command line
+/// could be one of cargo's: this runs for every compiler, with a shell or a build script in between perhaps. `user` is whom
+/// this program runs for.
+fn is_cargo(pid: u32, user: u32) -> Res<bool> {
+    let words = processes::words(pid).unwrap_or_default();
+    let (has_config, command) = match line(words.get(1..).unwrap_or_default()) {
+        Ok(line) => (!line.values.is_empty(), line.command),
+        // It ends with `--config`.
+        Err(_) => (true, None),
+    };
+    let starts_compilers = |name: &str| {
+        let files = || processes::folder(pid).map_or(Vec::new(), |folder| super::files(&folder));
+        OWN.contains(&name) || SHORT.contains(&name) || alias(name, &files()).is_some()
+    };
+    if !has_config && !command.is_some_and(|(_, name)| starts_compilers(&name)) {
+        return Ok(false);
+    }
+    match processes::file(pid).and_then(|file| holds_sign(BufReader::new(file))) {
+        Ok(is_cargo) => Ok(is_cargo),
+        // Nothing would be lost but its folder.
+        Err(_) if !has_config => Ok(false),
+        // Such as the service that started the login, with a `--config` of its own: no cargo that works for us.
+        Err(_) if processes::owner(pid) != Some(user) => Ok(false),
+        Err(e) => Err(e).or_broken(|| {
+            format!(
+                "cannot tell whether process {pid} is a cargo, whose --config may name a runner or a wrapper, so the program \
+                 does not start"
+            )
+        }),
+    }
+}
+
+/// The first line of cargo's help, in all versions, but for its `R`; from right to left, so that it does not stand in this
+/// program's own file: `wave-factory reds rerun cargo ...` is no cargo.
+const SIGN: &[u8] = b"reganam egakcap s'tsu";
+
+/// Whether this is a cargo's program. The sign is looked for piece by piece, each up to the next `R`, because the file has
+/// 36 MB.
+fn holds_sign(mut file: impl BufRead) -> std::io::Result<bool> {
+    let mut piece = Vec::new();
+    file.read_until(b'R', &mut piece)?;
+    while piece.ends_with(b"R") {
+        piece.clear();
+        file.read_until(b'R', &mut piece)?;
+        if piece.len() >= SIGN.len() && piece.iter().zip(SIGN.iter().rev()).all(|(a, b)| a == b) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The configs that this cargo was given, the one that counts first in front. `folder` is cargo's, and `files` are its config
@@ -230,6 +291,55 @@ mod tests {
             let words: Vec<OsString> = wrong.iter().map(OsString::from).collect();
             values(&words, &|_| Some(vec!["circle".into()])).unwrap_err();
         }
+    }
+
+    #[test]
+    fn a_cargo_is_known_by_what_its_file_holds() {
+        for (text, is_cargo) in [
+            ("Rust's package manager\n\nUsage: cargo", true),
+            ("RUSTC RRust's package manager", true),
+            ("RUSTC Rust's package", false),
+            ("Rust's own package manager", false),
+            ("ust's package manager", false),
+            ("", false),
+        ] {
+            assert_eq!(holds_sign(text.as_bytes()).unwrap(), is_cargo, "{text}");
+        }
+    }
+
+    /// A process of another user cannot be made here, so the test says that it is somebody else.
+    #[test]
+    fn a_program_that_cannot_be_read_is_an_error_only_when_it_is_ours() {
+        let dir = tempfile::tempdir().unwrap();
+        let hidden = dir.path().join("service");
+        // Not copied by this process: another test's child could still hold the file open, and then it does not start.
+        let mut copy = std::process::Command::new("install");
+        copy.args(["-m", "0111", "/bin/sh"]).arg(&hidden);
+        assert!(copy.status().unwrap().success());
+        let mut service = std::process::Command::new(&hidden)
+            .args([
+                "-c",
+                "echo up; read end",
+                "service",
+                "--config",
+                "/etc/some.yaml",
+            ])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // For a moment after its start a program has no command line yet.
+        let mut up = String::new();
+        let mut said = BufReader::new(service.stdout.take().unwrap());
+        said.read_line(&mut up).unwrap();
+        let (ours, theirs) = (processes::user(), processes::user() + 1);
+        let found = [ours, theirs].map(|user| is_cargo(service.id(), user));
+        drop(service.stdin.take());
+        service.wait().unwrap();
+        let [ours, theirs] = found;
+        let why = ours.unwrap_err().to_string();
+        assert!(why.contains("cannot tell whether process"), "{why}");
+        assert!(!theirs.unwrap());
     }
 
     #[test]
