@@ -58,6 +58,12 @@ pub struct Event {
     /// A result: the background run that was started or awaited here is over.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub over: bool,
+    /// A wait: the call of the background run it is taken to be for. Out and back can differ: a run may end in between.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub awaits: Option<String>,
+    /// A result: when its call began, which is after the one before it had ended. Only the counts need it.
+    #[serde(skip)]
+    pub began: i64,
 }
 
 impl Event {
@@ -77,6 +83,8 @@ impl Event {
             call: String::new(),
             bg: false,
             over: false,
+            awaits: None,
+            began: t,
         }
     }
 }

@@ -10,7 +10,7 @@ const lockOf = (target) => (target.startsWith('m:dev-') ? target.slice(2) : targ
 // The runs in the order in which they got their lock: {id, who, from, to, ends}. `who` is the actor, or empty when nobody can
 // say it. Without `ends` nothing tells how the run ended, and `to` is the last that was heard of it.
 WV.lockRuns = function (events) {
-  const gates = new Map(), calls = [], asked = [], open = new Map(), heard = new Map(), background = new WV.Background();
+  const gates = new Map(), calls = [], asked = [], open = new Map(), heard = new Map();
   for (const e of events) {
     heard.set(e.who, e.t);
     if (e.who === 'gate') {
@@ -21,7 +21,7 @@ WV.lockRuns = function (events) {
       continue;
     }
     // A call that uses several parts comes as one event for each of them, and may take more than one lock.
-    const key = WV.callKey(e), its = open.get(key) || [], over = background.take(e);
+    const key = WV.callKey(e), its = open.get(key) || [], over = e.over ? WV.awaited(e) : '';
     if (e.dir === 'out') {
       const id = lockOf(e.target), call = { id, target: e.target, who: e.who, from: e.t, to: Infinity, ends: false };
       if (!id && !GATES.includes(e.target)) continue;

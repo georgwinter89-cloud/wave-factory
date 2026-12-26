@@ -1,5 +1,7 @@
 //! The numbers on the test bench: from the records of the test runs where there are some, else from what a command printed.
 
+mod overlap;
+
 use super::live::Page;
 use super::testlog::record;
 use super::{Agent, Disk, RUN, T0, append, args, call, changed_at, result, told};

@@ -1,4 +1,9 @@
-use crate::waits::{Wait, over, seconds, wait_of};
+use super::{T0, call, result, rules};
+use crate::model::{Dir, Event, Kind};
+use crate::say::{Arg, Key};
+use crate::transcript::Parser;
+use crate::waits::{Wait, over, pid_of, seconds, wait_of};
+use serde_json::{Value, json};
 
 #[test]
 fn a_duration_has_the_units_timeout_knows() {
@@ -40,4 +45,178 @@ fn a_huge_number_is_only_a_long_wait() {
     assert_eq!(wait, Wait::Until(i64::MAX));
     assert!(over(wait, 1000, false));
     assert!(!over(Wait::Until(i64::MIN), 1000, false));
+}
+
+#[test]
+fn a_wait_names_its_process_only_by_a_number() {
+    for (cmd, want) in [
+        (
+            "timeout 540 tail --pid=4711 -f /dev/null; cat t.log",
+            Some(4711),
+        ),
+        ("tail -f /dev/null --pid=4711; cat t.log", Some(4711)),
+        ("tail --pid '4711' -f /dev/null", Some(4711)),
+        ("tail --pid=$P -f /dev/null", None),
+        ("tail --pid=4711$P -f /dev/null", None),
+        ("tail --pid=99999999999 -f /dev/null", None),
+        ("tail --pid", None),
+        ("sleep 4711", None),
+    ] {
+        assert_eq!(pid_of(cmd), want, "{cmd}");
+    }
+}
+
+fn bash(t: i64, id: &str, command: &str) -> Value {
+    call(t, id, "Bash", json!({ "command": command }))
+}
+
+/// The waits among the events of these lines, out and back: when, the call they name, and what they say of it.
+fn waits(lines: &[Value]) -> Vec<(i64, Option<String>, Option<Key>)> {
+    let mut parser = Parser::new("a1", false, rules());
+    let mut events: Vec<Event> = Vec::new();
+    for line in lines {
+        parser.feed(&line.to_string(), &mut events);
+    }
+    let named = |e: &Event| match e.say.args.get("job") {
+        Some(Arg::Say(job)) => Some(job.key),
+        _ => None,
+    };
+    // Only a wait names a run.
+    let others = events.iter().filter(|e| e.kind != Kind::Wait);
+    assert_eq!(others.filter(|e| e.awaits.is_some()).count(), 0);
+    let its = events.iter().filter(|e| e.kind == Kind::Wait);
+    its.map(|e| {
+        // The page gets the end of a call's id, backwards.
+        let run = e.awaits.as_ref().map(|id| id.chars().rev().collect());
+        ((e.t - T0) / 1000, run, named(e))
+    })
+    .collect()
+}
+
+fn told(t: i64, run: &str, job: Key) -> (i64, Option<String>, Option<Key>) {
+    (t, Some(run.into()), Some(job))
+}
+
+const TESTS: &str = "setsid nohup cargo test > t.log 2>&1 & echo $!";
+const BUILD: &str = "setsid nohup cargo build > b.log 2>&1 & echo $!";
+
+/// Two runs that overlap; the waits say no number that the parser knows.
+#[test]
+fn a_wait_is_for_the_newest_run_and_then_for_the_one_before_it() {
+    let wait = "timeout 540 tail --pid=$P -f /dev/null";
+    let lines = [
+        bash(0, "r1", TESTS),
+        result(1, "r1", "4711", false),
+        bash(2, "r2", BUILD),
+        result(3, "r2", "4712", false),
+        // Its time is up, so the build goes on.
+        bash(4, "w1", wait),
+        result(544, "w1", "", false),
+        bash(550, "w2", wait),
+        result(560, "w2", "", false),
+        bash(570, "w3", wait),
+        result(580, "w3", "", false),
+        bash(590, "w4", wait),
+        result(591, "w4", "", false),
+    ];
+    let mut want = vec![];
+    for t in [4, 544, 550, 560] {
+        want.push(told(t, "r2", Key::BuildAll));
+    }
+    for t in [570, 580] {
+        want.push(told(t, "r1", Key::TestAll));
+    }
+    want.extend([(590, None, None), (591, None, None)]);
+    assert_eq!(waits(&lines), want);
+}
+
+/// The start printed the number of its process, and the wait names it.
+#[test]
+fn a_wait_that_names_its_process_is_for_that_run() {
+    let lines = [
+        bash(0, "r1", TESTS),
+        result(1, "r1", "4711\n", false),
+        bash(2, "r2", BUILD),
+        result(3, "r2", "4712\n", false),
+        bash(4, "w1", "tail --pid=4711 -f /dev/null"),
+        result(100, "w1", "", false),
+        // That one is over, so the build still is not.
+        bash(101, "w2", "tail --pid=4711 -f /dev/null"),
+        result(102, "w2", "", false),
+        bash(103, "w3", "tail --pid=$P -f /dev/null"),
+        result(200, "w3", "", false),
+    ];
+    let first = [4, 100, 101, 102].map(|t| told(t, "r1", Key::TestAll));
+    let second = [103, 200].map(|t| told(t, "r2", Key::BuildAll));
+    assert_eq!(waits(&lines), [&first[..], &second[..]].concat());
+}
+
+/// Calls sent together run one after the other, and are answered so.
+#[test]
+fn calls_sent_together_wait_for_what_began_before_them() {
+    let wait = "tail --pid=$P -f /dev/null";
+    let lines = [
+        bash(0, "r1", TESTS),
+        bash(0, "w1", wait),
+        bash(0, "r2", BUILD),
+        bash(0, "w2", wait),
+        result(1, "r1", "4711", false),
+        result(50, "w1", "", false),
+        result(51, "r2", "4712", false),
+        result(90, "w2", "", false),
+    ];
+    let want = [
+        told(0, "r1", Key::TestAll),
+        told(0, "r2", Key::BuildAll),
+        told(50, "r1", Key::TestAll),
+        told(90, "r2", Key::BuildAll),
+    ];
+    assert_eq!(waits(&lines), want);
+    // Two waits at once: when the first has ended the newest run, the second one is for the run before it.
+    let lines = [
+        bash(0, "r1", TESTS),
+        result(1, "r1", "4711", false),
+        bash(2, "r2", BUILD),
+        result(3, "r2", "4712", false),
+        bash(4, "w1", wait),
+        bash(4, "w2", wait),
+        result(50, "w1", "", false),
+        result(90, "w2", "", false),
+    ];
+    let runs = waits(&lines)
+        .into_iter()
+        .map(|(t, run, _)| (t, run.unwrap()));
+    let want = [(4, "r2"), (4, "r2"), (50, "r2"), (90, "r1")].map(|(t, run)| (t, run.into()));
+    assert!(runs.eq(want));
+}
+
+/// Neither a wait in the background nor a program that the board does not know hides the run that is waited for.
+#[test]
+fn a_run_on_the_board_comes_before_one_that_is_not() {
+    let lines = [
+        bash(0, "r1", TESTS),
+        result(1, "r1", "4711", false),
+        bash(2, "r2", "./server &"),
+        result(3, "r2", "", false),
+        bash(4, "w1", "timeout 540 tail --pid=$P -f /dev/null &"),
+        result(5, "w1", "", true),
+        bash(6, "w2", "tail --pid=$P -f /dev/null"),
+        result(90, "w2", "", false),
+        bash(91, "w3", "tail --pid=$P -f /dev/null"),
+    ];
+    let runs = waits(&lines)
+        .into_iter()
+        .map(|(t, run, _)| (t, run.unwrap()));
+    let want = [(4, "r1"), (5, "r1"), (6, "r1"), (90, "r1"), (91, "r2")];
+    assert!(runs.eq(want.map(|(t, run)| (t, run.into()))));
+}
+
+/// What the page reads: the field stands only where there is something to say.
+#[test]
+fn the_page_gets_the_field_only_of_a_wait() {
+    let mut e = Event::new(1, "a1", Kind::Wait, Dir::Out, "", Key::Waits);
+    let of = |e: &Event| serde_json::to_value(e).unwrap();
+    assert!(of(&e).get("awaits").is_none() && of(&e).get("began").is_none());
+    e.awaits = Some("c1".into());
+    assert_eq!(of(&e)["awaits"], "c1");
 }

@@ -29,7 +29,7 @@ test('a background run goes on after its call and ends with its wait', () => {
   b.apply(event({ bg: true }))
   b.apply(event({ t: 2000, dir: 'back', ok: true, bg: true }))
   assert.equal(b.busy('tests').length, 1)
-  const wait = { kind: 'wait', target: '', call: 'c2', say: say('act.waits') }
+  const wait = { kind: 'wait', target: '', call: 'c2', say: say('act.waits'), awaits: 'c1' }
   b.apply(event({ ...wait, t: 3000 }))
   b.t = 3000 + 20 * 60000
   assert.equal(b.busy('tests').length, 1, 'waited for')

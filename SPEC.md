@@ -840,8 +840,8 @@ or a relative `XDG_STATE_HOME`.
   each program, web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run`
   lines. How many tests passed and failed comes from the test records (3.2) that were written while the call ran; a record that
   no such call covers, as of a run in the background, counts by itself, and one of the gate, of a person or of an agent's own
-  script does not count. One in the background is taken to be of the newest test run there, and a wait to be for the newest
-  run. A call without records has what it printed: the summary of cargo-nextest, and a line `test result` whose numbers add up
+  script does not count. One in the background is taken to be of the newest test run there, and a wait to be for the run whose
+  process it names, when the call that began it printed that number alone, else for the newest run not known to be over. A call without records has what it printed: the summary of cargo-nextest, and a line `test result` whose numbers add up
   to what its own program announced before it (`running N tests`). A line that does not fit is no result, because a test can
   print one itself. A `FAILED` that does not fit still makes the call red, without numbers, as behind `tail` or in an output that
   was cut, unless a program that was announced before it ends with a result of its own afterwards: then a test of it printed it.

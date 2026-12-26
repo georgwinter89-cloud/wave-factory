@@ -29,6 +29,7 @@ struct Open {
 }
 
 struct Job {
+    call: String,
     since: i64,
     /// When a wait for it came back because it was over.
     until: Option<i64>,
@@ -82,10 +83,9 @@ impl Bench {
             let is_told = apart.any(|(who, t)| *who == id.0 && during.contains(t));
             let jobs = self.jobs.entry(id.0.clone()).or_default();
             if first.kind == Kind::Wait {
-                // It does not say for which run it is, and is taken to be for the newest one. `Background` in the page's
-                // state.js goes by the same rule; `job` in transcript.rs forgets an older run when the newest one is over.
-                let newest = jobs.iter_mut().rfind(|j| j.until.is_none());
-                if let Some(job) = newest.filter(|_| first.over) {
+                let mut its = jobs.iter_mut();
+                let job = its.find(|j| first.awaits.as_ref() == Some(&j.call));
+                if let Some(job) = job.filter(|j| first.over && j.until.is_none()) {
                     job.until = Some(first.t);
                 }
                 continue;
@@ -96,6 +96,7 @@ impl Bench {
                 let mut its = runs.get(&*id.0).into_iter().flatten();
                 let has_records = is_told || its.any(|r| during.contains(&r.start));
                 jobs.push(Job {
+                    call: id.1,
                     since,
                     until,
                     is_test,

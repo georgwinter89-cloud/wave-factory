@@ -10,7 +10,7 @@ use crate::rules::Rules;
 use crate::say::{Key, Say};
 use crate::scripts::Scripts;
 use crate::secrets::{self, HIDDEN};
-use crate::waits::{Wait, over, wait_of};
+use crate::waits::{Runs, Wait, over, pid, pid_of, wait_of};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -90,6 +90,9 @@ struct Open {
     call: Call,
     since: i64,
     wait: Wait,
+    /// The process that it waits for, and how many background runs had begun before it.
+    pid: Option<u32>,
+    runs: usize,
 }
 
 /// Parses one actor's transcript.
@@ -100,8 +103,7 @@ pub struct Parser {
     pub rules: Arc<Rules>,
     open: HashMap<String, Open>,
     scripts: Scripts,
-    /// The newest background run not known to be over; waits are taken to be for it.
-    job: Option<Say>,
+    runs: Runs,
     last_result: i64,
     prompted: bool,
     pub first: Option<i64>,
@@ -123,7 +125,7 @@ impl Parser {
             rules,
             open: HashMap::new(),
             scripts: Scripts::default(),
-            job: None,
+            runs: Runs::default(),
             last_result: 0,
             prompted: false,
             first: None,
@@ -257,17 +259,22 @@ impl Parser {
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
         }
-        if let (Kind::Wait, Some(job)) = (c.kind, &self.job) {
-            c.say = Say::new(Key::WaitsFor).with("job", job.clone());
-        }
         let id = b.id.clone().unwrap_or_default();
         self.tools += 1;
+        let (pid, runs) = (pid_of(cmd), self.runs.count());
+        let awaits = self.awaits(&mut c, runs, pid);
+        // A wait that itself runs in the background is no run to wait for.
+        if c.bg && c.kind != Kind::Wait {
+            let is_shown = targets(&c).next().is_some();
+            self.runs.begin(short_id(&id), c.say.clone(), is_shown);
+        }
         for (kind, target) in targets(&c) {
             let mut e = Event::new(t, &self.who, kind, Dir::Out, target, c.say.clone());
             e.detail = c.detail.clone();
             e.size = c.size;
             e.call = short_id(&id);
             e.bg = c.bg;
+            e.awaits = awaits.clone().filter(|_| kind == Kind::Wait);
             out.push(e);
         }
         self.open.insert(
@@ -276,8 +283,20 @@ impl Parser {
                 call: c,
                 since: t,
                 wait: wait_of(cmd),
+                pid,
+                runs,
             },
         );
+    }
+
+    /// The call of the run that this one waits for, if it is a wait; its words then name that run.
+    fn awaits(&self, c: &mut Call, runs: usize, pid: Option<u32>) -> Option<String> {
+        if c.kind != Kind::Wait {
+            return None;
+        }
+        let (call, say) = self.runs.awaited(runs, pid)?;
+        c.say = Say::new(Key::WaitsFor).with("job", say.clone());
+        Some(call.into())
     }
 
     fn result(&mut self, t: i64, b: &Block, out: &mut Vec<Event>) {
@@ -285,21 +304,26 @@ impl Parser {
         // Calls sent together run one after the other: this one began when the one before it ended.
         let before = std::mem::replace(&mut self.last_result, t);
         let Some(Open {
-            call: c,
+            call: mut c,
             since,
             wait,
+            pid: its_pid,
+            runs,
         }) = self.open.remove(&id)
         else {
             return;
         };
         let error = b.is_error.unwrap_or(false);
-        let over = over(wait, t - since.max(before), error);
-        if c.bg && !over {
-            self.job = Some(c.say.clone());
-        } else if c.kind == Kind::Wait && over {
-            self.job = None;
-        }
+        let began = since.max(before);
+        let over = over(wait, t - began, error);
+        // Of waits that were sent together, one may have ended the run that the next one named.
+        let awaits = self.awaits(&mut c, runs, its_pid);
         let text = result_text(b.content.as_ref());
+        let call = short_id(&id);
+        self.runs.answered(&call, pid(&text));
+        if over {
+            self.runs.end(awaits.as_ref().unwrap_or(&call));
+        }
         // An own script judges its runs itself; what it prints is no verdict.
         let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
         let o = if c.script {
@@ -317,7 +341,7 @@ impl Parser {
             let mut e = Event::new(t, &self.who, kind, Dir::Back, target, c.say.clone());
             e.detail = shown.clone();
             e.size = text.len() as u64;
-            e.call = short_id(&id);
+            e.call = call.clone();
             e.ok = Some(o.ok);
             (e.pass, e.fail) = if c.script {
                 (None, None)
@@ -326,6 +350,8 @@ impl Parser {
             };
             e.bg = c.bg;
             e.over = over;
+            e.awaits = awaits.clone().filter(|_| kind == Kind::Wait);
+            e.began = began;
             out.push(e);
         }
     }
