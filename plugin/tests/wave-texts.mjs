@@ -188,3 +188,16 @@ for (const size of SIZES) {
   check('paths are quoted for the shell', (await run(quoted)).get('build PA').prompt.includes(`cd '/home/alice/it'\\''s here/001-parser-PA' &&`), null)
   check('no devices, no word about them', !(await run({ ...argsOf('small'), devices: [] })).get('build PA').prompt.includes('device hold'), null)
 }
+
+{
+  const mac = { ...argsOf('full'), system: 'macos' }
+  const r = await run(mac)
+  const builds = r.calls.filter(c => !isHelper(c) && !c.label.startsWith('scout'))
+  const linux = await run(argsOf('full'))
+  equal('macos: whoever builds starts jobs with detach and waits with await', without(builds, () => [
+    "wave-factory detach --minutes <minutes> -- sh -c '<command> > <folder>/<name>.log 2>&1; echo $? > <folder>/<name>.exit' > /dev/null 2>&1 & echo $!",
+    '`wave-factory await <pid> --seconds 540; cat <folder>/<name>.exit`', 'kill -- -<pid>']), [])
+  equal('macos: nobody is told setsid, tail --pid or mktemp -p', r.calls.filter(c => /setsid|tail --pid|timeout 540|mktemp -d -p/.test(c.prompt)).map(c => c.label), [])
+  equal('macos: the folder is made from a template beside the worktrees', [...new Set(r.calls.filter(c => !isHelper(c)).map(c => c.prompt.match(/mktemp -d (\S+)`/)[1]))], ['/home/alice/linkcheck-wt/tmp.XXXXXXXX'])
+  equal('without the field the texts are those of Linux', linux.calls.filter(c => /wave-factory (detach|await)|XXXXXXXX/.test(c.prompt)).map(c => c.label), [])
+}

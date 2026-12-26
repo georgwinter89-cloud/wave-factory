@@ -107,7 +107,14 @@ const REMOVAL_ASKED: [&str; 2] = ["* *", "*..*"];
 
 /// What an agent also needs now and then: a job longer than ten minutes, its end, a red looked at alone. All but the end run
 /// any command, so they are in the proposal only when the owner asks for them.
+#[cfg(target_os = "linux")]
 const UNATTENDED: [&str; 3] = ["setsid:*", "kill -- -*", "wave-factory reds rerun:*"];
+#[cfg(target_os = "macos")]
+const UNATTENDED: [&str; 3] = [
+    "wave-factory detach:*",
+    "kill -- -*",
+    "wave-factory reds rerun:*",
+];
 /// The same for a project that has test devices.
 const DEVICES: &str = "wave-factory device hold:*";
 
@@ -171,7 +178,10 @@ fn allow(p: &Project) -> Vec<String> {
     // The folders that `mktemp -d -p <worktrees>` makes.
     all.push(rule(format!("rm -rf {worktrees}/tmp.*")));
     all.push(rule("tail:*"));
+    #[cfg(target_os = "linux")]
     all.push(rule("timeout 540 tail:*"));
+    #[cfg(target_os = "macos")]
+    all.push(rule("wave-factory await:*"));
     all
 }
 

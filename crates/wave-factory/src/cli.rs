@@ -115,6 +115,22 @@ enum Commands {
         #[arg(allow_hyphen_values = true)]
         line: OsString,
     },
+    /// Run a command in a session of its own, and stop all of it when the time is over; prints nothing itself
+    #[cfg(target_os = "macos")]
+    Detach {
+        /// After this many minutes the command and what it started are stopped
+        #[arg(long)]
+        minutes: f64,
+        #[arg(required = true, last = true)]
+        command: Vec<String>,
+    },
+    /// Return when the process is gone or the time is over (exit 124)
+    #[cfg(target_os = "macos")]
+    Await {
+        pid: u32,
+        #[arg(long)]
+        seconds: f64,
+    },
     /// Wait for a free slot, then run a compiler or a test program; cargo calls it for each of them
     Slot {
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
@@ -384,6 +400,10 @@ fn run(command: Commands) -> Res<u8> {
             said?.iter().for_each(out::say);
             Ok(0)
         }
+        #[cfg(target_os = "macos")]
+        Commands::Detach { minutes, command } => crate::jobs::detach(minutes, &command),
+        #[cfg(target_os = "macos")]
+        Commands::Await { pid, seconds } => crate::jobs::wait(pid, seconds),
         Commands::Shell { line } => machine::shell(&line),
         Commands::Slot { program } => machine::slot(&program),
     }

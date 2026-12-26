@@ -3,9 +3,17 @@
 # Nothing here is run: the commands are for the user to type.
 
 by_you() {
-  local tool name package names='' packages='' plain=''
+  local tool name package names='' packages='' plain='' xcode=''
   find_manager
   for tool in $wanted; do
+    case $kernel:$tool in
+      Darwin:cc | Darwin:git)
+        if ! xcode_ready; then
+          xcode+=", $tool"
+          continue
+        fi
+        ;;
+    esac
     package=$(package_of "$tool")
     if [ -z "$package" ]; then
       plain+=", ${tool/#cc/a C compiler (cc)}"
@@ -19,8 +27,15 @@ by_you() {
   [ -z "$packages" ] || todo you "$names" "$(as_root "$packages")"
   # Where only some have a known package, the others are parts of Rust.
   [ -z "$packages" ] || names=rust
-  [ -z "$plain" ] || todo you "$names" "install with the package manager of your distribution: ${plain#, }"
-  [ -z "$git_old" ] || todos+="     when git is still older than $GIT after that: https://git-scm.com/downloads/linux"$'\n'
+  if [ -z "$plain" ]; then
+    :
+  elif [ "$kernel" = Darwin ]; then
+    todo you "$names" "install Homebrew (https://brew.sh) and then \`brew install\`: ${plain#, }"
+  else
+    todo you "$names" "install with the package manager of your distribution: ${plain#, }"
+  fi
+  [ -z "$xcode" ] || todo you "${xcode#, }" 'xcode-select --install'
+  [ -z "$git_old" ] || [ "$kernel" = Darwin ] || todos+="     when git is still older than $GIT after that: https://git-scm.com/downloads/linux"$'\n'
   if [ "$rust_fix" = packages ]; then
     todos+="     when Rust is still older than $RUST or lacks a part after that, or instead of it, rustup's Rust beside this one:"$'\n'
     todo here rustup "$(command_line bash "$folder/tools.sh" install rustup)"
@@ -39,6 +54,12 @@ by_you() {
 find_manager() {
   local release id
   manager=''
+  if [ "$kernel" = Darwin ]; then
+    brew_command=$(type -P brew)
+    [ -n "$brew_command" ] || brew_command=$(ls /opt/homebrew/bin/brew /usr/local/bin/brew 2>/dev/null | head -n 1)
+    [ -z "$brew_command" ] || manager=brew
+    return
+  fi
   release=$(cat /etc/os-release 2>/dev/null || cat /usr/lib/os-release 2>/dev/null)
   # The distribution itself first, then those it is made from.
   for id in $(printf '%s\n' "$release" | sed -n 's/^ID=//p; s/^ID_LIKE=//p' | tr -d "\"'" | tr -c 'a-z0-9._\n-' ' '); do
@@ -61,6 +82,8 @@ find_manager() {
 package_of() {
   case $manager:$1 in
     :*) ;;
+    brew:cc) ;;
+    brew:rustc | brew:cargo | brew:rustfmt | brew:clippy) echo rust ;;
     *:git) echo git ;;
     apt:curl) echo curl ca-certificates ;;
     *:curl) echo curl ;;
@@ -82,6 +105,10 @@ package_of() {
 # One command that installs all the packages. What gives root rights is only looked for, never started.
 as_root() {
   local packages=${1# } root='' command
+  if [ "$manager" = brew ]; then
+    printf '%s install %s' "$(quote "$brew_command")" "$packages"
+    return
+  fi
   if [ "$(id -u)" != 0 ]; then
     if there sudo; then root='sudo '; elif there doas; then root='doas '; fi
   fi
