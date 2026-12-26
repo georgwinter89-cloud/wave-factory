@@ -127,3 +127,8 @@ when a decision changes, replace its entry. Git keeps the old one.
 
 ## Points that are out of date can be taken out (2026-12-26)
 - In the live view the owner can take a point out of the open points and out of the specification, and not only switch it.
+  It looks as the draft `factory/waves/008-drafts/remove.html`.
+- Until the desk commits it, a point that was taken out can be brought back.
+- For a point that is built the viewer asks whether the program shall lose it as well; then that becomes an open point. A point that a
+  running wave builds cannot be taken out before the wave is over.
+- The number of a point that is gone is never given again.

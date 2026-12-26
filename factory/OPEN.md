@@ -80,16 +80,6 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   For agents: `claude plugin validate` names it.
 - Two tests turn red when somebody builds the tests for another kind of Linux, since 2026-12-25.
   For agents: the tests of the queue and the slots name the GNU target; it happens with musl.
-
-## Later
-
-- A specification of Wave Factory itself, by a walk through it: the owner wants it later, 2026-12-24.
-- When a project's folder is renamed while its commands run, the list of used memory shows them without a folder until they end, since
-  2026-12-25.
-- The live view has no gestures for fingers: a tap works, moving and zooming do not. On a phone the hint in the panel speaks of the
-  mouse wheel and Esc, and held sideways the head and the replay bar take half of the height, since 2026-12-25.
-- The pictures in the documents are taken by hand, and each change of the page makes them old, since 2026-12-25.
-  For agents: docs/images/, from the demo.
 - The live view shows nothing of the messages that lanes and the desk write to each other during a wave; today only a command does. The
   owner wants a page for them: questions that wait on top, each answer below its question, and on the board a card with a ball that runs
   from one lane to the other. The page also lists which files belong to which lane, which ones lanes share, and which ones the desk
@@ -106,11 +96,20 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   of files behind `integration.scope` learn of it, so that the file does not count as outside the lane's paths.
 - In the live view a point can only be switched. The owner wants to take out open points and points of the specification that are out
   of date and shall never be built, 2026-12-26.
-  For agents: the draft is factory/waves/008-drafts/remove.html, not yet confirmed by the owner. Proposal: a point that is taken out can
-  be brought back until the desk commits it; a built point of SPEC.md asks whether the program shall lose it as well, which makes an
-  open point; one that a running wave builds cannot be taken out. The number of a point that is gone is never given again, and today
-  only git knows it (plugin/skills/spec/SKILL.md): somebody has to remember it. The skill plan, section 1, has to know the new
+  For agents: the draft is factory/waves/008-drafts/remove.html, and factory/DECISIONS.md says how it behaves ("Points that are out of
+  date can be taken out"). Today only git knows the number of a point that is gone (plugin/skills/spec/SKILL.md): somebody has to
+  remember it. The skill plan, section 1, has to know the new
   kind of switch. crates/wave-factory/src/notes/change.rs, crates/wave-viewer/src/notes/, web/notes*.js.
+
+## Later
+
+- A specification of Wave Factory itself, by a walk through it: the owner wants it later, 2026-12-24.
+- When a project's folder is renamed while its commands run, the list of used memory shows them without a folder until they end, since
+  2026-12-25.
+- The live view has no gestures for fingers: a tap works, moving and zooming do not. On a phone the hint in the panel speaks of the
+  mouse wheel and Esc, and held sideways the head and the replay bar take half of the height, since 2026-12-25.
+- The pictures in the documents are taken by hand, and each change of the page makes them old, since 2026-12-25.
+  For agents: docs/images/, from the demo.
 
 ## Waiting for the owner
 
