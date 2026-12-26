@@ -170,6 +170,21 @@ fn a_lane_that_is_off_is_checked_and_holds_up_those_behind_it() {
     refused(vec![first(), odd], "PB works in the area \"net\"");
 }
 
+/// The owner may take a point out that only a planned wave names.
+#[test]
+fn a_point_that_was_taken_out_stops_the_plan_and_says_so() {
+    let w = world();
+    w.write(
+        "factory/SPEC.md",
+        &SPEC.replace("## Pages\n", "Gone: S9\n\n## Pages\n"),
+    );
+    let lanes = vec![building("PA", "src/a.rs", &["S9"])];
+    w.plan_file(&wave_file(WAVE, "small", lanes)).expect(
+        1,
+        &["lane PA builds S9, which was taken out of factory/SPEC.md"],
+    );
+}
+
 /// A wave that was planned before there were points, programs and frozen rules goes on to its end.
 #[test]
 fn stored_args_of_an_earlier_version_are_still_read() {

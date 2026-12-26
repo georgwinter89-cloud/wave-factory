@@ -1,6 +1,7 @@
 //! The points of SPEC.md and OPEN.md, read out of their lines.
 
 use super::body::{Word, body, options, value_in};
+use super::gone::gone;
 use super::lines::{Line, Outline, Span, Wrong, outline, scan, unclosed, wrong};
 use super::rules::core;
 use super::was::{self, Was};
@@ -71,11 +72,26 @@ pub fn spec(text: &str) -> Spec {
             unread.push(*number);
         }
     }
+    let gone = gone(&lines);
+    found.extend(gone.wrong);
+    for (number, line) in &seen {
+        if gone.numbers.contains(number) {
+            found.push(wrong(
+                *line,
+                format!(
+                    "S{number} stands in the line `Gone:`, and a number is never given again: a new point gets the highest \
+                     of all points and of that line plus one"
+                ),
+            ));
+            unread.push(*number);
+        }
+    }
     points.retain(|point| !unread.contains(&point.number));
     found.sort();
     Spec {
         points,
         unread,
+        gone: gone.numbers,
         wrong: found,
     }
 }

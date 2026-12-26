@@ -1,10 +1,13 @@
 mod change;
+mod dropped;
 mod exchange;
+mod gone;
 mod hostile;
 mod moving;
 mod numbers;
 mod read;
 mod refused;
+mod taking;
 mod undated;
 
 use super::*;
