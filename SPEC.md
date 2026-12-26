@@ -140,9 +140,9 @@ holds for the computer and not for one project stands in `machine.toml` (3.5).
 ### 3.2 State (never committed)
 
 `${XDG_STATE_HOME:-~/.local/state}/wave-factory/<project name>-<8 hex of FNV-1a 64 of the canonical main checkout path>/`,
-the same for every worktree of the project, and open to its owner alone (mode 0700). The main checkout is the first
-entry of `git worktree list`, the name is the one in the main checkout's config, and the 8 hex are the first 8 of the
-hash written with 16 digits.
+the same for every worktree of the project, and open to its owner alone (mode 0700). The main checkout is the folder
+that `git worktree list` names first; it is asked in a way that reads no other worktree's entry. The name is the one in the
+main checkout's config, and the 8 hex are the first 8 of the hash written with 16 digits.
 
 - `locks/gate.lock`, `locks/device-<name>.lock`, `locks/release.lock` (releases and merges): taken with flock; the
   holder writes the lines `pid=<n>`, `who=<text>`, `since=<unix seconds>`. Whether a lock is held is decided by the
@@ -224,6 +224,13 @@ run is, or that it is none, so that `talk deliver` works that out once.
 `resume`, `merge`, `release`, `init` and `permissions --add` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
 wave's result, which is the integrator's, or in a small wave the only lane's. There its agent may run `gate a`. Every other
 worktree refuses the gate. This guards against mistakes; it is no sandbox, and the documents say so.
+
+**worktree** beside another git: while one makes a worktree, git fails for a moment at whatever reads the entries of all of them,
+because a file of the new entry, `.git/worktrees/<name>/commondir`, is there before its line is. Where `wave-factory` lists, adds or
+removes worktrees it knows this failure by the file that git names. It waits as long as a program has that file open, says after a
+second for which process, and then asks git again. When nobody has the file open and it is still empty, a git was killed in
+between: that is an error, which names the entry's folder to delete. Any other failure comes through at once. A plain git
+command, such as a checker's own `git worktree add`, can still meet that moment; repeating it helps.
 
 **init** never changes an existing file; it says what to add there by hand. It derives the areas from the Cargo workspace
 and adds `.lane`, `/target/` and `.claude/settings.local.json` to `.git/info/exclude`. `target/` at a worktree's root is

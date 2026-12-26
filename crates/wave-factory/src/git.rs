@@ -9,6 +9,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+mod worktrees;
+
+pub use worktrees::{Worktree, add_worktree, first_worktree, remove_worktree, worktrees};
+
 pub fn command(dir: &Path) -> Command {
     let mut git = Command::new("git");
     git.arg("-C").arg(dir).args(["-c", "core.quotePath=false"]);
@@ -303,40 +307,6 @@ pub fn top(dir: &Path) -> Res<PathBuf> {
     Ok(PathBuf::from(read(dir, &["rev-parse", "--show-toplevel"])?))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Worktree {
-    pub path: PathBuf,
-    pub head: String,
-    /// None when no branch is checked out.
-    pub branch: Option<String>,
-}
-
-/// Every worktree of the repository, the main checkout first.
-pub fn worktrees(dir: &Path) -> Res<Vec<Worktree>> {
-    let text = read(dir, &["worktree", "list", "--porcelain", "-z"])?;
-    Ok(parse_worktrees(&text))
-}
-
-fn parse_worktrees(text: &str) -> Vec<Worktree> {
-    let mut found: Vec<Worktree> = Vec::new();
-    for field in text.split('\0') {
-        if let Some(path) = field.strip_prefix("worktree ") {
-            found.push(Worktree {
-                path: path.into(),
-                head: String::new(),
-                branch: None,
-            });
-        } else if let Some(last) = found.last_mut() {
-            if let Some(head) = field.strip_prefix("HEAD ") {
-                last.head = head.into();
-            } else if let Some(branch) = field.strip_prefix("branch refs/heads/") {
-                last.branch = Some(branch.into());
-            }
-        }
-    }
-    found
-}
-
 /// The trailer that names the agent of a commit: a wave's agents end their messages with the line `Wave-Agent: <label>`.
 pub const WAVE_AGENT: &str = "Wave-Agent";
 
@@ -365,6 +335,3 @@ fn waves_in(dir: &Path, which: &[&str]) -> Res<Vec<String>> {
     let lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     Ok(lines.map(str::to_string).collect())
 }
-
-#[cfg(test)]
-mod tests;

@@ -27,6 +27,7 @@ Newest first. A version that needs something from you in your projects says so u
 - A point in `factory/OPEN.md` may have a line `For agents: <files, names, causes>`.
 - `wave-factory plan` says when `factory/UPKEEP.md` in your checkout is not that of the commit the wave starts from. Its number of agents counts the last fixers.
 - `wave-factory resume` knows the last fixer. A wave that was begun with an earlier version goes on as it was. What a cut agent left half done is named to you, with folder and commit, whenever no agent is sure to take it over. Before, it was lost without a word when no checker had found anything.
+- Lanes that start at the same moment do not disturb each other any more. `wave-factory worktree` failed now and then with `failed to read ... commondir` while another git was making a worktree. It now waits for that one, and names an entry that a killed git left half made.
 - What a cargo of another name, such as `cargo-1.99`, got with `--config` counts for the queue also when another cargo has started it: its runner and its wrapper are no longer passed over.
 - A `wave-factory` that was built for musl leaves out no runner for test programs any more on a computer with glibc.
 - A compiler that `RUSTC` names by a relative path is found for the tests of a workspace's member as well. Before, they did not start when a runner has a condition.

@@ -275,12 +275,7 @@ pub fn main_checkout(dir: &Path) -> Res<PathBuf> {
 
 /// The same for whoever goes on without one: the inner error is no failure, but the folder that git names in its place.
 pub fn look_for_main_checkout(dir: &Path) -> Res<Result<PathBuf, PathBuf>> {
-    let list = git::worktrees(dir)?;
-    let first = list
-        .into_iter()
-        .next()
-        .ok_or_else(|| broken("git names no worktree"))?
-        .path;
+    let first = git::first_worktree(dir)?;
     if !first.join(".git").exists() {
         return Ok(Err(first));
     }
