@@ -566,13 +566,14 @@ no other workflow. Workflow scripts have no file access, no clock and no randomn
   project: { name, main, root, factory: "<root>/factory", language },
   integrator: { id: "IN", branch, worktree } | null (size small: exactly one lane, no integrator),
   scout_model ("" = the session's model), jobs (at least 1), lenses: [{ key, text }], devices: [{ name, note }],
-  programs: [{ name, note }] (from [[program]]), has_gate_b, has_build_rules (whether base has factory/BUILD-RULES.md) }
+  programs: [{ name, note }] (from [[program]]), has_gate_b, has_build_rules (whether base has factory/BUILD-RULES.md),
+  has_upkeep (whether base has factory/UPKEEP.md) }
 ```
 
 `size`, `after`, `shared` and `spec` may be missing in the wave file; `size` is then the config's. A lane there may also
 have `"off": true`: the owner took it out, and it is not in the args. In the args every field is there, empty when there
-is nothing to say; only args stored by an earlier version have no `points`, `programs` or `has_build_rules`: no points, no programs,
-and the rules are read. A point's text has the owner's answer in its
+is nothing to say; only args stored by an earlier version have no `points`, `programs`, `has_build_rules` or `has_upkeep`: no points, no
+programs, and both files are read. A point's text has the owner's answer in its
 last lines. An owned path that lies in another lane's is an error unless both lanes list it in `shared`; paths are
 compared by their parts, so `crates/co` does not hold `crates/core`. `ports` has one range for each area of the lane that
 has ports; lanes in the same area share its range out among them.
@@ -590,7 +591,7 @@ Three more are optional, and only a wave that goes on after a stop has them (4.6
 |---|---|---|
 | small | builder, one checker with all four lenses, a fixer if it found something | none: the lane's branch is the result; the builder runs gate part A after its last commit, a fixer that commits runs it again |
 | lean | the same | integrator (runs gate part A; a fixer that commits runs it again), one checker for wiring and integration, fixer |
-| full | scout, builder, four checkers (plus the project's lenses), fixer, a second look by each lens that found something | scout, integrator, the same four checkers, fixer, second looks, then two post checkers (wiring, integration), fixer, second looks |
+| full | scout, builder, four checkers (plus the project's lenses), fixer, a second look by each lens that found something, and a last fixer when one of these found something | scout, integrator, the same four checkers, fixer, second looks, then two post checkers (wiring, integration), fixer, second looks |
 
 The project's own lenses run only in a full wave, and check the lanes, not the joining; small and lean waves say in the
 log that they leave them out.
@@ -602,7 +603,7 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 |---|---|---|
 | small | 2 to 4 | none |
 | lean | 2 to 4 | 4 to 8 |
-| full | 6 + L to 20 + 4 L | 10 to 33 |
+| full | 6 + L to 21 + 4 L | 10 to 33 |
 
 ### 4.3 Behaviour that must hold (the mock test proves each)
 
@@ -613,6 +614,19 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 - Checkers never run on a lane whose builder is not done. A finding always gets a verdict by number: fixed, rejected
   (with a reason) or later. A finding the fixer passed over, rejected without a reason, or called fixed without a new
   commit counts as later and stands in `open`.
+- **The last fixer.** In a full wave one more fixer, `fix ID last`, works in a lane whose second looks have at least one finding,
+  before the lane counts as done. It is a fixer in every respect, gets these findings numbered across the lenses and the first
+  fixer's report, and gives verdicts that count by the same rules. There is no further round: nobody in the lane looks at its
+  commits, and it is told so, because a repair that is not small and sure is then better left for later. A small or lean wave, the
+  integrator's own second looks and those of the post check have none.
+- When it is done, the lane's head is its head. When it is lost, not done or names no commit, the lane stays done at the first
+  fixer's head, the status says why, every second-look finding stays open whatever it said to them, and `open` and the integrator's
+  task name the commit it left, or that there may be some: they are not joined. What such a one asks the owner and other lanes is
+  still handed on, and nothing else of its report.
+- The check of the whole looks at the last fixers' commits: the lens `integration` (and `post`) gets for each lane where there are
+  some the command `git log -p <first fixer's head>..<last fixer's head>` and the findings with their verdicts, and hears that no
+  checker has seen them. Without an answer of that lens, or without a check of the whole, `open` says per lane that nobody has
+  checked its last repairs. Where no lane had a last fixer, no task has a word about them.
 - Everybody who works on a lane, its scout too, gets the lane's `points` word for word: the owner decided them, the point
   holds against the item's text and the code, and a contradiction is a question for the owner. Only `factory/DECISIONS.md`
   holds against a point: what the owner decided on the way is the newer word, and the desk brings the point in line
@@ -625,7 +639,10 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 - An agent that breaks off with an error (a limit, for example) counts as lost. The status holds the message of a builder,
   integrator or fixer, the log that of every agent. It costs neither the reports and findings of others on the same item nor the other lanes.
 - One hand-off per item: the fixer's report tells the state of the branch (summary, test count, warnings, reds, head); its
-  lists are added to the builder's. A test that ran again counts with its later result.
+  lists are added to the builder's. A test that ran again counts with its later result. After a last fixer the state is its, its
+  lists are added as well, each entry of `second_look` has `n`, `verdict` and `reason`, and `last_fix: { from, head, why }` names the
+  first fixer's head, its own (null when it named none) and why its work does not count (null when it does). The integrator's task
+  names the second-look points that are left; the fixed ones it need not repair again.
 - The integrator gets every lane's hand-off and the file-scope table, computed from
   `git -c core.quotePath=false diff --no-renames --name-only` (so that a file moved away is listed too, and one with an
   umlaut under its own name) by a read-only helper that sees neither the goal nor an item. A row is a file that two lanes
@@ -634,14 +651,14 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 - Post checkers run only when the integrator is done and its branch exists, which a second read-only helper asks git; what
   git says the branch stands at counts, not the report. The same helper lists the files the branch changes: each of the
   desk's among them stands in `open`, and so does one the post fixer reports to have changed later. (A small wave has no such helper; the skill `accept` looks for them after every wave.)
-  The returned head includes the last fixer's commits.
+  The returned head includes the post fixer's commits.
 - A lane's own work can be done while a red it did not cause remains; that red is reported as a row.
 - Bad arguments throw at once with the field's name.
 - Result: `{ wave, size, done, head, branch, lanes: [handoff...], integration, post, open: [...], for_owner: [...],
   unchecked: [...] }`. `done`: the result branch is ready for the desk's acceptance (small: the lane is done; else: the
   integrator and the post check are done). A lane that is not done does not make the wave undone; it stands in `open`.
   `open`, `for_owner` and `unchecked` are lists of texts that begin with the lane's id, `IN` or `IN post`; `open` holds
-  what is not done, findings left for later, second-look points, reds that still stand, changed files of the desk's, and
+  what is not done, findings left for later, second-look points that are not fixed, reds that still stand, changed files of the desk's, and
   change requests nobody took over.
 
 - Builders, fixers and the integrator are told of the messages of the wave (4.7), and nobody else may send any. Messages change
@@ -649,17 +666,17 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 
 ### 4.4 Labels (the viewer reads them; do not change one without the other)
 
-`scout ID`, `build ID`, `check ID <lens>`, `fix ID`, `second ID <lens>`, `scope IN`, `branch <name>`,
+`scout ID`, `build ID`, `check ID <lens>`, `fix ID`, `second ID <lens>`, `fix ID last` (a lane's, never `IN`), `scope IN`, `branch <name>`,
 `check IN post <lens>`, `fix IN post`, `second IN post <lens>`; a repeat adds ` retry`. Lens keys: `correctness`,
 `safety`, `tests`, `upkeep`, `all`, `wiring`, `integration`, `post`, or the project's own (lower-case letters, digits, dashes).
-Phases: Scout, Build, Check, Fix (with the second looks) for the lanes; Integrate for all of `IN`; Post for `branch` and `IN post`.
+Phases: Scout, Build, Check, Fix (with the second looks and the last fixer) for the lanes; Integrate for all of `IN`; Post for `branch` and `IN post`.
 
 ### 4.5 What every agent is told
 
 The two helpers (`scope`, `branch`) are told only their commands and their label. Every other agent: its role, the project's
 name, the goal, the lanes with their areas, its item, what to read first (`AGENTS.md`, and the build rules of the wave's base with
-`git -C <root> show <base>:factory/BUILD-RULES.md`; the upkeep lens also `factory/UPKEEP.md`; `factory/SPEC.md`, if there is one, `factory/DECISIONS.md` and `factory/CONTRACTS.md` by
-need), the points of `factory/SPEC.md` that its item builds (4.3), which no agent ever changes, and these rules: a builder
+`git -C <root> show <base>:factory/BUILD-RULES.md`; the upkeep lens also the base's `factory/UPKEEP.md`, in the same way;
+`factory/SPEC.md`, if there is one, `factory/DECISIONS.md` and `factory/CONTRACTS.md` by need), the points of `factory/SPEC.md` that its item builds (4.3), which no agent ever changes, and these rules: a builder
 makes its own worktree with `wave-factory worktree add`, and keeps what an interrupted run left there, uncommitted work too;
 a scout, a checker and a second look change nothing (what a checker builds goes below `target/`); export
 `WAVE_FACTORY_AGENT=<label>` and directly behind it `WAVE_FACTORY_WAVE=<wave>` (the helpers too; `wave-factory permissions`
@@ -690,7 +707,8 @@ ports, programs, devices, waiting and messages. A command to type stands in back
 switch a rule in the checkout at any time and the later agents would work by other rules than the earlier ones. `plan` compares them
 with the file in the main checkout, committed or not, and prints a note when they differ: which rules are new, gone or changed, and
 that what lies there holds for this wave only when `base` is a commit that has it. Where the base has no such file (a link counts as
-none) `plan` says so, and no agent is told of build rules.
+none) `plan` says so, and no agent is told of build rules. `factory/UPKEEP.md` is frozen in the same way for every checker that gets
+the lens `upkeep` (or `all`), with the same note about its points; where the base has none, the lens asks its question alone.
 
 ### 4.6 Going on after a stop
 
@@ -717,7 +735,9 @@ as in section 7), or from the one `--run` names:
 - An answer is taken over when everything it was built upon (the item's steps before it, the lanes the item comes after, all
   lanes for `IN`) had its newest answer before it began; else it is dropped, and its agent starts again. A scout's map is only a
   help and never counts for that. Whoever never answered starts again, except when the work went on without it: then it stays
-  `lost`, as it was.
+  `lost`, as it was. The last fixer's place is behind the second looks of its lane. One that a run of an earlier version did not
+  have, although a second look had found something, counts as lost when others went on from that lane: it would move what they
+  built upon.
 - It refuses while a run of the wave may be at work: when its folder changed in the last ten minutes and no record says it
   has ended, or when a process with `WAVE_FACTORY_AGENT` runs in one of the wave's worktrees; it lists these by process
   group, which `kill -- -<group>` stops as a whole. It also refuses a merged wave, a run whose result is done or that ended

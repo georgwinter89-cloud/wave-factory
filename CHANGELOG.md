@@ -9,15 +9,22 @@ Newest first. A version that needs something from you in your projects says so u
 - The agents of a wave can ask each other and the desk while they work, and tell each other what has changed. The messages reach them by themselves, through a hook of the plugin. It runs after each tool call in every session in which the plugin is on, and does nothing outside of a wave.
 - The desk is woken by a question that is for it. It answers from what is decided and written down, and asks you about the rest.
 - Before `accept` finishes a wave, an agent that only reads looks at the entries in `factory/`: right place, one matter, words you understand, still open.
+- In a full wave the lanes repair more by themselves: when the second looks find something in the first fixer's repairs, a last fixer works on it before the lane is done, and the check of the whole looks at its commits. A full wave with three lanes has 28 to 96 agents at most, instead of 28 to 93.
+- The lens for upkeep goes by `factory/UPKEEP.md` as it was at the commit the wave started from. A change of the file while a wave runs holds from the next wave on.
+- `setup`, `spec` and `plan` write points into `factory/OPEN.md` as `accept` does: first what you have to know, in plain words, and what only agents need below it behind `For agents:`. When the explanations in your notes are from an earlier version, `plan` offers to bring them in line.
+- The guide says how the notes are meant to be read, who reads them once more at the end of a wave, and what the last fixer does.
 
 **The program `wave-factory`**
 
 - `wave-factory talk` sends, answers and shows the messages of a wave. `wave-factory talk show --wave <wave>` has them all, also afterwards.
 - A point in `factory/OPEN.md` may have a line `For agents: <files, names, causes>`.
+- `wave-factory plan` says when `factory/UPKEEP.md` in your checkout is not that of the commit the wave starts from. Its number of agents counts the last fixers.
+- `wave-factory resume` knows the last fixer. A wave that was begun with an earlier version goes on as it was.
 
 **The program `wave-viewer`**
 
 - Words behind `For agents:` are folded away, so that you read the rest alone.
+- A last fixer has a place of its own in its lane, behind the second looks, and what a second look found shows its answer.
 - The project's documents can be read before the first wave.
 
 **In your project**

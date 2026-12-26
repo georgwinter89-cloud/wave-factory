@@ -123,7 +123,7 @@ finding. In larger waves a **scout** reads the code before the builder does, and
 |---|---|---|
 | small | one lane: a builder, a checker, a fixer if needed | 2 to 4 |
 | lean | several lanes like that, an integrator, a check of the whole | 10 to 20 for three lanes |
-| full | per lane a scout, a builder, four checkers, a fixer and second looks at the repairs; the same again for the joined work | 28 to 93 for three lanes |
+| full | per lane a scout, a builder, four checkers, a fixer, second looks at the repairs, and a last fixer when these found something; for the joined work the same crew, without the last fixer | 28 to 96 for three lanes |
 
 The first number is a wave in which no check finds anything; the second one in which every check does and every agent that
 only reads had to start twice.

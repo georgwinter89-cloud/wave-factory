@@ -89,6 +89,11 @@ time, and what you said no to does not come again.
 | `KNOWN-REDS.md` | tests that are red for a known reason |
 | `waves/` | one file per wave |
 
+In `OPEN.md` you read first: each point says in plain words what it is about and what you have to decide or try. What only
+agents need, files, names and causes, stands below that behind `For agents:`. In Wave Factory Viewer these words are folded away,
+and a click opens them. At the end of a wave, before the desk commits its notes, an agent that only reads goes through them: is
+each in the right place, is it one matter, do you understand it, is it still open?
+
 Keep them short. They hold what is true today; what no longer holds is deleted, because git remembers it. Every line in
 `AGENTS.md` and `BUILD-RULES.md` is read by every agent of every wave, so each has to earn its place.
 
@@ -139,7 +144,8 @@ A click changes the file in your main checkout at once. It is your yes to exactl
 asking again, and names each one to you. Starting a wave, a merge, a push and a release have no switch: for these you say yes in
 the chat, and when a click made a wave bigger than the one you said yes to, the desk asks again. A wave that runs builds the
 points as they were at its start, and works by the build rules of the commit it started from; a change holds from the next one
-on. `wave-factory plan` says when the rules in your checkout are not those of that commit.
+on. The same goes for what the upkeep lens looks for. `wave-factory plan` says when the rules or `UPKEEP.md` in your checkout are not
+those of that commit.
 
 A build rule keeps its number for ever. When you take one back, the others stay as they are and a gap stays; its proposal remembers the
 number in a line `Was: rule 7`, and when you put it in force again it stands where it stood. The number in the file counts: some
@@ -157,6 +163,7 @@ Markdown viewers count a list with a gap on by themselves.
    | checker(s)     |     | checker(s)   |
    | fixer          |     | fixer        |
    | second look    |     | second look  |      (full)
+   | last fixer     |     | last fixer   |      (full)
    +-------+--------+     +------+-------+
            +----------+----------+
               +-------v--------+
@@ -176,7 +183,7 @@ Markdown viewers count a list with a gap on by themselves.
 |---|---|---|---|
 | **small** | builder, one checker with all four lenses, a fixer if something was found | none; exactly one lane | 2 to 4 |
 | **lean** | the same | an integrator, one checker of the whole, a fixer | 2n+4 to 4n+8 |
-| **full** | scout, builder, four checkers, fixer, a second look | the same crew for the joined work, then two checkers of the whole, a fixer, second looks | 6n+10 to 20n+33 |
+| **full** | scout, builder, four checkers, fixer, a second look, a last fixer if that found something | the same crew for the joined work without a last fixer, then two checkers of the whole, a fixer, second looks | 6n+10 to 21n+33 |
 
 The first number is a wave in which no check finds anything. The second needs every check to find something and every agent
 that only reads to be lost once and started again. A lens of your own adds one to four agents per lane. `wave-factory plan`
@@ -258,7 +265,12 @@ find something invents it.
 *later* when it is bigger than the item. A finding it passes over counts as later and stays visible.
 
 **The second look** (full): each lens that found something reads the fixer's commits. Above all it asks whether a test was
-weakened to make a finding go away. There is no third round; what it finds goes to the integrator and into the result.
+weakened to make a finding go away.
+
+**The last fixer** (full, in the lanes): when a second look found something, one more fixer works before the lane is done, and
+gives a verdict to each of these findings too. That is the last round. Nobody in the lane looks at its commits, so the check of the
+whole does. When it is lost or does not finish, the lane counts as done without its commits, and the result says so and names them. In
+the joined work there is no last fixer: what a second look finds there goes into the result.
 
 **Lost agents.** An agent can be lost: a limit, an error, a permission nobody gave. One that only reads is started once
 more. If it is lost again, the result says `unchecked: <lens>`, and somebody has to look with that lens. A builder or a
@@ -266,9 +278,9 @@ fixer is never started twice, because the second would work on the half-done wor
 
 ## 6. The integration
 
-The integrator gets every lane's hand-off: status, tests, reds, findings with verdicts, second-look points, change requests.
-It also gets a table that the script makes from `git diff`: files that two lanes changed, files a lane did not
-declare, and files only the desk may change. It is there to be read; an overlap is not forbidden, but should not be a surprise.
+The integrator gets every lane's hand-off: status, tests, reds, findings with verdicts, what the second looks found and what became
+of it, change requests. It also gets a table that the script makes from `git diff`: files that two lanes changed, files a lane did
+not declare, and files only the desk may change. It is there to be read; an overlap is not forbidden, but should not be a surprise.
 
 It merges the finished lanes one by one on the branch `int/<wave>`, resolves conflicts so that what both sides meant
 survives, carries out the change requests, joins what two lanes built twice, updates `CONTRACTS.md` and the rows of

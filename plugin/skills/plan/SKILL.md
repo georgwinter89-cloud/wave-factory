@@ -12,7 +12,9 @@ to start. Speak the owner's language in plain words. A question is not an order.
 
 - `wave-factory doctor --plugin "${CLAUDE_PLUGIN_ROOT}"`: when it cannot run, or says that the versions differ or a tool is missing,
   go to the skill `wave-factory:setup` first, which installs it. Only a release needs `gh`: when nothing else is missing,
-  go on without the setup.
+  go on without the setup. When it shows a note `explanations`, tell the owner that the explanations in their notes may be from an
+  earlier version, and offer to bring them in line with what `wave-factory init` prints. Do it after a yes. The note never stops
+  the plan.
 - `factory/SPEC.md` first: how the finished program shall be. A point that is `fixed` is decided. One that is `open` has to be
   asked about before a wave builds it. Without the file `wave-factory init` writes it; offer the walk (skill `wave-factory:spec`).
 - `wave-factory.toml`, `AGENTS.md`, `factory/DECISIONS.md`, `factory/OPEN.md`, `factory/CONTRACTS.md`.
@@ -52,12 +54,16 @@ by a click: ask about it before you commit or remove it. A file that holds both 
 
 **What the owner did there is a part of this plan:**
 
-- An answer under `Waiting for the owner` goes into `factory/DECISIONS.md`, and the point leaves `factory/OPEN.md`. When it says how
+- An answer under `Waiting for the owner` goes into `factory/DECISIONS.md`, and the point leaves `factory/OPEN.md`. One that somebody
+  wrote by hand may be without a date, `Answer: <text>`: it counts too, once the owner has said that it is theirs. When it says how
   the program shall be, bring `factory/SPEC.md` in line as well, as section 2 says.
 - The points under `For the next wave` are your suggestion for this wave.
 - An answer to a setting that you proposed (skill `wave-factory:accept`, section 6) is carried out as that section says.
 - `[fails <date>]` under `To try by hand` is an open point like those, in the owner's words behind `Says:`. It stays there until a
   wave has repaired it. `[works <date>]` is done: take the entry out.
+
+Whenever you write a point into `factory/OPEN.md`, or put one in other words, the owner reads first, in plain words and in their
+language. Files, names and causes stand below that in a line `For agents: <files, names, causes>`, set in.
 
 ## 2. Ask what only the owner can decide
 
@@ -82,7 +88,7 @@ Ask for the **size**, every time, with your suggestion:
 |---|---|---|
 | small | one piece of work | 2 to 4 |
 | lean | two or more pieces that do not touch | three lanes: 10 to 20 |
-| full | work where a mistake is expensive | three lanes: 28 to 93 |
+| full | work where a mistake is expensive | three lanes: 28 to 96 |
 
 The first number is a wave in which no check finds anything. The second needs every check to find something and every agent
 that only reads to be started twice; most waves end well below it. Step 4 prints both numbers for the plan, and the owner sees
@@ -121,7 +127,7 @@ form changes.
 
 It also compares the build rules of `base` with those in the checkout. All agents of the wave get the ones of `base`, to its end. When it
 notes that they differ, tell the owner which rules this wave works without or with. If they want the ones that lie there now, commit
-them and take that commit as `base`.
+them and take that commit as `base`. `factory/UPKEEP.md`, by which the upkeep lens looks, is held and compared in the same way.
 
 ## 5. Show and ask
 

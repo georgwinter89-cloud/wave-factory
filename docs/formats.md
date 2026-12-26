@@ -63,12 +63,15 @@ else.
 
 ### The report of a fixer
 
-The answer of an agent `fix <ID>` or `fix IN post`: every field of a builder's report, and one more. `summary`, `test_count`,
+The answer of an agent `fix <ID>`, `fix <ID> last` or `fix IN post`: every field of a builder's report, and one more. `summary`, `test_count`,
 `warnings`, `reds` and `head` tell the state of the branch; the lists hold only what is new.
 
 | Field | What it holds |
 |---|---|
 | `verdicts` | one for every finding: its number `n`, the `verdict` (`fixed`, `rejected` or `later`) and the `reason` |
+
+`fix <ID>` answers what the checkers of the lane found. `fix <ID> last` answers what the second looks found in its repairs; the
+numbers begin at 1 again. Only a lane of a full wave has one, and only when a second look found something.
 
 ```json
 {
