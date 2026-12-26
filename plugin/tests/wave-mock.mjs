@@ -1,8 +1,9 @@
 // The guards of workflows/wave.js (SPEC.md 4.1 to 4.5) against fake agents: node plugin/tests/wave-mock.mjs
 // Exits 1 when one does not hold. Here: who runs, when, and what comes out. The arguments are in wave-args.mjs, the texts
-// agents get in wave-texts.mjs, a wave that goes on after a stop in wave-resume.mjs.
+// agents get in wave-texts.mjs, the last fixer of a lane in wave-last.mjs, a wave that goes on after a stop in wave-resume.mjs.
 import './wave-args.mjs'
 import './wave-texts.mjs'
+import './wave-last.mjs'
 import './wave-resume.mjs'
 import { isDeepStrictEqual as same } from 'node:util'
 import { HEAD, argsOf, branchAt, check, checks, commit, deskFiles, equal, failures, found, limit, report, run, sample, verdicts } from './harness.mjs'
@@ -36,18 +37,18 @@ const FIXED = label => more => report(label, { verdicts: verdicts([1, 'fixed']),
 
 // ---- Who runs when every checker finds something, and how many agents that is (SPEC 4.2).
 {
-  // Every checker finds something, and every agent that only reads is lost once.
+  // Every checker and every second look finds something, and every agent that only reads is lost once.
   const everyone = (checkers, readers) => Object.fromEntries([...checkers.map(l => [l + ' retry', found('something')]), ...[...checkers, ...readers].map(l => [l, null])])
   // n lanes, p project lenses: the table in SPEC 4.2, the numbers "wave-factory plan" prints.
   const least = { small: () => 2, lean: n => 2 * n + 4, full: (n, p) => (6 + p) * n + 10 }
-  const most = { small: () => 4, lean: n => 4 * n + 8, full: (n, p) => (20 + 4 * p) * n + 33 }
+  const most = { small: () => 4, lean: n => 4 * n + 8, full: (n, p) => (21 + 4 * p) * n + 33 }
   for (const size of SIZES) {
     const a = argsOf(size)
     const p = size === 'full' ? a.lenses.length : 0
     const quiet = await run(a)
     const seconds = size === 'full' ? checks('full').map(l => l.replace('check', 'second')) : []
-    const readers = [...seconds, ...(size === 'full' ? ['PA', 'FE', 'RE', 'IN'].map(id => 'scout ' + id) : []), ...(size === 'small' ? [] : ['scope IN', 'branch int/001-parser'])]
-    const busy = await run(a, everyone(checks(size), readers))
+    const readers = [...(size === 'full' ? ['PA', 'FE', 'RE', 'IN'].map(id => 'scout ' + id) : []), ...(size === 'small' ? [] : ['scope IN', 'branch int/001-parser'])]
+    const busy = await run(a, everyone([...checks(size), ...seconds], readers))
     equal(`${size}: the smallest number of agents`, quiet.calls.length, least[size](a.lanes.length, p))
     equal(`${size}: the largest number of agents`, busy.calls.length, most[size](a.lanes.length, p))
     check(`${size}: second looks ${size === 'full' ? 'by every lens that found something' : 'do not exist'}`, same(sorted(busy.labels('second')), sorted(seconds.flatMap(l => [l, l + ' retry']))), busy.labels('second'))
@@ -181,8 +182,7 @@ const FIXED = label => more => report(label, { verdicts: verdicts([1, 'fixed']),
   equal('second look only by the lenses that found something', sorted(r.labels('second')), ['second PA safety', 'second PA tests'])
   check('second look only over the fixer\'s commits', r.get('second PA tests').prompt.includes(`${HEAD['build PA']}..${HEAD['fix PA']}`), null)
   check('a second look sees its own findings with their verdicts, not the other lens\'s', !r.get('second PA tests').prompt.includes('"problem":"one"') && r.get('second PA tests').prompt.includes('rejected without a reason'), null)
-  check('its points go to the integrator and stay open', r.get('build IN').prompt.includes('a case was cut') && r.out.open.some(o => o.startsWith('PA second look (tests)')), r.out.open)
-  equal('the head is the fixer\'s', pa.head, HEAD['fix PA'])
+  check('its points go to the integrator', r.get('build IN').prompt.includes('a case was cut'), null)
 
   for (const head of [HEAD['build PA'], HEAD['build PA'].slice(0, 8)]) {
     const same = await run(argsOf('small'), { 'build PA': report('build PA', { head: HEAD['build PA'] }), 'check PA all': found('one', 'two'), 'fix PA': report('fix PA', { head, verdicts: verdicts([1, 'fixed'], [2, 'rejected', 'bounded above']) }) })

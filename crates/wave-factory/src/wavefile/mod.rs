@@ -37,15 +37,12 @@ pub(crate) fn plan(p: &Project, file: &Path) -> Res<u8> {
     };
     let off = wave.lanes.iter().filter(|lane| lane.off);
     let off: Vec<String> = off.map(|l| format!("  {:<4}  {}", l.id, l.title)).collect();
-    let rules = rules::at(p, &base)?;
-    let has_rules = rules.is_there;
-    let args = Args::fill(wave, look.size, base, has_rules, ports, look.points, p);
+    let frozen = rules::at(p, &base)?;
+    let args = Args::fill(wave, look.size, base, &frozen, ports, look.points, p);
     p.make_state()?;
     args.store(&p.results())?;
     table(&args, &off, look.has_spec);
-    if let Some(note) = rules.note {
-        out::note(note);
-    }
+    frozen.notes.into_iter().for_each(out::note);
     out::plain(serde_json::to_string_pretty(&args).expect("plain data"));
     Ok(0)
 }

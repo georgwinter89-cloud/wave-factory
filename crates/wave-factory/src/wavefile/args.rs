@@ -2,6 +2,7 @@
 
 use super::INTEGRATOR;
 use super::parse::WaveFile;
+use super::rules::Frozen;
 use crate::config::{Config, Device, Lens, Part, Size};
 use crate::fail::{OrBroken, Res};
 use crate::files;
@@ -32,6 +33,9 @@ pub struct Args {
     /// look.
     #[serde(default = "yes")]
     pub has_build_rules: bool,
+    /// The same of what the checker for upkeep looks for.
+    #[serde(default = "yes")]
+    pub has_upkeep: bool,
 }
 
 fn yes() -> bool {
@@ -134,7 +138,7 @@ impl Args {
         wave: WaveFile,
         size: Size,
         base: String,
-        has_build_rules: bool,
+        frozen: &Frozen,
         ports: Vec<Ports>,
         points: Vec<Vec<PointArgs>>,
         p: &Project,
@@ -189,7 +193,8 @@ impl Args {
                 })
                 .collect(),
             has_gate_b: !config.steps(Part::B).is_empty(),
-            has_build_rules,
+            has_build_rules: frozen.has_build_rules,
+            has_upkeep: frozen.has_upkeep,
             wave: name,
         }
     }

@@ -122,14 +122,15 @@ fn told(w: &World) -> BTreeSet<String> {
 fn holds(root: &str) {
     let w = World::named(root, &format!("{PLAIN}{BOARD}"));
     let rules = proposal(&w);
-    // Only a base that has rules has a command that shows them.
+    // Only a base that has these files has a command that shows them.
     w.write("factory/BUILD-RULES.md", "# Build rules\n\n1. **a.** x\n");
+    w.write("factory/UPKEEP.md", "# Upkeep\n\n1. **a.** x\n");
     w.commit("Agree on the rules");
     let told = told(&w);
-    assert!(
-        told.iter()
-            .any(|c| c.contains(" show ") && c.contains("BUILD-RULES"))
-    );
+    let is_told = |words: [&str; 2]| told.iter().any(|c| words.iter().all(|w| c.contains(w)));
+    assert!(is_told([" show ", "BUILD-RULES"]) && is_told([" show ", "UPKEEP"]));
+    // What the last fixer of a lane committed.
+    assert!(is_told([" log -p ", ".."]), "{told:?}");
     let worktrees = w.root.parent().unwrap().join("parser-wt");
     assert!(told.len() > 30, "{told:?}");
     let mut asked = BTreeSet::new();

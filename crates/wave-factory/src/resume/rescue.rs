@@ -87,9 +87,11 @@ fn has_no_secret(worktree: &Path, patterns: &Patterns) -> Res<()> {
 /// The labels that write in an item's worktree, in their order.
 fn writers(id: &str) -> Vec<String> {
     let mut all = vec![format!("build {id}"), format!("fix {id}")];
-    if id == INTEGRATOR {
-        all.push(format!("fix {id} post"));
-    }
+    all.push(if id == INTEGRATOR {
+        format!("fix {id} post")
+    } else {
+        format!("fix {id} last")
+    });
     all
 }
 

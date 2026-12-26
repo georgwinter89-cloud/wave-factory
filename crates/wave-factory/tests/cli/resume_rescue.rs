@@ -211,6 +211,51 @@ fn the_fixer_of_the_whole_is_told_of_its_own_half_done_work() {
 }
 
 #[test]
+fn the_last_fixer_of_a_lane_is_told_of_its_own_half_done_work() {
+    let s = Stopped::new("full", &[("PA", "src/"), ("FE", "docs/")]);
+    s.w.run(&["worktree", "add", "PA", WAVE, "main"])
+        .expect(0, &[]);
+    let mut fixed = built();
+    fixed["head"] = json!("b".repeat(40));
+    fixed["verdicts"] = json!([{ "n": 1, "verdict": "fixed", "reason": "" }]);
+    let lane = s.w.worktree(WAVE, "PA");
+    s.launched(RUN, json!({ "args": s.args }));
+    s.journal(
+        RUN,
+        &[
+            started("a1", "build PA"),
+            answered("a1", built()),
+            started("a2", "check PA tests"),
+            answered("a2", a_finding()),
+            started("a3", "fix PA"),
+            answered("a3", fixed),
+            started("a4", "second PA tests"),
+            answered("a4", a_finding()),
+            started("a5", "fix PA last"),
+        ],
+    );
+    write(&lane.join("src/new.rs"), "// half\n");
+    s.resume(
+        0,
+        &[
+            "starts again: fix PA last (it was cut off)",
+            "committed what fix PA last left",
+        ],
+    );
+    let notes = s.written()["notes"].clone();
+    let labels: Vec<&String> = notes.as_object().unwrap().keys().collect();
+    assert_eq!(labels, ["fix PA last"]);
+    assert_eq!(
+        s.w.git(
+            &lane,
+            &["log", "-1", "--format=%(trailers:key=Wave-Agent,valueonly)"]
+        ),
+        "fix PA last"
+    );
+    assert!(s.starts().contains(&"fix PA last".to_string()));
+}
+
+#[test]
 fn the_next_writer_is_told_when_an_earlier_answer_of_the_cut_one_counts() {
     let s = Stopped::small();
     let lane = s.w.worktree(WAVE, "PA");
