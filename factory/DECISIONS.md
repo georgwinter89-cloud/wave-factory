@@ -95,6 +95,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 
 ## This repository's own checks (2026-12-25)
 - The gate runs the test of the setup's script, too.
+- Since 2026-12-26 the gate runs the tests with coloured output, as GitHub does.
 - A release stops when a file or an install line still names another version.
 
 ## Lanes and the desk talk to each other during a wave (2026-12-25)
@@ -119,11 +120,14 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## The messages of a wave in the live view (2026-12-26)
 - The live view gets a page for the messages and a card for them on the board. They look as the draft in `factory/waves/008-drafts/`.
 - The page also lists which files belong to which lane.
+- At a question that waits the page says since when. How long the asker is willing to wait is not shown, because nothing records it.
 
 ## The desk may let a lane edit a file (2026-12-26)
 - That no message lets an agent edit a file which its lane does not own holds for the agents among each other. The desk can let a lane
   edit a file while the wave runs, because it knows which file belongs to whom.
 - What the desk lets a lane edit stands among the messages of the wave.
+- The desk allows single files, never one that another lane owns or has changed, and never one of the desk's own files. What it allowed
+  holds until the wave is over.
 
 ## Points that are out of date can be taken out (2026-12-26)
 - In the live view the owner can take a point out of the open points and out of the specification, and not only switch it.
@@ -132,6 +136,8 @@ when a decision changes, replace its entry. Git keeps the old one.
 - For a point that is built the viewer asks whether the program shall lose it as well; then that becomes an open point. A point that a
   running wave builds cannot be taken out before the wave is over.
 - The number of a point that is gone is never given again.
+- Each open point that has a switch can be taken out, and each point of the specification, but no build rule. When the program shall lose
+  what a point says, that becomes a point for the next wave.
 
 ## A release raises the version by itself (2026-12-26)
 - A release of this project also raises the version in the README and in the plugin's own file. Only the version in the `SPEC.md` at the

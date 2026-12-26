@@ -53,9 +53,6 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   agent's words for an instruction of the program. The text shall be marked, as it is for the agents already, 2026-12-26.
   For agents: `talk wait` and `talk show` set the text in by four spaces, as their own line `answer it: ...` is; the hook puts `> `
   before each line already (`block` in crates/wave-factory/src/talk/agent.rs).
-- A mistake that shows only with coloured output is found on GitHub and not by the full tests here. Wave 007 nearly brought one along,
-  2026-12-26.
-  For agents: the gate sets CARGO_TERM_COLOR to never (crates/wave-factory/src/steps/run.rs), .github/workflows/ci.yml to always.
 - A project that starts its compiler through a helper program, named by a path that begins in the project, may not build in the shared
   memory limit. Only read in the code, not tried, 2026-12-26.
   For agents: RUSTC_WRAPPER and CARGO_BUILD_RUSTC_WRAPPER with a relative path in crates/wave-factory/src/machine/kept.rs; RUSTC was

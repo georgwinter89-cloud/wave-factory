@@ -51,9 +51,10 @@ run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
 name = "documentation"
 run = "RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked"
 
+# With colours, as on GitHub: a program that reads cargo's words must not stumble over them.
 [[gate.a]]
 name = "tests"
-run = "cargo test --workspace --locked"
+run = "CARGO_TERM_COLOR=always cargo test --workspace --locked"
 
 [[gate.a]]
 name = "workflow"
