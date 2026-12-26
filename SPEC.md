@@ -21,7 +21,7 @@ path, a flag or a format changes this file in the same commit.
    `permissions --add`, writes them (3.3). The one line that `machine protect` writes into Claude Code's settings after the
    owner's yes (3.5) allows nothing: it sends the project's commands through a memory limit.
 7. Linux and macOS only, and it says so, also when somebody builds it elsewhere (on Linux locks are read from /proc, on macOS through
-   libproc). On macOS there is no shared memory limit (3.5). Claude Code only, and it says so.
+   libproc). On macOS there is no shared memory limit (3.5), but protection and the queue work. Claude Code only, and it says so.
 
 ## 2. Repository
 
@@ -266,8 +266,8 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
   git, says when git tracks it, and leaves nothing behind when it fails. It counts from the next session on.
 - What the owner has decided otherwise stays and is not missing, but is named each time: a rule of the proposal in their `deny`,
   one of `allow` in their `ask`, one of `ask` in their `allow`. `doctor` has a note that says how many there are.
-- `--unattended`, with both forms, also counts `setsid` (on macOS `wave-factory detach`), the `kill` of a job, `reds rerun` and, when the project has a device,
-  `device hold`: for an owner whose mode asks about each of them, and whose wave runs while nobody is there. All but the
+- `--unattended`, with both forms, also counts `setsid` (on macOS `wave-factory detach`), the `kill` of a job, `reds rerun` and,
+  when the project has a device, `device hold`: for an owner whose mode asks about each of them, and whose wave runs while nobody is there. All but the
   `kill` run any command, so allowing them allows everything.
 - It allows git in the worktrees and reading with git in the main checkout, where it also lets checkers make and remove a
   throwaway copy in a folder of their own; `rm -rf` of one such folder; and cargo.
@@ -400,9 +400,9 @@ command lives in the cgroup of the app that started it, the system then ends tha
 of all **protected** projects share one memory limit, and their compilers and test programs one queue. The kernel holds both;
 there is no daemon. Only what is on the owner's list is protected; everything else runs as if this did not exist.
 
-**On macOS** none of this exists: the limit rests on systemd and cgroups, and macOS has no counterpart. `machine protect` refuses
-there and says why, and so nothing sends Claude Code's commands through `shell`, and without that there is no queue. `slot` can still be
-run by hand, and where it differs on macOS the points below say so. Everything else in this section is Linux.
+**On macOS** it works as on a Linux without systemd: `machine protect`, `shell`, the slots, the queue, `reserve_gb` and the test
+records work. Only the shared memory limit is missing, because it rests on systemd and cgroups: `memory_gb` has no effect, and
+`protect` says so. Where the points below differ on macOS, they say so.
 
 **`machine.toml`** in `${XDG_CONFIG_HOME:-~/.config}/wave-factory/`: `memory_gb` (0 or missing: 70 percent of the computer's
 memory), `slots` (0 or missing: the number of cores), `reserve_gb` (missing: 2, or a quarter of the computer's memory when that
@@ -438,10 +438,9 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
 (3.2).
 
 - Slots are the files `slot-<n>.lock` in `$XDG_RUNTIME_DIR/wave-factory/` (mode 0700; on macOS, where that variable is not set,
-  in the user's own temporary folder, `confstr(_CS_DARWIN_USER_TEMP_DIR)`), taken with flock, with the lines of 3.2
-  and `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along (on Linux by a parent-death signal, on macOS by a small watcher process
-  that ends the program when the holder is gone); what a program leaves
-  running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
+  in the user's own temporary folder, `confstr(_CS_DARWIN_USER_TEMP_DIR)`), taken with flock, with the lines of 3.2 and
+  `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along (on Linux by a parent-death signal,
+  on macOS by a small watcher process that ends the program when the holder is gone); what a program leaves running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
   lock while an older `wait-` file is held gives it back. So who came first is served first, across projects. One whose cargo is
   gone gives up, and one that is paused (Ctrl-Z) holds up nobody behind it.
 - Whoever has `queue.lock` signs it like the other lock files. All who wait share the numbers in `queue.seen`, by which one of
@@ -512,8 +511,8 @@ protected and the known projects, each with whether cargo or rustc runs for it o
 `remember` adds a project to the known ones.
 
 For tests: every place follows the XDG variables, and `WAVE_FACTORY_SLICE` gives the slice another name. Not built, on purpose:
-other systems than Linux and macOS, a memory limit and a queue on macOS, a daemon, cargo's jobserver (a killed process would lose its token), limits for each project, and
-limits for network and disk.
+other systems than Linux and macOS, a shared memory limit on macOS, a daemon, cargo's jobserver (a killed process would lose its
+token), limits for each project, and limits for network and disk.
 
 ## 4. The workflow `wave`
 

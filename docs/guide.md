@@ -520,5 +520,5 @@ Good to know:
 - What you start in a terminal of your own is not under the limit, with the exception of `wave-factory gate`,
   `wave-factory precheck`, `wave-factory reds rerun`, `wave-factory release dry` and `wave-factory release publish`.
 - It needs a Linux with systemd. Without it there is no memory limit, but the queue works.
-- On macOS there is neither: no memory limit, because macOS has nothing like systemd and cgroups, and so no queue. `wave-factory machine
-  protect` says that and changes nothing. Start fewer waves at once, and watch the memory.
+- On macOS it is as on a Linux without systemd: the queue works, the shared memory limit does not, and `wave-factory machine protect`
+  says so. Start fewer waves at once, and watch the memory.

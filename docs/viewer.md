@@ -217,4 +217,4 @@ The locks are only right where the wave runs: on Linux a container has a view of
 one does not see what is held outside, or the other way round.
 
 It runs on Linux and macOS, because it reads the locks from `/proc` or, on macOS, through libproc. It understands Claude Code only. On
-macOS there is no memory limit and no queue.
+macOS there is no shared memory limit.
