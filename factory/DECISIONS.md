@@ -115,3 +115,15 @@ when a decision changes, replace its entry. Git keeps the old one.
 
 ## The plugin's icon (2026-12-26)
 - The plugin gets an icon: a green factory that stands on a blue wave. Its source lies in `docs/images/icon.svg`.
+
+## The messages of a wave in the live view (2026-12-26)
+- The live view gets a page for the messages and a card for them on the board. They look as the draft in `factory/waves/008-drafts/`.
+- The page also lists which files belong to which lane.
+
+## The desk may let a lane edit a file (2026-12-26)
+- That no message lets an agent edit a file which its lane does not own holds for the agents among each other. The desk can let a lane
+  edit a file while the wave runs, because it knows which file belongs to whom.
+- What the desk lets a lane edit stands among the messages of the wave.
+
+## Points that are out of date can be taken out (2026-12-26)
+- In the live view the owner can take a point out of the open points and out of the specification, and not only switch it.

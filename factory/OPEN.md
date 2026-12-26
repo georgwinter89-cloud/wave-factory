@@ -90,6 +90,27 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   mouse wheel and Esc, and held sideways the head and the replay bar take half of the height, since 2026-12-25.
 - The pictures in the documents are taken by hand, and each change of the page makes them old, since 2026-12-25.
   For agents: docs/images/, from the demo.
+- The live view shows nothing of the messages that lanes and the desk write to each other during a wave; today only a command does. The
+  owner wants a page for them: questions that wait on top, each answer below its question, and on the board a card with a ball that runs
+  from one lane to the other. The page also lists which files belong to which lane, which ones lanes share, and which ones the desk
+  let a lane edit on the way, 2026-12-26.
+  For agents: the draft is factory/waves/008-drafts/messages.html; the messages are in `results/<wave>/talk.jsonl` (docs/formats.md),
+  the files in `owned` and `shared` of the wave file.
+- While a wave runs, the desk cannot let a lane edit a file that the plan forgot. The lane has to leave it alone, and its tests stay red
+  until the lanes are joined. The owner wants the desk to be able to do it, and to see it among the messages; between the lanes the
+  rule stays as it is, 2026-12-26.
+  For agents: seen in wave 007 with crates/wave-viewer/tests/web/language.test.mjs, message 3 to 5. The paragraph MESSAGES in
+  plugin/workflows/wave.js and the words of the hook in crates/wave-factory/src/talk/agent.rs forbid it for every sender; SPEC.md 3.3 and
+  4.7, the skill wave. The desk's leave needs a form of its own that only the desk can send, not words in an answer. Proposal: it
+  is refused for the desk's files (SPEC.md 4.5) and for a file that another lane owns or has changed; the checkers and the list
+  of files behind `integration.scope` learn of it, so that the file does not count as outside the lane's paths.
+- In the live view a point can only be switched. The owner wants to take out open points and points of the specification that are out
+  of date and shall never be built, 2026-12-26.
+  For agents: the draft is factory/waves/008-drafts/remove.html, not yet confirmed by the owner. Proposal: a point that is taken out can
+  be brought back until the desk commits it; a built point of SPEC.md asks whether the program shall lose it as well, which makes an
+  open point; one that a running wave builds cannot be taken out. The number of a point that is gone is never given again, and today
+  only git knows it (plugin/skills/spec/SKILL.md): somebody has to remember it. The skill plan, section 1, has to know the new
+  kind of switch. crates/wave-factory/src/notes/change.rs, crates/wave-viewer/src/notes/, web/notes*.js.
 
 ## Waiting for the owner
 

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!-- A draft for the owner: taking points out of factory/OPEN.md and factory/SPEC.md in Wave Factory Viewer. The points are invented. -->
+<html lang="de"><head><meta charset="utf-8"><title>Entwurf: Punkte entfernen</title>
+<link rel="stylesheet" href="../../../crates/wave-viewer/web/style.css"><link rel="stylesheet" href="../../../crates/wave-viewer/web/notes.css">
+<style>
+html, body { height: auto; overflow: visible; display: block; } body { width: 1100px; padding: 26px 30px 30px; font-size: 14px; line-height: 1.5; }
+h1 { font-size: 17px; margin: 0 0 4px; color: #fff; } .cap { color: var(--dim); margin: 0 0 12px; }
+.sheet { background: #07120e; border: 1px solid #2f6450; border-radius: 14px; padding: 16px 24px 12px; margin-bottom: 28px; }
+.sheet h2 { font-size: 20px; margin: 0 0 8px; color: #fff; } .sheet h3 { font-size: 14px; margin: 14px 0 2px; color: #e8f6ef; }
+.right { display: flex; gap: 8px; align-items: center; }
+.pick { display: inline-flex; border: 1px solid #2a5544; border-radius: 7px; overflow: hidden; } .pick button { border: 0; border-radius: 0; padding: 6px 13px; }
+.pick button.on { background: #1f6048; box-shadow: none; } .pick button.on.later { background: #5a4010; }
+.bin { padding: 6px 9px; color: #8fb3a4; line-height: 0; } .bin.hot { border-color: #ff8d98; color: #ffb3bb; } .bin svg { width: 15px; height: 15px; }
+.gone p { text-decoration: line-through; color: #6f8f82; } .gone .right { color: var(--dim); font-size: 13px; }
+.ask { margin-top: 10px; border: 1px solid #7a5a1c; background: #241a08; color: #ffd89a; border-radius: 9px; padding: 11px 14px; }
+.ask div { display: flex; gap: 8px; margin-top: 9px; } .point:last-child { border: 0; }
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><symbol id="bin" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4.2M9.3 7v4.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+
+<h1>1. Offene Punkte</h1>
+<p class="cap">Neben jedem Schalter sitzt ein Papierkorb. Ein Klick streicht den Punkt durch, „Rückgängig“ holt ihn zurück, bis der Leitstand ihn einträgt.</p>
+<div class="sheet"><h2>Offene Punkte</h2>
+<h3>Für die nächste Welle</h3>
+<div class="point"><span class="sign">○</span><div><p>Zwei Dateien mit gleichem Namen überschreiben sich.</p></div><div class="right"><span class="pick"><button class="on">Nächste Welle</button><button>Später</button></span><button class="bin"><svg><use href="#bin"/></svg></button></div></div>
+<h3>Später</h3>
+<div class="point gone"><span class="sign">–</span><div><p>Eine Suche über alle Seiten.</p><div class="small">wird entfernt</div></div><div class="right"><button>Rückgängig</button></div></div>
+<div class="point"><span class="sign">○</span><div><p>Tabellen dürfen breiter als der Text sein.</p></div><div class="right"><span class="pick"><button>Nächste Welle</button><button class="on later">Später</button></span><button class="bin"><svg><use href="#bin"/></svg></button></div></div>
+</div>
+
+<h1>2. Spezifikation</h1>
+<p class="cap">Was noch nicht gebaut ist, geht genauso weg. Kann das Programm es schon, fragt der Viewer nach.</p>
+<div class="sheet"><h2>Spezifikation</h2>
+<div class="point"><span class="sign good">✓</span><div><p>Am Ende sagt eine Zeile, wie viele Seiten neu sind.</p><div class="small">S6 · gebaut</div>
+<div class="ask"><b>Das Programm kann das schon.</b> Was soll passieren?<div><button>Auch aus dem Programm ausbauen</button><button>Nur den Punkt entfernen</button><button>Abbrechen</button></div></div></div>
+<div class="right"><span class="pick"><button class="on">Fest</button><button>Offen</button></span><button class="bin hot"><svg><use href="#bin"/></svg></button></div></div>
+<div class="point"><span class="sign half">◐</span><div><p>Bei jeder Änderung baut das Programm neu.</p><div class="small">S4 · in Arbeit, Welle 001-lists · entfernen geht erst danach</div></div><div class="right"><span class="pick"><button class="on">Fest</button><button>Offen</button></span><button class="bin" disabled><svg><use href="#bin"/></svg></button></div></div>
+<div class="point gone"><span class="sign">–</span><div><p>Eine dunkle Seite, wenn das System dunkel ist.</p><div class="small">S9 · wird entfernt, die Nummer wird nicht neu vergeben</div></div><div class="right"><button>Rückgängig</button></div></div>
+</div></body></html>
