@@ -5,6 +5,9 @@ gets judged first.
 
 | test | message | class | owner | first | last | due | state |
 |---|---|---|---|---|---|---|---|
+| worktree::lanes_that_start_at_the_same_moment_all_get_their_worktree | commondir | race | wave-factory | 2026-12-26 | 2026-12-26 | 2027-01-31 | open |
+| tests::documents::without_a_run_the_documents_come_from_the_checkout | WouldBlock | load | wave-viewer | 2026-12-26 | 2026-12-26 | 2027-01-31 | open |
+| tests::testfile::state::a_test_file_is_redacted_and_cut | WouldBlock | load | wave-viewer | 2026-12-26 | 2026-12-26 | 2027-01-31 | open |
 
 - **test**: its full name. **message**: the part of its message that tells this red from others.
 - **class**: load (green three times alone with `wave-factory reds rerun`), race, bug, or environment.
