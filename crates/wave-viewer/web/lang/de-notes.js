@@ -20,7 +20,7 @@ Object.assign(WV.words.de, {
   'notes.lost': 'Das hattest du zu einem Eintrag geschrieben, den es nicht mehr gibt: {text}', 'notes.lost.drop': 'Verwerfen',
 
   // The owner's words.
-  'notes.answer.given': 'Deine Antwort: {text}', 'notes.answer.field': 'Deine Antwort', 'notes.change': 'ändern', 'notes.clear': 'zurücknehmen',
+  'notes.answer.given': 'Deine Antwort: {text}', 'notes.answer.undated': 'Deine Antwort, ohne Datum: {text}', 'notes.answer.field': 'Deine Antwort', 'notes.change': 'ändern', 'notes.clear': 'zurücknehmen',
   'notes.instead.given': 'Dein Satz dazu: {text}', 'notes.instead.field': 'Was passiert stattdessen?',
 
   // The specification.

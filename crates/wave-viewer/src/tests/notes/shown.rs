@@ -80,7 +80,7 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
                 { "id": "DA", "title": "Dark", "after": "CO", "in": true, "spec": [], "text": "x" },
                 { "id": "FO", "title": "Fonts", "after": null, "in": false, "spec": ["S2"], "text": "x" },
             ],
-            "agents": { "small": null, "lean": [8, 16], "full": [22, 73] }, "blocked_by": ["S3"],
+            "agents": { "small": null, "lean": [8, 16], "full": [22, 75] }, "blocked_by": ["S3"],
             "problems": ["size small has exactly one lane, this wave has 2: take size lean or full"],
         })
     );

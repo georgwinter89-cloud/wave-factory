@@ -1,5 +1,7 @@
 //! The numbers on the test bench: from the records of the test runs where there are some, else from what a command printed.
 
+mod overlap;
+
 use super::live::Page;
 use super::testlog::record;
 use super::{Agent, Disk, RUN, T0, append, args, call, changed_at, result, told};
@@ -14,7 +16,7 @@ use std::path::PathBuf;
 const HUGE: &str =
     "running 4294967295 tests\ntest result: ok. 4294967295 passed; 0 failed; 0 ignored\n";
 
-fn bash(t: i64, id: &str, command: &str) -> Value {
+pub fn bash(t: i64, id: &str, command: &str) -> Value {
     call(t, id, "Bash", json!({ "command": command }))
 }
 

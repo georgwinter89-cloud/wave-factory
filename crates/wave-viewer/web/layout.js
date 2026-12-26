@@ -17,8 +17,8 @@ WV.programKey = (name) => 'app-' + name.toLowerCase();
 WV.targetKey = (target) => (target.startsWith('m:app-') ? target.toLowerCase() : target);
 
 // The project with every program that gets a card: those its config names, in its order, then those `noticed` in this wave.
-// Where both know one, the config's words count. `uses` is how often each ran by then. A page that is already open hands in
-// the `order` of its cards, which stays.
+// Where both know one, the config's words count. A page that is already open hands in the `order` of its cards, which stays.
+// `uses` is how often each program and each test device ran by then.
 WV.withPrograms = function (info, noticed, events, order = []) {
   const all = new Map(), uses = new Map();
   const add = (p, fresh) => {
@@ -28,19 +28,23 @@ WV.withPrograms = function (info, noticed, events, order = []) {
   for (const p of info.programs || []) add(p, false);
   for (const p of noticed || []) add(p, true);
   for (const e of events) {
-    if (e.kind !== 'app' || e.dir !== 'out') continue;
     const key = WV.targetKey(e.target).slice(2);
+    if (e.dir !== 'out' || !(key.startsWith('app-') || key.startsWith('dev-'))) continue;
     uses.set(key, (uses.get(key) || 0) + 1);
   }
   const place = (p) => (order.includes(p.key) ? order.indexOf(p.key) : order.length);
   const programs = [...all.values()].sort((a, b) => place(a) - place(b));
-  return { ...info, programs: programs.map((p) => ({ ...p, uses: uses.get(p.key) || 0 })) };
+  return {
+    ...info,
+    programs: programs.map((p) => ({ ...p, uses: uses.get(p.key) || 0 })),
+    devices: info.devices.map((d) => ({ ...d, uses: uses.get('dev-' + d.name) || 0 })),
+  };
 };
 
 // The machines and their heights at rest; the project's devices and programs come after the quick checks.
 WV.machines = (info) => [
   { key: 'compiler', h: 150 }, { key: 'tests', h: 120 }, { key: 'precheck', h: 84 },
-  ...info.devices.map((d) => ({ key: 'dev-' + d.name, h: 72, name: d.name, note: d.note })),
+  ...info.devices.map((d) => ({ ...d, key: 'dev-' + d.name, h: 72, device: true })),
   ...(info.programs || []).map((p) => ({ ...p, h: 72, program: true })),
   { key: 'web', h: 70 }, { key: 'files', h: 84 }, { key: 'git', h: 92 },
 ];
@@ -106,35 +110,38 @@ function machineHall(L, add) {
   const all = WV.machines(L.info);
   const gap = 12, x = 1790, top = RACKS_Y, bottom = L.y.gate + (L.integrator ? 242 : 330);
   const scale = (list) => (bottom - top - gap * (list.length - 1)) / list.reduce((sum, m) => sum + m.h, 0);
-  const list = gatherPrograms(all, (cards) => scale(cards) >= SMALLEST);
+  const fits = (cards) => scale(cards) >= SMALLEST;
+  // The devices only when the programs on one card are not enough.
+  const list = gather(gather(all, 'program', 'apps', fits), 'device', 'devices', fits);
   const k = WV.clamp(scale(list), SMALLEST, 1.15);
   let y = top;
-  // Every machine is counted for itself, also a program that has no card of its own.
+  // Every machine is counted for itself, also one that has no card of its own.
   L.machines = all.map((m) => m.key);
   L.cards = list.length;
-  L.gathered = new Set();
+  // Which card stands for a machine without its own.
+  L.gathered = new Map();
   list.forEach((m, idx) => {
     const own = m.name ? WV.cardWords(m) : { word: 'machine.' + m.key };
     if (m.program) own.program = true;
     if (m.holds) own.holds = m.holds;
-    for (const p of m.holds || []) L.gathered.add(p.key);
+    for (const p of m.holds || []) L.gathered.set(p.key, 'm:' + m.key);
     add({ id: 'm:' + m.key, type: 'machine', key: m.key, idx, x, y, w: 380, h: m.h * k, k, ...own });
     y += m.h * k + gap;
   });
   L.y.hallEnd = y - gap;
 }
 
-// Where even half their height is too much for all machines, the programs that ran least share one card, as few of them as
-// it takes.
-function gatherPrograms(all, fits) {
-  const programs = all.filter((m) => m.program);
-  if (fits(all) || programs.length < 2) return all;
-  const byUse = programs.slice().sort((a, b) => b.uses - a.uses), last = programs[programs.length - 1];
+// Where even half their height is too much for all machines, those of this kind that ran least share the card `key`, as few of
+// them as it takes.
+function gather(all, kind, key, fits) {
+  const its = all.filter((m) => m[kind]);
+  if (fits(all) || its.length < 2) return all;
+  const byUse = its.slice().sort((a, b) => b.uses - a.uses), last = its[its.length - 1];
   const cards = (own) => {
-    const holds = programs.filter((p) => byUse.indexOf(p) >= own);
-    return all.flatMap((m) => [...(holds.includes(m) ? [] : [m]), ...(m === last ? [{ key: 'apps', h: 72, program: true, holds }] : [])]);
+    const holds = its.filter((m) => byUse.indexOf(m) >= own);
+    return all.flatMap((m) => [...(holds.includes(m) ? [] : [m]), ...(m === last ? [{ key, h: 72, [kind]: true, holds }] : [])]);
   };
-  let own = programs.length - 2;
+  let own = its.length - 2;
   while (own > 0 && !fits(cards(own))) own--;
   return cards(own);
 }

@@ -182,6 +182,7 @@ fn stored_args_of_an_earlier_version_are_still_read() {
     let all = args.as_object_mut().unwrap();
     assert_eq!(all.remove("programs"), Some(json!([])));
     assert_eq!(all.remove("has_build_rules"), Some(json!(false)));
+    assert_eq!(all.remove("has_upkeep"), Some(json!(false)));
     std::fs::write(&file, args.to_string()).unwrap();
     w.run(&["worktree", "add", "PA", WAVE, "main"])
         .expect(0, &[]);

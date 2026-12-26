@@ -20,7 +20,7 @@ Object.assign(WV.words.en, {
   'notes.lost': 'You had typed this for an entry that is no longer there: {text}', 'notes.lost.drop': 'Throw away',
 
   // The owner's words.
-  'notes.answer.given': 'Your answer: {text}', 'notes.answer.field': 'Your answer', 'notes.change': 'change', 'notes.clear': 'take back',
+  'notes.answer.given': 'Your answer: {text}', 'notes.answer.undated': 'Your answer, without a date: {text}', 'notes.answer.field': 'Your answer', 'notes.change': 'change', 'notes.clear': 'take back',
   'notes.instead.given': 'Your words: {text}', 'notes.instead.field': 'What happens instead?',
 
   // The specification.

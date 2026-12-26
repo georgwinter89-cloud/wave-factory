@@ -1,5 +1,6 @@
 //! The records of test programs that ran in a slot, and the agent that a merge keeps.
 
+mod command;
 mod crash;
 mod output;
 mod place;

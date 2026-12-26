@@ -6,9 +6,10 @@ use super::story::{CL, HT, PA, WAVE};
 
 pub const KEEP_MARKER: &str = "Keep the marker of an empty item";
 pub const ONE_INDENT: &str = "Name the indent once";
+pub const ITEM_INDENT: &str = "Take the indent of an item from its level";
 
-/// The commits, with the minutes at which the lanes and the joining ended.
-pub fn commits(pa: f64, cl: f64, ht: f64, merged: f64) -> Vec<Made> {
+/// The commits, with the minutes at which the lanes and the joining ended; of HT also when its last fixer began.
+pub fn commits(pa: f64, cl: f64, (ht, ht_end): (f64, f64), merged: f64) -> Vec<Made> {
     let join = |id: &str| format!("Merge branch 'lane/{id}-{WAVE}' into int/{WAVE}");
     vec![
         made(
@@ -72,6 +73,14 @@ pub fn commits(pa: f64, cl: f64, ht: f64, merged: f64) -> Vec<Made> {
             "fix HT",
             ONE_INDENT,
             &[(HT.file, patches::INDENT)],
+        ),
+        made(
+            "HT",
+            ht_end - 0.1,
+            "e81d5f7",
+            "fix HT last",
+            ITEM_INDENT,
+            &[(HT.file, patches::ITEM_INDENT)],
         ),
         made("IN", merged, "e4410a7", "build IN", &join("PA"), &[]),
         made("IN", merged + 0.4, "18c9d3f", "build IN", &join("CL"), &[]),

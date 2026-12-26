@@ -1,6 +1,7 @@
 //! `init`: sets up a project. It only adds: a file that exists stays as it is, byte by byte.
 
 mod areas;
+mod explanations;
 mod templates;
 
 use crate::config::{Config, FILE};
@@ -16,6 +17,7 @@ use crate::shell::quote;
 use crate::workspaces;
 use crate::worktree;
 use areas::Cargo;
+pub use explanations::outdated;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use templates::{TEMPLATES, Values};
@@ -275,21 +277,30 @@ fn say_present(root: &Path, present: &[(&str, String)]) -> Res<()> {
     for (path, template) in present {
         let text =
             std::fs::read_to_string(root.join(path)).or_broken(|| format!("cannot read {path}"))?;
-        let mut sections = None;
+        let mut by_hand = None;
         out::say(match *path {
             "CLAUDE.md" if !text.contains("AGENTS.md") => {
                 "CLAUDE.md was there and stays as it is; add this line by hand: @AGENTS.md".into()
             }
             "AGENTS.md" if !text.contains("factory/BUILD-RULES.md") => {
-                sections = Some(templates::sections(template, &SECTIONS));
+                by_hand = Some(templates::sections(template, &SECTIONS));
                 "AGENTS.md was there and stays as it is. The agents of a wave read their rules there, so add by hand \
                  what it does not say yet of these sections:"
                     .into()
             }
-            _ => format!("{path} was there and stays as it is"),
+            _ => match explanations::renewed(path, &text, template) {
+                None => format!("{path} was there and stays as it is"),
+                Some(new) => {
+                    by_hand = Some(format!("\n{}\n", new.trim_end()));
+                    format!(
+                        "{path} was there and stays as it is. Its explanations are not those of this version. Unless \
+                         somebody changed them on purpose, put these in their place by hand:"
+                    )
+                }
+            },
         });
-        if let Some(sections) = sections {
-            out::plain(sections);
+        if let Some(by_hand) = by_hand {
+            out::plain(by_hand);
         }
     }
     Ok(())

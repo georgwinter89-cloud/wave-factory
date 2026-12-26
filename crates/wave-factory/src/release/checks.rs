@@ -1,10 +1,11 @@
 //! What must hold before a version can go out. Both `dry` and `publish` ask all of it.
 
-use super::lock_files;
+use super::lock_files::{self, Follower};
 use super::remote::Remote;
 use super::scan;
 use super::version::Version;
 use super::version_file::{self, VersionFile};
+use super::version_text::VersionText;
 use crate::config::FILE;
 use crate::desk;
 use crate::doctor;
@@ -20,8 +21,10 @@ pub struct Plan {
     pub version: Version,
     /// All that hold the version of the project, also those that have the new one already.
     pub version_files: Vec<VersionFile>,
+    /// The texts that name the tag of the version, also those that need nothing.
+    pub version_texts: Vec<VersionText>,
     /// The lock files of cargo that have to follow them.
-    pub lock_files: Vec<String>,
+    pub lock_files: Vec<Follower>,
     /// The text of the release.
     pub notes: String,
     pub main: String,
@@ -74,7 +77,8 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
             keys.notes
         ))
     })?;
-    for path in keys.version_files().chain([&keys.notes]) {
+    let named = keys.version_files().chain(&keys.version_texts);
+    for path in named.chain([&keys.notes]) {
         no_link(&p.root, path, "name the file itself")?;
         // git would neither show nor publish a change to it.
         if !git::tracks(&p.root, path)? {
@@ -87,10 +91,16 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
         .version_files()
         .map(|name| VersionFile::read(&p.root, name))
         .collect::<Res<Vec<_>>>()?;
-    version_file::agree(&version_files, &version)?;
-    let lock_files = lock_files::of(&p.root, &version_files, &version)?;
-    for path in &lock_files {
-        no_link(&p.root, path, "put the file itself in its place")?;
+    let old = version_file::agree(&version_files, &version)?;
+    let version_texts = keys
+        .version_texts
+        .iter()
+        .map(|name| VersionText::read(&p.root, name, old, &version))
+        .collect::<Res<Vec<_>>>()?;
+    let mut lock_files = Vec::new();
+    for name in lock_files::of(&p.root, &version_files, &version)? {
+        no_link(&p.root, &name, "put the file itself in its place")?;
+        lock_files.push(Follower::read(&p.root, name)?);
     }
     let remote = Remote::of(p)?;
     if doctor::starts("gh", &["--version"]).is_none() {
@@ -107,6 +117,7 @@ pub fn check(p: &Project, version: &str, what: &str) -> Res<Plan> {
     Ok(Plan {
         version,
         version_files,
+        version_texts,
         lock_files,
         notes,
         main: p.config.project.main.clone(),

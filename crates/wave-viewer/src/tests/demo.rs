@@ -97,6 +97,36 @@ fn the_demo_shows_programs_a_crash_and_two_waves() {
     );
 }
 
+/// One lane has a last fixer: what its second look found has an answer, and its commit is on the lane's branch.
+#[test]
+fn the_demo_shows_a_last_fixer() {
+    let s = of_demo();
+    let run = s.json("/api/runs")[0]["id"].as_str().unwrap().to_string();
+    let shot = s.json(&format!("/api/replay?run={run}"));
+    let agents = shot["agents"].as_array().unwrap();
+    let last: Vec<&Value> = agents
+        .iter()
+        .filter(|a| a["label"].as_str().unwrap().ends_with(" last"))
+        .collect();
+    let [last] = last[..] else {
+        panic!("one: {last:?}")
+    };
+    assert_eq!(
+        (&last["lane"], &last["role"]),
+        (&json!("HT"), &json!("fix"))
+    );
+    let id = last["id"].as_str().unwrap();
+    let report = s.json(&format!("/api/report?run={run}&id={id}"));
+    assert_eq!(report["findings_for"].as_array().unwrap().len(), 1);
+    assert_eq!(report["findings_for"][0]["lens"], "upkeep");
+    assert_eq!(report["data"]["verdicts"][0]["verdict"], "fixed");
+    let changes = s.json(&format!("/api/changes?run={run}"));
+    let mut files = changes["files"].as_array().unwrap().iter();
+    let page = files.find(|f| f["path"].as_str().unwrap().ends_with("render.rs"));
+    let by = page.unwrap()["by"].as_array().unwrap();
+    assert!(by.contains(&last["id"]), "{by:?}");
+}
+
 /// The file of the wave is a text of its own beside the arguments that the workflow got.
 #[test]
 fn the_demo_s_wave_is_the_one_in_its_file() {

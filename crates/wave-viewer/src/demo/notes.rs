@@ -60,6 +60,8 @@ const OPEN: &str = "\
   For agents: `crates/inkwell/src/watch.rs` looks at `.md` files alone
 - Which font do the pages get?
   Options: The system's | One with serifs | Leave it as it is
+- Which paper is the size of a printed page?
+  Answer: A4
 
 ## To try by hand
 

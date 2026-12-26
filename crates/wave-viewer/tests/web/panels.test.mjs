@@ -161,6 +161,70 @@ test('a program saved in the settings of the demo gets its card at once, and the
   assert.ok(p.get('A.was !== A.board') && has('jq'))
 })
 
+// The live page of a project with this many test devices, of which the first one was used most.
+const shelf = async (devices, options = {}) => {
+  const info = { ...project(devices), lang: 'en', programs: [] }
+  const p = await serve({ live: true, ...options, say: { '/api/info': () => info } })
+  p.use = (i, over) => step(i, { t: Date.now(), who: 'a0', kind: 'device', target: 'm:dev-device0', call: 'u' + i, say: say('act.device', { name: 'device0' }), ...over })
+  p.s = p.streams[0]
+  return Object.assign(p, { info })
+}
+
+test('devices without a card of their own are used, counted and locked each for itself', async () => {
+  const p = await shelf(40)
+  const last = { target: 'm:dev-device39', say: say('act.device', { name: 'device39' }) }
+  assert.match(focus(p, 'm:devices'), /^More devicesthose that ran least; a click names them/)
+  p.s.say('events', [p.use(1, last), p.use(2, { ...last, target: 'm:dev-device38' }), p.use(2, { ...last, target: 'm:dev-device38', dir: 'back', ok: false })])
+  assert.equal(p.get('A.balls.list.length'), 3, 'each event runs to the shared card')
+  assert.ok([...p.get('A.board.used').keys()].every((key) => key.endsWith('|m:devices')))
+  p.frames(1, 500)
+  const said = p.text('panel')
+  assert.match(said, /NowBuilder PAUsed byBuilder PARuns2Failed1Test devices/)
+  assert.match(said, /device38 ran 1× · failed 1.*device39 ran 1× · failed 0/)
+  // The drawing says who uses one of them, shines, and has no lock of its own.
+  const drawn = () => {
+    const c = canvas(), WV = p.get('WV'), { shine, padlock } = WV, seen = { shines: 0, locks: 0 }
+    // As close as one has to be to read it.
+    WV.view.scale = 3
+    WV.shine = () => { seen.shines++ }
+    WV.padlock = () => { seen.locks++ }
+    WV.drawMachine(c.ctx, p.get("A.board.L.parts.get('m:devices')"), p.get('A.board'), 1e9, 0.016)
+    Object.assign(WV, { shine, padlock })
+    return { texts: c.texts.map((x) => x.t), ...seen }
+  }
+  const busy = drawn()
+  for (const text of ['ran 2× · failed 1', 'More devices', '1 at work: Builder PA']) assert.ok(busy.texts.includes(text), busy.texts.join())
+  assert.equal(busy.locks, 0)
+  p.s.say('events', [p.use(1, { ...last, dir: 'back', ok: true })])
+  const idle = drawn()
+  assert.ok(idle.texts.includes('idle') && idle.shines < busy.shines, `${idle.shines} of ${busy.shines}`)
+  // The locks have them all.
+  p.s.say('locks', [lock('gate', 'free'), ...Array.from({ length: 40 }, (_, i) => lock('dev-device' + i, i === 39 ? 'held' : 'free', i === 39 ? { who: 'build PA', since: 900 } : {}))])
+  assert.match(focus(p, 'locks'), /device0 · free.*device39 · held by/)
+  const board = p.get('A.board')
+  board.heldLocks = null
+  assert.deepEqual([board.locks().length, board.locks()[40].id], [41, 'dev-device39'], 'as in a replay')
+  p.$('lang-de').onclick()
+  assert.match(focus(p, 'm:devices'), /^Weitere Gerätedie mit den wenigsten Läufen/)
+})
+
+test('another count of a device moves no card, and new words reach one in the shared card', async () => {
+  const p = await shelf(40)
+  p.get('A.was = A.board')
+  p.s.say('events', Array.from({ length: 5 }, (_, i) => p.use(i, { target: 'm:dev-device39' })))
+  p.s.say('noticed', [])
+  assert.ok(p.get('A.was === A.board'))
+  p.s.say('info', { ...p.info, devices: p.info.devices.map((d, i) => (i === 39 ? { ...d, note: 'in the cellar' } : d)) })
+  assert.ok(p.get('A.was === A.board'))
+  assert.match(focus(p, 'm:devices'), /device39 ran 5× · failed 0in the cellar/)
+  // Another list lays it out anew: the one that ran most has a card then, and whoever looks at another one sees the shared card.
+  focus(p, 'm:dev-device8')
+  p.s.say('info', { ...p.info, devices: p.info.devices.slice(1) })
+  assert.ok(p.get("A.was !== A.board && A.board.L.parts.has('m:dev-device39')"))
+  p.s.say('info', p.info)
+  assert.equal(p.get('A.focus.id'), 'm:devices')
+})
+
 test('the specification is a bank of the board: it counts, and opens the document', async () => {
   const p = await serve({ live: true })
   p.streams[0].say('events', [step(1, { who: 'a0', kind: 'read', dir: 'back', target: 'b:spec', say: say('act.reads', { file: 'SPEC.md' }) })])

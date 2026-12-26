@@ -115,3 +115,12 @@ pub const HT_FINDINGS: &[Finding] = &[
         verdict: ("fixed", ""),
     },
 ];
+
+pub const HT_FOUND_AGAIN: &[Finding] = &[Finding {
+    lens: "upkeep",
+    severity: "low",
+    file: "crates/inkwell-html/src/render.rs:80",
+    problem: "`list` still writes the two spaces itself, before `<li>` and before `</li>`.",
+    fix: "Write both one level further in, then `line` adds them.",
+    verdict: ("fixed", ""),
+}];

@@ -31,7 +31,7 @@ fn one_key_is_enough_and_the_rest_has_defaults() {
         (r.version_file.as_str(), r.notes.as_str()),
         ("Cargo.toml", "CHANGELOG.md")
     );
-    assert!(r.more_version_files.is_empty());
+    assert!(r.more_version_files.is_empty() && r.version_texts.is_empty());
 }
 
 #[test]
@@ -145,6 +145,26 @@ fn values_that_cannot_work_are_refused() {
         (
             "[release]\nmore_version_files = [\"./Cargo.toml\"]\n",
             "more_version_files: \"Cargo.toml\" is there twice",
+        ),
+        (
+            "[release]\nversion_texts = [\"../README.md\"]\n",
+            "[release] version_texts: the path \"../README.md\" leaves",
+        ),
+        (
+            "[release]\nversion_texts = [\"README.md\", \"docs/a.txt\", \"./README.md\"]\n",
+            "version_texts: \"README.md\" is there twice",
+        ),
+        (
+            "[release]\nversion_texts = [\"Cargo.toml\"]\n",
+            "version_texts: \"Cargo.toml\" is there twice",
+        ),
+        (
+            "[release]\nmore_version_files = [\"a.json\"]\nversion_texts = [\"a.json\"]\n",
+            "version_texts: \"a.json\" is there twice",
+        ),
+        (
+            "[release]\nversion_texts = [\"./CHANGELOG.md\"]\n",
+            "version_texts: \"CHANGELOG.md\" is the file of `notes`",
         ),
         ("[[gate.b]]\nname = \"x\"\nrun = \" \"\n", "run line"),
     ] {

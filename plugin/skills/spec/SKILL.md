@@ -82,7 +82,8 @@ One thing belongs to every walk: what is left out on purpose. "It has no search"
   line with it. When the owner says something else in the walk than they decided earlier, that is a new decision: write it there
   with today's date as well. Of two points that contradict each other, ask which one holds.
 - What is to be done, and not how the program shall be, belongs into `factory/OPEN.md`; how the code is built belongs into
-  `factory/BUILD-RULES.md`, after a yes of its own.
+  `factory/BUILD-RULES.md`, after a yes of its own. In `factory/OPEN.md` the owner reads first, in plain words and in their
+  language; files, names and causes stand below that in a line `For agents: <files, names, causes>`, set in.
 
 Run this until it is green; it names file and line of what has another form:
 

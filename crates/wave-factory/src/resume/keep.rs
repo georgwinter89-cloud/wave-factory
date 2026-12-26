@@ -2,8 +2,10 @@
 //! a check of a commit that was replaced since says nothing about the new one.
 
 use super::journal::{Answer, Work, Works};
+use crate::config::Size;
 use crate::transcripts::labels::{self, INTEGRATOR, Label};
 use crate::wavefile::args::Args;
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -14,6 +16,51 @@ pub struct Kept {
     pub lost: Vec<String>,
     /// Agents that start once more, with the reason.
     pub again: Vec<(String, String)>,
+}
+
+/// Whether a lane's last fixer starts in the next run, if it has not answered yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Starts {
+    Yes,
+    /// The second looks are still to come.
+    Perhaps,
+    No,
+}
+
+impl Kept {
+    pub fn last_fixer(&self, plan: &Args, id: &str) -> Starts {
+        if plan.size != Size::Full || self.lost.contains(&labels::last_fixer(id)) {
+            return Starts::No;
+        }
+        let of = |role: &str| -> Vec<(String, &Answer)> {
+            let its = self.have.iter().filter_map(|(label, a)| {
+                let l = labels::parse(label)?;
+                (l.role == role && l.id == id && !l.post).then_some((l.lens, a))
+            });
+            its.collect()
+        };
+        let looks = of("second");
+        if looks.iter().any(|(_, a)| has_findings(a)) {
+            return Starts::Yes;
+        }
+        let is_over = |lens: &String| {
+            looks.iter().any(|(l, _)| l == lens)
+                || self.lost.contains(&format!("second {id} {lens}"))
+        };
+        // Each checker that found something looks a second time, once the fixer has answered.
+        let checks = of("check");
+        let mut found = checks.iter().filter(|(_, a)| has_findings(a));
+        if self.have.contains_key(&format!("fix {id}")) && found.all(|(lens, _)| is_over(lens)) {
+            Starts::No
+        } else {
+            Starts::Perhaps
+        }
+    }
+}
+
+fn has_findings(answer: &Answer) -> bool {
+    let findings = answer.value.get("findings").and_then(Value::as_array);
+    findings.is_some_and(|all| !all.is_empty())
 }
 
 /// One piece of work: a label and its repeat.
@@ -34,9 +81,15 @@ impl Piece<'_> {
 
     /// Its place in the order of an item's work. What shares a place runs side by side.
     fn stage(&self) -> usize {
-        const ORDER: [&str; 6] = ["scope", "scout", "build", "check", "fix", "second"];
-        let of = |role| ORDER.iter().position(|r| *r == role);
-        match (of(self.label.role), self.label.post) {
+        const LAST: &str = "last fix";
+        const ORDER: [&str; 7] = ["scope", "scout", "build", "check", "fix", "second", LAST];
+        let role = if self.label.last {
+            LAST
+        } else {
+            self.label.role
+        };
+        let at = ORDER.iter().position(|r| *r == role);
+        match (at, self.label.post) {
             (Some(at), false) => at,
             (Some(at), true) => ORDER.len() + at,
             (None, _) => ORDER.len(),
@@ -151,7 +204,30 @@ pub fn sort(works: &Works, plan: &Args) -> Kept {
             kept.again.push((y.base.into(), why.into()));
         }
     }
+    kept.lost.extend(never_asked(&pieces, &taken, plan));
     kept
+}
+
+/// The last fixers that a run of an earlier version did not know. Where others went on from a lane whose second looks had found
+/// something, one that started now would change what they built upon.
+fn never_asked(pieces: &[Piece], taken: &[&Piece], plan: &Args) -> Vec<String> {
+    let found = |x: &Piece| x.answer().is_some_and(|(_, a)| has_findings(a));
+    let labels = plan.lanes.iter().map(|lane| labels::last_fixer(&lane.id));
+    let missing = labels.filter(|base| {
+        let Some(label) = labels::parse(base) else {
+            return false;
+        };
+        let last = Piece {
+            base,
+            label,
+            tries: Vec::new(),
+        };
+        let mut looks = taken.iter().filter(|x| x.label.role == "second");
+        looks.any(|x| x.item() == last.item() && found(x))
+            && !pieces.iter().any(|x| x.base == last.base)
+            && taken.iter().any(|x| x.builds_upon(&last, plan))
+    });
+    missing.collect()
 }
 
 #[cfg(test)]

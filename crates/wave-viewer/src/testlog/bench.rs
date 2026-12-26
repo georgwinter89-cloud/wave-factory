@@ -1,7 +1,8 @@
 //! The numbers of the test runs on the board. What an agent's command printed can be cut off, or made up by a test; the
-//! records say what ran. So an answer gets the numbers of the records that were written during its call, and keeps those of its
-//! text only when there are none. A record that no such call covers, as of a run in the background, is an event of its own,
-//! unless an own script of the agent ran there.
+//! records say what ran. So an answer gets the numbers of the records that belong to its call, and keeps those of its text only
+//! when there are none. A record belongs to the call whose command started it; one that does not say when that was, to the call
+//! during which it was written. A record of no such call, as of a run in the background, is an event of its own, unless an own
+//! script of the agent ran there.
 
 use super::{Log, Run};
 use crate::changes::Writer;
@@ -14,27 +15,48 @@ use std::sync::Arc;
 #[derive(Default)]
 pub struct Bench {
     /// The calls that wait for their answer, by actor and call.
-    open: HashMap<(String, String), Open>,
-    /// The runs in the background, by actor, in their order: their answer comes at once and covers nothing.
-    jobs: HashMap<String, Vec<Job>>,
+    open: HashMap<(String, String), i64>,
+    /// The answered calls, by actor, in their order.
+    calls: HashMap<String, Vec<Call>>,
     /// The runs that are counted already.
-    told: HashSet<(i64, Arc<str>, Arc<str>)>,
-    /// Those of them that became events of their own: whose they are, and when they began.
-    apart: Vec<(String, i64)>,
+    told: HashSet<Id>,
+    /// Those of them that became events of their own, and whose they are.
+    apart: Vec<(String, When)>,
 }
 
-struct Open {
+/// A record, as far as two can be told apart.
+type Id = (When, Arc<str>, Arc<str>);
+
+/// When a run began, and the command that it belongs to where the record says it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct When {
+    start: i64,
+    command: Option<i64>,
+}
+
+struct Call {
+    id: String,
+    /// When it was sent, and when it began: calls that are sent together run one after the other.
     since: i64,
+    began: i64,
+    answered: i64,
+    /// It goes on after its answer, in the background.
     bg: bool,
-}
-
-struct Job {
-    since: i64,
-    /// When a wait for it came back because it was over.
+    /// When a run in the background was over, as far as a wait told it.
     until: Option<i64>,
     is_test: bool,
-    /// Of the agent's own script.
+    /// Of the agent's own script, which judges its runs itself: it may plant the faults on purpose.
     is_script: bool,
+}
+
+impl Call {
+    /// Whether a run is of this call, which was answered: its command was started then, or else the run itself.
+    fn covers(&self, run: When) -> bool {
+        match run.command {
+            Some(command) => (self.began..=self.answered).contains(&command),
+            None => (self.since..=self.answered).contains(&run.start),
+        }
+    }
 }
 
 /// The agents whose label a record can bear, with the times that their transcripts gave them already: one that has none is of an
@@ -51,108 +73,161 @@ impl Bench {
     /// call that has no answer now gets none any more.
     pub fn count(&mut self, log: &Log, writers: &[Writer], is_over: bool, events: &mut Vec<Event>) {
         let mut runs: HashMap<&str, Vec<&Run>> = HashMap::new();
-        for r in log.runs.iter().filter(|r| !self.told.contains(&key(r))) {
+        for r in log.runs.iter().filter(|r| !self.told.contains(&id(r))) {
             // One that is older than the agent is of an earlier run of this wave.
             let of = Writer::named(writers, &r.who, r.start / 1000);
             if let Some(w) = of.filter(|w| w.start <= r.start) {
                 runs.entry(&w.id).or_default().push(r);
             }
         }
+        let mut none = Vec::new();
         for call in events
             .chunk_by_mut(|a, b| (a.t, a.dir, &a.who, &a.call) == (b.t, b.dir, &b.who, &b.call))
         {
             let first = &call[0];
-            let id = (first.who.clone(), first.call.clone());
+            let key = (first.who.clone(), first.call.clone());
             if first.dir == Dir::Out {
-                let (since, bg) = (first.t, first.bg);
-                self.open.insert(id, Open { since, bg });
-                continue;
-            }
-            let is_test = call
-                .iter()
-                .any(|e| matches!(e.kind, Kind::Test | Kind::Device));
-            // An own script judges its runs itself: it may plant the faults on purpose.
-            let is_script = first.say.key == Key::OwnScript;
-            let Some(Open { since, bg }) = self.open.remove(&id) else {
-                continue;
-            };
-            let during = since..=first.t;
-            // The numbers of a record that became an event of its own are on the board already.
-            let mut apart = self.apart.iter();
-            let is_told = apart.any(|(who, t)| *who == id.0 && during.contains(t));
-            let jobs = self.jobs.entry(id.0.clone()).or_default();
-            if first.kind == Kind::Wait {
-                // It does not say for which run it is, and is taken to be for the newest one. `Background` in the page's
-                // state.js goes by the same rule; `job` in transcript.rs forgets an older run when the newest one is over.
-                let newest = jobs.iter_mut().rfind(|j| j.until.is_none());
-                if let Some(job) = newest.filter(|_| first.over) {
-                    job.until = Some(first.t);
-                }
-                continue;
-            }
-            if bg {
-                let until = first.over.then_some(first.t);
-                // Started and awaited in one call, its answer can hold numbers, and the records count as events of their own.
-                let mut its = runs.get(&*id.0).into_iter().flatten();
-                let has_records = is_told || its.any(|r| during.contains(&r.start));
-                jobs.push(Job {
-                    since,
-                    until,
-                    is_test,
-                    is_script,
-                });
-                if has_records {
-                    forget_numbers(call);
-                }
-                continue;
-            }
-            if !is_test {
-                continue;
-            }
-            let mine = runs.get_mut(&*id.0).into_iter();
-            let its: Vec<&Run> = mine
-                .flat_map(|its| its.extract_if(.., |r| during.contains(&r.start)))
-                .collect();
-            self.told.extend(its.iter().map(|r| key(r)));
-            if is_script {
-                continue;
-            }
-            if its.is_empty() {
-                // Live, a record can be read before the line that begins its call: then its numbers are on the board already.
-                if is_told {
-                    forget_numbers(call);
-                }
-                continue;
-            }
-            let (pass, fail) = (sum(&its, |r| r.passed), sum(&its, |r| r.failed));
-            let is_red = its.iter().any(|r| r.is_red());
-            for e in call {
-                (e.pass, e.fail) = (pass, fail.or(pass.map(|_| 0)));
-                if is_red {
-                    e.ok = Some(false);
-                }
+                self.open.insert(key, first.t);
+            } else if let Some(since) = self.open.remove(&key) {
+                let its = runs.get_mut(&*first.who).unwrap_or(&mut none);
+                self.answered(since, call, its);
             }
         }
         for (who, its) in runs {
             for r in its {
-                let mut calls = self.open.iter().filter(|((a, _), _)| a == who);
-                if is_over || !calls.any(|(_, c)| c.since <= r.start) {
-                    self.told.insert(key(r));
-                    // It is taken to be of the newest test run that went on in the background then.
-                    let mut jobs = self.jobs.get(who).into_iter().flatten().rev();
-                    let of = jobs.find(|j| {
-                        let is_there = j.since <= r.start && j.until.is_none_or(|t| r.start <= t);
-                        j.is_test && is_there
-                    });
-                    if of.is_some_and(|j| j.is_script) {
-                        continue;
-                    }
-                    self.apart.push((who.into(), r.start));
-                    events.extend(event(who, r));
+                // Its answer can still take it in.
+                if !is_over && self.is_of_an_open_call(who, when(r)) {
+                    continue;
                 }
+                let is_planted = self.is_of_a_script(who, when(r));
+                // Live, the lines of its own call may still be missing: one that names its command is looked at again then.
+                if !is_planted || r.command.is_none() {
+                    self.told.insert(id(r));
+                }
+                if is_planted {
+                    continue;
+                }
+                self.apart.push((who.into(), when(r)));
+                events.extend(event(who, r));
             }
         }
         events.sort_by_key(|e| e.t);
+    }
+
+    /// Takes the answer of a call that was sent at `since`, and out of `runs`, those of its agent, the ones that belong to it.
+    fn answered(&mut self, since: i64, events: &mut [Event], runs: &mut Vec<&Run>) {
+        let first = &events[0];
+        let calls = self.calls.entry(first.who.clone()).or_default();
+        if let (true, Some(id)) = (first.over, &first.awaits) {
+            let mut its = calls.iter_mut();
+            if let Some(run) = its.find(|c| c.id == *id && c.until.is_none()) {
+                run.until = Some(first.t);
+            }
+        }
+        let is_test = |e: &Event| matches!(e.kind, Kind::Test | Kind::Device);
+        let starts_nothing = matches!(
+            first.kind,
+            Kind::Read | Kind::Write | Kind::Web | Kind::Wait
+        );
+        let mut call = Call {
+            id: first.call.clone(),
+            since,
+            began: first.began,
+            answered: first.t,
+            // A wait has no run of its own.
+            bg: first.bg && first.kind != Kind::Wait,
+            until: first.over.then_some(first.t),
+            is_test: first.kind != Kind::Wait && events.iter().any(is_test),
+            is_script: first.say.key == Key::OwnScript,
+        };
+        // One in the background can be answered before its command begins, which then lies in the time of the call sent together
+        // with it. A call has one command, so of several the last one is its own; and a single one is, when a record says that
+        // the one in the background began in its own time. Else nobody can tell. Then one that reads, writes, fetches or waits
+        // is taken to start no tests, and what an unknown program behind a pipe ran is left out; a build or a program may start
+        // some without saying so.
+        // Of two in the background this works in a replay alone: live, the second one is answered before its own record is there,
+        // so what a script planted with such a late command is shown.
+        let before = calls.last();
+        if let Some(bg) = before.filter(|c| c.bg && c.answered == call.began) {
+            let commands = || runs.iter().filter_map(|r| r.command);
+            let late: HashSet<i64> = commands()
+                .filter(|c| (call.began..=call.answered).contains(c))
+                .collect();
+            let own = late.iter().copied().max();
+            let is_known =
+                late.len() > 1 || commands().any(|c| (bg.began..bg.answered).contains(&c));
+            call.began = if starts_nothing && !is_known {
+                call.answered
+            } else {
+                own.unwrap_or(call.began)
+            };
+        }
+        // The numbers of a record that became an event of its own are on the board already.
+        let mut apart = self.apart.iter();
+        let is_told = apart.any(|(who, run)| *who == first.who && call.covers(*run));
+        if call.bg {
+            // Started and awaited in one call, its answer can hold numbers, and the records count as events of their own.
+            if is_told || runs.iter().any(|r| call.covers(when(r))) {
+                forget_numbers(events);
+            }
+        } else if call.is_test {
+            let its: Vec<&Run> = runs.extract_if(.., |r| call.covers(when(r))).collect();
+            self.told.extend(its.iter().map(|r| id(r)));
+            // Nothing of an own script counts.
+            if !call.is_script {
+                if !its.is_empty() {
+                    put_numbers(events, &its);
+                } else if is_told {
+                    // Live, a record can be read before the line that begins its call: then its numbers are on the board already.
+                    forget_numbers(events);
+                }
+            }
+        }
+        calls.push(call);
+    }
+
+    /// Whether a call that waits for its answer had begun by then.
+    fn is_of_an_open_call(&self, who: &str, run: When) -> bool {
+        let mut its = self.open.iter().filter(|((a, _), _)| a == who);
+        match run.command {
+            // One that was sent together with others begins when they have ended.
+            Some(command) => {
+                let last = self.calls.get(who).and_then(|calls| calls.last());
+                its.any(|(_, since)| last.map_or(*since, |c| c.answered.max(*since)) <= command)
+            }
+            None => its.any(|(_, since)| *since <= run.start),
+        }
+    }
+
+    /// Whether a run that no answer took in is of an own script of the agent.
+    fn is_of_a_script(&self, who: &str, run: When) -> bool {
+        let mut its = self.calls.get(who).into_iter().flatten().rev();
+        let of = match run.command {
+            Some(_) if self.is_of_an_open_call(who, run) => None,
+            // The one that had begun last. One that was over by then did not start it: a call that has no part of the board did,
+            // of which no event tells.
+            Some(command) => its
+                .find(|c| c.began <= command)
+                .filter(|c| c.bg || c.covers(run)),
+            // It is taken to be of the newest test run that went on in the background then.
+            None => its.find(|c| {
+                let is_there = c.since <= run.start && c.until.is_none_or(|t| run.start <= t);
+                c.bg && c.is_test && is_there
+            }),
+        };
+        of.is_some_and(|c| c.is_script)
+    }
+}
+
+/// Takes the numbers of an answer from the records of its call.
+fn put_numbers(call: &mut [Event], its: &[&Run]) {
+    let (pass, fail) = (sum(its, |r| r.passed), sum(its, |r| r.failed));
+    let is_red = its.iter().any(|r| r.is_red());
+    for e in call {
+        (e.pass, e.fail) = (pass, fail.or(pass.map(|_| 0)));
+        if is_red {
+            e.ok = Some(false);
+        }
     }
 }
 
@@ -162,8 +237,15 @@ fn forget_numbers(call: &mut [Event]) {
     }
 }
 
-fn key(r: &Run) -> (i64, Arc<str>, Arc<str>) {
-    (r.start, r.ran.krate.clone(), r.ran.target.clone())
+fn when(r: &Run) -> When {
+    When {
+        start: r.start,
+        command: r.command,
+    }
+}
+
+fn id(r: &Run) -> Id {
+    (when(r), r.ran.krate.clone(), r.ran.target.clone())
 }
 
 /// None when no run says it.

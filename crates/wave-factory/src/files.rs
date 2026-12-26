@@ -2,8 +2,8 @@
 
 use crate::clock;
 use crate::fail::{OrBroken, Res};
-use std::fs::Permissions;
-use std::io::Write;
+use std::fs::{File, Permissions};
+use std::io::{Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -149,6 +149,20 @@ pub fn text(path: &Path) -> Res<Option<String>> {
     }
 }
 
+/// The same of a file that may be of any size: None when it has more than `most` bytes. Messages call it `shown`.
+pub fn bounded_text(path: &Path, shown: &str, most: u64) -> Res<Option<String>> {
+    let doing = || format!("cannot read {shown}");
+    let mut bytes = Vec::new();
+    let file = File::open(path).or_broken(doing)?;
+    file.take(most.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .or_broken(doing)?;
+    if bytes.len() as u64 > most {
+        return Ok(None);
+    }
+    String::from_utf8(bytes).map(Some).or_broken(doing)
+}
+
 /// Whether the file was written less than `than` ago. One that is not there is old, and so is one from the future: the
 /// clock was set back.
 pub fn is_younger(path: &Path, than: Duration) -> bool {
@@ -174,6 +188,30 @@ pub fn value_of<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_is_read_up_to_its_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.txt");
+        let read = |most| bounded_text(&path, "a.txt", most);
+        std::fs::write(&path, "four").unwrap();
+        assert_eq!(read(4).unwrap().as_deref(), Some("four"));
+        assert_eq!(read(3).unwrap(), None);
+        std::fs::write(&path, b"\xff").unwrap();
+        assert!(
+            read(4)
+                .unwrap_err()
+                .to_string()
+                .starts_with("cannot read a.txt: ")
+        );
+        std::fs::remove_file(&path).unwrap();
+        assert!(
+            read(4)
+                .unwrap_err()
+                .to_string()
+                .starts_with("cannot read a.txt: ")
+        );
+    }
 
     /// The text beside it is the owner's, too, and a commit of the folder would take it along.
     #[test]

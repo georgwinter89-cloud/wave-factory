@@ -66,30 +66,50 @@ impl VersionFile {
     /// Writes the version in its place and leaves every other byte alone. Refuses when somebody has changed the file
     /// since it was read.
     pub fn set(&self, version: &Version) -> Res<()> {
-        let now = std::fs::read_to_string(&self.path)
-            .or_broken(|| format!("cannot read {}", self.path.display()))?;
-        if now != self.text {
-            return Err(refused(format!("{} was changed meanwhile", self.name)));
-        }
         let text = format!(
             "{}\"{version}\"{}",
             &self.text[..self.at.start],
             &self.text[self.at.end..]
         );
-        std::fs::write(&self.path, text)
-            .or_broken(|| format!("cannot write {}", self.path.display()))
+        replace(&self.path, &self.name, &self.text, &text)
+    }
+
+    /// Whether the version is the one of `[workspace.package]`, which the members may take.
+    pub fn is_for_members(&self) -> Res<bool> {
+        let manifest: Manifest = toml::from_str(&self.text).or_broken(|| self.name.clone())?;
+        let shared = manifest.workspace.and_then(|w| w.package?.version);
+        Ok(shared.is_some_and(|v| v.get_ref().is_str()))
     }
 }
 
+/// Whether the package of this manifest takes its version from its workspace.
+pub fn inherits(manifest: &Path) -> Res<bool> {
+    let doing = || format!("cannot read {}", manifest.display());
+    let text = std::fs::read_to_string(manifest).or_broken(doing)?;
+    let manifest: Manifest = toml::from_str(&text).or_broken(doing)?;
+    let own = manifest.package.and_then(|p| p.version);
+    Ok(own.is_some_and(|v| v.get_ref().is_table()))
+}
+
+/// Writes the file `name`, but only while it still says what it said when it was read.
+pub fn replace(path: &Path, name: &str, was: &str, text: &str) -> Res<()> {
+    let now =
+        std::fs::read_to_string(path).or_broken(|| format!("cannot read {}", path.display()))?;
+    if now != was {
+        return Err(refused(format!("{name} was changed meanwhile")));
+    }
+    std::fs::write(path, text).or_broken(|| format!("cannot write {}", path.display()))
+}
+
 /// Refuses when the files that would be set hold different versions: nobody could say which one is meant. One that holds the
-/// new version already is ahead and needs nothing.
-pub fn agree(files: &[VersionFile], version: &Version) -> Res<()> {
+/// new version already is ahead and needs nothing. Gives the version that is raised, None when all have the new one.
+pub fn agree<'a>(files: &'a [VersionFile], version: &Version) -> Res<Option<&'a str>> {
     let mut old = files.iter().filter(|f| !f.is(version));
     let Some(first) = old.next() else {
-        return Ok(());
+        return Ok(None);
     };
     let Some(other) = old.find(|f| f.value != first.value) else {
-        return Ok(());
+        return Ok(Some(&first.value.0));
     };
     Err(refused(format!(
         "{} has the version {} and {} has {}: a release raises files of the same version. Write the right one into both, \

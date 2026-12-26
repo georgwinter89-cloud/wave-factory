@@ -195,6 +195,7 @@ impl Project {
             release: c.release.as_ref().map(|r| config::ReleaseKeys {
                 version_file: self.absolute(&r.version_file),
                 more_version_files: self.all_absolute(&r.more_version_files),
+                version_texts: self.all_absolute(&r.version_texts),
                 notes: self.absolute(&r.notes),
                 artifacts: self.all_absolute(&r.artifacts),
                 ..r.clone()

@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use wave_factory::config::Size;
-use wave_factory::notes::{self, Answer, GroupKind, OpenPoint};
+use wave_factory::notes::{self, GroupKind, OpenPoint, Reply};
 use wave_factory::wavefile::{LaneEntry, WaveFile};
 
 #[derive(Serialize)]
@@ -48,7 +48,7 @@ pub fn is_same(a: Option<&str>, b: Option<&str>) -> bool {
     }
 }
 
-fn words(answer: Option<&Answer>) -> Option<&str> {
+fn words(answer: Option<&Reply>) -> Option<&str> {
     answer.map(|a| a.text.as_str())
 }
 
@@ -111,7 +111,8 @@ fn spec(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
         }
         let mut values = Values::default();
         values.put("fixed", old.fixed != p.fixed, old.fixed, p.fixed);
-        answers(desk, &mut values, old.answer.as_ref(), p.answer.as_ref());
+        let [before, after] = [old, p].map(|p| p.answer.clone().map(Reply::from));
+        answers(desk, &mut values, before.as_ref(), after.as_ref());
         let undo = Change::Spec {
             mark: place_mark(text, &p.place),
             fixed: old.fixed,
@@ -122,8 +123,8 @@ fn spec(desk: &Desk, now: &Texts, then: &Texts) -> Vec<Difference> {
     each.collect()
 }
 
-fn answers(desk: &Desk, values: &mut Values, old: Option<&Answer>, new: Option<&Answer>) {
-    let given = |a: Option<&Answer>| -> Option<Given> { a.map(|a| desk.given(a)) };
+fn answers(desk: &Desk, values: &mut Values, old: Option<&Reply>, new: Option<&Reply>) {
+    let given = |a: Option<&Reply>| -> Option<Given> { a.map(|a| desk.given(a)) };
     let differs = !is_same(words(old), words(new));
     values.put("answer", differs, given(old), given(new));
 }

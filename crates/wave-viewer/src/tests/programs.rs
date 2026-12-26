@@ -202,12 +202,38 @@ fn a_word_that_is_no_program_of_its_own_gets_no_card() {
     }
 }
 
+/// What stands in a command inside of quotes is cut nowhere: neither its brackets nor its own quotes end what is around them.
+#[test]
+fn a_command_inside_of_quotes_stays_whole() {
+    for inner in [
+        r#"$( (cat a; cat b) | grep "x|green")"#,
+        r#"$(grep "a(" f | grep "x|green")"#,
+        r#"$(grep ")" f; grep ')' f; grep "x|green" f)"#,
+        r#"$(tr '\' / < f; grep "x|green" f)"#,
+        r#"$(grep " # " f | grep "x|green")"#,
+        r#"$(cat "$(sed 's/"//' a)" | grep "x|green")"#,
+    ] {
+        let line = format!("echo \"{inner} b|c\"");
+        let whole = [(line.clone(), false)];
+        assert_eq!(crate::quotes::segments(&line), whole);
+        let word = format!("{inner} b|c");
+        assert_eq!(crate::quotes::words(&line), ["echo", &word]);
+    }
+}
+
 /// Brackets that are never closed are looked for once. Again behind each of them, this would take minutes.
 #[test]
 fn a_long_text_of_open_brackets_is_read_once() {
     let text = format!("echo \"{}", "$(".repeat(100_000));
     assert_eq!(crate::quotes::segments(&text), [(text.clone(), false)]);
     assert_eq!(crate::quotes::words(&text), ["echo", &text[6..]]);
+}
+
+/// Once a bracket has no end, none is looked for behind it: the next quote ends the text, and the bar parts two commands.
+#[test]
+fn a_bracket_that_is_never_closed_hides_no_command_behind_it() {
+    let segments = crate::quotes::segments(r#"echo "$( $(grep "a|b" f)"#);
+    assert_eq!(segments.len(), 2, "{segments:?}");
 }
 
 /// Where the config names no folder for the worktrees they lie where `wave-factory` puts them.

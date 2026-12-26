@@ -67,6 +67,10 @@ drafted. They are on the board so that the way is whole, but they never light up
 its machine once a wave has called it three times. The viewer sees the commands of the agents; what a script or a build starts
 by itself it does not see.
 
+When there are more machines than the board has room for, the programs that ran least share one card, *More programs*. Only when
+that is not enough do the test devices the same, on *More devices*. A click on such a card names them with their counts; the locks
+still show each device by its own name.
+
 The lights: green is working, orange waits, blue is done, red was cut off, dark has not started. A lane that starts
 after another says so in its title bar. The bar at the foot of an agent shows how full its context is, that is, how much of what it
 read it still has in view; it is orange when that gets close to the limit.
@@ -153,6 +157,8 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
 - While a wave is being built, its goal and the tasks of its lanes stand there beside those of the next one.
 - Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
   Once it has started, its plan still lists a lane that you took out, as "Out" and without its task.
+- An answer that you typed into `factory/OPEN.md` by hand counts without a date, too: `Answer: yes`. The page says that it has none;
+  once you change it here, it gets that day's.
 - What a point says to agents alone, files, names and causes, is folded away under "For agents". A click opens it. The desk writes it
   into `factory/OPEN.md` behind the words `For agents:`.
 - **No switch says yes for you.** You start a wave, and allow a merge, a release or a push, in the chat.

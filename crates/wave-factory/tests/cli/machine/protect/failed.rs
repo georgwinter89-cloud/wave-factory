@@ -1,9 +1,10 @@
 //! `machine protect` that fails after it began to write: the project is as it was before, to the byte.
 
 use super::{KEY, SETTINGS, protect, settings_file, unprotect};
-use crate::harness::{PLAIN, World, write};
+use crate::harness::{PLAIN, Ran, World, write};
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 
 /// The files of `.claude` and git's list of what it leaves out, with their texts; the folder itself has none.
@@ -118,4 +119,38 @@ fn a_failure_before_the_entry_takes_the_line_back() {
     mode(0o755);
     ran.expect(2, &["cannot make", ".claude"]);
     assert_eq!(all(&w), before);
+}
+
+/// Nearly full, a disk takes the beginning of the line. A limit for the size of a file does the same here.
+#[test]
+fn a_line_that_was_written_in_part_is_taken_back() {
+    const LIMIT: usize = 8192;
+    for (end, room) in [("\n", 10), ("", 10), ("", 1), ("\n", 0)] {
+        let w = World::new(PLAIN);
+        let list = w.root.join(".git/info/exclude");
+        write(
+            &list,
+            &format!("# {}{end}", "x".repeat(LIMIT - 2 - end.len() - room)),
+        );
+        let before = all(&w);
+        let mut command = w.program(&w.root, &["machine", "protect", "."]);
+        // SAFETY: between fork and exec only these two are called, which is allowed there.
+        unsafe {
+            command.pre_exec(|| {
+                // A write beyond the limit gives an error then, and does not kill.
+                libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+                let limit = libc::rlimit {
+                    rlim_cur: LIMIT as libc::rlim_t,
+                    rlim_max: LIMIT as libc::rlim_t,
+                };
+                match libc::setrlimit(libc::RLIMIT_FSIZE, &limit) {
+                    0 => Ok(()),
+                    _ => Err(std::io::Error::last_os_error()),
+                }
+            });
+        }
+        let ran = Ran::of(command.output().unwrap());
+        ran.expect(2, &["cannot write", list.to_str().unwrap()]);
+        assert_eq!(all(&w), before, "{end:?}, room for {room}");
+    }
 }

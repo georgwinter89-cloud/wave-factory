@@ -138,7 +138,7 @@ fn the_groups_of_open_have_a_meaning() {
     };
     assert_eq!(asked.text, "Keep it?");
     assert_eq!(asked.options, ["yes", "no", "a setting"]);
-    assert_eq!(asked.answer, Some(on("2027-03-04", "no")));
+    assert_eq!(asked.answer, Some(on("2027-03-04", "no").into()));
     // The group is older than these lines: words that only look like them are nobody's mistake.
     assert_eq!(words.text, "Plain,\nOptions: open\nAnswer (soon): a word");
     assert!(words.options.is_empty() && words.answer.is_none());
@@ -195,8 +195,8 @@ fn the_words_for_agents_are_a_value_of_their_own() {
     );
     // It ends the value above it, and the next one ends it.
     assert_eq!(points[3].options, ["a", "b"]);
-    assert_eq!(points[3].answer, Some(on("2027-03-04", "a or so")));
-    assert_eq!(points[4].answer, Some(on("2027-03-04", "b")));
+    assert_eq!(points[3].answer, Some(on("2027-03-04", "a or so").into()));
+    assert_eq!(points[4].answer, Some(on("2027-03-04", "b").into()));
     let try_it = (points[5].how.as_deref(), points[5].says.as_deref());
     assert_eq!(try_it, (Some("run it"), Some("fine")));
 }
@@ -205,11 +205,11 @@ fn the_words_for_agents_are_a_value_of_their_own() {
 #[test]
 fn an_answer_of_another_form_is_not_taken_for_words_for_agents() {
     for answer in [
-        "Answer: keep it",
+        "Answer keep it",
         "Answer (soon): keep it",
         "Answer 2027-03-04: keep it",
         "Answer(2027-03-04): keep it",
-        "Answer: keep it,\n  all of it",
+        "Answer (soon): keep it,\n  all of it",
     ] {
         let text = format!(
             "## Waiting for the owner\n- Keep it?\n  For agents: src/a.rs,\n  Answers.rs\n  {answer}\n  Options: a | b\n"

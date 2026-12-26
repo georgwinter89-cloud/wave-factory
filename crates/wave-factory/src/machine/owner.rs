@@ -93,6 +93,11 @@ fn root_here() -> Option<PathBuf> {
     if let Some(root) = std::env::var_os(PROJECT).filter(|root| !root.is_empty()) {
         return Some(root.into());
     }
+    checkout_here()
+}
+
+/// The main checkout around the current folder, whatever project the session was started in; None outside of every project.
+pub(super) fn checkout_here() -> Option<PathBuf> {
     let folder = std::env::current_dir().ok()?;
     project::main_checkout(&folder).ok()
 }

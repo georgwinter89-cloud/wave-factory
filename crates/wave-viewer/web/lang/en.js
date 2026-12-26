@@ -58,6 +58,7 @@ WV.words.en = {
   'machine.web': 'Web', 'machine.web.sub': 'searches and pages',
   'machine.files': 'Files', 'machine.files.sub': 'reading and writing code',
   'machine.apps': 'More programs', 'machine.apps.sub': 'those that ran least; a click names them',
+  'machine.devices': 'More devices', 'machine.devices.sub': 'those that ran least; a click names them',
   'machine.git': 'Git', 'machine.git.sub': 'branches · commits · worktrees',
   'machine.idle': 'idle', 'machine.busy': '{n} at work: {who}',
   'machine.built': 'built {ok} · failed {bad}', 'machine.green': 'green {n}', 'machine.red': 'red {n}',
@@ -101,7 +102,7 @@ WV.words.en = {
   'state.running': 'working', 'state.idle': 'waiting', 'state.done': 'done', 'state.lost': 'cut off', 'state.none': 'not started yet',
   'rack.lane': 'Lane {id}', 'rack.after': 'starts after {id}', 'rack.count': '{active} working · {done} done',
   'rack.waits': 'waits until lane {id} is done', 'rack.soon': 'starts soon', 'rack.never': 'nobody worked here',
-  'slot.post': 'Final {role}', 'slot.second': '2nd {lens}', 'slot.empty': 'not needed',
+  'slot.post': 'Final {role}', 'slot.second': '2nd {lens}', 'slot.last': 'Last fixer', 'slot.empty': 'not needed',
 
   // What events are.
   'kind.build': 'Compiling', 'kind.test': 'Testing', 'kind.precheck': 'Quick checks', 'kind.device': 'Test device',
@@ -199,6 +200,7 @@ WV.words.en = {
   'report.finding': 'Finding {n}', 'report.fix': 'Proposal: ', 'report.lanes': 'Files of the lanes', 'report.other': 'Answer',
   'report.none': 'None.', 'severity.high': 'serious', 'severity.medium': 'medium', 'severity.low': 'small',
   'verdict.fixed': 'fixed', 'verdict.rejected': 'rejected', 'verdict.later': 'later', 'verdict.none': 'no answer',
+  'report.unfinished': 'The last fixer did not finish or named no commit, so its answer does not count.',
 
   // How full an agent's context is.
   'context.of': '{tokens} of about {full} tokens', 'context.tokens': '{tokens} tokens', 'context.times': 'summed up {n}×',

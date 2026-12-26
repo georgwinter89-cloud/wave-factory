@@ -87,6 +87,10 @@ const REPORTS = {
   ],
 };
 
+// Whether a last fixer's answer counts: `notDone` in plugin/workflows/wave.js. Else the workflow leaves its commits behind, and what
+// it was to answer for later.
+const counts = (d) => d.done !== false && /^[0-9a-f]{7,40}$/.test(asText(d.head).trim());
+
 const UNANSWERED = { v: null, by: null };
 
 // The report's elements. `answer` is the server's; `verdictOn(finding)` what a fixer said to it, as { v: the verdict, by: the
@@ -97,19 +101,22 @@ WV.report = function (answer, c, verdictOn = () => UNANSWERED) {
   return [answer.earlier ? WV.dim(WV.t('report.earlier')) : null, ...body].filter(Boolean);
 };
 
-// The fixer that answered this checker's findings: the last one of the same lane and round that is done.
+// The fixer that answered these findings, of the same lane and round: a checker's the first one, a second look's the last fixer
+// of the lane. Of several with one label the last that is done.
 function fixerOf(board, a, live) {
-  if (a.role !== 'check') return null;
-  const all = [...board.agents.values()].filter((x) => x.role === 'fix' && x.lane === a.lane && x.post === a.post);
+  if (a.role !== 'check' && a.role !== 'second') return null;
+  const answers = (x) => x.role === 'fix' && x.lane === a.lane && x.post === a.post && !!x.last_fixer === (a.role === 'second');
+  const all = [...board.agents.values()].filter(answers);
   return all.filter((x) => board.agentState(x, live) === 'done').sort((x, y) => x.start - y.start).pop() || null;
 }
 
-// What that fixer, `by`, said to a finding. Its list goes over all lenses, so the finding is found again by what it says. For
+// What that fixer, `by`, said to a finding of `a`. Its list goes over all lenses, so the finding is found again by what it says. For
 // one that it left without an answer nobody is named.
-const verdictsOf = (answer, lens, by) => (f) => {
+const verdictsOf = (answer, a, by) => (f) => {
   const given = items(answer.findings_for);
-  const at = given.findIndex((g) => g && (g.lens === undefined || g.lens === lens) && f && g.file === f.file && g.problem === f.problem);
+  const at = given.findIndex((g) => g && (g.lens === undefined || g.lens === a.lens) && f && g.file === f.file && g.problem === f.problem);
   if (at < 0) return UNANSWERED;
+  if (a.role === 'second' && answer.data && !counts(answer.data)) return { v: { verdict: 'later', reason: WV.t('report.unfinished') }, by };
   const v = items(answer.data && answer.data.verdicts).find((x) => x && x.n === numberOf(given[at], at));
   return v ? { v, by } : { v: NO_VERDICT, by: null };
 };
@@ -132,7 +139,7 @@ WV.reportPage = function (r, a, whole) {
   const no = noAnswer(r.place + ':report', r.answer, 'report.nothing');
   if (no) return [no];
   const { fixed } = r;
-  const verdictOn = fixed && fixed.status === 200 ? verdictsOf(fixed.data, a.lens, r.fixer) : undefined;
+  const verdictOn = fixed && fixed.status === 200 ? verdictsOf(fixed.data, a, r.fixer) : undefined;
   return [
     ...WV.report(r.answer.data, { id: a.id, whole, key: 'report.' + a.id }, verdictOn),
     // That the verdicts cannot be read is said; that a fixer has none is not worth a line.
