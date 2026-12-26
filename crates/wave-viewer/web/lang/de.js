@@ -108,7 +108,7 @@ WV.words.de = {
 
   // What events are.
   'kind.build': 'Bauen', 'kind.test': 'Testen', 'kind.precheck': 'Vorprüfung', 'kind.device': 'Testgerät',
-  'kind.app': 'Programm', 'kind.git': 'Git', 'kind.web': 'Netz', 'kind.read': 'Lesen', 'kind.write': 'Schreiben', 'kind.msg': 'Auftrag, Bericht',
+  'kind.app': 'Programm', 'kind.git': 'Git', 'kind.web': 'Netz', 'kind.read': 'Lesen', 'kind.write': 'Schreiben', 'kind.msg': 'Auftrag, Bericht, Nachricht',
   'kind.wait': 'Warten',
   'legend.title': 'Legende', 'legend.bad': 'Gescheitert', 'legend.light': 'Lämpchen: {state}',
   'legend.about': 'Jede Kugel ist ein echtes Ereignis: Ein Agent schickt einen Bau an den Compiler, liest eine Wissensdatei, macht einen Commit. Je größer die Kugel, desto mehr Daten. Leiterbahnen leuchten auf, sobald sie das erste Mal benutzt werden.',

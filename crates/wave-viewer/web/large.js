@@ -8,7 +8,7 @@ const VIEWS = {};
 const large = { view: '', columns: [], before: null };
 
 // What a part of the board opens in the large view, if anything.
-const viewOf = (p) => (p.type === 'bank' ? { view: 'doc', key: WV.docOf(p.key) } : { 'm:files': { view: 'changes' }, 'm:tests': { view: 'tests' } }[p.id]);
+const viewOf = (p) => (p.type === 'bank' ? { view: 'doc', key: WV.docOf(p.key) } : { 'm:files': { view: 'changes' }, 'm:tests': { view: 'tests' }, talk: { view: 'messages', tab: '', show: '', with: '', n: '' } }[p.id]);
 
 function openLarge(o) {
   if (!A.open) large.before = document.activeElement;

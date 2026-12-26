@@ -140,3 +140,6 @@ export const notes = (over = {}) => noNotes({
   },
   ...over,
 })
+
+// What the server says of a wave without messages, whose lanes nobody gave a file.
+export const noTalk = (over = {}) => ({ missing: true, unreadable: false, skipped: 0, more: false, lanes: [], foreign: null, cut: false, ...over })

@@ -35,6 +35,7 @@ const DRAW = {
   script: (p, b, now) => WV.drawScript(ctx, p, b, now),
   locks: (p, b) => WV.drawLocks(ctx, p, b),
   computer: (p, b, now) => WV.drawComputer(ctx, p, machineNow(), now),
+  talk: (p, b, now) => WV.drawTalk(ctx, p, b, now),
   chip: (p, b, now) => WV.drawChip(ctx, p, WV.fade(b.station(p.id).p, now, 2000), '#ffffff'),
 };
 
@@ -49,7 +50,7 @@ function draw(now, dt) {
     const age = now - u.p;
     if (age > 2500 || !WV.inView(...box(u))) continue;
     ctx.globalCompositeOperation = 'lighter';
-    WV.trace(ctx, u.pts, WV.kindColor(u.kind), 2.2, 0.55 * (1 - age / 2500));
+    WV.trace(ctx, u.pts, u.color || WV.kindColor(u.kind), 2.2, 0.55 * (1 - age / 2500));
     ctx.globalCompositeOperation = 'source-over';
   }
   for (const p of b.L.parts.values()) if (DRAW[p.type] && WV.inView(p.x, p.y, p.w, p.h)) DRAW[p.type](p, b, now, dt);
