@@ -183,6 +183,11 @@ impl Talk {
         self.messages.iter().map(event).collect()
     }
 
+    /// What is missing of the record, for the count that the board tells of. A record that cannot be read at all counts as one.
+    pub fn broken(&self) -> u32 {
+        self.skipped + u32::from(self.unreadable)
+    }
+
     pub fn of(red: &Redactor, inside: &str, results: &Path, wave: &str) -> Talk {
         match load(&place(results, wave)) {
             Ok(Some(bytes)) => Talk::parse(red, inside, &bytes),

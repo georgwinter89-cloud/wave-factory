@@ -7,7 +7,8 @@ use crate::plan::Plan;
 use crate::redact::Redactor;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
+use wave_factory::project::plain;
 
 /// The most paths of one list.
 const MOST: usize = 500;
@@ -18,7 +19,8 @@ const EVERYBODYS: &str = "Cargo.lock";
 #[derive(Serialize, Debug)]
 pub struct LaneFiles {
     lanes: Vec<Lane>,
-    /// What a lane changed although nobody gave it the file; nothing when it is not known what belongs to the lanes.
+    /// What a lane changed although nobody gave it the file; nothing when it is not known what belongs to the lanes, or
+    /// what the desk allowed.
     foreign: Option<Vec<Foreign>>,
     /// Git had more to tell than was read, or a list here is not whole.
     cut: bool,
@@ -54,22 +56,17 @@ struct Foreign {
 }
 
 /// A path of the plan with what it is from the checkout on.
-struct Given<'a> {
+struct PlannedPath<'a> {
     text: &'a str,
     path: PathBuf,
 }
 
-fn given<'a>(inside: &str, list: &'a [String]) -> Vec<Given<'a>> {
-    let whole = |p: &str| {
-        let path = Path::new(inside).join(p);
-        // `./src` is `src`, and `.` is everything.
-        let is_step = |c: &Component| !matches!(c, Component::CurDir);
-        path.components().filter(is_step).collect()
-    };
+/// `./src` is `src`, and `.` is everything.
+fn planned_paths<'a>(inside: &str, list: &'a [String]) -> Vec<PlannedPath<'a>> {
     list.iter()
-        .map(|text| Given {
+        .map(|text| PlannedPath {
             text,
-            path: whole(text),
+            path: plain(&Path::new(inside).join(text)),
         })
         .collect()
 }
@@ -96,7 +93,12 @@ pub fn lane_files(
         .iter()
         .map(|l| {
             let files = plan.files.get(&l.id);
-            let both = files.map(|f| (given(inside, &f.owned), given(inside, &f.shared)));
+            let both = files.map(|f| {
+                (
+                    planned_paths(inside, &f.owned),
+                    planned_paths(inside, &f.shared),
+                )
+            });
             (l.id.as_str(), both)
         })
         .collect();
@@ -108,7 +110,7 @@ pub fn lane_files(
         let is_changed = |path: &Path| its.iter().any(|f| f.starts_with(path));
         let may_too = |path: &Path| -> Vec<String> {
             let others = of_plan.iter().filter(|(other, _)| other != id);
-            let has = |files: &Option<(Vec<Given>, Vec<Given>)>| {
+            let has = |files: &Option<(Vec<PlannedPath>, Vec<PlannedPath>)>| {
                 let all = files
                     .iter()
                     .flat_map(|(owned, shared)| owned.iter().chain(shared));
@@ -117,7 +119,7 @@ pub fn lane_files(
             let others = others.filter(|(_, files)| has(files));
             others.map(|(other, _)| other.to_string()).collect()
         };
-        let place = |g: &Given, with: Vec<String>| Place {
+        let place = |g: &PlannedPath, with: Vec<String>| Place {
             path: red.redact(g.text),
             changed: is_changed(&g.path),
             with,
@@ -137,7 +139,7 @@ pub fn lane_files(
         let (owned, shared) = match files {
             Some((owned, shared)) => {
                 // What stands in both lists is shared.
-                let is_own = |g: &&Given| !shared.iter().any(|s| s.path == g.path);
+                let is_own = |g: &&PlannedPath| !shared.iter().any(|s| s.path == g.path);
                 let own = owned.iter().filter(is_own);
                 let own: Vec<Place> = own.map(|g| place(g, Vec::new())).collect();
                 let both = shared.iter().map(|g| place(g, may_too(&g.path)));
@@ -179,7 +181,7 @@ pub fn lane_files(
     foreign.truncate(MOST);
     LaneFiles {
         lanes,
-        foreign: is_known.then_some(foreign),
+        foreign: (is_known && !talk.unreadable).then_some(foreign),
         cut,
     }
 }

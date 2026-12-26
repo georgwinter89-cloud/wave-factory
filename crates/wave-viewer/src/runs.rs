@@ -228,7 +228,7 @@ pub struct Snapshot {
     pub events: Vec<Event>,
     pub from: i64,
     pub to: i64,
-    /// Transcript lines and records of test runs that could not be read.
+    /// Transcript lines, records of test runs and messages that could not be read.
     pub skipped: u32,
     /// Programs that this wave called again and again and that the config does not name.
     pub noticed: Vec<Seen>,
@@ -282,7 +282,9 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
         for (name, record) in src.gates(&plan.wave) {
             events.extend(gates::events(&rules.red, &name, &record));
         }
-        events.extend(src.talk(&plan.wave).events(from));
+        let talk = src.talk(&plan.wave);
+        skipped += talk.broken();
+        events.extend(talk.events(from));
     }
     events.sort_by_key(|e| e.t);
     if !run.wave.is_empty() {

@@ -1,45 +1,52 @@
 //! Which files belong to which lane, and which the lanes' commits changed.
 
-use super::super::changes::commit;
+use super::super::changes::{WAVE, commit};
 use super::super::server::{Server, of_demo, of_project};
-use super::super::{Disk, RUN, agent, args, git, lines};
+use super::super::{CONFIG, Disk, RUN, agent, append, args, git, lines};
 use super::{MARK, allow, record};
+use crate::changes::Wave;
 use crate::ctx::Ctx;
 use crate::demo;
+use crate::live::now_ms;
 use crate::notes::Note;
+use crate::project::Project;
+use crate::runs;
 use crate::secrets::HIDDEN;
+use crate::source::{Files, Source};
 use serde_json::{Value, json};
+use std::sync::Arc;
+use wave_factory::config::FILE;
 use wave_factory::wavefile::WaveFile;
 
 /// Two lanes with a commit each; `give` fills in what the plan says of them.
 fn wave(give: impl FnOnce(&mut Value), talk: &[Value]) -> Disk {
+    let hidden = format!("src/core/{MARK}.rs");
+    let pa = ["src/core/a.rs", &hidden, "src/shared.rs", "Cargo.lock"];
+    let cl = [
+        "src/cor.rs",
+        "tests/common/mod.rs",
+        "fuzz/Cargo.lock",
+        "Makefile",
+    ];
+    let of = |files: [&str; 4]| files.map(String::from).to_vec();
+    changed(&[("PA", of(pa)), ("CL", of(cl))], give, talk)
+}
+
+/// The same with these files in the commit of each lane.
+fn changed(lanes: &[(&str, Vec<String>)], give: impl FnOnce(&mut Value), talk: &[Value]) -> Disk {
     let d = Disk::configured();
     let root = d.root();
     d.write(&root.join("README.md"), "Notes\n");
     commit(&root, -100, "Start", "");
     let base = git(&root, &["rev-parse", "HEAD"]);
-    let make = |lane: &str, files: &[&str]| {
-        let branch = format!("lane/{lane}-002-search");
+    for (lane, files) in lanes {
+        let branch = format!("lane/{lane}-{WAVE}");
         git(&root, &["checkout", "-q", "-b", &branch, "main"]);
         for file in files {
             d.write(&root.join(file), lane);
         }
         commit(&root, 30, "Work", &format!("build {lane}"));
-    };
-    let hidden = format!("src/core/{MARK}.rs");
-    make(
-        "PA",
-        &["src/core/a.rs", &hidden, "src/shared.rs", "Cargo.lock"],
-    );
-    make(
-        "CL",
-        &[
-            "src/cor.rs",
-            "tests/common/mod.rs",
-            "fuzz/Cargo.lock",
-            "Makefile",
-        ],
-    );
+    }
     git(&root, &["checkout", "-q", "main"]);
     let agents = [
         agent(1, "build PA", "Build", 0, 60),
@@ -136,6 +143,123 @@ fn what_no_plan_tells_is_not_known() {
     assert_eq!(
         (&v["missing"], &v["lanes"][0]["owned"], &v["foreign"]),
         (&json!(true), &Value::Null, &Value::Null)
+    );
+}
+
+/// What the desk allowed is not known then, so nobody can say that a file was not allowed.
+#[test]
+fn without_the_record_no_lane_is_accused() {
+    let give = |lanes: &mut Value| {
+        lanes[0]["owned"] = json!(["src"]);
+        lanes[1]["owned"] = json!(["src", "fuzz"]);
+    };
+    let d = wave(give, &[allow(1, 5, "CL", None, &["tests", "Makefile"])]);
+    assert_eq!(ask(&d)["foreign"], json!([]));
+    append(&record(&d), "a broken line\n");
+    let v = ask(&d);
+    assert_eq!((&v["foreign"], &v["skipped"]), (&json!([]), &json!(1)));
+
+    std::fs::remove_file(record(&d)).unwrap();
+    std::fs::create_dir(record(&d)).unwrap();
+    let v = ask(&d);
+    assert_eq!(
+        (&v["unreadable"], &v["foreign"]),
+        (&json!(true), &Value::Null)
+    );
+    assert_eq!(v["lanes"][1]["owned"][0]["changed"], true);
+}
+
+#[test]
+fn each_list_ends_at_its_bound_and_the_answer_says_so() {
+    let many = |folder: &str, n: usize| -> Vec<String> {
+        (0..n).map(|i| format!("{folder}/f{i:03}.rs")).collect()
+    };
+    let lists = |v: &Value| {
+        let lane = &v["lanes"][0];
+        let all = [
+            &lane["owned"],
+            &lane["shared"],
+            &lane["allowed"],
+            &v["foreign"],
+        ];
+        all.map(|list| list.as_array().unwrap().len())
+    };
+    // One of the four lists is too long at a time, so that each has to tell it by itself.
+    for long in 0..4 {
+        let n = |list: usize| if list == long { 501 } else { 1 };
+        let give = |lanes: &mut Value| {
+            lanes[0]["owned"] = json!(many("own", n(0)));
+            lanes[0]["shared"] = json!(many("both", n(1)));
+        };
+        let leaves = many("free", n(2));
+        let talk: Vec<Value> = leaves
+            .chunks(500)
+            .zip(1..)
+            .map(|(files, i)| {
+                let files: Vec<&str> = files.iter().map(String::as_str).collect();
+                allow(i, 5, "PA", None, &files)
+            })
+            .collect();
+        let d = changed(
+            &[("PA", many("foreign", n(3))), ("CL", vec![])],
+            give,
+            &talk,
+        );
+        let v = ask(&d);
+        assert_eq!(lists(&v), [0, 1, 2, 3].map(|list| n(list).min(500)));
+        assert_eq!(v["cut"], true, "list {long}");
+    }
+}
+
+/// Git names files from the root of the checkout on, the plan from the project's folder on, and so does the page.
+#[test]
+fn a_project_in_a_folder_of_its_checkout_has_its_own_paths() {
+    let d = Disk::new();
+    let inner = d.root().join("tools/notes");
+    d.write(&inner.join(FILE), CONFIG);
+    commit(&d.root(), -1000, "Start", "");
+    let base = git(&d.root(), &["rev-parse", "HEAD"]);
+    git(
+        &d.root(),
+        &["checkout", "-q", "-b", &format!("lane/PA-{WAVE}")],
+    );
+    for file in ["src/a.rs", "build.rs", "Makefile"] {
+        d.write(&inner.join(file), "own\n");
+    }
+    d.write(&d.root().join("README.md"), "all\n");
+    commit(&d.root(), 100, "Write", "build PA");
+    let mut plan = args("small", &inner, &[("PA", "")]);
+    plan["base"] = json!(base);
+    plan["lanes"][0]["owned"] = json!(["src/", "docs"]);
+    d.launched(&inner, RUN, plan);
+    d.run(&inner, RUN, &[agent(1, "build PA", "Build", 0, 150)]);
+    d.finished(&inner, RUN, 60);
+    let project = Project::find(&inner, &d.base().join("state")).unwrap().0;
+    let leave = allow(1, 5, "PA", None, &["tools/notes/build.rs"]);
+    let place = project.results().join(WAVE).join("talk.jsonl");
+    d.write(&place, &lines(&[leave]));
+
+    let (rules, _) = crate::setup(&project, &d.base());
+    let computer = Arc::new(demo::Invented::new(&project.root, CONFIG));
+    let ctx = Ctx::new(project, rules, d.claude(), d.base(), computer);
+    let rd = ctx.runs().remove(0);
+    let (src, red) = (Files { ctx: &ctx, rd: &rd }, &ctx.rules.red);
+    let found = runs::describe(red, &src, now_ms());
+    let talk = src.talk(&found.plan.wave);
+    let files = Wave::read(&ctx.project, &src, &found).lane_files(red, &found.plan, &talk);
+    let v = serde_json::to_value(files).unwrap();
+    assert_eq!(
+        v["lanes"][0],
+        json!({
+            "id": "PA",
+            "owned": [{ "path": "src/", "changed": true }, { "path": "docs", "changed": false }],
+            "shared": [],
+            "allowed": [{ "path": "build.rs", "changed": true, "n": 1 }],
+        })
+    );
+    assert_eq!(
+        v["foreign"],
+        json!([{ "lane": "PA", "path": "../../README.md" }, { "lane": "PA", "path": "Makefile" }])
     );
 }
 

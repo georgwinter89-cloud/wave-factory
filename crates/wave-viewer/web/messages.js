@@ -18,9 +18,14 @@ WV.Talk = class {
     if (m.re != null) this.answers.set(m.re, [...(this.answers.get(m.re) || []), m]);
   }
 
-  // The questions without an answer, the oldest first.
+  // Whether a message is a question without an answer.
+  isOpen(m) {
+    return m.kind === 'ask' && !this.answers.has(m.n);
+  }
+
+  // Those questions, the oldest first.
   open() {
-    return [...this.asks.values()].filter((m) => !this.answers.has(m.n));
+    return [...this.asks.values()].filter((m) => this.isOpen(m));
   }
 };
 
@@ -46,7 +51,7 @@ WV.talkLine = function (board) {
   const open = board.talk.open(), hot = WV.waiting(board).length > 0;
   if (hot) return { hot, text: waitLine(board, open) };
   if (open.length) return { hot, text: WV.t('talk.unanswered', { n: open.length }) };
-  return { hot, text: WV.t(board.talk.all.length ? 'talk.quiet' : 'talk.nothing') };
+  return { hot, text: WV.t(board.talk.all.length ? 'talk.quiet' : 'talk.none') };
 };
 
 WV.drawTalk = function (ctx, p, board, now) {
@@ -65,15 +70,15 @@ const TALK_TABS = ['', 'files'];
 // What the list can show, each by whether a message is one of it.
 const TALK_SHOW = {
   '': () => true,
-  open: (m, board) => m.kind === 'ask' && !board.talk.answers.has(m.n),
+  open: (m, board) => board.talk.isOpen(m),
   ask: (m) => m.kind === 'ask',
   tell: (m) => m.kind === 'tell',
   allow: (m) => m.kind === 'allow',
 };
 const TALK_WORDS = { '': 'talk.show.all', open: 'talk.show.open', ask: 'talk.show.ask', tell: 'talk.show.tell', allow: 'talk.show.allow' };
 
-// A message to everybody is one to each lane and to the integrator, but none to the desk.
-const isOf = (m, id) => m.lane === id || m.to === id || (m.to === 'all' && id !== 'desk');
+// A message to everybody is one to each lane, to the integrator and to the desk, as `wave-factory talk` delivers it.
+const isOf = (m, id) => m.lane === id || m.to === id || m.to === 'all';
 
 // Outside input as text; only words in backticks become code.
 const talkText = (text) => WV.el('div', { class: 'txt' }, text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? WV.el('code', {}, part) : part)));
@@ -105,8 +110,8 @@ function replyCard(board, m, asked) {
 
 // The word between sender and receiver, and the tag: a class and a word.
 const TALK_VERBS = { ask: 'talk.asks', answer: 'talk.answers', tell: 'talk.tells', allow: 'talk.allows' };
-function tagOf(m, replies, waits) {
-  if (m.kind === 'allow' || replies.some((r) => r.kind === 'allow')) return WV.tag('t-free', WV.t('talk.allowed'));
+function tagOf(m, replies, waits, freed) {
+  if (freed) return WV.tag('t-free', WV.t('talk.allowed'));
   if (m.kind === 'tell') return WV.tag('t-low', WV.t('talk.told'));
   if (m.kind === 'answer') return WV.tag('t-low', WV.t('talk.answer'));
   return replies.length ? WV.tag('t-ok', WV.t('talk.answered')) : waits ? null : WV.tag('t-mid', WV.t('talk.no_answer'));
@@ -115,12 +120,13 @@ function tagOf(m, replies, waits) {
 // A message with its answers below it. An answer stands alone when its question is not there.
 function messageCard(board, m) {
   const replies = m.kind === 'ask' ? board.talk.answers.get(m.n) || [] : [];
-  const waits = m.kind === 'ask' && !replies.length && !board.isOver(board.t);
-  const look = waits ? ' open' : m.kind === 'allow' || replies.some((r) => r.kind === 'allow') ? ' free' : '';
+  const waits = board.talk.isOpen(m) && !board.isOver(board.t);
+  const freed = m.kind === 'allow' || replies.some((r) => r.kind === 'allow');
+  const look = waits ? ' open' : freed ? ' free' : '';
   return WV.el('div', { class: 'msg' + look, 'data-k': 'message' + m.n, tabindex: '-1' },
     WV.el('div', { class: 'head' }, laneSquare(board, m.lane),
       WV.el('span', {}, senderOf(board, m), WV.el('span', { class: 'sub' }, ` ${WV.t(TALK_VERBS[m.kind])} `), laneNamed(board, m.to)),
-      tagOf(m, replies, waits), WV.el('span', { class: 'time' }, WV.clock(m.at))),
+      tagOf(m, replies, waits, freed), WV.el('span', { class: 'time' }, WV.clock(m.at))),
     messageText(board, m),
     m.re != null ? WV.el('div', { class: 'lost sub' }, WV.t('talk.lost', { id: String(m.re) })) : null,
     replies.map((r) => replyCard(board, r, m)),
@@ -146,17 +152,32 @@ function talkChoices(o, board) {
   ];
 }
 
-// What the list holds: each message that is no answer to one of the others, when it or an answer to it fits.
+// What the list holds: each message that is no answer to one of the others, when it or an answer to it fits. The open
+// questions stand on top, the others are the course.
 function talkList(o, board) {
   const { all, asks, answers } = board.talk;
   const fits = (m) => TALK_SHOW[o.show](m, board) && (!o.with || isOf(m, o.with));
   const roots = all.filter((m) => m.re == null || !asks.has(m.re));
-  return roots.filter((m) => fits(m) || (m.kind === 'ask' && (answers.get(m.n) || []).some(fits))).reverse();
+  const list = roots.filter((m) => fits(m) || (m.kind === 'ask' && (answers.get(m.n) || []).some(fits))).reverse();
+  return { open: list.filter((m) => board.talk.isOpen(m)), course: list.filter((m) => !board.talk.isOpen(m)) };
 }
+
+// How many messages of the course are shown until somebody asks for more.
+const COURSE_AT_ONCE = 60;
+
+// Shows so much of the course that the message which a link leads to is there, by itself or below its question.
+function reach(n, course, answers) {
+  const at = course.findIndex((m) => [m, ...(answers.get(m.n) || [])].some((x) => String(x.n) === n));
+  if (at >= (A.more.get('messages') || COURSE_AT_ONCE)) A.more.set('messages', at + 1);
+}
+
+// Whether something of the record is not here.
+const lacks = ({ unreadable, skipped, more }) => unreadable || skipped > 0 || more;
 
 // What the record itself has to say: that there is none, or that not all of it could be read.
 function recordNotes(a, some) {
-  if (a.status === null) return [];
+  // The messages came with the board: they need not wait for the answer.
+  if (a.status === null && some) return [];
   if (a.status !== 200) return [noAnswer('view:messages', a)];
   const { missing, unreadable, skipped, more } = a.data;
   const warn = (text) => WV.el('div', { class: 'card warn' }, text);
@@ -168,15 +189,16 @@ function recordNotes(a, some) {
   ];
 }
 
-function talkMain(o, board, a) {
-  const list = talkList(o, board), over = board.isOver(board.t);
-  const open = list.filter((m) => TALK_SHOW.open(m, board)), rest = list.filter((m) => !TALK_SHOW.open(m, board));
-  const card = (m) => messageCard(board, m), some = board.talk.all.length > 0;
+function talkMain({ open, course }, board, a) {
+  const over = board.isOver(board.t), some = board.talk.all.length > 0, isEmpty = !open.length && !course.length;
+  const card = (m) => messageCard(board, m);
+  // Only a whole record can say that nobody wrote.
+  const isSilent = !some && a.status === 200 && !a.data.missing && !lacks(a.data);
   return [
     ...recordNotes(a, some),
     ...(open.length ? [title(over ? 'talk.left' : 'talk.show.open'), ...open.map(card)] : []),
-    ...(rest.length ? [title('talk.course'), ...WV.some(rest, 'messages', 60, card)] : []),
-    !some && !(a.data && a.data.missing) ? WV.dim(WV.t('talk.nothing')) : some && !list.length ? WV.dim(WV.t('talk.no_fit')) : null,
+    ...(course.length ? [title('talk.course'), ...WV.some(course, 'messages', COURSE_AT_ONCE, card)] : []),
+    isSilent ? WV.dim(WV.t('talk.nothing')) : some && isEmpty ? WV.dim(WV.t('talk.no_fit')) : null,
   ];
 }
 
@@ -190,18 +212,21 @@ function tellWaits(at, board) {
 }
 
 function drawMessages(o, [side, main], info, a) {
-  const board = A.board, { all } = board.talk, waiting = WV.waiting(board).length, over = board.isOver(board.t);
+  const board = A.board, { all, answers } = board.talk, waiting = WV.waiting(board).length, over = board.isOver(board.t);
   const now = [all.length, over, board.agents.size];
   WV.fill(info, ['talk', now, o], () => [
     talkTabs(o), WV.el('span', {}, WV.t('talk.count', { n: all.length })), waiting ? WV.el('span', { class: 'hot' }, WV.t('talk.wait_count', { n: waiting })) : null,
   ]);
   WV.fill(side, ['talk', now, o], () => talkChoices(o, board));
   toTop(main, [o.show, o.with]);
-  WV.fill(main, ['talk', now, o.show, o.with, a.rev], () => talkMain(o, board, a));
+  // The message that a link leads to, once. In a replay it may not have been said yet: then the link waits for it.
+  const wanted = all.some((m) => String(m.n) === o.n) ? o.n : '', list = talkList(o, board);
+  if (wanted) reach(wanted, list.course, answers);
+  WV.fill(main, ['talk', now, o.show, o.with, a.rev, A.more.get('messages')], () => talkMain(list, board, a));
   tellWaits(main, board);
-  // The message that a link leads to, once; the browser brings into view what has the keyboard.
-  const wanted = o.n && [...main.querySelectorAll('[data-k]')].find((e) => e.dataset.k === 'message' + o.n);
   if (!wanted) return;
   o.n = '';
-  wanted.focus();
+  // The browser brings into view what has the keyboard. The choices can leave the message out.
+  const at = [...main.querySelectorAll('[data-k]')].find((e) => e.dataset.k === 'message' + wanted);
+  if (at) at.focus();
 }

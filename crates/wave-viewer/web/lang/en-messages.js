@@ -6,7 +6,7 @@ Object.assign(WV.words.en, {
   'talk.waits': '{n} questions wait, the first for {time}: {who} asks {whom}', 'talk.waits.one': '1 question waits: {who} asks {whom}, for {time}',
   'talk.wait_count': '{n} questions wait', 'talk.wait_count.one': '1 question waits',
   'talk.unanswered': '{n} questions never got an answer', 'talk.unanswered.one': '1 question never got an answer',
-  'talk.quiet': 'Nobody waits for an answer.', 'talk.nothing': 'Nobody has written anything yet.',
+  'talk.quiet': 'Nobody waits for an answer.', 'talk.nothing': 'Nobody has written anything yet.', 'talk.none': 'No messages to show.',
   'line.asks': '{who} asks {whom}: {what}', 'line.answers': '{who} answers {whom}: {what}', 'line.tells': '{who} to {whom}: {what}',
   'line.allows': '{who} allows {whom}: {what}',
 
@@ -22,7 +22,8 @@ Object.assign(WV.words.en, {
   'talk.missing': 'This wave has no messages: nobody wrote one, or its Wave Factory did not know them yet.',
   'talk.unreadable': 'The record of the messages cannot be read.',
   'talk.skipped': '{n} lines of the record cannot be read and are left out.', 'talk.skipped.one': '1 line of the record cannot be read and is left out.',
-  'talk.more': 'The record goes on; only its first 500 messages are shown.',
+  'talk.more': 'The record goes on; only its beginning is shown.',
+  'talk.leaves_lost': 'A leave may be missing here, so a file below may have been allowed.',
 
   'talk.leaves': '{n} leaves', 'talk.leaves.one': '1 leave', 'talk.owned': 'Belongs to the lane', 'talk.shared': 'Shared, small changes only',
   'talk.allowed_files': 'Allowed by the desk', 'talk.shared_with': 'with {who}', 'talk.changed': 'changed', 'talk.to_message': '{t} · to the message',

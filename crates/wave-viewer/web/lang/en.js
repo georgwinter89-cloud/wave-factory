@@ -173,8 +173,8 @@ WV.words.en = {
   'note.no_git': 'Git shows no commits here: {error}',
   'note.live_broke': 'The live view hit an error and started again. If this note stays or comes back, please report it; the terminal shows the details.',
   'note.no_such_run': 'The address names {id}, which is no wave of this project.',
-  'note.skipped': '{n} lines of the transcripts could not be read and were skipped.',
-  'note.skipped.one': '1 line of the transcripts could not be read and was skipped.',
+  'note.skipped': '{n} lines of the transcripts and records could not be read and were skipped.',
+  'note.skipped.one': '1 line of the transcripts and records could not be read and was skipped.',
 
   // The settings’ button, and words that several parts share.
   'top.settings': 'Settings', 'top.settings.tip': 'This computer’s memory, the protected projects, this project’s values',

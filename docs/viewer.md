@@ -104,6 +104,7 @@ The tab "Files" shows for each lane the files that the plan gave it, those it sh
 the way, with a link to the message; a file that its commits changed is marked. Below stands what a lane changed although it is
 neither its own nor shared nor allowed. `Cargo.lock` belongs to everybody and is never named there. This tab shows the commits
 as they are now, in a replay too; only the leaves follow the slider. A wave without a stored plan says that nothing is known.
+When a part of the record of the messages cannot be read, a warning stands on top: a file that is named below may have been allowed.
 
 **Tests** open with a click on the machine "Test bench": every test by name, with its latest result and how often it was red; a click
 on the head of a column sorts by it. **Only a protected project writes its tests down;** in another one the list stays empty.
@@ -210,7 +211,7 @@ not at all when an agent started the viewer.
 | a note that the address names no wave | the run in the page's address does not exist here; the live board is shown instead |
 | a note that the live view hit an error | it has started again by itself. The note goes away once the view has worked for five minutes. If it comes back, please report it, with what the terminal shows |
 | a lock that is "unknown" | `/proc/locks` or the lock's file cannot be read, so nobody can say whether it is held. In a replay: no run of the wave shows this lock, or the run that held it was killed |
-| a note about skipped lines | some lines of the transcripts were broken or of a shape the viewer does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
+| a note about skipped lines | some lines of the transcripts, or of the records of tests and messages, were broken or of a shape the viewer does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
 | settings that cannot be saved | an agent started this viewer, or one of the two files cannot be written or read, or Wave Factory's list of known projects (`projects.json` in its state folder) is broken. Start it yourself in a terminal, or repair the file |
 | switches that cannot be used | an agent started this viewer, or one of the files in `factory/` cannot be written |
 | "Somebody changed this entry" at a switch | the desk changed the same entry, or two entries say exactly the same: then change one of them in the file. The program's own reason stands behind it |

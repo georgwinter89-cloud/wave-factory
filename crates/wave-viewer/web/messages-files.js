@@ -2,13 +2,13 @@
 // desk allowed on the way, and what of it the lanes' commits changed.
 'use strict';
 
-const fileLine = (f, more = null) => WV.el('div', { class: 'own-file' }, WV.el('code', {}, f.path),
+const fileLine = (f, more = null, look = '') => WV.el('div', { class: 'own-file' + look }, WV.el('code', {}, f.path),
   f.changed ? WV.el('em', { class: 'p' }, WV.t('talk.changed')) : null, more);
 
 // A file that the desk allowed, with the way to the message that says so.
 function allowedLine(f, m) {
-  const at = WV.link(WV.t('talk.to_message', { t: WV.clock(m.at) }), () => openLarge({ view: 'messages', tab: '', show: '', with: '', n: String(m.n) }), { 'data-k': `allow:${m.n}:${f.path}` });
-  return WV.el('div', { class: 'own-file rel' }, WV.el('code', {}, f.path), f.changed ? WV.el('em', { class: 'p' }, WV.t('talk.changed')) : null, WV.el('em', {}, at));
+  const at = WV.link(WV.t('talk.to_message', { t: WV.clock(m.at) }), () => openLarge({ view: 'messages', n: String(m.n) }), { 'data-k': `allow:${m.n}:${f.path}` });
+  return fileLine(f, WV.el('em', {}, at), ' rel');
 }
 
 function laneFiles(board, lane, messages) {
@@ -45,6 +45,8 @@ function drawFiles(o, [side, main], info, a) {
     if (no) return [no];
     const messages = new Map(leaves.map((m) => [m.n, m])), { lanes, foreign, cut } = a.data;
     return [
+      ...recordNotes(a, true),
+      lacks(a.data) ? WV.el('div', { class: 'card warn' }, WV.t('talk.leaves_lost')) : null,
       cut ? WV.el('div', { class: 'card warn' }, WV.t('talk.files_cut')) : null,
       lanes.length ? WV.el('div', { class: 'lanes' }, lanes.map((lane) => laneFiles(board, lane, messages))) : WV.dim(WV.t('talk.unknown')),
       WV.el('div', { class: 'foreign' }, foreignFiles(board, foreign)),
@@ -64,7 +66,7 @@ VIEWS.messages = {
     const board = A.board, run = board && board.run;
     $('large-body').classList.toggle('files', o.tab === 'files');
     if (!run) {
-      onlyCard(parts, parts[1], 'no wave', WV.el('div', { class: 'card' }, WV.t('large.no_wave')));
+      noWave(parts, parts[1]);
       return WV.t('talk.title');
     }
     if (![...board.L.lanes, WV.INTEGRATOR, 'desk'].includes(o.with)) o.with = '';

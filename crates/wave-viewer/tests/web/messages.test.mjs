@@ -95,7 +95,7 @@ test('the choices show what they say, each with its count', async () => {
   at(p, 9)
   const count = () => [...p.all(side(p), { cls: 'show' })].map((b) => b.textContent)
   assert.deepEqual(count(), ['All8', 'Waiting for an answer1', 'Questions3', 'Information1', 'Leaves1',
-    ' PA · Work of PA4', ' HT · Work of HT4', ' CL · Work of CL5', 'Integrator1', ' Desk4'].map((t) => (t === 'Integrator1' ? ' ' + t : t)))
+    ' PA · Work of PA4', ' HT · Work of HT4', ' CL · Work of CL5', 'Integrator1', ' Desk5'].map((t) => (t === 'Integrator1' ? ' ' + t : t)))
   const pick = async (key) => { await p.click(p.find(side(p), { at: key })); return numbers(p) }
   assert.deepEqual(await pick('show:open'), ['2'])
   assert.deepEqual(await pick('show:ask'), ['2', '7', '1'])
@@ -105,7 +105,7 @@ test('the choices show what they say, each with its count', async () => {
   assert.deepEqual(await pick('with:PA'), [])
   assert.match(main(p).textContent, /No message fits this choice/)
   assert.deepEqual(await pick('show:'), ['5', '1'])
-  assert.deepEqual(await pick('with:desk'), ['2', '7', '6'], 'what is for everybody is not for the desk')
+  assert.deepEqual(await pick('with:desk'), ['2', '7', '6', '5'], 'what is for everybody is for the desk, too')
   assert.deepEqual(await pick('with:desk'), ['2', '7', '6', '5', '1'], 'pressed again it is off')
 })
 
@@ -129,7 +129,7 @@ test('a replay shows what had been said by then, and going back takes it away ag
   at(p, 0)
   assert.deepEqual(numbers(p), [])
   assert.match(main(p).textContent, /Nobody has written anything yet\./)
-  assert.equal(p.get('WV.talkLine(A.board)').text, 'Nobody has written anything yet.')
+  assert.equal(p.get('WV.talkLine(A.board)').text, 'No messages to show.')
   // Before the leave the file was not allowed yet.
   await p.show(messages({ tab: 'files' }))
   at(p, 7.5)
@@ -162,6 +162,49 @@ test('the files of each lane, with the way to the message that allowed one', asy
   assert.ok(numbers(p).includes('7'))
 })
 
+// Of a long course only the newest are on the page until somebody asks for more.
+test('a link to a message leads there, however many newer ones there are', async () => {
+  const later = Array.from({ length: 80 }, (_, i) => sent(i + 3, 3, 'tell', 'build CL', 'PA'))
+  const events = [sent(1, 1, 'allow', 'desk', 'HT', { files: ['build.rs'] }), sent(2, 2, 'tell', 'build PA', 'CL'), ...later]
+  const lanes = [{ id: 'HT', owned: [], shared: [], allowed: [{ path: 'build.rs', changed: false, n: 1 }] }]
+  const p = await replay({ events, answer: { lanes, foreign: [] } })
+  await p.show(messages())
+  assert.equal(numbers(p).length, 60)
+  await p.show(messages({ tab: 'files' }))
+  await p.click(p.find(main(p), { at: 'allow:1:build.rs' }))
+  assert.equal(p.get('document.activeElement').dataset.k, 'message1')
+  assert.deepEqual([numbers(p).length, p.get('A.open.n')], [82, ''])
+
+  // An answer stands below its question: the question is what has to be there.
+  const asked = [sent(1, 1, 'ask', 'build PA', 'CL'), sent(2, 2, 'answer', 'build CL', 'PA', { re: 1 }), ...later]
+  const linked = await replay({ events: asked, open_: '&open=messages&n=2' })
+  assert.equal(linked.get('A.open.n'), '2', 'not said yet: the link waits')
+  at(linked, 9)
+  assert.equal(linked.get('document.activeElement').dataset.k, 'message2')
+
+  // A choice that leaves the message out ends the way there.
+  const out = await replay({ events, open_: '&open=messages&show=ask&n=1' })
+  at(out, 9)
+  assert.equal(out.get('A.open.n'), '')
+})
+
+test('a record that is not whole accuses no lane without a warning', async () => {
+  const says = async (answer) => {
+    const p = await replay({ answer: { ...FILES, ...answer } })
+    await p.show(messages({ tab: 'files' }))
+    return main(p).textContent
+  }
+  const lost = /A leave may be missing here, so a file below may have been allowed\..*Belongs to the lane/s
+  for (const [answer, why] of [
+    [{ skipped: 1 }, /^1 line of the record cannot be read/], [{ more: true }, /^The record goes on/], [{ unreadable: true, foreign: null }, /^The record of the messages cannot be read/],
+  ]) {
+    const text = await says(answer)
+    assert.match(text, why)
+    assert.match(text, lost)
+  }
+  assert.doesNotMatch(await says({}), /may be missing/)
+})
+
 test('no file that belongs to nobody, and one that nobody can tell, are not the same', async () => {
   for (const [foreign, says] of [[[], /being allowed: nothing/], [null, /is not known\./]]) {
     const p = await replay({ answer: { ...FILES, foreign } })
@@ -178,9 +221,12 @@ test('what is wrong with the record is said', async () => {
   }
   assert.match(await says({ missing: true }), /^This wave has no messages: nobody wrote one/)
   assert.match(await says({}), /^Nobody has written anything yet\.$/)
-  assert.match(await says({ skipped: 1 }), /1 line of the record cannot be read/)
-  assert.match(await says({ skipped: 3, more: true }, TALK), /3 lines of the record cannot be read.*only its first 500 messages/)
-  assert.match(await says({ unreadable: true }), /The record of the messages cannot be read/)
+  // Whole texts: a record that lacks something does not say that nobody wrote.
+  assert.equal(await says({ skipped: 1 }), '1 line of the record cannot be read and is left out.')
+  assert.match(await says({ skipped: 3, more: true }, TALK), /3 lines of the record cannot be read.*only its beginning is shown/)
+  assert.equal(await says({ unreadable: true }), 'The record of the messages cannot be read.')
+  assert.equal(await says({ more: true }), 'The record goes on; only its beginning is shown.')
+  assert.doesNotMatch(await says(() => reply(500)), /Nobody has written/)
   // The messages came with the replay: an answer that fails takes none of them away.
   assert.match(await says(() => reply(500), TALK), /error 500.*Text 2\./s)
 })
@@ -222,9 +268,13 @@ test('live, a message appears by itself on both tabs, and what it changes is ask
   const now = Date.now(), one = sent(1, 0, 'ask', 'build PA', 'desk')
   Object.assign(one, { t: now }); one.msg.at = now
   p.streams[0].say('events', [one])
-  assert.ok(p.get('A.balls.list.length') > 0, 'a ball runs')
+  assert.deepEqual([...p.get('A.balls.list.map((b) => b.color)')], ['#ffb347'], 'a ball runs in the colour of a question')
+  // So do the trace that it leaves and its line in the list of events.
+  p.get('WV.trace = (ctx, pts, color) => { WV.traced = [...(WV.traced || []), color] }')
   p.frames(20)
   await settle()
+  assert.ok(p.get('WV.traced').includes('#ffb347'))
+  assert.match(p.$('ticker').children[0].style.cssText, /#ffb347/)
   assert.deepEqual([numbers(p), p.count('/api/messages')], [['1'], 2])
   await p.show(messages({ tab: 'files' }))
   const leave = sent(2, 0, 'allow', 'desk', 'PA', { re: 1, files: ['build.rs'] })
@@ -235,6 +285,32 @@ test('live, a message appears by itself on both tabs, and what it changes is ask
   await settle()
   p.frames(20)
   assert.match(main(p).textContent, /Allowed by the desk.*build\.rs/)
+  assert.doesNotMatch(main(p).textContent, /changed/)
+  // A commit is no message, and changes the files.
+  const before = p.count('/api/messages')
+  p.answers['/api/messages'] = () => noTalk({ missing: false, lanes: [{ id: 'PA', owned: [], shared: [], allowed: [{ path: 'build.rs', changed: true, n: 2 }] }], foreign: [] })
+  p.streams[0].say('events', [{ t: now + 2, who: 'git', kind: 'git', dir: 'out', target: 'rail:PA', say: { key: 'act.commit_on', args: { what: 'lane/PA' } }, detail: '', size: 200, call: 'a81c3f0', ok: true }])
+  p.frames(20)
+  await settle()
+  p.frames(20)
+  assert.equal(p.count('/api/messages'), before + 1)
+  assert.match(main(p).textContent, /build\.rschanged/)
+})
+
+// A part whose type has no entry in the page's own table would stay an empty place without a word.
+test('the page draws every part of the board, the card too', async () => {
+  for (const p of [await replay(), await serve({ live: true })]) {
+    const without = p.get('[...new Set([...A.board.L.parts.values()].map((x) => x.type))].filter((type) => !DRAW[type])')
+    assert.deepEqual([...without], ['slot'], 'only the slots, which their rack draws')
+    p.get('WV.drawTalk = (ctx, part) => { WV.drawn = part.id }')
+    p.frames(1)
+    assert.equal(p.get('WV.drawn'), 'talk')
+  }
+})
+
+test('each lane has a colour of its own', () => {
+  const { WV, b } = boardOf({ size: 'full', lanes: 3 })
+  assert.equal(new Set(['PA', 'HT', 'CL', 'IN', 'desk'].map((id) => WV.laneColor(b, id))).size, 5)
 })
 
 const boardOf = (options, WV = load()) => {
@@ -271,25 +347,27 @@ test('the card says who waits for whom, of several the first, and is quiet witho
       const { WV, b } = boardOf(options)
       WV.lang = lang
       const card = b.L.parts.get('talk')
-      const says = () => {
-        const { ctx, texts } = canvas()
+      const says = (waits) => {
+        const { ctx, texts, strokes } = canvas()
         WV.drawTalk(ctx, card, b, 0)
+        // Orange while somebody waits, and only then.
+        assert.deepEqual([strokes.includes('#ffb347'), texts.at(-1).color === '#ffd89a'], [waits, waits])
         for (const { t, x, w, align } of texts) {
           const left = align === 'right' ? x - w : x
           assert.ok(left >= card.x && left + w <= card.x + card.w, `${t} sticks out`)
         }
         return texts.map((x) => x.t)
       }
-      assert.deepEqual(says(), lang === 'en' ? ['Messages', 'Nobody has written anything yet.'] : ['Nachrichten', 'Noch hat niemand etwas geschrieben.'])
+      assert.deepEqual(says(false), lang === 'en' ? ['Messages', 'No messages to show.'] : ['Nachrichten', 'Keine Nachrichten zu zeigen.'])
       b.apply(sent(1, 1, 'ask', 'build PA', 'desk'), false)
       b.t = START + 3 * MINUTE
-      assert.deepEqual(says(), lang === 'en' ? ['Messages', '1 message', '1 question waits: PA asks Desk, for 2 min 0 s']
+      assert.deepEqual(says(true), lang === 'en' ? ['Messages', '1 message', '1 question waits: PA asks Desk, for 2 min 0 s']
         : ['Nachrichten', '1 Nachricht', '1 Frage wartet: PA fragt Leitstand, seit 2 Min. 0 s'])
       b.apply(sent(2, 3, 'ask', 'build HT', 'PA'), false)
-      assert.match(says()[2], lang === 'en' ? /^2 questions wait, the first for 2 min 0 s: PA/ : /^2 Fragen warten, die erste seit 2 Min\. 0 s: PA/)
+      assert.match(says(true)[2], lang === 'en' ? /^2 questions wait, the first for 2 min 0 s: PA/ : /^2 Fragen warten, die erste seit 2 Min\. 0 s: PA/)
       b.apply(sent(3, 4, 'answer', 'desk', 'PA', { re: 1 }), false)
       b.apply(sent(4, 4, 'allow', 'desk', 'HT', { re: 2, files: ['a'] }), false)
-      assert.equal(says()[2], lang === 'en' ? 'Nobody waits for an answer.' : 'Niemand wartet auf eine Antwort.')
+      assert.equal(says(false)[2], lang === 'en' ? 'Nobody waits for an answer.' : 'Niemand wartet auf eine Antwort.')
     }
   }
 })

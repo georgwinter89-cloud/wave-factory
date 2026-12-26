@@ -2,9 +2,9 @@
 
 mod files;
 
-use super::live::Page;
+use super::live::{Page, shown_runs};
 use super::server::of_project;
-use super::{Disk, RUN, T0, agent, append, args, rules};
+use super::{Disk, RUN, T0, agent, append, args, call, result, rules};
 use crate::messages::{Kind, Talk};
 use crate::secrets::HIDDEN;
 use serde_json::{Value, json};
@@ -94,6 +94,8 @@ fn what_cannot_be_read_is_counted_and_the_rest_is_shown() {
     files["files"] = json!(["src/a.rs"]);
     let mut far = good(4);
     far["at"] = json!(i64::MAX);
+    let mut high = good(4);
+    high["n"] = json!(1_000_001);
     let mut lane = allow(4, 1, "PA", None, &["src/a.rs"]);
     lane["from"] = json!("build CL");
     let wrong = [
@@ -114,6 +116,8 @@ fn what_cannot_be_read_is_counted_and_the_rest_is_shown() {
         empty,
         files,
         far,
+        high,
+        allow(4, 1, "PA", None, &["src/a.rs"; 501]),
     ];
     let mut text = super::lines(&[good(1), good(2), without_reason]);
     text += "a broken line\n\n{\"n\":4}\n";
@@ -225,6 +229,31 @@ fn a_wave_without_a_record_says_so() {
     );
 }
 
+/// The board has only the events: that something of the record is missing it learns from the count of what was not read.
+#[test]
+fn the_board_is_told_what_of_the_record_cannot_be_read() {
+    let d = wave(&[line(1, 5, "ask", "build PA", "desk", None)]);
+    append(&record(&d), "a broken line\n");
+    let told = |p: &Page| (p.state().skipped, messages_of(p));
+    let replay = || of_project(&d).json(&format!("/api/replay?run={RUN}"))["skipped"].clone();
+    let mut p = fresh(&d);
+    assert_eq!((told(&p), replay()), ((1, vec![1]), json!(1)));
+    p.look(3);
+    assert_eq!(told(&p), (1, vec![1]), "counted once");
+
+    std::fs::remove_file(record(&d)).unwrap();
+    std::fs::create_dir(record(&d)).unwrap();
+    let mut p = fresh(&d);
+    assert_eq!((told(&p), replay()), ((1, vec![]), json!(1)));
+    std::fs::remove_dir(record(&d)).unwrap();
+    d.write(
+        &record(&d),
+        &super::lines(&[line(1, 5, "tell", "build PA", "desk", None)]),
+    );
+    p.look(1);
+    assert_eq!(told(&p), (0, vec![1]), "it can be read again");
+}
+
 #[test]
 fn a_running_wave_shows_each_message_once() {
     let d = Disk::configured();
@@ -234,13 +263,7 @@ fn a_running_wave_shows_each_message_once() {
     d.launched(&d.root(), RUN, args("small", &d.root(), &[("PA", "")]));
     let mut p = Page::new(&d, None);
     p.look(1);
-    let sent = |p: &Page| -> Vec<u64> {
-        let events = p.state().events;
-        events
-            .iter()
-            .filter_map(|e| Some(e.msg.as_ref()?.n))
-            .collect()
-    };
+    let sent = messages_of;
     assert!(sent(&p).is_empty());
     let one = |n| super::lines(&[line(n, 5, "tell", "build PA", "desk", None)]);
     d.write(&record(&d), &one(1));
@@ -255,6 +278,55 @@ fn a_running_wave_shows_each_message_once() {
     p.look(5);
     assert_eq!(sent(&p), [1, 2], "each once");
     assert_eq!(sent(&fresh(&d)), [1, 2], "a page that opens late has all");
+}
+
+/// After `resume` a new run goes on with the same wave, whose record nobody has touched since.
+#[test]
+fn a_run_that_goes_on_with_the_wave_has_its_messages() {
+    let d = Disk::configured();
+    let worker = |n| {
+        let mut a = agent(n, "build PA", "Build", 0, 60);
+        a.answer = None;
+        [a]
+    };
+    let small = || args("small", &d.root(), &[("PA", "")]);
+    d.run(&d.root(), RUN, &worker(1));
+    d.launched(&d.root(), RUN, small());
+    d.write(
+        &record(&d),
+        &super::lines(&[line(1, 5, "tell", "build PA", "desk", None)]),
+    );
+    let mut p = fresh(&d);
+    assert_eq!(messages_of(&p), [1]);
+
+    d.finished(&d.root(), RUN, 12);
+    let next = "wf_0a1b2c3d-4e6";
+    let again = [
+        call(
+            800,
+            "toolu_again",
+            "Workflow",
+            json!({ "name": "wave", "args": small() }),
+        ),
+        result(
+            801,
+            "toolu_again",
+            &format!("Started.\nRun ID: {next}\nMore."),
+            false,
+        ),
+    ];
+    append(&d.desk(&d.root()), &super::lines(&again));
+    d.run(&d.root(), next, &worker(2));
+    p.look(41);
+    assert_eq!(shown_runs(&p).as_deref(), Some(next));
+    assert_eq!(messages_of(&p), [1]);
+}
+
+/// The numbers of the messages that a live page has.
+fn messages_of(p: &Page) -> Vec<u64> {
+    let events = p.state().events;
+    let numbers = events.iter().filter_map(|e| Some(e.msg.as_ref()?.n));
+    numbers.collect()
 }
 
 fn fresh(d: &Disk) -> Page {

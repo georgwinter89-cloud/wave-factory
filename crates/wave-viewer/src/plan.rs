@@ -17,7 +17,7 @@ pub struct Plan {
     pub base: String,
     pub lanes: Vec<LaneInfo>,
     /// The files of each lane whose plan names them.
-    pub files: BTreeMap<String, Given>,
+    pub files: BTreeMap<String, PlannedFiles>,
     /// Empty when the wave has no integrator.
     pub integrator: String,
     /// The lenses of a lane's checkers.
@@ -28,18 +28,18 @@ pub struct Plan {
 
 /// What the plan gave a lane, from the project's folder on.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct Given {
+pub struct PlannedFiles {
     pub owned: Vec<String>,
     /// What others change, too.
     pub shared: Vec<String>,
 }
 
-impl Given {
+impl PlannedFiles {
     /// Nothing when the plan does not say what belongs to the lane.
-    fn read(lane: &Value) -> Option<Given> {
+    fn read(lane: &Value) -> Option<PlannedFiles> {
         lane.get("owned").filter(|o| o.is_array())?;
         let paths = |k| list(lane, k).filter_map(Value::as_str).map(str::to_string);
-        Some(Given {
+        Some(PlannedFiles {
             owned: paths("owned").collect(),
             shared: paths("shared").collect(),
         })
@@ -65,7 +65,7 @@ impl Plan {
         if lanes.is_empty() {
             return None;
         }
-        let files = list(v, "lanes").filter_map(|l| Some((s(l, "id"), Given::read(l)?)));
+        let files = list(v, "lanes").filter_map(|l| Some((s(l, "id"), PlannedFiles::read(l)?)));
         let files = files.collect();
         let size = s(v, "size");
         // A wave file leaves the integrator out; the size tells whether there is one.

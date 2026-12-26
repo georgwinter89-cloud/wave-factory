@@ -27,14 +27,15 @@ export function load() {
 // About as wide as the page's font draws it.
 const width = (text, font) => String(text).length * parseFloat(font.match(/([\d.]+)px/)[1]) * 0.56
 
-// A canvas that writes down its texts, and each rectangle as [colour, x, y, width, height].
+// A canvas that writes down its texts, the colour of each line it draws, and each rectangle as [colour, x, y, width, height].
 export function canvas() {
-  const texts = [], rects = []
+  const texts = [], rects = [], strokes = []
   const gradient = { addColorStop() {} }
   const own = {
     font: '10px x', textAlign: 'left',
     measureText: (t) => ({ width: width(t, own.font) }),
-    fillText: (t, x, y) => texts.push({ t, x, y, w: width(t, own.font), align: own.textAlign }),
+    fillText: (t, x, y) => texts.push({ t, x, y, w: width(t, own.font), align: own.textAlign, color: own.fillStyle }),
+    stroke: () => strokes.push(own.strokeStyle),
     fillRect: (...r) => rects.push([own.fillStyle, ...r]),
     createLinearGradient: () => gradient, createRadialGradient: () => gradient,
   }
@@ -46,7 +47,7 @@ export function canvas() {
       return true
     },
   })
-  return { ctx, texts, rects }
+  return { ctx, texts, rects, strokes }
 }
 
 // What the Rust test wrote for this run: `keys.json`, `demo.json`, and the server's answers about the demo: `info.json`, its
