@@ -16,7 +16,7 @@ In the project's folder, also when it has Wave Factory already, because this is 
 
 It changes nothing. Each line says `ok`, `missing`, `old` or `note`; a note needs nothing. Below `to install` stands what is
 needed, in its order: `here` is what the script does, `you` what the user does. With exit code 2 it says why it cannot go on, such as
-on another system than Linux: tell the user and stop.
+on another system than Linux and macOS: tell the user and stop.
 
 When something is to install, say in a few words what is there and what is missing, how each part gets installed and from where
 (Rust from rustup.rs, the programs from GitHub and crates.io, built here, which takes a few minutes), and that the PATH gets one
@@ -123,7 +123,7 @@ types this here in the chat, with the exclamation mark, and with the program's f
 It adds exactly what was shown. That file holds for this computer alone, and git leaves it out: it names folders that exist
 only here. A running session does not take the new permissions into a wave for sure, so a new one is started after it.
 Everything that no rule names is up to the session's permission mode. In one that asks about it, `device hold`, `reds rerun`
-and long jobs, started with `setsid`, stop a wave until somebody answers; they run any command, so say that whoever adds them
+and long jobs, started with `setsid` (on macOS with `wave-factory detach`), stop a wave until somebody answers; they run any command, so say that whoever adds them
 to `allow` allows everything. Never change Claude Code's settings yourself, with the one exception below.
 
 `init` also offers to protect this computer's memory. Show the owner the line and say what it does: the commands of all
