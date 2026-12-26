@@ -621,8 +621,9 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
   integrator's own second looks and those of the post check have none.
 - When it is done, the lane's head is its head. When it is lost, not done or names no commit, the lane stays done at the first
   fixer's head, the status says why, every second-look finding stays open whatever it said to them, and `open` and the integrator's
-  task name the commit it left, or that there may be some: they are not joined. What such a one asks the owner and other lanes is
-  still handed on, and nothing else of its report.
+  task name the commit it left, or that there may be some: they are not joined. What such a one asks the owner and other lanes, and
+  what it leaves for later, is still handed on, and nothing else of its report. The scouts of the lane that comes after and of the
+  integrator read such a lane by its commit, because its worktree may hold what does not count.
 - The check of the whole looks at the last fixers' commits: the lens `integration` (and `post`) gets for each lane where there are
   some the command `git log -p <first fixer's head>..<last fixer's head>` and the findings with their verdicts, and hears that no
   checker has seen them. Without an answer of that lens, or without a check of the whole, `open` says per lane that nobody has
@@ -744,8 +745,9 @@ as in section 7), or from the one `--run` names:
   with nobody to start again, and a worktree on another branch.
 - What a builder, fixer or integrator without an answer left uncommitted in its worktree becomes one commit, `WIP: <label> of
   wave <wave> was cut off` with the label as its `Wave-Agent`, without hooks and signature; its successor's note names it:
-  read it first, an edit may be half done, do not start over. When the work went on without that agent, nobody takes over:
-  the commit is named instead. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of
+  read it first, an edit may be half done, do not start over. When the work went on without that agent, or no writer comes after
+  it, nobody takes over: the commit is named instead. A last fixer counts as the successor only where one starts, so in a full wave
+  whose second looks have a finding; while these are still to come it gets the note, and the commit is named as well. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of
   nobody known is named and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the
   whole command before anything is changed.
 - The script is `factory/waves/<wave>.<run>.resume.js`, named after the run it goes on from and readable by its owner alone.
@@ -885,7 +887,8 @@ or a relative `XDG_STATE_HOME`.
   says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the view has
   worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
 - An agent's report is its answer as the workflow's schema has it. One of an earlier run stands in the arguments (`have`); a
-  fixer's findings are the answers of its lane's checkers. An answer in whose shape a field is missing that has always been
+  fixer's findings are the answers of its lane's checkers, those of a lane's last fixer the answers of its second looks. When a
+  last fixer is not done, its verdicts do not count, and what a second look found is shown as left for later. An answer in whose shape a field is missing that has always been
   there, or is of another type, is shown as it is; a field that came later is null where an answer lacks it.
 - An agent's context is what the model saw and wrote in its latest answer, cache reads included; how full a context can be
   is the median of what Claude Code wrote down when it summed one up (`compactMetadata.preTokens`).

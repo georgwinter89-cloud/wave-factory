@@ -6,12 +6,10 @@
 // tells it from the first one.
 WV.isLastFixer = (a) => a.role === 'fix' && / last( retry)?$/.test(a.label);
 
-WV.slotKey = function (a) {
-  // No `fix:last`: behind a colon stands a lens.
-  if (WV.isLastFixer(a)) return 'last';
-  const lens = a.role === 'check' || a.role === 'second' ? ':' + a.lens : '';
-  return (a.post ? 'post:' : '') + a.role + lens;
-};
+// An agent's step in its lane. No `fix:last`: behind a colon stands a lens.
+WV.stepOf = (a) => (WV.isLastFixer(a) ? 'last' : (a.post ? 'post:' : '') + a.role);
+
+WV.slotKey = (a) => WV.stepOf(a) + (a.role === 'check' || a.role === 'second' ? ':' + a.lens : '');
 
 function plannedKeys(rack, run) {
   if (!run || !run.live) return [];

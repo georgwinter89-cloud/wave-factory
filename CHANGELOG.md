@@ -19,7 +19,7 @@ Newest first. A version that needs something from you in your projects says so u
 - `wave-factory talk` sends, answers and shows the messages of a wave. `wave-factory talk show --wave <wave>` has them all, also afterwards.
 - A point in `factory/OPEN.md` may have a line `For agents: <files, names, causes>`.
 - `wave-factory plan` says when `factory/UPKEEP.md` in your checkout is not that of the commit the wave starts from. Its number of agents counts the last fixers.
-- `wave-factory resume` knows the last fixer. A wave that was begun with an earlier version goes on as it was.
+- `wave-factory resume` knows the last fixer. A wave that was begun with an earlier version goes on as it was. What a cut agent left is named to you wherever no agent is sure to take it over.
 
 **The program `wave-viewer`**
 

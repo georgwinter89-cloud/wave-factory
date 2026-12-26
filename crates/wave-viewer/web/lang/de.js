@@ -207,6 +207,7 @@ WV.words.de = {
   'report.fix': 'Vorschlag: ', 'report.lanes': 'Dateien der Spuren', 'report.other': 'Antwort', 'report.none': 'Keine.',
   'severity.high': 'schwer', 'severity.medium': 'mittel', 'severity.low': 'klein', 'verdict.fixed': 'behoben',
   'verdict.rejected': 'abgelehnt', 'verdict.later': 'später', 'verdict.none': 'keine Antwort',
+  'report.unfinished': 'Der letzte Nachbesserer wurde nicht fertig, darum zählt seine Antwort nicht.',
 
   // How full an agent's context is.
   'context.of': '{tokens} von etwa {full} Token', 'context.tokens': '{tokens} Token', 'context.times': '{n}× zusammengefasst',

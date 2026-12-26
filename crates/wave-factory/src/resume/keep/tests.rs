@@ -221,6 +221,45 @@ fn a_lane_that_others_went_on_from_gets_no_last_fixer_afterwards() {
     assert!(of(one(), &answered).is_empty(), "there was one");
 }
 
+/// Who takes over what a cut first fixer left hangs on it.
+#[test]
+fn a_last_fixer_starts_for_a_finding_and_is_open_while_a_second_look_is() {
+    let of = |answers: &[(&str, usize)], lost: &[&str]| {
+        let mut lines = String::new();
+        for (n, (label, findings)) in answers.iter().enumerate() {
+            let answer = json!({ "findings": vec![json!({}); *findings] });
+            let start = json!({ "type": "started", "agentId": format!("a{n}"), "label": label });
+            let end = json!({ "type": "result", "agentId": format!("a{n}"), "result": answer });
+            lines += &format!("{start}\n{end}\n");
+        }
+        let mut kept = sorted(&lines);
+        kept.lost.extend(lost.iter().map(|l| l.to_string()));
+        kept.last_fixer(&plan(), "PA")
+    };
+    // Two checkers found something, so both look again; the third did not.
+    let checks = [
+        ("check PA safety", 1),
+        ("check PA tests retry", 2),
+        ("check PA upkeep", 0),
+        ("fix PA", 0),
+    ];
+    let with = |more: &[(&str, usize)], lost: &[&str]| of(&[&checks[..], more].concat(), lost);
+    assert_eq!(with(&[], &[]), Starts::Perhaps);
+    assert_eq!(with(&[("second PA safety", 0)], &[]), Starts::Perhaps);
+    assert_eq!(with(&[("second PA safety", 1)], &[]), Starts::Yes);
+    let quiet = [("second PA safety", 0), ("second PA tests retry", 0)];
+    assert_eq!(with(&quiet, &[]), Starts::No);
+    assert_eq!(with(&quiet[..1], &["second PA tests"]), Starts::No);
+    // Another lane's says nothing about this one.
+    assert_eq!(with(&[("second FE tests", 1)], &[]), Starts::Perhaps);
+    // Without the first fixer's answer everything is still to come.
+    assert_eq!(of(&checks[..3], &[]), Starts::Perhaps);
+    assert_eq!(
+        with(&[("second PA safety", 1)], &["fix PA last"]),
+        Starts::No
+    );
+}
+
 #[test]
 fn an_answer_older_than_what_it_was_built_upon_does_not_count() {
     // As the tool's own resume leaves it: the builder ran again, and what stands behind it has not yet.

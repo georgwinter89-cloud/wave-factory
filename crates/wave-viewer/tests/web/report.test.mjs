@@ -219,21 +219,24 @@ test('a finding gets the verdict of its own lane, of the last fixer done, and of
 })
 
 test('a second look’s finding is answered by the last fixer, a checker’s still by the first', async () => {
-  for (const has of [true, false]) {
+  // A last fixer that is done, one that says it is not, and none.
+  for (const has of ['done', 'unfinished', '']) {
     const { run, agents } = wave({ size: 'full', lanes: 1 })
     const of = (lane, role, post = false) => agents.find((a) => a.lane === lane && a.role === role && a.post === post && (!a.lens || a.lens === 'tests' || a.lens === 'wiring'))
     const first = of('PA', 'fix')
     // It began after everybody else in the lane.
     if (has) agents.push({ ...first, id: 'last', label: 'fix PA last', start: first.start + 900, end: first.end + 900 })
-    const says = (reason) => ({ kind: 'fix', earlier: false, findings_for: [{ n: 1, lens: 'tests', ...FOUND[0] }, { n: 2, lens: 'wiring', ...FOUND[0] }],
-      data: { ...reports.fix.data, verdicts: [{ n: 1, verdict: 'fixed', reason }, { n: 2, verdict: 'fixed', reason }] } })
+    const says = (reason, done = true) => ({ kind: 'fix', earlier: false, findings_for: [{ n: 1, lens: 'tests', ...FOUND[0] }, { n: 2, lens: 'wiring', ...FOUND[0] }],
+      data: { ...reports.fix.data, done, verdicts: [{ n: 1, verdict: 'fixed', reason }, { n: 2, verdict: 'fixed', reason }] } })
     const p = await serve({ say: {
       '/api/replay': () => ({ run, agents, events: [], from: 1000, to: 5000, skipped: 0, notes: [] }),
-      '/api/report': (q) => (q.get('id') === 'last' ? says('by the last one') : agents.find((a) => a.id === q.get('id')).role === 'fix' ? says('by the first one') : reports.find),
+      '/api/report': (q) => (q.get('id') === 'last' ? says('by the last one', has === 'done') : agents.find((a) => a.id === q.get('id')).role === 'fix' ? says('by the first one') : reports.find),
     } })
     const answer = async (agent) => { await p.show({ view: 'report', agent: agent.id }); const said = p.find(p.$('large-body'), { cls: 'ans' }); return said ? said.textContent : null }
     assert.match(await answer(of('PA', 'check')), /by the first one$/)
-    if (has) assert.match(await answer(of('PA', 'second')), /^fixed.*by the last one$/)
+    if (has === 'done') assert.match(await answer(of('PA', 'second')), /^fixed.*by the last one$/)
+    // The workflow leaves its commits behind, so nothing is repaired, whatever it says.
+    else if (has) assert.match(await answer(of('PA', 'second')), /^later.*its answer does not count\.$/)
     else assert.equal(await answer(of('PA', 'second')), null)
     // Nobody answers a second look at the joined work.
     assert.match(await answer(of('IN', 'check', true)), /by the first one$/)

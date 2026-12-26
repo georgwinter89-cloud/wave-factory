@@ -85,6 +85,11 @@ pub fn retry(base: &str) -> String {
     format!("{base}{RETRY}")
 }
 
+/// The label of a lane's last fixer.
+pub fn last_fixer(id: &str) -> String {
+    format!("fix {id} last")
+}
+
 /// Whether the role changes files. Only an agent that does not is started a second time in the same run.
 pub fn is_writer(role: &str) -> bool {
     matches!(role, "build" | "fix")

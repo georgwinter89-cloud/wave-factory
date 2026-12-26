@@ -10,6 +10,8 @@ const ALL_FIXED = answers([1, 'fixed'], [2, 'fixed'], [3, 'fixed'])
 const second = h => h.second_look.map(f => [f.n, f.lens, f.problem, f.verdict, f.reason])
 const about = (r, text) => r.out.open.filter(o => o.includes(text))
 const RANGE = (id = 'PA') => `git -C /home/alice/linkcheck-wt/001-parser-IN log -p ${HEAD['fix ' + id]}..${HEAD[`fix ${id} last`]}`
+// How a scout is sent to a lane whose worktree stands at its head.
+const IN_FOLDER = 'The code to read is the finished branch of PA in /home/alice/linkcheck-wt/001-parser-PA, at '
 const REPAIRS = '(4) Check the last repairs in the lanes.'
 const OLD_SENTENCE = 'Join what two lanes built twice. Look at every second_look point and at every red. Bring factory/CONTRACTS.md'
 const lastOnes = r => r.labels().filter(l => l.endsWith(' last'))
@@ -57,6 +59,7 @@ const lastOnes = r => r.labels().filter(l => l.endsWith(' last'))
 
   const joins = r.get('build IN').prompt
   check('the integrator merges its head and hears what is left', ['what has the verdict fixed you need not repair again', 'Not fixed are these, by their n: PA 2, PA 3. Look at each of them and at every red. Bring', `'Wave-Agent: build IN' ${HEAD[LAST]}\``].every(t => joins.includes(t)) && !joins.includes(OLD_SENTENCE), null)
+  check('and the scouts read it in its worktree', r.get('scout RE').prompt.includes(IN_FOLDER + HEAD[LAST]) && !['scout RE', 'scout IN'].some(l => r.get(l).prompt.includes('do not count')), r.get('scout RE').prompt)
   equal('the lane that comes after starts from its head, once it is done', [r.lane('RE').from, r.get('scout RE').start >= r.get(LAST).ended], [HEAD[LAST], true])
 
   const fixed = await run(argsOf('full'), { ...TWO_LOOKS, [LAST]: ALL_FIXED })
@@ -91,12 +94,23 @@ const lastOnes = r => r.labels().filter(l => l.endsWith(' last'))
     equal(`one that ${name}: every point stays open, whatever it said`, [pa.second_look.map(f => f.verdict), about(r, 'PA second look').length], [['later', 'later', 'later'], 3])
     equal(`one that ${name}: it is not started again`, r.labels(LAST), [LAST])
     const said = left ? `PA: the last fixer left ${left} on lane/PA-001-parser;` : `PA: lane/PA-001-parser may hold commits of the last fixer after ${HEAD['fix PA']};`
-    equal(`one that ${name}: what it left is named`, [r.out.open.filter(o => o.startsWith(said)).length, r.get('build IN').prompt.includes(said)], [1, true])
+    equal(`one that ${name}: what it left is named`, [r.out.open.filter(o => o.startsWith(said)).length, r.get('build IN').prompt.includes(said), r.get('build IN').prompt.includes('. Do not join that.')], [1, true, true])
     check(`one that ${name}: and not merged, nor what the next lane starts from`, r.get('build IN').prompt.includes(`'Wave-Agent: build IN' ${HEAD['fix PA']}\``) && r.lane('RE').from === HEAD['fix PA'] && !r.get('scope IN').prompt.includes(HEAD[LAST]), null)
+    // Its worktree holds what does not count, so whoever maps the lane's code reads the commit.
+    const show = `\`git -C /home/alice/linkcheck show ${HEAD['fix PA']}:<path>\``
+    const scouts = ['scout RE', 'scout IN'].map(l => r.get(l).prompt)
+    check(`one that ${name}: the scouts read the lane's commit and not its folder`, scouts.every(p => p.includes(show) && p.includes('may hold commits and edits of a last fixer that do not count')) && !scouts[0].includes(IN_FOLDER), scouts)
     check(`one that ${name}: the last check is sent to no commits of it`, !r.get('check IN post integration').prompt.includes(REPAIRS) && !about(r, 'nobody has checked').length, null)
   }
-  const asks = await run(argsOf('full'), { ...TWO_LOOKS, [LAST]: { ...ALL_FIXED, done: false, for_owner: ['Which colour?'], reds: [{ test: 't', message: 'm', cause: 'c' }] } })
-  equal('what one that is not done asks the owner is heard, its reds are those of commits nobody joins', [asks.out.for_owner, asks.lane('PA').reds], [['PA: Which colour?'], []])
+  const need = { lane: 'FE', file: 'src/cli.rs', need: 'a flag' }
+  const asks = await run(argsOf('full'), { ...TWO_LOOKS, [LAST]: { ...ALL_FIXED, done: false, for_owner: ['Which colour?'], for_lanes: [need], later: ['split the file'],
+    shared_files: ['SPEC.md'], tests: [{ run: 'cargo test last', result: 'ok' }], reds: [{ test: 't', message: 'm', cause: 'c' }], test_count: '9', warnings: 9 } })
+  const pa = asks.lane('PA')
+  equal('what one that is not done asks of others and leaves for later is heard', [asks.out.for_owner, pa.for_lanes, pa.later], [['PA: Which colour?'], [need], ['split the file']])
+  equal('what it says of its commits is not, for nobody joins them', [pa.shared_files, pa.tests, pa.reds, pa.test_count, pa.warnings], [[], [{ run: 'cargo test', result: 'ok' }], [], 'unchanged', 0])
+
+  const none = await run(argsOf('full'), { ...TWO_LOOKS, [LAST]: { ...ALL_FIXED, done: false, head: HEAD['fix PA'] } })
+  equal('one that is not done and committed nothing left nothing', [none.lane('PA').done, about(none, 'the last fixer left'), about(none, 'commits of the last fixer')], [true, [], []])
 }
 
 // ---- The check of the whole looks at its commits, and when it does not, that is said.

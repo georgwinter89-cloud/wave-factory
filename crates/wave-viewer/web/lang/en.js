@@ -199,6 +199,7 @@ WV.words.en = {
   'report.finding': 'Finding {n}', 'report.fix': 'Proposal: ', 'report.lanes': 'Files of the lanes', 'report.other': 'Answer',
   'report.none': 'None.', 'severity.high': 'serious', 'severity.medium': 'medium', 'severity.low': 'small',
   'verdict.fixed': 'fixed', 'verdict.rejected': 'rejected', 'verdict.later': 'later', 'verdict.none': 'no answer',
+  'report.unfinished': 'The last fixer did not finish, so its answer does not count.',
 
   // How full an agent's context is.
   'context.of': '{tokens} of about {full} tokens', 'context.tokens': '{tokens} tokens', 'context.times': 'summed up {n}×',

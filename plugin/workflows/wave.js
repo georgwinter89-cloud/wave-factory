@@ -406,16 +406,21 @@ const review = async ({ ctx, tag, lenses, head, phases, subject }) => {
   const keys = Object.keys(lenses)
   const open = (role, label, kind) => `${brief(ctx, role, label, kind)}\n\n${where(ctx, kind)}\n\n${subject}\n\n`
   const look = (label, phase, role, task) => twice(l => open(role, l, 'check') + LOOK_ONLY(ctx, l) + '\n\n' + task + '\n\n' + GOOD_FINDING, { label, phase, schema: FIND })
+  // One round of a fixer that starts at the commit `from`: its report, why it does not count as done, and the findings with the
+  // verdicts that count. `more` stands behind the findings.
+  const answer = async ({ role, label, from, task, heading, found, more = '' }) => {
+    const numbered = found.map((f, i) => ({ n: i + 1, ...f }))
+    const report = await askWriter(`${open('fixer', label, 'write')}YOUR TASK. ${task} ${FIX_RULES}\n\n${DONE}\n\n${heading}\n${JSON.stringify(numbered)}${more}`, { label, phase: phases.fix, schema: FIX })
+    return { report, why: notDone(report, role, label), findings: numbered.map(f => ({ ...f, ...verdictOf(report, f.n, from) })) }
+  }
 
   const checked = await parallel(keys.map(k => () => look(`check ${tag} ${k}`, phases.check, k + ' checker', `YOUR LENS. Check the change ${ctx.from}..${head}.\n\n${lenses[k]}`)))
   const unchecked = keys.filter((k, i) => !checked[i]).map(k => 'unchecked: ' + k)
-  const found = keys.flatMap((k, i) => checked[i] ? checked[i].findings.map(f => ({ lens: k, ...f })) : []).map((f, i) => ({ n: i + 1, ...f }))
+  const found = keys.flatMap((k, i) => checked[i] ? checked[i].findings.map(f => ({ lens: k, ...f })) : [])
   if (!found.length) return { ...NOTHING, done: true, status: keys.length ? 'no findings' : 'built', head, unchecked }
 
-  const label = `fix ${tag}`
-  const fixed = await askWriter(`${open('fixer', label, 'write')}YOUR TASK. Answer the checkers' findings on the change ${ctx.from}..${head}. ${FIX_RULES}\n\n${DONE}\n\nFINDINGS\n${JSON.stringify(found)}`, { label, phase: phases.fix, schema: FIX })
-  const findings = found.map(f => ({ ...f, ...verdictOf(fixed, f.n, head) }))
-  const why = notDone(fixed, 'fixer', label)
+  const { report: fixed, why, findings } = await answer({ role: 'fixer', label: `fix ${tag}`, from: head, found, heading: 'FINDINGS',
+    task: `Answer the checkers' findings on the change ${ctx.from}..${head}.` })
   if (why) return { ...NOTHING, status: 'unfixed: ' + why, head, unchecked, findings, fixed }
   const answered = { ...NOTHING, done: true, status: 'fixed', head: fixed.head, unchecked, findings, fixed }
   if (!FULL) return answered
@@ -426,14 +431,13 @@ const review = async ({ ctx, tag, lenses, head, phases, subject }) => {
   const second_look = hit.flatMap((k, i) => seconds[i] ? seconds[i].findings.map(f => ({ lens: k, ...f })) : [])
   if (!ctx.lane || !second_look.length) return { ...answered, second_look }
 
-  const lastLabel = `fix ${tag} last`
-  const left = second_look.map((f, i) => ({ n: i + 1, ...f }))
-  const last = await askWriter(`${open('fixer', lastLabel, 'write')}YOUR TASK. You are the last fixer of this lane. The first one answered the checkers' findings with its commits ${head}..${fixed.head}, and the second looks at these found what stands below: answer that. Nobody in the lane looks at your commits after you, so a repair that is not small and sure gets the verdict later. ${FIX_RULES}\n\n${DONE}\n\nFINDINGS OF THE SECOND LOOKS\n${JSON.stringify(left)}\n\nTHE FIRST FIXER'S REPORT\n${JSON.stringify(fixed)}`, { label: lastLabel, phase: phases.fix, schema: FIX })
-  const lastWhy = notDone(last, 'last fixer', lastLabel)
+  const { report: last, why: lastWhy, findings: left } = await answer({ role: 'last fixer', label: `fix ${tag} last`, from: fixed.head, found: second_look, heading: 'FINDINGS OF THE SECOND LOOKS',
+    task: `You are the last fixer of this lane. The first one answered the checkers' findings with its commits ${head}..${fixed.head}, and the second looks at these found what stands below: answer that. Nobody in the lane looks at your commits after you, so a repair that is not small and sure gets the verdict later.`,
+    more: `\n\nTHE FIRST FIXER'S REPORT\n${JSON.stringify(fixed)}` })
   const last_fix = { from: fixed.head, head: last && COMMIT.test(last.head) ? last.head : null, why: lastWhy }
   // The lane is done without it: its commits stay behind, and so does every finding, whatever it said to them.
   if (lastWhy) return { ...answered, status: `fixed, but not what the second looks found: ${lastWhy}`, second_look: left.map(f => ({ ...f, verdict: 'later', reason: lastWhy })), last, last_fix }
-  return { ...answered, head: last.head, second_look: left.map(f => ({ ...f, ...verdictOf(last, f.n, fixed.head) })), last, last_fix }
+  return { ...answered, head: last.head, second_look: left, last, last_fix }
 }
 
 // One item from the map to the last fix: a lane, or the integrator. `item` is its whole task text.
@@ -456,13 +460,16 @@ const runItem = async (ctx, role, item, readFrom, lenses, phases) => {
 
 const recordOf = ({ id, title, branch, worktree, from }) => ({ id, title, branch, worktree, from })
 
+// Whether a last fixer worked on the lane and does not count: its worktree then does not stand at the lane's head.
+const strays = h => !!(h.last_fix && h.last_fix.why)
+
 // The reports of the builder and of the fixers as one, the way FIX_RULES asks for it: the state of the branch is the last
 // one's, lists are joined. A test that ran again counts with its later result.
 const handOff = (built, r) => {
   const all = [built, r.fixed, r.last].filter(Boolean)
   // The commits of a last fixer that is not done stay behind, and with them what it says of the branch. What it asks of
   // others is still heard.
-  const joined = r.last_fix && r.last_fix.why ? all.filter(x => x !== r.last) : all
+  const joined = strays(r) ? all.filter(x => x !== r.last) : all
   const state = joined[joined.length - 1] || {}
   const every = (k, reports = joined, key = JSON.stringify) => [...new Map(reports.flatMap(x => x[k] || []).map(x => [key(x), x])).values()]
   return {
@@ -491,7 +498,10 @@ const runLane = async l => {
   if (source && !source.done) r = withoutResult({ ...l, from: null }, `not started: ${source.id} is not done (${source.status})`)
   else {
     const ctx = { ...recordOf({ ...l, from }), ports: l.ports, lane: l, result: A.size === 'small' }
-    const readFrom = source ? `The code to read is the finished branch of ${source.id} in ${source.worktree}, at ${from}.` : `The code to read is ${P.root} at ${from}; where the checkout stands elsewhere, use ${cmd(`${gitIn(null, 'read')} show ${from}:<path>`)}.`
+    const show = cmd(`${gitIn(null, 'read')} show ${from}:<path>`)
+    const readFrom = !source ? `The code to read is ${P.root} at ${from}; where the checkout stands elsewhere, use ${show}.`
+      : strays(source) ? `The code to read is the finished branch of ${source.id} at ${from}. Read it with ${show} and not in ${source.worktree}: that folder may hold commits and edits of a last fixer that do not count.`
+      : `The code to read is the finished branch of ${source.id} in ${source.worktree}, at ${from}.`
     // The last resort: lost agents are handled above, and one lane must not take the others with it.
     try { r = await runItem(ctx, 'builder', withPoints(l.text, pointsOf([l], false)), readFrom, LANE_LENSES, LANE_PHASES) } catch (e) { r = withoutResult(ctx, 'the lane broke off: ' + e.message) }
   }
@@ -525,11 +535,14 @@ const inOrder = lanes => [...lanes].sort((a, b) => depth(laneOf(a.id)) - depth(l
 
 // Commits of a last fixer that is not done: named, never joined.
 const leftBehind = h => {
-  const { from, head, why } = h.last_fix || {}
-  if (!why || (head && sameCommit(head, from))) return []
+  if (!strays(h)) return []
+  const { from, head, why } = h.last_fix
+  if (head && sameCommit(head, from)) return []
   return [head ? `${h.id}: the last fixer left ${head} on ${h.branch}; the lane counts as done at ${from} without it, because ${why}`
     : `${h.id}: ${h.branch} may hold commits of the last fixer after ${from}; the lane counts as done without them, because ${why}`]
 }
+const readLanes = good => ['The lanes are not joined yet: read their branches in the worktrees the hand-off names.',
+  ...good.filter(strays).map(h => `Not so ${h.id}: its worktree may hold commits and edits of a last fixer that do not count, so read it with ${cmd(`${gitIn(null, 'read')} show ${h.head}:<path>`)}.`)].join(' ')
 const secondLooks = all => {
   if (!all.some(h => h.last_fix)) return 'Look at every second_look point and at every red.'
   const open = all.flatMap(h => h.second_look.filter(f => f.verdict !== 'fixed').map(f => `${h.id} ${f.n}`))
@@ -561,7 +574,7 @@ const integrate = async (good, all, points) => {
   const answer = await twice(l => `${HELPER(l)}\n\nList the files each branch changed. Run exactly these commands and give the files of each as printed, with error empty; for a command that fails give no files and its message in error.\n${commands}`, { label, phase: 'Integrate', schema: SCOPE, ...HELPER_MODEL })
   const scope = scopeTable(good, answer)
   const one = { scout: 'Integrate', build: 'Integrate', check: 'Integrate', fix: 'Integrate' }
-  const r = await runItem(IN, 'integrator', integratorItem(good, all, points, scope), 'The lanes are not joined yet: read their branches in the worktrees the hand-off names.', FULL ? LENSES : {}, one)
+  const r = await runItem(IN, 'integrator', integratorItem(good, all, points, scope), readLanes(good), FULL ? LENSES : {}, one)
   log(`IN: ${r.done ? 'done at ' + r.head : 'NOT DONE'}, ${r.status}`)
   return { ...r, scope, unchecked: answer ? r.unchecked : ['unchecked: file scope', ...r.unchecked] }
 }
