@@ -82,21 +82,28 @@ pub fn need_free(min_gb: u64, paths: &[&Path]) -> Res<()> {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    const NO_SPACE: &str = "/proc";
+    #[cfg(target_os = "macos")]
+    const NO_SPACE: &str = "/dev";
+
     #[test]
     fn only_a_folder_in_memory_is_memory() {
-        assert!(!file_system(Path::new("/proc")).unwrap().is_memory);
+        assert!(!file_system(Path::new(NO_SPACE)).unwrap().is_memory);
         // Every Linux has this one in memory.
+        #[cfg(target_os = "linux")]
         assert!(file_system(Path::new("/dev/shm")).unwrap().is_memory);
         assert!(file_system(Path::new("/nowhere")).is_err());
     }
 
     #[test]
     fn every_disk_counts() {
-        // The gate asks for the worktree's and the state folder's. /proc is a disk of its own without any space.
-        let (here, full) = (Path::new("."), Path::new("/proc"));
+        // The gate asks for the worktree's and the state folder's. /proc, and on macOS /dev, is a disk of its own without any
+        // space.
+        let (here, full) = (Path::new("."), Path::new(NO_SPACE));
         assert!(need_free(0, &[here, full]).is_ok());
         let why = need_free(1, &[full]).unwrap_err().to_string();
-        assert!(why.contains("/proc"), "{why}");
+        assert!(why.contains(NO_SPACE), "{why}");
         let least = free_gb(here).unwrap().min(1);
         assert!(need_free(least, &[here]).is_ok());
         assert!(least == 0 || need_free(least, &[here, full]).is_err());
