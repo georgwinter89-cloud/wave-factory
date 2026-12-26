@@ -950,7 +950,8 @@ or a relative `XDG_STATE_HOME`.
   events with a key and values; every visible word is in `web/lang/`, for each language in two files (`en.js` and
   `en-notes.js`, the switches' words, and the same for `de`); a test holds both languages to the same keys.
 - Redaction of secrets and of what `forbid` matches before anything leaves the program: everything the secret scan (3.3)
-  finds and more shapes, because a command line writes a secret in more ways than a file (values never shown); of a file or
+  finds and more shapes, because a command line writes a secret in more ways than a file (values never shown); above an END
+  line and below a BEGIN line, of whatever block, every line that may be one of a key goes, however short; of a file or
   command that touches secrets, no output at all. A name like `x.key` is taken for such a file unless the text shows a field
   of source code: a search for it, a numbered line of another file, an assignment, a comparison or a call.
 - Answers only requests whose Host is `127.0.0.1` or `localhost` with its port, and its data only to its own page, not to
