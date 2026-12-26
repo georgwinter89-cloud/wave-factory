@@ -71,6 +71,28 @@ jobs:
       - run: cargo build --workspace --locked
       - run: cargo test --workspace --locked
 
+  # The same checks on a Mac with Apple Silicon, and the formula's form.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          echo "version=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - *cache
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: node plugin/tests/wave-mock.mjs
+      - run: node plugin/tests/files.mjs
+      - run: node plugin/tests/tools.mjs
+      - run: ruby -c Formula/wave-factory.rb
+
   # Alpine, and computers with an ARM processor. A check needs no linker for them.
   other-targets:
     runs-on: ubuntu-latest
