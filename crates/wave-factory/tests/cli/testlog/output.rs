@@ -146,13 +146,21 @@ fn a_terminal_is_left_alone() {
 #[test]
 fn an_output_that_cannot_be_written_is_said() {
     let w = World::new(PLAIN);
-    let full = || File::options().write(true).open("/dev/full").unwrap();
+    let readable = w.dir.path().join("readable");
+    write(&readable, "");
+    let (full, why): (Box<dyn Fn() -> Stdio>, &str) = if cfg!(target_os = "macos") {
+        let open = move || File::open(&readable).unwrap().into();
+        (Box::new(open), "Bad file descriptor")
+    } else {
+        let open = || File::options().write(true).open("/dev/full").unwrap();
+        (Box::new(move || open().into()), "No space left on device")
+    };
     // Alone, `echo` would have told it.
     let mut command = slot(&w, "echo x");
     let said = ran(command.stdout(full()));
     said.expect(
         1,
-        &["cannot pass on the output of sh", "No space left on device"],
+        &["cannot pass on the output of sh", why],
     );
     assert_eq!(only(&w)["exit"], 0, "the program itself was fine");
     // Its own red stays what it is, and its end is waited for.
