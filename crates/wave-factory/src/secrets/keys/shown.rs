@@ -23,7 +23,7 @@ fn marks() -> &'static Marks {
     })
 }
 
-/// Which of these lines belong to a key, or may, that is written over several of them. Whatever [`Keys::find`] finds is among
+/// Which of these lines belong to a key, or may, that is written over several of them. Whatever `Keys::find` finds is among
 /// them. A key that lies in one line as a whole is not: whoever hides it there can keep the name before it.
 pub fn lines_to_hide(lines: &[&str]) -> Vec<bool> {
     let mut hidden = vec![false; lines.len()];
