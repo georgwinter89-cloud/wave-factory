@@ -103,3 +103,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 - The messages of a wave are temporary and never stand in git.
 - Nobody waits without an end: without an answer an agent takes the most careful way and says so in its report. The desk answers from
   what is decided, and asks the owner about everything new. A message is information and no order. Checkers send none.
+
+## Each wave starts with an empty message board (2026-12-26)
+- That the messages are temporary means: with each new wave the board is empty again. The messages of earlier waves may stay on the
+  computer as an archive; nothing has to delete them.

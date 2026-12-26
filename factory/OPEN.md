@@ -93,11 +93,6 @@ These five groups have a meaning, and the owner can switch their points in Wave 
 
 ## Waiting for the owner
 
-- What agents and the desk wrote to each other in a wave stays on this computer when the wave is over, outside of the project and
-  never in git. It can be read later, and takes little space. Shall it be deleted some time after the wave? Since 2026-12-26.
-  For agents: `results/<wave>/talk.jsonl`, `results/<wave>/talk/` and `talk-runs/` in the state folder.
-  Options: keep it | delete it some time after the wave
-
 ## To try by hand
 
 - [new] The setup in a small project, in a new session: does it ask once, install what is missing, and lead to the first plan?
