@@ -20,7 +20,8 @@ path, a flag or a format changes this file in the same commit.
 6. The factory never widens permissions on its own. `permissions` shows the settings it needs, and only the owner's own command,
    `permissions --add`, writes them (3.3). The one line that `machine protect` writes into Claude Code's settings after the
    owner's yes (3.5) allows nothing: it sends the project's commands through a memory limit.
-7. Linux only, and it says so, also when somebody builds it elsewhere (locks are read from /proc). Claude Code only, and it says so.
+7. Linux and macOS only, and it says so, also when somebody builds it elsewhere (on Linux locks are read from /proc, on macOS through
+   libproc). On macOS there is no shared memory limit (3.5), but protection and the queue work. Claude Code only, and it says so.
 
 ## 2. Repository
 
@@ -202,6 +203,8 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `machine protect <folder>`, `machine unprotect <folder>` | puts a project under the limit, or takes that back |
 | `machine unprotect --all` | takes every protected project out; 1 when one is left, or when the list of known projects could not be read |
 | `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
+| `detach --minutes <m> -- <command...>` | macOS only: starts the command in a session of its own, so that it outlives the call that started it, and ends it after the minutes. The counterpart of `setsid` |
+| `await <pid> --seconds <n>` | macOS only: waits until the process has ended or the seconds are over. The counterpart of `tail --pid` |
 
 **The desk's alone:** `gate b`, `gate all`, `resume`, `merge`, `release`, `init`, `permissions --add`, `machine set`,
 `machine protect` and `machine unprotect` refuse when `WAVE_FACTORY_AGENT` is set.
@@ -263,8 +266,8 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
   git, says when git tracks it, and leaves nothing behind when it fails. It counts from the next session on.
 - What the owner has decided otherwise stays and is not missing, but is named each time: a rule of the proposal in their `deny`,
   one of `allow` in their `ask`, one of `ask` in their `allow`. `doctor` has a note that says how many there are.
-- `--unattended`, with both forms, also counts `setsid`, the `kill` of a job, `reds rerun` and, when the project has a device,
-  `device hold`: for an owner whose mode asks about each of them, and whose wave runs while nobody is there. All but the
+- `--unattended`, with both forms, also counts `setsid` (on macOS `wave-factory detach`), the `kill` of a job, `reds rerun` and,
+  when the project has a device, `device hold`: for an owner whose mode asks about each of them, and whose wave runs while nobody is there. All but the
   `kill` run any command, so allowing them allows everything.
 - It allows git in the worktrees and reading with git in the main checkout, where it also lets checkers make and remove a
   throwaway copy in a folder of their own; `rm -rf` of one such folder; and cargo.
@@ -397,6 +400,10 @@ command lives in the cgroup of the app that started it, the system then ends tha
 of all **protected** projects share one memory limit, and their compilers and test programs one queue. The kernel holds both;
 there is no daemon. Only what is on the owner's list is protected; everything else runs as if this did not exist.
 
+**On macOS** it works as on a Linux without systemd: `machine protect`, `shell`, the slots, the queue, `reserve_gb` and the test
+records work. Only the shared memory limit is missing, because it rests on systemd and cgroups: `memory_gb` has no effect, and
+`protect` says so. Where the points below differ on macOS, they say so.
+
 **`machine.toml`** in `${XDG_CONFIG_HOME:-~/.config}/wave-factory/`: `memory_gb` (0 or missing: 70 percent of the computer's
 memory), `slots` (0 or missing: the number of cores), `reserve_gb` (missing: 2, or a quarter of the computer's memory when that
 is less), and a `[[project]]` with `path`, the main checkout, for each protected project. Unknown keys and values that cannot
@@ -430,9 +437,10 @@ because a session keeps the prefix it began with.
 signals are passed on, and it ends as the program did, also by a signal. Of a test program it hears the output and keeps a record
 (3.2).
 
-- Slots are the files `slot-<n>.lock` in `$XDG_RUNTIME_DIR/wave-factory/` (mode 0700), taken with flock, with the lines of 3.2
-  and `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along; what a program leaves
-  running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
+- Slots are the files `slot-<n>.lock` in `$XDG_RUNTIME_DIR/wave-factory/` (mode 0700; on macOS, where that variable is not set,
+  in the user's own temporary folder, `confstr(_CS_DARWIN_USER_TEMP_DIR)`), taken with flock, with the lines of 3.2 and
+  `project=`, `root=` and `what=`. A killed holder frees its slot and takes its program along (on Linux by a parent-death signal,
+  on macOS by a small watcher process that ends the program when the holder is gone); what a program leaves running has no slot. Whoever waits stands in a `wait-<unix nanoseconds>.lock` and blocks on `queue.lock`; one that gets that
   lock while an older `wait-` file is held gives it back. So who came first is served first, across projects. One whose cargo is
   gone gives up, and one that is paused (Ctrl-Z) holds up nobody behind it.
 - Whoever has `queue.lock` signs it like the other lock files. All who wait share the numbers in `queue.seen`, by which one of
@@ -461,7 +469,7 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
   own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name when
   `CARGO` was set before to yet another one.
 - The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it.
-- The program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
+- On Linux the program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
   while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
   the shared limit when the slice was at it, else the memory of the whole computer.
 - Outside the queue: compilers that nobody calls through cargo's wrapper, such as a C compiler or the ones inside `rustdoc`,
@@ -503,8 +511,8 @@ protected and the known projects, each with whether cargo or rustc runs for it o
 `remember` adds a project to the known ones.
 
 For tests: every place follows the XDG variables, and `WAVE_FACTORY_SLICE` gives the slice another name. Not built, on purpose:
-other systems than Linux, a daemon, cargo's jobserver (a killed process would lose its token), limits for each project, and
-limits for network and disk.
+other systems than Linux and macOS, a shared memory limit on macOS, a daemon, cargo's jobserver (a killed process would lose its
+token), limits for each project, and limits for network and disk.
 
 ## 4. The workflow `wave`
 
@@ -775,7 +783,8 @@ or a relative `XDG_STATE_HOME`.
   programs of the second kind in the newest wave, or in that of `--run`, as JSON with their calls, failures, agents and one
   command as an example, and ends.
 - The locks of the gate and of every device are shown, the one of releases and merges is not. A lock is free, held or
-  unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. A held one says since when, if its file
+  unknown; it is unknown when `/proc/locks` (on macOS: the open files of the processes, read through libproc) or its file cannot be read,
+  never free. A held one says since when, if its file
   does. In a replay the locks are worked out from the wave's runs, and card, device and panel say the same: the gate's from its
   records and from `reds rerun`, a device's from `device hold`. The panel lists from when to when each was held and says that this
   comes from the runs. A lock that no run of the wave shows is unknown, and so is one after a run whose end nobody wrote down,

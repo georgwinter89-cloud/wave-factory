@@ -2,6 +2,18 @@
 
 Newest first. A version that needs something from you in your projects says so under **In your project**.
 
+## Unreleased
+
+Wave Factory builds and runs on macOS, tried on Apple Silicon only. The released 0.1.0 does not; this comes with the next version.
+
+**On macOS**
+
+- Both programs build there, and `brew install --HEAD` installs them from a tap in this repository. A plain `brew install` of 0.1.0 stops at once and says that it needs Linux.
+- Locks are read through libproc, where Linux has `/proc/locks`, and the runtime folder is the user's own temporary folder when `XDG_RUNTIME_DIR` is not set.
+- `wave-factory detach` and `wave-factory await` do there what `setsid` and `tail --pid` do on Linux.
+- A killed slot ends its program through a small watcher process, where Linux uses a parent-death signal.
+- `wave-factory machine protect`, the queue, `reserve_gb` and the test records work as on a Linux without systemd. Only the shared memory limit is missing: `memory_gb` has no effect, and `protect` says so.
+
 ## 0.1.0
 
 The first public version. For Rust projects on Linux, with Claude Code. [The README](https://github.com/georgwinter89-cloud/wave-factory/blob/main/README.md) says how to install it, what it costs and what it does not do.
