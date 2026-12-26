@@ -186,10 +186,10 @@ Read that file before you use Wave Factory in a project of somebody else. [SECUR
 **Why only Rust?** Because the checks know Rust. The setup divides the work along crates, a warning of cargo makes the gate red, test
 results are read in the form that Rust's test programs print, and what the agents are told speaks of cargo, clippy and `unsafe`.
 
-**macOS?** Yes, with one limit, and so far only from `main`: the released version 0.1.0 does not build there. It was tried on Apple Silicon
+**macOS?** Yes, with limits, and so far only from `main`: the released version 0.1.0 does not build there. It was tried on Apple Silicon
 only, not on an Intel Mac. The setup script works there. Protection and the queue work as on a Linux without systemd, but there is
 **no shared memory limit** on macOS, because that one rests on systemd and cgroups. `wave-factory machine protect` says so, and
-`memory_gb` has no effect. Several waves at once can fill the memory: start fewer, or watch it. Where the Linux commands in the plugin
+`memory_gb` has no effect. Nor can macOS be told to end builds first when the memory runs out. Several waves at once can fill the memory: start fewer, or watch it. Where the Linux commands in the plugin
 use `setsid` and `tail --pid`, macOS has `wave-factory detach` and `wave-factory await` instead.
 
 **Windows?** No.

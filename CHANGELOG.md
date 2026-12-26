@@ -12,7 +12,8 @@ Wave Factory builds and runs on macOS, tried on Apple Silicon only. The released
 - Locks are read through libproc, where Linux has `/proc/locks`, and the runtime folder is the user's own temporary folder when `XDG_RUNTIME_DIR` is not set.
 - `wave-factory detach` and `wave-factory await` do there what `setsid` and `tail --pid` do on Linux.
 - A killed slot ends its program through a small watcher process, where Linux uses a parent-death signal.
-- `wave-factory machine protect`, the queue, `reserve_gb` and the test records work as on a Linux without systemd. Only the shared memory limit is missing: `memory_gb` has no effect, and `protect` says so.
+- `wave-factory machine protect`, the queue, `reserve_gb` and the test records work as on a Linux without systemd. The shared memory limit is missing: `memory_gb` has no effect, and `protect` says so. macOS also has no way to have builds ended first when the memory runs out.
+- `wave-factory resume` can miss a command of an agent there that is one of Apple's own programs, is alone in its group and has no parent left: macOS hides its environment.
 
 ## 0.1.0
 
