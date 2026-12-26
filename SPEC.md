@@ -1016,10 +1016,11 @@ or a relative `XDG_STATE_HOME`.
   there twice too, and at one that was changed since then the click has to say that the owner knows what is lost. Of a built point
   it has to say whether the program shall lose it as well: then `OPEN.md` first gets an open point that says so, in the language
   of the project, and `SPEC.md` loses the point after that. Bringing it back takes that open point out again, unless somebody
-  changed or committed it, or it can no longer be read as one: then the answer says that it stays. So a built point whose words or answer differ from the commit does not leave the program this way, and
-  while `OPEN.md` cannot be read no point of `SPEC.md` comes back. A point that a wave builds which has begun and is not merged is
-  refused, whichever of several that is, and every point of `SPEC.md` is while nobody can tell what such a wave builds. The page
-  shows the same with bins that are off.
+  changed or committed it, or it can no longer be read as one: then the answer says that it stays. So a built point whose
+  words or answer differ from the commit does not leave the program this way, and while `OPEN.md` cannot be read no point of
+  `SPEC.md` comes back. A point that a wave builds which has begun and is not merged is refused, whichever of several that is,
+  and every point of `SPEC.md` is while nobody can tell what such a wave builds. The page shows the same with bins that are
+  off.
 - A text of the owner that the secret scan or `forbid` knows is refused, because these files are committed. An entry with
   something hidden can still be switched, but the page offers no way back to a text that it cannot show whole: the last
   commit has it. The same refusals as for settings: another page or user, an agent, a file that cannot be written.
