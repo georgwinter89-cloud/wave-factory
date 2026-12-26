@@ -160,7 +160,26 @@ pub fn own_path() -> Res<PathBuf> {
 fn now_at(path: PathBuf) -> PathBuf {
     let name = path.as_os_str().to_string_lossy();
     let new = name.strip_suffix(" (deleted)").map(PathBuf::from);
-    new.unwrap_or(path)
+    let path = new.unwrap_or(path);
+    #[cfg(target_os = "macos")]
+    if !path.is_file() {
+        return in_homebrew_opt(&path).unwrap_or(path);
+    }
+    path
+}
+
+#[cfg(target_os = "macos")]
+fn in_homebrew_opt(path: &Path) -> Option<PathBuf> {
+    let parts: Vec<_> = path.components().collect();
+    let cellar = parts.iter().position(|part| part.as_os_str() == "Cellar")?;
+    let [formula, _version, rest @ ..] = parts.get(cellar + 1..)? else {
+        return None;
+    };
+    let mut stable: PathBuf = parts[..cellar].iter().collect();
+    stable.push("opt");
+    stable.push(formula);
+    stable.extend(rest);
+    stable.is_file().then_some(stable)
 }
 
 /// Whether a wrapper is this program itself, which would call itself for ever.
@@ -175,6 +194,34 @@ pub fn is_own(wrapper: &OsString) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_program_whose_homebrew_folder_was_replaced_lies_where_homebrew_keeps_it() {
+        let prefix = tempfile::tempdir().unwrap();
+        let (old, stable) = (
+            "Cellar/wave-factory/0.1.0/bin/wave-factory",
+            "opt/wave-factory/bin/wave-factory",
+        );
+        let old = prefix.path().join(old);
+        let stable = prefix.path().join(stable);
+        assert_eq!(now_at(old.clone()), old);
+        std::fs::create_dir_all(stable.parent().unwrap()).unwrap();
+        std::fs::write(&stable, "").unwrap();
+        assert_eq!(now_at(old), stable);
+        assert_eq!(now_at(stable.clone()), stable);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn the_login_folder_is_one_that_is_there() {
+        let folder = login_folder();
+        assert!(
+            folder.is_absolute() && folder.is_dir(),
+            "{}",
+            folder.display()
+        );
+    }
 
     #[test]
     fn a_program_that_was_updated_while_it_runs_lies_where_it_lay() {

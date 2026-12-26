@@ -143,6 +143,14 @@ mod tests {
     #[test]
     fn a_folder_that_cannot_be_looked_at_is_an_error() {
         assert!(too_full(Path::new("/nowhere")).is_err());
-        assert_eq!(too_full(Path::new(if cfg!(target_os = "linux") { "/proc" } else { "/dev" })).unwrap(), None);
+        assert_eq!(
+            too_full(Path::new(if cfg!(target_os = "linux") {
+                "/proc"
+            } else {
+                "/dev"
+            }))
+            .unwrap(),
+            None
+        );
     }
 }

@@ -1,6 +1,9 @@
 //! `shell`: the line runs as if nothing stood between it and Claude Code.
 
-use super::{PROGRAM, host_target, link, list, runner_key, package, protected, ran, runtime, settings_file, shell, waits};
+use super::{
+    PROGRAM, host_target, link, list, package, protected, ran, runner_key, runtime, settings_file,
+    shell, waits,
+};
 #[cfg(target_os = "linux")]
 use crate::harness::finish_within;
 use crate::harness::{World, finish, spawn, wait_for, write};
@@ -10,6 +13,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+#[cfg(target_os = "linux")]
 const NOTE: &str = "the shared memory limit does not hold here";
 
 /// The note about the missing systemd is another test's.
@@ -89,6 +93,7 @@ fn streams_signals_and_descriptors_go_through() {
     assert_eq!(std::fs::read_to_string(file).unwrap(), "through\n");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn without_systemd_the_line_runs_with_one_note() {
     let w = protected("");
@@ -109,22 +114,20 @@ fn without_systemd_the_line_runs_with_one_note() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn without_a_memory_limit_to_join_the_line_runs_with_one_plain_note() {
+fn without_a_memory_limit_to_join_the_line_runs_and_says_nothing() {
     let w = protected("");
-    let first = ran(&mut shell(&w, "echo ran")).expect(
-        0,
-        &["ran\n", NOTE, "macOS has no counterpart to the shared memory limit"],
+    let slow = w.dir.path().join("slow");
+    w.fake(
+        "busctl",
+        &format!("echo call >> '{}'; exec sleep 300", slow.display()),
     );
-    for word in ["systemctl", "systemd", "cgroup", "busctl"] {
-        assert!(!first.err.contains(word), "{word}: {}", first.err);
-    }
+    let started = std::time::Instant::now();
+    let first = ran(&mut shell(&w, "echo ran; echo [$RUSTC_WRAPPER]"));
+    let first = first.expect(0, &["ran\n", "/rustc-slot]"]);
+    assert_eq!(first.err, "");
+    assert!(started.elapsed().as_secs() < 2 && !slow.exists());
     let second = ran(&mut shell(&w, "echo ran"));
     assert_eq!((second.out.as_str(), second.err.as_str()), ("ran\n", ""));
-    let slow = w.dir.path().join("slow");
-    w.fake("busctl", &format!("echo call >> '{}'; exec sleep 300", slow.display()));
-    let started = std::time::Instant::now();
-    ran(&mut shell(&w, "echo ran")).expect(0, &["ran\n"]);
-    assert!(started.elapsed().as_secs() < 2 && !slow.exists());
 }
 
 #[test]
@@ -147,7 +150,11 @@ fn whatever_is_broken_the_line_still_runs() {
         ran(&mut shell(&w, "echo ran")).expect(0, &["ran\n", NOTE, "no such thing"]);
         std::fs::remove_dir_all(runtime(&w)).unwrap();
     }
-    ran(shell(&w, "echo ran").env("WAVE_FACTORY_SLICE", "../x.slice")).expect(0, &["ran\n", NOTE]);
+    let broken_name = ran(shell(&w, "echo ran").env("WAVE_FACTORY_SLICE", "../x.slice"));
+    #[cfg(target_os = "linux")]
+    broken_name.expect(0, &["ran\n", NOTE]);
+    #[cfg(target_os = "macos")]
+    broken_name.expect(0, &["ran\n"]);
     let nowhere = w.dir.path().join("nowhere");
     let bare = ran(shell(&w, "echo ran").env("XDG_RUNTIME_DIR", &nowhere)).expect(0, &["ran\n"]);
     assert_eq!(

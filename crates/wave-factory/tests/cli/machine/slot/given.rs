@@ -286,7 +286,10 @@ fn a_doc_test_gets_the_runner_of_its_target() {
     let tables = runners.iter().zip(&targets).map(|((runner, _), target)| {
         format!("[target.{target}]\nrunner = \"{}\"\n", runner.display())
     });
-    write(&w.root.join(".cargo/config.toml"), &tables.collect::<String>());
+    write(
+        &w.root.join(".cargo/config.toml"),
+        &tables.collect::<String>(),
+    );
     let program = w.dir.path().join("rustdoctestGGVm3C/rust_out");
     w.script(&program, "echo it runs");
     let line = format!("'{}' '{}'; exit $?", run.display(), program.display());

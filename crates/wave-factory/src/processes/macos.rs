@@ -3,7 +3,7 @@
 use std::ffi::{CStr, OsStr, OsString};
 use std::mem::{size_of, zeroed};
 use std::os::unix::ffi::OsStrExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const VNODE: u32 = 1;
@@ -45,6 +45,18 @@ pub fn all() -> impl Iterator<Item = u32> {
 }
 
 pub fn name(pid: u32) -> String {
+    let called = arguments(pid)
+        .and_then(|text| {
+            let (_, rest) = text.split_first_chunk::<4>()?;
+            let end = rest.iter().position(|b| *b == 0)?;
+            let path = OsStr::from_bytes(&rest[..end]);
+            Some(Path::new(path).file_name()?.to_string_lossy().into_owned())
+        })
+        .filter(|name| !name.is_empty());
+    called.unwrap_or_else(|| kernel_name(pid))
+}
+
+fn kernel_name(pid: u32) -> String {
     let mut name = [0u8; 256];
     let size = unsafe { libc::proc_name(pid as i32, name.as_mut_ptr().cast(), name.len() as u32) };
     String::from_utf8_lossy(&name[..usize::try_from(size).unwrap_or(0)]).into_owned()
@@ -179,6 +191,10 @@ fn in_nanoseconds(units: u64) -> Option<Duration> {
 }
 
 fn started_with(pid: u32) -> Option<(Vec<OsString>, Vec<OsString>)> {
+    taken_apart(&arguments(pid)?)
+}
+
+fn arguments(pid: u32) -> Option<Vec<u8>> {
     let mut ask = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid as i32];
     let mut size = 0;
     let mut text = Vec::new();
@@ -196,7 +212,7 @@ fn started_with(pid: u32) -> Option<(Vec<OsString>, Vec<OsString>)> {
         }
     }
     text.truncate(size);
-    taken_apart(&text)
+    Some(text)
 }
 
 fn taken_apart(text: &[u8]) -> Option<(Vec<OsString>, Vec<OsString>)> {

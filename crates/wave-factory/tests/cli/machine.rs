@@ -6,6 +6,7 @@ mod commands;
 mod protect;
 mod queue;
 mod shell;
+#[cfg(target_os = "linux")]
 mod slice;
 mod slot;
 
@@ -33,7 +34,10 @@ pub fn host_target() -> String {
 }
 
 pub fn runner_key(target: &str) -> String {
-    format!("CARGO_TARGET_{}_RUNNER", target.to_uppercase().replace('-', "_"))
+    format!(
+        "CARGO_TARGET_{}_RUNNER",
+        target.to_uppercase().replace('-', "_")
+    )
 }
 
 /// A project on the list of protected ones, with these settings for the computer.

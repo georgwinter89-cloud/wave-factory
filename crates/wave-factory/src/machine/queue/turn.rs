@@ -111,6 +111,21 @@ fn be_interrupted() -> io::Result<()> {
     }
 }
 
+/// Another kernel hands the lock to a paused one that waits for it, and leaves that one no time to sign: so the holder of the
+/// file is not who says it, and every one who waits is asked.
+#[cfg(target_os = "macos")]
+fn is_paused_in_line(line: &Path) -> bool {
+    let Some(folder) = line.parent() else {
+        return false;
+    };
+    let waiting = locks::held_in(folder).unwrap_or_default();
+    waiting.iter().any(|(name, holder)| {
+        name.starts_with(super::WAITER)
+            && processes::is_paused(holder.pid)
+            && locks::has_open(holder.pid, line)
+    })
+}
+
 /// What all who wait know together. It is memory and no lock: nobody can be paused with it, and to read it costs nothing.
 /// Any number in it does no harm: at worst somebody looks once too often, or lines up again.
 #[repr(C)]
@@ -225,6 +240,10 @@ impl Board {
         // One that has not signed counts as not paused: a copy from before never does, and would not find out that its turn
         // is over.
         if locks::signed_holder(line).is_some_and(|holder| processes::is_paused(holder.pid)) {
+            let _ = files::remove(line);
+        }
+        #[cfg(target_os = "macos")]
+        if is_paused_in_line(line) {
             let _ = files::remove(line);
         }
         // Said anew at each look: whoever was to say it may have been paused in between.

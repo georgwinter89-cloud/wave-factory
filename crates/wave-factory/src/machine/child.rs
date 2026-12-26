@@ -144,14 +144,40 @@ unsafe fn end_with(above: libc::pid_t) -> io::Result<()> {
 }
 
 #[cfg(target_os = "macos")]
+unsafe fn close_every_file() {
+    unsafe {
+        let mut open = [libc::proc_fdinfo {
+            proc_fd: 0,
+            proc_fdtype: 0,
+        }; 256];
+        let size = size_of_val(&open) as libc::c_int;
+        let got = libc::proc_pidinfo(
+            libc::getpid(),
+            libc::PROC_PIDLISTFDS,
+            0,
+            open.as_mut_ptr().cast(),
+            size,
+        );
+        if 0 < got && got < size {
+            let count = got as usize / size_of::<libc::proc_fdinfo>();
+            for file in &open[..count] {
+                libc::close(file.proc_fd);
+            }
+            return;
+        }
+        for file in 0..libc::getdtablesize() {
+            libc::close(file);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
 unsafe fn watch(above: libc::pid_t, program: libc::pid_t) -> ! {
     unsafe {
         for signal in PASSED_ON {
             libc::signal(signal, libc::SIG_IGN);
         }
-        for file in 0..libc::getdtablesize() {
-            libc::close(file);
-        }
+        close_every_file();
         let queue = libc::kqueue();
         let end_of = |pid: libc::pid_t| libc::kevent {
             ident: pid as usize,
