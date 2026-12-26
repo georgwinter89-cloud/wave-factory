@@ -7,6 +7,7 @@ use crate::fail::{OrBroken, Res, broken};
 use crate::machine::runtime::{RUN_LINK, RUSTC_LINK};
 use crate::processes;
 use std::ffi::{OsStr, OsString};
+use std::io::{BufRead, BufReader};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::parent_id;
 use std::path::Path;
@@ -20,6 +21,9 @@ const OWN: [&str; 12] = [
     "bench", "build", "check", "doc", "fix", "install", "package", "publish", "run", "rustc",
     "rustdoc", "test",
 ];
+
+/// cargo's own short names for some of them.
+const SHORT: [&str; 5] = ["b", "c", "d", "r", "t"];
 
 /// The options whose value is the next word, as far as they may stand before the command or belong to `run`. What stands
 /// behind the first other word of `run` is for the program.
@@ -47,19 +51,69 @@ const WITH_VALUE: [&str; 18] = [
 /// The cargo that this process works for: the nearest one above. One behind another program in a slot is not meant: it has
 /// started a test, and whatever runs in there does not know its options. None is no error: a subcommand such as
 /// `cargo nextest` takes cargo's place and starts the tests itself.
-pub fn cargo() -> Option<u32> {
-    // Its file may have another name, such as `cargo-1.99`. It tells whatever it starts where that is.
+///
+/// It is known by its name, by the variable `CARGO`, or by what its file holds. A cargo whose file has another name, such as
+/// `cargo-1.99`, names that in `CARGO`, but only where nothing stood there before: below another cargo it names the other.
+pub fn cargo() -> Res<Option<u32>> {
     let told = std::env::var_os("CARGO").and_then(|file| Path::new(&file).canonicalize().ok());
     let mut pid = parent_id();
     for _ in 0..FARTHEST {
         match processes::name(pid).as_str() {
-            "cargo" => return Some(pid),
-            RUSTC_LINK | RUN_LINK => return None,
-            _ if told.is_some() && processes::program(pid) == told => return Some(pid),
-            _ => pid = processes::parent(pid)?,
+            "cargo" => return Ok(Some(pid)),
+            RUSTC_LINK | RUN_LINK => return Ok(None),
+            _ if told.is_some() && processes::program(pid) == told => return Ok(Some(pid)),
+            _ if is_cargo(pid)? => return Ok(Some(pid)),
+            _ => match processes::parent(pid) {
+                Some(parent) => pid = parent,
+                None => return Ok(None),
+            },
         }
     }
-    None
+    Ok(None)
+}
+
+/// Whether the process is a cargo, whatever its file is called. The file says it, and that is read only when the command line
+/// could be one of cargo's: this runs for every compiler, with a shell or a build script in between perhaps.
+fn is_cargo(pid: u32) -> Res<bool> {
+    let words = processes::words(pid).unwrap_or_default();
+    let (has_config, command) = match line(words.get(1..).unwrap_or_default()) {
+        Ok(line) => (!line.values.is_empty(), line.command),
+        // It ends with `--config`.
+        Err(_) => (true, None),
+    };
+    let starts_compilers = |name: &str| {
+        let files = || processes::folder(pid).map_or(Vec::new(), |folder| super::files(&folder));
+        OWN.contains(&name) || SHORT.contains(&name) || alias(name, &files()).is_some()
+    };
+    if !has_config && !command.is_some_and(|(_, name)| starts_compilers(&name)) {
+        return Ok(false);
+    }
+    match processes::file(pid).and_then(|file| holds_sign(BufReader::new(file))) {
+        Ok(is_cargo) => Ok(is_cargo),
+        // Nothing would be lost but its folder, and a program of another user, such as a `make build`, is no cargo of ours.
+        Err(_) if !has_config => Ok(false),
+        Err(e) => Err(e).or_broken(|| {
+            format!(
+                "cannot tell whether process {pid} is a cargo, whose --config may name a runner or a wrapper, so the program \
+                 does not start"
+            )
+        }),
+    }
+}
+
+/// Whether this is a cargo's program: "Rust's package manager" is the first line of its help, and has been in all versions.
+/// It is looked for piece by piece, each up to the next `R`, because the file has 36 MB.
+fn holds_sign(mut file: impl BufRead) -> std::io::Result<bool> {
+    let mut piece = Vec::new();
+    file.read_until(b'R', &mut piece)?;
+    while piece.ends_with(b"R") {
+        piece.clear();
+        file.read_until(b'R', &mut piece)?;
+        if piece.starts_with(b"ust's package manager") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The configs that this cargo was given, the one that counts first in front. `folder` is cargo's, and `files` are its config
@@ -229,6 +283,20 @@ mod tests {
         for wrong in [&["test", "--config"][..], &["circle"]] {
             let words: Vec<OsString> = wrong.iter().map(OsString::from).collect();
             values(&words, &|_| Some(vec!["circle".into()])).unwrap_err();
+        }
+    }
+
+    #[test]
+    fn a_cargo_is_known_by_what_its_file_holds() {
+        for (text, is_cargo) in [
+            ("Rust's package manager\n\nUsage: cargo", true),
+            ("RUSTC RRust's package manager", true),
+            ("RUSTC Rust's package", false),
+            ("Rust's own package manager", false),
+            ("ust's package manager", false),
+            ("", false),
+        ] {
+            assert_eq!(holds_sign(text.as_bytes()).unwrap(), is_cargo, "{text}");
         }
     }
 

@@ -14,6 +14,7 @@ Newest first. A version that needs something from you in your projects says so u
 
 - `wave-factory talk` sends, answers and shows the messages of a wave. `wave-factory talk show --wave <wave>` has them all, also afterwards.
 - A point in `factory/OPEN.md` may have a line `For agents: <files, names, causes>`.
+- What a cargo of another name, such as `cargo-1.99`, got with `--config` counts for the queue also when another cargo has started it: its runner and its wrapper are no longer passed over.
 - A `wave-factory` that was built for musl leaves out no runner for test programs any more on a computer with glibc.
 
 **The program `wave-viewer`**

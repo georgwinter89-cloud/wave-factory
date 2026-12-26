@@ -6,14 +6,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The file of the cargo that the tests use, and not the one of rustup that finds it.
-fn real_cargo() -> PathBuf {
+pub fn real_cargo() -> PathBuf {
     let mut rustc = Command::new("rustc");
     let ran = ran(rustc.args(["--print", "sysroot"])).expect(0, &[]);
     Path::new(ran.out.trim()).join("bin/cargo")
 }
 
 /// Stands in for cargo where that would not do what a test needs. What is above the test itself is another cargo.
-fn shell_named_cargo(w: &World) -> PathBuf {
+pub fn shell_named_cargo(w: &World) -> PathBuf {
     let shell = w.dir.path().join("shells/cargo");
     std::fs::create_dir(shell.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink("/bin/bash", &shell).unwrap();
@@ -46,6 +46,13 @@ fn a_runner_and_flags_that_cargo_was_given_count_as_for_cargo() {
     std::os::unix::fs::symlink(&runner, w.root.join("sub/linked")).unwrap();
     let other_name = w.dir.path().join("cargo-1.99");
     std::os::unix::fs::symlink(real_cargo(), &other_name).unwrap();
+    // cargo names itself in CARGO, over what stood there, only when its file is called `cargo`. A copy is not.
+    let copy = w.dir.path().join("copies/cargo-1.99");
+    std::fs::create_dir(copy.parent().unwrap()).unwrap();
+    std::fs::copy(real_cargo(), &copy).unwrap();
+    let any_name = copy.with_file_name("builder");
+    std::fs::hard_link(&copy, &any_name).unwrap();
+    let (copy, any_name) = (copy.display(), any_name.display());
     let compiler = w.dir.path().join("compiler");
     let says_more =
         "case \"$*\" in *--print*cfg*) rustc \"$@\" && echo mine;; *) exec rustc \"$@\";; esac";
@@ -155,6 +162,30 @@ fn a_runner_and_flags_that_cargo_was_given_count_as_for_cargo() {
                 "env -u CARGO '{}' test -q --lib {this}",
                 other_name.display()
             ),
+            true,
+        ),
+        (
+            "a copy below the cargo of this test",
+            String::new(),
+            format!("'{copy}' test -q --lib {this}"),
+            true,
+        ),
+        (
+            "a copy, and CARGO names nothing that is there",
+            String::new(),
+            format!("CARGO=/nowhere/cargo '{copy}' t -q --lib {this}"),
+            true,
+        ),
+        (
+            "a copy of any name, called by an alias",
+            "alias.strict = \"test --lib\"\n".into(),
+            format!("'{any_name}' {this} strict -q"),
+            true,
+        ),
+        (
+            "a copy, and a script between",
+            String::new(),
+            format!("sh -c '\"$@\"; exit $?' sh '{copy}' test -q --doc {this}"),
             true,
         ),
         // It is the test program that gets these: a name to leave out, and one to run.

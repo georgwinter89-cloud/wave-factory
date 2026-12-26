@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -50,6 +51,11 @@ pub fn group(pid: u32) -> Option<i32> {
 /// The file it runs, without links.
 pub fn program(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
+/// The same file, to read. The kernel opens it also when it was removed or replaced since.
+pub fn file(pid: u32) -> std::io::Result<File> {
+    File::open(format!("/proc/{pid}/exe"))
 }
 
 /// Its current folder. The kernel names it without links.

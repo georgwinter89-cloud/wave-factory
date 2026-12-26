@@ -52,7 +52,7 @@ pub fn wrapper() -> Res<Option<OsString>> {
     let found = match std::env::var_os(name(RUSTC_WRAPPER)) {
         Some(set) => Some(set),
         None => {
-            let configs = Configs::of_cargo(given::cargo())?;
+            let configs = Configs::of_cargo(given::cargo()?)?;
             build_program(&configs.given, key)
                 .or_else(|| std::env::var_os("CARGO_BUILD_RUSTC_WRAPPER"))
                 .or_else(|| build_program(&configs.files, key))
@@ -65,7 +65,7 @@ pub fn wrapper() -> Res<Option<OsString>> {
 /// lock the program in, so it is never left out by a guess. For `cargo run` this process itself was cargo, and what that was
 /// given is gone: a cargo above is another one.
 pub fn runner(started: &Path, is_cargo_run: bool) -> Res<Vec<OsString>> {
-    let cargo = given::cargo().filter(|_| !is_cargo_run);
+    let cargo = if is_cargo_run { None } else { given::cargo()? };
     let configs = Configs::of_cargo(cargo)?;
     let target = target::of(started, is_cargo_run, &configs)?;
     let set = || {

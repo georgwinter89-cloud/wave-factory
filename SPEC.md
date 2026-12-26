@@ -496,10 +496,11 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
 - What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
   cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
   understood, the program does not start either; nor does it with a config from a pipe, which only cargo could read. A cargo
-  whose file has another name, such as `cargo-1.99`, is known by the variable `CARGO` that it sets. Not covered: `cargo run`,
+  whose file has another name, such as `cargo-1.99`, is known by the variable `CARGO`, or, where that names another cargo, by
+  what the file holds; one with a `--config` whose file cannot be read stops the program. Not covered: `cargo run`,
   whose program takes cargo's place, so that the line is gone (its compilers are covered); the `--config` of a subcommand of its
-  own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name when
-  `CARGO` was set before to yet another one.
+  own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name, with
+  `CARGO` set to yet another one, that runs a script file (`cargo -Zscript <file>`) without a `--config`.
 - The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it. With
   none there it is that of this computer. A `wave-factory` built for musl asks `rustc -vV` which one that is, and keeps the
   answer as `host-<hash>` in the queue's folder until the login ends.
