@@ -175,6 +175,54 @@ fn a_call_in_the_background_may_be_answered_before_its_command_begins() {
     );
 }
 
+/// One in the background and one in the foreground: the second begins when the first is answered, not when both were sent.
+#[test]
+fn of_two_calls_sent_together_each_keeps_its_own_runs() {
+    let lines = vec![
+        told(0, "none", "ITEM PA: Lists"),
+        bash(10, "r1", TESTS),
+        bash(10, "c1", "cargo test -p store"),
+        result(12, "r1", "4711", false),
+        result(30, "c1", HUGE, false),
+    ];
+    let records = [of(13, 11.5, &[RED]), of(14, 12.1, &[OK])];
+    let ends = [(13, Some(0), Some(1), true), (30, Some(1), Some(0), false)];
+    let started = (12, None, None, false);
+    assert_eq!(told_by(lines, &records), [started, ends[0], ends[1]]);
+}
+
+/// While a script goes on in the background, a record is read before the line that begins its own call.
+#[test]
+fn a_record_that_is_read_early_is_not_lost_to_a_script() {
+    let (dir, d) = live();
+    let mut p = Page::new(&d, None);
+    let mut feed = |p: &mut Page, lines: &[Value]| {
+        for line in lines {
+            append(&dir.join("agent-a0000001.jsonl"), &format!("{line}\n"));
+        }
+        p.look(4);
+    };
+    feed(
+        &mut p,
+        &[
+            script(1),
+            result(2, "c6", "ok", false),
+            bash(10, "r2", FAULTS),
+            result(11, "r2", "4712", false),
+        ],
+    );
+    write(&d, &[of(21, 20.1, &[OK, OK])]);
+    p.look(8);
+    feed(
+        &mut p,
+        &[
+            bash(20, "c1", "cargo test -p store"),
+            result(30, "c1", HUGE, false),
+        ],
+    );
+    assert_eq!(bench(&p.state().events).0, (2, 0));
+}
+
 /// The agent was cut off: what ran in its last call counts, and is not taken for the script's in the background.
 #[test]
 fn the_runs_of_a_last_call_without_an_answer_are_its_own() {
@@ -210,8 +258,25 @@ fn a_run_of_a_call_that_the_board_does_not_know_counts_by_itself() {
         result(20, "c1", HUGE, false),
         bash(30, "c2", "./check-everything"),
         result(50, "c2", "", false),
+        // After a script that plants faults it is the same.
+        script(51),
+        result(52, "c6", "ok", false),
+        bash(60, "c3", "bash /tmp/faults.sh"),
+        result(70, "c3", "", false),
+        bash(80, "c4", "./check-everything"),
+        result(90, "c4", "", false),
     ];
-    let records = [of(11, 10.1, &[OK]), of(31, 30.1, &[OK, RED])];
-    let ends = [(20, Some(1), Some(0), false), (31, Some(1), Some(1), true)];
+    let records = [
+        of(11, 10.1, &[OK]),
+        of(31, 30.1, &[OK, RED]),
+        of(61, 60.1, &[RED, RED]),
+        of(81, 80.1, &[OK]),
+    ];
+    let ends = [
+        (20, Some(1), Some(0), false),
+        (31, Some(1), Some(1), true),
+        (70, None, None, false),
+        (81, Some(1), Some(0), false),
+    ];
     assert_eq!(told_by(lines, &records), ends);
 }
