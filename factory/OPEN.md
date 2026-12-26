@@ -19,67 +19,6 @@ These five groups have a meaning, and the owner can switch their points in Wave 
 
 ## For the next wave
 
-- An agent that has asked something, and later has nothing else to do, cannot wait for that answer. It hands in, and the answer comes
-  too late. Seen in a trial with the real hook, 2026-12-26.
-  For agents: `ask --wait` always asks a new question; a way to wait for the number of an earlier one would close this
-  (crates/wave-factory/src/talk/).
-- In a full wave, a last look at a finished lane can still find mistakes. Today the agent that joins the lanes repairs them. Another
-  agent could do it before the joining, but nobody would check its repair, and the report would have to say so. The owner said later,
-  2026-12-25.
-  For agents: a last fixer after the second look, in the lane itself instead of at the integrator.
-- Two agents that ask each other at the same moment, and both wait, wait their full time of up to nine minutes, 2026-12-26.
-  For agents: the hook brings a question only after a tool call has ended; `ask --wait` could end early when a question to the
-  asker's own lane arrives.
-- When the desk writes open points while it sets up a project, records the specification or plans a wave, its instructions do not remind
-  it to put file names below the plain words. Only the head of this file and the instructions for taking in a wave say so,
-  2026-12-26.
-  For agents: the skills setup, spec and plan in plugin/skills/ do not name the line `For agents:`.
-- A project that was set up with an earlier version keeps the old explanations in its notes, and nothing says that there are new ones,
-  2026-12-26.
-  For agents: the head of factory/OPEN.md, and factory/waves/README.md.
-- When somebody types an answer into the file by hand, right below the choices, and leaves out the date, the live view does not take
-  it as an answer: it shows it as a part of the last choice, and the question stays open, 2026-12-26.
-  For agents: `Answer: yes` below `Options:`; crates/wave-factory/src/notes/body.rs looks for such a line only below `For agents:`.
-- The guide does not mention that words for agents are folded away, nor that somebody reads the notes before they are committed,
-  2026-12-26.
-  For agents: docs/guide.md
-- The version of this repository is raised by hand before a release, because the release command does not know the install lines in the
-  texts. If it learned them, that step would go, since 2026-12-25.
-  For agents: `--tag v<version>` in named texts; `wave-factory release`.
-- When the rules on keeping the code simple change during a wave, its later checkers follow the new ones and the earlier ones did not.
-  The build rules stay the same for a whole wave, since 2026-12-25.
-  For agents: factory/UPKEEP.md is read from the checkout, not from the base commit.
-- When the memory protection of a project cannot be set up, Wave Factory takes its changes back. The code for that is more complicated
-  than it has to be; the owner notices nothing of it, since 2026-12-25.
-  For agents: `git::exclude` could return what it appended.
-- Very many test devices do not fit into the machine hall of the live view, since 2026-12-25.
-  For agents: programs share a card there, devices do not.
-- When cargo runs under another file name, Wave Factory does not recognise it in a rare case, since 2026-12-25.
-  For agents: the variable `CARGO` points to yet another cargo already; crates/wave-factory/src/machine/kept/given.rs.
-- The viewer finds private keys in its own way, broader on purpose than the rest of the program. So there are two places to look
-  after, since 2026-12-25.
-  For agents: crates/wave-viewer/src/long.rs, and crates/wave-factory/src/secrets/keys.rs.
-- One test of the viewer's page may turn red on a very busy computer, although nothing is wrong, since 2026-12-25.
-  For agents: "no HTML ever" in crates/wave-viewer/tests/web/docs.test.mjs has a limit of 20 s.
-- Nothing here looks whether a package that we use was withdrawn. Every user would then see a warning when installing, since 2026-12-25.
-  For agents: `cargo update` finds such packages; `cargo install --locked` warns.
-- Some small parts of the programs were held by no test, as the second looks of wave 004 said. Most of them probably are by now: look
-  first which are left, since 2026-12-25.
-  For agents: `told` in crates/wave-viewer/src/live.rs is probably left. Tests seem to be there for nested quotes in quotes.rs,
-  `hallChanged` in web/live.js, `is_ours_alone` in crates/wave-factory/src/machine/projects.rs and shared dashes in secrets/keys.rs.
-- Three places in the code work out for themselves which background job a wait is for. One place should say it, since 2026-12-25.
-  For agents: crates/wave-viewer/src/transcript.rs, testlog/bench.rs and web/state.js.
-- When one agent runs several tests at the same time, the viewer counts them all for the one in the foreground, since 2026-12-25.
-  For agents: a test record does not say which command started it.
-- The check of a project could say when its settings name a script that is gone, and how to repair that, since 2026-12-25.
-  For agents: `doctor`, leading to `machine unprotect --all`.
-- When a repository holds a second, separate project that uses a package of the first, a release leaves the old version in the second
-  one's list of packages. Until that is repaired, it is set by hand before the release, since 2026-12-25.
-  For agents: a workspace of its own, such as `fuzz/`, and its `Cargo.lock`; docs/config.md says so.
-- The plugin has no icon, which a listing in the plugin directory wants, since 2026-12-25.
-  For agents: `claude plugin validate` names it.
-- Two tests turn red when somebody builds the tests for another kind of Linux, since 2026-12-25.
-  For agents: the tests of the queue and the slots name the GNU target; it happens with musl.
 - The live view shows nothing of the messages that lanes and the desk write to each other during a wave; today only a command does. The
   owner wants a page for them: questions that wait on top, each answer below its question, and on the board a card with a ball that runs
   from one lane to the other. The page also lists which files belong to which lane, which ones lanes share, and which ones the desk
@@ -95,7 +34,7 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   is refused for the desk's files (SPEC.md 4.5) and for a file that another lane owns or has changed; the checkers and the list
   of files behind `integration.scope` learn of it, so that the file does not count as outside the lane's paths.
 - In the live view a point can only be switched. The owner wants to take out open points and points of the specification that are out
-  of date and shall never be built, 2026-12-26.
+  of date, also ones that are built already, 2026-12-26.
   For agents: the draft is factory/waves/008-drafts/remove.html, and factory/DECISIONS.md says how it behaves ("Points that are out of
   date can be taken out"). Today only git knows the number of a point that is gone (plugin/skills/spec/SKILL.md): somebody has to
   remember it. The skill plan, section 1, has to know the new
@@ -110,22 +49,91 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   mouse wheel and Esc, and held sideways the head and the replay bar take half of the height, since 2026-12-25.
 - The pictures in the documents are taken by hand, and each change of the page makes them old, since 2026-12-25.
   For agents: docs/images/, from the demo.
+- When a wave that was cut off goes on, half-finished work of an agent can be left lying without a word to anybody. Seen in wave 007;
+  it was so before, 2026-12-26.
+  For agents: `wave-factory resume` gives the note about cut-off work to a lane's first fixer and to `fix IN post` also when no checker
+  found anything; that fixer then never starts. `Kept::last_fixer` in crates/wave-factory/src/resume/keep.rs shows how to decide it.
+- When several lanes start at the same moment, making the folder of one can fail. Seen once in a test, on a very busy computer,
+  2026-12-26.
+  For agents: probably `git worktree list` reads a worktree that another call has only half made. `wave-factory worktree` could list
+  under the lock that adds, or try again; the row in KNOWN-REDS.md.
+- In rare cases the live view shows wrong test results, or leaves some out: when an agent sends a test and a script of its own in the
+  background together. The replay of the wave is right in most of these cases, 2026-12-26.
+  For agents: the limits stand in SPEC.md and in the comment at the rule in crates/wave-viewer/src/testlog/bench.rs. The bench would have
+  to decide again when a later record arrives, and take back an event that is already shown.
+- Two tests of the viewer can turn red on a very busy computer, although nothing is wrong, 2026-12-26.
+  For agents: the fixed limit of 20 s for reading in crates/wave-viewer/src/tests/server.rs; wait for the event. Rows in KNOWN-REDS.md.
+- The tests of the setup's script were red once in wave 007, and nobody knows why. More than sixty runs after it were green, 2026-12-26.
+  For agents: plugin/tests/tools.mjs, "tools: 6 failed", at a load of about 50; the names of the checks were not kept. When it comes
+  again, keep the whole output.
+- When the desk reads the messages of a wave, the text of an agent looks the same as the program's own lines. So the desk could take an
+  agent's words for an instruction of the program. The text shall be marked, as it is for the agents already, 2026-12-26.
+  For agents: `talk wait` and `talk show` set the text in by four spaces, as their own line `answer it: ...` is; the hook puts `> `
+  before each line already (`block` in crates/wave-factory/src/talk/agent.rs).
+- A mistake that shows only with coloured output is found on GitHub and not by the full tests here. Wave 007 nearly brought one along,
+  2026-12-26.
+  For agents: the gate sets CARGO_TERM_COLOR to never (crates/wave-factory/src/steps/run.rs), .github/workflows/ci.yml to always.
+- A project that starts its compiler through a helper program, named by a path that begins in the project, may not build in the shared
+  memory limit. Only read in the code, not tried, 2026-12-26.
+  For agents: RUSTC_WRAPPER and CARGO_BUILD_RUSTC_WRAPPER with a relative path in crates/wave-factory/src/machine/kept.rs; RUSTC was
+  repaired in wave 007.
+- Some small places in the code are left to tidy up; the owner notices nothing of them, 2026-12-26.
+  For agents: the pattern `pem` in crates/wave-viewer/src/secrets.rs could stand beside those in crates/wave-factory/src/secrets;
+  documents.rs there writes paths by hand that shapes.rs has; the records of the demo have no `command`.
+- Two small parts of the programs are held by no good test; the owner notices nothing of it, 2026-12-26.
+  For agents: `is_open` in crates/wave-viewer/src/quotes.rs is held only by a test that runs without an end when it breaks; the condition
+  on `fix <ID>` in `Kept::last_fixer` (crates/wave-factory/src/resume/keep.rs) is probably held by none.
 
 ## Waiting for the owner
+
+- Shall a release of this project raise the version in the README and in the plugin's own file by itself? Until now you decided that it is
+  raised by hand (2026-12-25); a yes replaces that, and only the version in SPEC.md stays by hand. The desk recommends yes, but only
+  after the installed programs are renewed: the older ones refuse the settings with the new line, 2026-12-26.
+  For agents: into the table `[release]` of wave-factory.toml, tried in a throwaway copy in wave 007:
+
+      more_version_files = ["plugin/.claude-plugin/plugin.json"]
+      version_texts = ["README.md"]
+
+  Options: yes | later | no
+- A release can raise the version in the install lines of a README by itself. When that README also has an install line for somebody
+  else's project with another version, the release stops and asks to leave this README out, so that it is raised by hand. Shall it stay
+  so? Passing over foreign versions would also hide an old one of your own that was forgotten. The desk recommends that it stays,
+  2026-12-26.
+  For agents: `version_texts`, a tag of a third version; crates/wave-factory/src/release/version_text.rs.
+  Options: it stays so | pass over foreign versions
+- Shall the explanations at the head of this file also say that an answer without a date counts? Projects that are set up already
+  are told that their explanations are old until somebody renews them. With the next release that happens anyway, because the
+  explanations have changed since 0.1.0. So the desk recommends yes, before the next release, 2026-12-26.
+  For agents: crates/wave-factory/templates/OPEN.md; `doctor`, line `explanations`.
+  Options: yes | no
+- Shall the quick check that each agent runs also build the documentation of the code? In wave 007 a broken link in it was found only by
+  the full tests after the joining. The check takes a little longer then. The desk recommends yes, 2026-12-26.
+  For agents: into wave-factory.toml, as the gate has it:
+
+      [[precheck]]
+      name = "documentation"
+      run = "RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked"
+
+  Options: yes | later | no
 
 ## To try by hand
 
 - [new] The setup in a small project, in a new session: does it ask once, install what is missing, and lead to the first plan?
   How: `/wave-factory:setup`
-- [new] The messages in a wave: do agents and the desk reach each other? When it says that the wave has no message, nobody had to ask;
-  then try it again with the next wave.
-  How: tell the desk to install the new programs and the new plugin from this project; type `! wave-factory permissions --add` and start
-  a new session; after the next wave of two or more lanes type `! wave-factory talk show --wave <wave>`
+- [new] The messages in a wave: can you follow what the lanes and the desk wrote to each other in wave 007? There are five messages, one
+  of them a question to the desk with its answer.
+  How: `! wave-factory talk show --wave 007-smoother-waves`
 - [new] The documents before the first wave: can decisions and rules of a project that has had no wave yet be read in the live view?
   How: tell the desk to install the new programs from this project; then `wave-viewer` in a project that is set up and has had no wave,
   and a click on a card on the left
 - [new] The words for agents: does the live view show a point in plain words, with the file names folded away below it?
   How: tell the desk to install the new programs from this project; then `wave-viewer` here, a click on `Open points` (German: `Offene
   Punkte`) on the left, then on `For agents` (`Für Agenten`) below a point
+- [new] The last fixer in the live view: does the board show an agent of that name at the bottom of lane HT, and a click on it its report?
+  How: tell the desk to install the new programs from this project; then `wave-viewer --demo`
+- [new] An answer typed by hand without a date: does the live view show it as your answer, and say that it has no date?
+  How: tell the desk to install the new programs from this project; then type your real answer to one of the questions above, for example
+  `Answer: later`, set in by two spaces, below that question in `factory/OPEN.md`, and open `Open points` (German: `Offene Punkte`) in
+  `wave-viewer`. It counts as your answer; to only try it, take the line out again
 
 ## Proposed build rules
