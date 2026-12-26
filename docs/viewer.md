@@ -67,6 +67,10 @@ drafted. They are on the board so that the way is whole, but they never light up
 its machine once a wave has called it three times. The viewer sees the commands of the agents; what a script or a build starts
 by itself it does not see.
 
+When there are more machines than the board has room for, the programs that ran least share one card, *More programs*. Only when
+that is not enough do the test devices the same, on *More devices*. A click on such a card names them with their counts; the locks
+still show each device by its own name.
+
 The lights: green is working, orange waits, blue is done, red was cut off, dark has not started. A lane that starts
 after another says so in its title bar. The bar at the foot of an agent shows how full its context is, that is, how much of what it
 read it still has in view; it is orange when that gets close to the limit.

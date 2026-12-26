@@ -59,6 +59,7 @@ WV.words.de = {
   'machine.web': 'Netz', 'machine.web.sub': 'Suche und Webseiten',
   'machine.files': 'Dateien', 'machine.files.sub': 'Lesen und Schreiben im Code',
   'machine.apps': 'Weitere Programme', 'machine.apps.sub': 'die mit den wenigsten Läufen; ein Klick nennt sie',
+  'machine.devices': 'Weitere Geräte', 'machine.devices.sub': 'die mit den wenigsten Läufen; ein Klick nennt sie',
   'machine.git': 'Git', 'machine.git.sub': 'Zweige · Commits · Arbeitsbäume',
   'machine.idle': 'ruht', 'machine.busy': '{n} im Einsatz: {who}',
   'machine.built': 'fertig {ok} · Fehler {bad}', 'machine.green': 'grün {n}', 'machine.red': 'rot {n}',

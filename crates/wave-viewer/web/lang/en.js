@@ -58,6 +58,7 @@ WV.words.en = {
   'machine.web': 'Web', 'machine.web.sub': 'searches and pages',
   'machine.files': 'Files', 'machine.files.sub': 'reading and writing code',
   'machine.apps': 'More programs', 'machine.apps.sub': 'those that ran least; a click names them',
+  'machine.devices': 'More devices', 'machine.devices.sub': 'those that ran least; a click names them',
   'machine.git': 'Git', 'machine.git.sub': 'branches · commits · worktrees',
   'machine.idle': 'idle', 'machine.busy': '{n} at work: {who}',
   'machine.built': 'built {ok} · failed {bad}', 'machine.green': 'green {n}', 'machine.red': 'red {n}',

@@ -855,6 +855,8 @@ or a relative `XDG_STATE_HOME`.
   `xvfb-run`, `flatpak run` and their like. What a build script or another script starts is not seen. `--programs` lists the
   programs of the second kind in the newest wave, or in that of `--run`, as JSON with their calls, failures, agents and one
   command as an example, and ends.
+- No machine is drawn smaller than half its height. When that is still too much for the board, the programs that ran least share
+  one card, as few of them as it takes, and when all programs on one card are not enough, the devices do the same.
 - The locks of the gate and of every device are shown, the one of releases and merges is not. A lock is free, held or
   unknown; it is unknown when `/proc/locks` or its file cannot be read, never free. A held one says since when, if its file
   does. In a replay the locks are worked out from the wave's runs, and card, device and panel say the same: the gate's from its

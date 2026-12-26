@@ -233,7 +233,7 @@ WV.Board = class {
     return [...busy.values()];
   }
 
-  // Who uses what a card stands for, and its counts: one machine, or all the programs that share a card.
+  // Who uses what a card stands for, and its counts: one machine, or all that share a card.
   busyAt(p) {
     return (p.holds || [p]).flatMap((m) => this.busy(m.key)).sort((a, b) => a.t - b.t);
   }

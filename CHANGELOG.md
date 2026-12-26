@@ -20,6 +20,7 @@ Newest first. A version that needs something from you in your projects says so u
 - Words behind `For agents:` are folded away, so that you read the rest alone.
 - The project's documents can be read before the first wave.
 - A test run counts for the command that started it, also when an agent runs tests in the background and others beside them. This needs the `wave-factory` of the same version.
+- The board has room for any number of test devices: when there are too many, those that ran least share one card.
 
 **In your project**
 
