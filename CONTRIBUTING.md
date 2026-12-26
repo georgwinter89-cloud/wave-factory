@@ -29,11 +29,11 @@ node plugin/tests/tools.mjs              # the setup's script against stand-ins 
 claude plugin validate --strict .        # if you changed the plugin; also for ./plugin
 ```
 
-For a release, `wave-factory release publish <version>` raises the version everywhere by one commit: in `Cargo.toml` and `Cargo.lock`,
-and in every file that `[release]` in `wave-factory.toml` names. Those are `plugin/.claude-plugin/plugin.json` in
-`more_version_files`, and in `version_texts` the files with a `--tag v<version>`, today `README.md`. Write the section of `CHANGELOG.md`
-before, and look with `wave-factory release dry <version>`: it names each file. `files.mjs` runs in the release's build and is red
-when one was forgotten; then nothing goes out.
+`wave-factory release` raises the version everywhere by one commit: in `Cargo.toml` and `Cargo.lock`, and in every file that
+`[release]` in `wave-factory.toml` names. Those are `plugin/.claude-plugin/plugin.json` in `more_version_files`, and in
+`version_texts` the files with a `--tag v<version>`, today `README.md`. Write the section of `CHANGELOG.md` before, and look with
+`wave-factory release dry <version>`: it names each file. `files.mjs` runs in the release's build and is red when one was
+forgotten; then nothing goes out.
 
 Does `[release]` not name them yet? Then raise all of them by hand in one commit, with the section of `CHANGELOG.md`, and run the gate:
 when the version is there already, the release makes no commit of its own. The version in SPEC.md, section 2, always goes by hand.
