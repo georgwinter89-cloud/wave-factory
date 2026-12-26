@@ -24,6 +24,7 @@ mod live_trouble;
 mod locks;
 mod long;
 mod machine;
+mod messages;
 mod notes;
 mod outcome;
 mod page;

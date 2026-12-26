@@ -9,6 +9,7 @@ use crate::gates;
 use crate::gitlog::{self, BranchLog};
 use crate::launch::Launch;
 use crate::lines::{is_relayed_request, line_time};
+use crate::messages::Talk;
 use crate::plan::Plan;
 use crate::tail::Tail;
 use crate::testfile::{self, State};
@@ -39,6 +40,8 @@ pub trait Source {
     /// The logs of the wave's branches, or why git has none.
     fn branches(&self, plan: &Plan, since: i64, until: i64) -> Result<Vec<BranchLog>, String>;
     fn gates(&self, wave: &str) -> Vec<(String, Value)>;
+    /// What the lanes and the desk wrote to each other.
+    fn talk(&self, wave: &str) -> Talk;
     /// The wave's test runs.
     fn tests(&self, wave: &str) -> Arc<Log>;
     /// The project's files as the commit of a test run has them, or the main branch when that one is gone.
@@ -131,6 +134,12 @@ impl Source for Files<'_> {
 
     fn gates(&self, wave: &str) -> Vec<(String, Value)> {
         gates::records(&self.ctx.project.results(), wave)
+    }
+
+    fn talk(&self, wave: &str) -> Talk {
+        let project = &self.ctx.project;
+        let inside = changes::inside(project);
+        Talk::of(&self.ctx.rules.red, &inside, &project.results(), wave)
     }
 
     fn tests(&self, wave: &str) -> Arc<Log> {

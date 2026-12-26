@@ -282,6 +282,7 @@ pub fn snapshot(rules: &Arc<Rules>, src: &dyn Source, after: i64, now: i64) -> S
         for (name, record) in src.gates(&plan.wave) {
             events.extend(gates::events(&rules.red, &name, &record));
         }
+        events.extend(src.talk(&plan.wave).events(from));
     }
     events.sort_by_key(|e| e.t);
     if !run.wave.is_empty() {

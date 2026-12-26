@@ -65,6 +65,7 @@ impl Watch {
         self.writers.clear();
         self.tails.clear();
         self.seen.clear();
+        self.talk = None;
         self.calls = Calls::default();
         let rules = self.ctx.rules.clone();
         self.desk = session.map(|p| {

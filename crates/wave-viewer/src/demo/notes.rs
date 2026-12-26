@@ -105,6 +105,7 @@ pub const LISTS: &str = r#"{
       "title": "HTML for nested lists",
       "areas": ["html"],
       "owned": ["crates/inkwell-html/"],
+      "shared": ["CHANGELOG.md"],
       "text": "Write the list of an item inside that item. Compare one page with what Pandoc makes of the same text.",
       "after": "PA",
       "spec": ["S8"]
@@ -114,6 +115,7 @@ pub const LISTS: &str = r#"{
       "title": "Watch mode for the command line",
       "areas": ["cli"],
       "owned": ["crates/inkwell/"],
+      "shared": ["CHANGELOG.md"],
       "text": "`inkwell --watch` stays and builds again when a file changes. Editors write a file twice when they save it: once is enough.",
       "spec": ["S4"]
     }

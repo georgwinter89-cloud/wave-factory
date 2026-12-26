@@ -6,6 +6,7 @@ use crate::labels::{self, INTEGRATOR, LENSES, PHASES};
 use crate::model::{Agent, LaneInfo};
 use crate::project::plain_name;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -15,12 +16,34 @@ pub struct Plan {
     pub goal: String,
     pub base: String,
     pub lanes: Vec<LaneInfo>,
+    /// The files of each lane whose plan names them.
+    pub files: BTreeMap<String, Given>,
     /// Empty when the wave has no integrator.
     pub integrator: String,
     /// The lenses of a lane's checkers.
     pub lenses: Vec<String>,
     /// The project the wave belongs to, when the plan names it.
     pub root: Option<PathBuf>,
+}
+
+/// What the plan gave a lane, from the project's folder on.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Given {
+    pub owned: Vec<String>,
+    /// What others change, too.
+    pub shared: Vec<String>,
+}
+
+impl Given {
+    /// Nothing when the plan does not say what belongs to the lane.
+    fn read(lane: &Value) -> Option<Given> {
+        lane.get("owned").filter(|o| o.is_array())?;
+        let paths = |k| list(lane, k).filter_map(Value::as_str).map(str::to_string);
+        Some(Given {
+            owned: paths("owned").collect(),
+            shared: paths("shared").collect(),
+        })
+    }
 }
 
 fn s(v: &Value, k: &str) -> String {
@@ -42,6 +65,8 @@ impl Plan {
         if lanes.is_empty() {
             return None;
         }
+        let files = list(v, "lanes").filter_map(|l| Some((s(l, "id"), Given::read(l)?)));
+        let files = files.collect();
         let size = s(v, "size");
         // A wave file leaves the integrator out; the size tells whether there is one.
         let joined = v
@@ -70,6 +95,7 @@ impl Plan {
             root: root.map(PathBuf::from),
             size,
             lanes,
+            files,
             lenses,
         })
     }
