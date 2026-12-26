@@ -66,8 +66,8 @@ pub use libproc::is_same_user;
 
 #[cfg(target_os = "macos")]
 mod libproc {
-    use std::mem::{offset_of, size_of, zeroed};
     use super::SocketAddr;
+    use std::mem::{offset_of, size_of, zeroed};
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     const PROC_UID_ONLY: u32 = 4;
@@ -123,12 +123,23 @@ mod libproc {
     };
 
     pub fn is_same_user(peer: SocketAddr, own: SocketAddr) -> bool {
-        let wanted = (peer.ip().to_canonical(), peer.port(), own.ip().to_canonical(), own.port());
-        programs_of(wave_factory::user()).into_iter().any(|program| {
-            let files = open_files(program);
-            let sockets = files.iter().filter(|f| f.proc_fdtype == libc::PROX_FDTYPE_SOCKET as u32);
-            sockets.filter_map(|f| established(program, f.proc_fd)).any(|found| found == wanted)
-        })
+        let wanted = (
+            peer.ip().to_canonical(),
+            peer.port(),
+            own.ip().to_canonical(),
+            own.port(),
+        );
+        programs_of(wave_factory::user())
+            .into_iter()
+            .any(|program| {
+                let files = open_files(program);
+                let sockets = files
+                    .iter()
+                    .filter(|f| f.proc_fdtype == libc::PROX_FDTYPE_SOCKET as u32);
+                sockets
+                    .filter_map(|f| established(program, f.proc_fd))
+                    .any(|found| found == wanted)
+            })
     }
 
     fn programs_of(user: u32) -> Vec<i32> {
@@ -136,7 +147,8 @@ mod libproc {
         let room = usize::try_from(size).unwrap_or(0) / size_of::<i32>() + 64;
         let mut pids = vec![0i32; room];
         let bytes = (room * size_of::<i32>()) as libc::c_int;
-        let got = unsafe { libc::proc_listpids(PROC_UID_ONLY, user, pids.as_mut_ptr().cast(), bytes) };
+        let got =
+            unsafe { libc::proc_listpids(PROC_UID_ONLY, user, pids.as_mut_ptr().cast(), bytes) };
         pids.truncate(usize::try_from(got).unwrap_or(0) / size_of::<i32>());
         pids.retain(|pid| *pid > 0);
         pids
@@ -144,11 +156,21 @@ mod libproc {
 
     fn open_files(program: i32) -> Vec<libc::proc_fdinfo> {
         let one = size_of::<libc::proc_fdinfo>();
-        let size = unsafe { libc::proc_pidinfo(program, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0) };
+        let size = unsafe {
+            libc::proc_pidinfo(program, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0)
+        };
         let room = usize::try_from(size).unwrap_or(0) / one + 32;
         let mut list: Vec<libc::proc_fdinfo> = Vec::with_capacity(room);
         let bytes = (room * one) as libc::c_int;
-        let got = unsafe { libc::proc_pidinfo(program, libc::PROC_PIDLISTFDS, 0, list.as_mut_ptr().cast(), bytes) };
+        let got = unsafe {
+            libc::proc_pidinfo(
+                program,
+                libc::PROC_PIDLISTFDS,
+                0,
+                list.as_mut_ptr().cast(),
+                bytes,
+            )
+        };
         unsafe { list.set_len(usize::try_from(got).unwrap_or(0) / one) };
         list
     }
@@ -157,7 +179,13 @@ mod libproc {
         let size = size_of::<SocketFdInfo>() as libc::c_int;
         let info: SocketFdInfo = unsafe {
             let mut info: SocketFdInfo = zeroed();
-            let got = libc::proc_pidfdinfo(program, file, PROC_PIDFDSOCKETINFO, (&raw mut info).cast(), size);
+            let got = libc::proc_pidfdinfo(
+                program,
+                file,
+                PROC_PIDFDSOCKETINFO,
+                (&raw mut info).cast(),
+                size,
+            );
             if got != size {
                 return None;
             }

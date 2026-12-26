@@ -1,8 +1,8 @@
 //! Whose connection it is.
 
+use crate::peer::is_same_user;
 #[cfg(not(target_os = "macos"))]
 use crate::peer::{is_of, owner};
-use crate::peer::is_same_user;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 
 fn at(address: &str) -> SocketAddr {
@@ -94,7 +94,10 @@ fn a_connection_counts_in_every_form_it_can_take_and_only_while_it_is_open() {
     let peer = c.local_addr().unwrap();
     assert!(is_same_user(peer, own), "IPv4 through an IPv6 socket");
     assert!(is_same_user(at(&format!("127.0.0.1:{}", peer.port())), own));
-    assert!(!is_same_user(peer, at(&format!("127.0.0.1:{}", own.port() ^ 1))));
+    assert!(!is_same_user(
+        peer,
+        at(&format!("127.0.0.1:{}", own.port() ^ 1))
+    ));
 
     let listening = TcpListener::bind("127.0.0.1:0").unwrap();
     let own = listening.local_addr().unwrap();
