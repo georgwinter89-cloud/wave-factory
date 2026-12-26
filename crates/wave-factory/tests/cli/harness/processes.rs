@@ -93,6 +93,17 @@ fn send_to(whom: &str, signal: &str) {
 }
 
 /// Whether the process runs; one that has ended and waits for its parent does not.
+#[cfg(target_os = "macos")]
+pub fn runs(pid: u32) -> bool {
+    let said = Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
+}
+
+#[cfg(target_os = "linux")]
 pub fn runs(pid: u32) -> bool {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
     stat.rsplit_once(") ")
