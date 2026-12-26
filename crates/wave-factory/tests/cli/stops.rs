@@ -35,7 +35,9 @@ fn a_step_that_ignores_term_is_killed() {
 
 #[test]
 fn a_process_in_a_group_of_its_own_does_not_hold_the_run_up() {
-    let w = world("setsid sh -c 'echo $$ > target/pid; exec sleep 40' &");
+    let w = world(
+        "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sh -c 'echo $$ > target/pid; exec sleep 40' &",
+    );
     let started = Instant::now();
     let child = w.start(&GATE);
     finish_within(child, 20).expect(0, &["in a group of its own"]);

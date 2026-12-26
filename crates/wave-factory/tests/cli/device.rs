@@ -98,8 +98,14 @@ fn the_status_names_what_a_killed_hold_left_running() {
     let gone = format!("pid {}", hold.id());
     send(hold.id(), "KILL");
     hold.wait().unwrap();
-    let left = format!("board: held by what alice left running when it ended: {command} sh");
-    let ran = w.run(&["device", "status"]).expect(0, &[&left]);
+    let held = "board: held by what alice left running when it ended: ";
+    let ran = if cfg!(target_os = "macos") {
+        let shell = format!("{command} bash");
+        w.run(&["device", "status"]).expect(0, &[held, &shell])
+    } else {
+        let left = format!("{held}{command} sh");
+        w.run(&["device", "status"]).expect(0, &[&left])
+    };
     assert!(!ran.out.contains(&gone), "{}", ran.out);
     w.write("go", "");
     wait_for("the end of the command", || (!runs(command)).then_some(()));

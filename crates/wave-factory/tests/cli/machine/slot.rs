@@ -146,7 +146,7 @@ fn a_runner_whose_condition_hangs_on_the_flags_is_found() {
     let w = protected("slots = 1\nreserve_gb = 0");
     let (runner, log) = notes(&w, "runner");
     package(&w.root, &[("src/lib.rs", "#[test]\nfn t() {}\n")]);
-    let host = format!("{}-unknown-linux-gnu", std::env::consts::ARCH);
+    let host = super::host_target();
     let of_host = host.to_uppercase().replace('-', "_");
     let of_host = format!("CARGO_TARGET_{of_host}_RUSTFLAGS");
     let mine = "rustflags = [\"--cfg\", \"mine\"]\n";

@@ -55,19 +55,48 @@ fn a_run_that_may_still_be_at_work_is_left_alone() {
     s.resume(0, &["committed what build PA left"]);
 }
 
+/// A program of this name that the kernel shows the environment of, which it does not for Apple's own.
+#[cfg(target_os = "macos")]
+fn compiled(scratch: &Path, name: &str, source: &str) -> std::path::PathBuf {
+    let file = scratch.join(format!("{name}.rs"));
+    write(&file, source);
+    let program = scratch.join(name);
+    let made = Command::new("rustc")
+        .args(["--edition", "2024", "-o"])
+        .args([&program, &file])
+        .status()
+        .unwrap();
+    assert!(made.success());
+    program
+}
+
+#[cfg(target_os = "macos")]
+fn sleeper(scratch: &Path) -> std::path::PathBuf {
+    let source = "fn main() { std::thread::sleep(std::time::Duration::from_secs(60)); }";
+    compiled(scratch, "sleep", source)
+}
+
+#[cfg(target_os = "linux")]
+fn sleeper(_scratch: &Path) -> std::path::PathBuf {
+    "sleep".into()
+}
+
 /// A command that runs in this folder, as the agent of this label or as nobody's. It heads a group of its own.
-fn sleeping(folder: &Path, agent: Option<&str>) -> Child {
-    let mut sleep = Command::new("sleep");
+fn sleeping(program: &Path, folder: &Path, agent: Option<&str>) -> Child {
+    let mut sleep = Command::new(program);
     sleep.arg("60").current_dir(folder).process_group(0);
     sleep.env_remove("WAVE_FACTORY_AGENT");
     if let Some(label) = agent {
         sleep.env("WAVE_FACTORY_AGENT", label);
     }
     let sleep = spawn(&mut sleep);
-    let name = format!("/proc/{}/comm", sleep.id());
     wait_for("the command", || {
-        let name = std::fs::read_to_string(&name).ok()?;
-        (name.trim() == "sleep").then_some(())
+        let said = Command::new("ps")
+            .args(["-o", "comm=", "-p", &sleep.id().to_string()])
+            .output()
+            .ok()?;
+        let said = String::from_utf8_lossy(&said.stdout);
+        (said.trim().rsplit('/').next() == Some("sleep")).then_some(())
     });
     sleep
 }
@@ -79,9 +108,10 @@ fn commands_that_outlive_their_agent_are_named_with_their_group() {
     s.journal(RUN, &[started("a1", "build PA")]);
     let lane = s.w.worktree(WAVE, "PA");
     write(&lane.join("src/new.rs"), "// half\n");
-    let mut agents = sleeping(&lane.join("src"), Some("build PA"));
+    let program = sleeper(s.w.dir.path());
+    let mut agents = sleeping(&program, &lane.join("src"), Some("build PA"));
     // The owner's own editor is no agent's.
-    let mut owners = sleeping(&lane, None);
+    let mut owners = sleeping(&program, &lane, None);
     let refused = |s: &Stopped| {
         let group = format!("group {}: sleep of build PA", agents.id());
         s.resume(
@@ -110,6 +140,32 @@ fn commands_that_outlive_their_agent_are_named_with_their_group() {
     s.resume(0, &["committed what build PA left"]);
     owners.kill().unwrap();
     owners.wait().unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_command_of_apple_whose_environment_is_hidden_has_the_label_of_its_parent() {
+    let s = Stopped::small();
+    s.launched(RUN, json!({ "args": s.args }));
+    s.journal(RUN, &[started("a1", "build PA")]);
+    let lane = s.w.worktree(WAVE, "PA");
+    write(&lane.join("src/new.rs"), "// half\n");
+    let source =
+        "fn main() { std::process::Command::new(\"sleep\").arg(\"60\").status().unwrap(); }";
+    let parent = compiled(s.w.dir.path(), "wrapper", source);
+    let mut wrapper = Command::new(parent);
+    wrapper.current_dir(&lane).process_group(0);
+    wrapper.env("WAVE_FACTORY_AGENT", "build PA");
+    let mut wrapper = spawn(&mut wrapper);
+    let group = format!("group {}:", wrapper.id());
+    let claude = s.claude().display().to_string();
+    wait_for("the sleeping child", || {
+        let said = s.w.run(&s.args(&claude, &[]));
+        let said = format!("{}{}", said.out, said.err);
+        (said.contains(&group) && said.contains("sleep of build PA")).then_some(())
+    });
+    wrapper.kill().unwrap();
+    wrapper.wait().unwrap();
 }
 
 #[test]

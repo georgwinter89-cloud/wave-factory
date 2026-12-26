@@ -37,13 +37,18 @@ fn target_key(target: &str, key: &str) -> String {
 }
 
 /// The names cargo may have for programs of this computer. To ask rustc would cost time at every command.
-pub fn host_targets() -> [String; 2] {
+pub fn host_targets() -> Vec<String> {
     let arch = match std::env::consts::ARCH {
         "riscv64" => "riscv64gc",
         "x86" => "i686",
         arch => arch,
     };
-    ["gnu", "musl"].map(|libc| format!("{arch}-unknown-linux-{libc}"))
+    if cfg!(target_os = "macos") {
+        return vec![format!("{arch}-apple-darwin")];
+    }
+    ["gnu", "musl"]
+        .map(|libc| format!("{arch}-unknown-linux-{libc}"))
+        .into()
 }
 
 /// The wrapper to put before rustc. Set and empty means none, as for cargo.
@@ -88,7 +93,7 @@ pub fn runner(started: &Path, is_cargo_run: bool) -> Res<Vec<OsString>> {
 /// The target that the program was built for. When cargo was told one, its name is a folder in the program's path; without,
 /// the program is for this computer. A doc test lies in a folder of rustdoc's own, and rustdoc, which starts it, was told.
 fn target_of(started: &Path, is_cargo_run: bool) -> Res<String> {
-    let [gnu, musl] = host_targets();
+    let host = host_targets();
     if started.ends_with(DOC_TEST) && !is_cargo_run {
         let rustdoc = parent_id();
         let words = processes::words(rustdoc).ok_or_else(|| {
@@ -101,9 +106,12 @@ fn target_of(started: &Path, is_cargo_run: bool) -> Res<String> {
             return Ok(target);
         }
     }
+    let [gnu, musl] = host.as_slice() else {
+        return Ok(host[0].clone());
+    };
     let named = |target: &str| started.iter().any(|part| part == target);
-    let is_musl = named(&musl) || (cfg!(target_env = "musl") && !named(&gnu));
-    Ok(if is_musl { musl } else { gnu })
+    let is_musl = named(musl) || (cfg!(target_env = "musl") && !named(gnu));
+    Ok(if is_musl { musl } else { gnu }.clone())
 }
 
 /// The target in a command line of rustdoc, as cargo writes it.

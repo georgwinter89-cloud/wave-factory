@@ -43,7 +43,10 @@ fn nothing_to_run_is_not_green() {
 /// when cargo only repeats it from its cache.
 #[test]
 fn cargos_own_warnings_are_counted() {
-    let w = world(&[("check", "cargo check --offline")]);
+    let w = world(&[(
+        "check",
+        "CARGO_TERM_PROGRESS_WHEN=never cargo check --offline",
+    )]);
     w.write(
         "Cargo.toml",
         "[package]\nname = \"parser\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",

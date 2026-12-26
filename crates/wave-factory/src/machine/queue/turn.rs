@@ -12,6 +12,8 @@ use crate::processes;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
+#[cfg(target_os = "macos")]
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::sync::Arc;
@@ -150,21 +152,16 @@ impl Drop for Board {
 
 #[cfg(target_os = "macos")]
 fn make_room(file: &File) -> io::Result<()> {
-    let missing = (SIZE as u64).saturating_sub(file.metadata()?.len());
-    if missing == 0 {
-        return Ok(());
+    let metadata = file.metadata()?;
+    let zeros = [0u8; SIZE];
+    let len = usize::try_from(metadata.len()).unwrap_or(SIZE);
+    if len < SIZE {
+        file.write_all_at(&zeros[len..], len as u64)
+    } else if std::os::unix::fs::MetadataExt::blocks(&metadata) == 0 {
+        file.write_all_at(&zeros, 0)
+    } else {
+        Ok(())
     }
-    let mut room = libc::fstore_t {
-        fst_flags: libc::F_ALLOCATEALL,
-        fst_posmode: libc::F_PEOFPOSMODE,
-        fst_offset: 0,
-        fst_length: missing as libc::off_t,
-        fst_bytesalloc: 0,
-    };
-    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_PREALLOCATE, &mut room) } == -1 {
-        return Err(io::Error::last_os_error());
-    }
-    file.set_len(SIZE as u64)
 }
 
 impl Board {
