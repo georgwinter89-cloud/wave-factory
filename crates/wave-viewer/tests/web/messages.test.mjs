@@ -175,6 +175,17 @@ test('a link to a message leads there, however many newer ones there are', async
   assert.equal(p.get('document.activeElement').dataset.k, 'message1')
   assert.deepEqual([numbers(p).length, p.get('A.open.n')], [82, ''])
 
+  // The next message does not push it off the page, neither as the last of many nor as the last of the usual number.
+  for (const n of [80, 58]) {
+    const next = sent(90, 9, 'tell', 'build CL', 'PA')
+    const read = await replay({ events: [...events.slice(0, 2 + n), next], open_: '&open=messages&n=1' })
+    at(read, 8)
+    assert.equal(numbers(read).length, 2 + n)
+    at(read, 9.5)
+    assert.deepEqual([numbers(read).length, numbers(read)[0], numbers(read).at(-1)], [3 + n, '90', '1'])
+    assert.equal(read.get('document.activeElement').dataset.k, 'message1')
+  }
+
   // An answer stands below its question: the question is what has to be there.
   const asked = [sent(1, 1, 'ask', 'build PA', 'CL'), sent(2, 2, 'answer', 'build CL', 'PA', { re: 1 }), ...later]
   const linked = await replay({ events: asked, open_: '&open=messages&n=2' })

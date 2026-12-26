@@ -165,10 +165,12 @@ function talkList(o, board) {
 // How many messages of the course are shown until somebody asks for more.
 const COURSE_AT_ONCE = 60;
 
-// Shows so much of the course that the message which a link leads to is there, by itself or below its question.
+// Shows so much of the course that the message which a link leads to is there, by itself or below its question, and
+// stays there when newer ones come.
 function reach(n, course, answers) {
   const at = course.findIndex((m) => [m, ...(answers.get(m.n) || [])].some((x) => String(x.n) === n));
-  if (at >= (A.more.get('messages') || COURSE_AT_ONCE)) A.more.set('messages', at + 1);
+  const enough = at + 1 + COURSE_AT_ONCE;
+  if (enough > (A.more.get('messages') || COURSE_AT_ONCE)) A.more.set('messages', enough);
 }
 
 // Whether something of the record is not here.

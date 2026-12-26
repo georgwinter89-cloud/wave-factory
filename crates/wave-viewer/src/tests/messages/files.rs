@@ -1,20 +1,14 @@
 //! Which files belong to which lane, and which the lanes' commits changed.
 
 use super::super::changes::{WAVE, commit};
-use super::super::server::{Server, of_demo, of_project};
+use super::super::server::{Server, of_ctx, of_demo, of_project};
 use super::super::{CONFIG, Disk, RUN, agent, append, args, git, lines};
 use super::{MARK, allow, record};
-use crate::changes::Wave;
 use crate::ctx::Ctx;
 use crate::demo;
-use crate::live::now_ms;
 use crate::notes::Note;
-use crate::project::Project;
-use crate::runs;
 use crate::secrets::HIDDEN;
-use crate::source::{Files, Source};
 use serde_json::{Value, json};
-use std::sync::Arc;
 use wave_factory::config::FILE;
 use wave_factory::wavefile::WaveFile;
 
@@ -234,20 +228,12 @@ fn a_project_in_a_folder_of_its_checkout_has_its_own_paths() {
     d.launched(&inner, RUN, plan);
     d.run(&inner, RUN, &[agent(1, "build PA", "Build", 0, 150)]);
     d.finished(&inner, RUN, 60);
-    let project = Project::find(&inner, &d.base().join("state")).unwrap().0;
+    let ctx = d.ctx_in(&inner);
     let leave = allow(1, 5, "PA", None, &["tools/notes/build.rs"]);
-    let place = project.results().join(WAVE).join("talk.jsonl");
+    let place = ctx.project.results().join(WAVE).join("talk.jsonl");
     d.write(&place, &lines(&[leave]));
 
-    let (rules, _) = crate::setup(&project, &d.base());
-    let computer = Arc::new(demo::Invented::new(&project.root, CONFIG));
-    let ctx = Ctx::new(project, rules, d.claude(), d.base(), computer);
-    let rd = ctx.runs().remove(0);
-    let (src, red) = (Files { ctx: &ctx, rd: &rd }, &ctx.rules.red);
-    let found = runs::describe(red, &src, now_ms());
-    let talk = src.talk(&found.plan.wave);
-    let files = Wave::read(&ctx.project, &src, &found).lane_files(red, &found.plan, &talk);
-    let v = serde_json::to_value(files).unwrap();
+    let v = of_ctx(&d, ctx).json(&format!("/api/messages?run={RUN}"));
     assert_eq!(
         v["lanes"][0],
         json!({
