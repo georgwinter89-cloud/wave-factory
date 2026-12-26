@@ -83,7 +83,7 @@ test('a point that no longer fits the filter stays until the filter or the docum
 test('open points: answers, own words, and the group; a failed try stands among those for the next wave', async () => {
   const text = '# Open points\n\n## Later\n\n- A search.\n\n## Ideas\n\nSome words.\n\n- A dark page.\n'
   const p = await opened('open', { post: () => notes(), say: { '/api/document': () => ({ file: 'factory/OPEN.md', text, changed: 1, missing: false, cut: false }) } })
-  assert.match(p.main(), /Waiting for you3.*Which color\?Your answer: green change take back.*For the next wave3✗Read it on a phone\.Your words: the table is cut off.*Later1.*Ideas1Some words\.A dark page\.$/)
+  assert.match(p.main(), /Waiting for you4.*Which color\?Your answer: green change take back.*For the next wave3✗Read it on a phone\.Your words: the table is cut off.*Later1.*Ideas1Some words\.A dark page\.$/)
   await p.click(p.at('ask:1:Watch pictures, too?:1'))
   await p.type(p.at('ask:1:Which font?:text'), 'A round one')
   await p.click(p.at('ask:1:Which font?:take'))

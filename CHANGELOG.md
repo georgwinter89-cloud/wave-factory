@@ -20,6 +20,7 @@ Newest first. A version that needs something from you in your projects says so u
 
 - Words behind `For agents:` are folded away, so that you read the rest alone.
 - The project's documents can be read before the first wave.
+- An answer that you type into `factory/OPEN.md` by hand counts without a date, too: `Answer: yes`. The page says that it has none.
 
 **In your project**
 

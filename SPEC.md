@@ -258,6 +258,8 @@ line.
 - A point of `OPEN.md` may have a line `For agents: <files, names, causes>`, set in below it, at most once and not empty, in every
   group but the proposed build rules. The reader gives it apart from the text, a point moves with it, and no change of the owner's
   words touches it.
+- An answer that somebody typed into `OPEN.md` without its date, `Answer: <text>`, counts: its date is not known, and the viewer
+  says so. A line that only looks like an answer stays in the point's text, below every value. In `SPEC.md` the date is required.
 - A build rule keeps its number for ever. One that goes back to the proposals leaves a gap, and its proposal remembers the number in
   a line `Was: rule <n>`, with `, first of <group>` behind it when it was the first one of its group. Taken up again it gets the
   number and its old place; when somebody has given the number away meanwhile, it gets a new one. A group that the

@@ -153,6 +153,8 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
 - While a wave is being built, its goal and the tasks of its lanes stand there beside those of the next one.
 - Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
   Once it has started, its plan still lists a lane that you took out, as "Out" and without its task.
+- An answer that you typed into `factory/OPEN.md` by hand counts without a date, too: `Answer: yes`. The page says that it has none;
+  once you change it here, it gets that day's.
 - What a point says to agents alone, files, names and causes, is folded away under "For agents". A click opens it. The desk writes it
   into `factory/OPEN.md` behind the words `For agents:`.
 - **No switch says yes for you.** You start a wave, and allow a merge, a release or a push, in the chat.

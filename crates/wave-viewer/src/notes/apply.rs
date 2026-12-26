@@ -144,17 +144,13 @@ fn words(desk: &Desk, key: &str, note: &Note, sent: &str, known: &[&str]) -> Don
 
 /// An answer of today, unless the same one was given before: then it keeps its date, so that taking a change back leaves
 /// the file as it was. The later ones of `known` count less.
-fn dated(text: String, known: &[Option<&Answer>]) -> Answer {
-    let same = |a: &&Answer| is_same(Some(&a.text), Some(&text));
-    let same = known.iter().flatten().copied().find(same);
-    same.cloned().unwrap_or_else(|| Answer {
+fn dated(text: String, known: [Option<Answer>; 2]) -> Answer {
+    let same = |a: &Answer| is_same(Some(&a.text), Some(&text));
+    let same = known.into_iter().flatten().find(same);
+    same.unwrap_or_else(|| Answer {
         date: today(),
         text,
     })
-}
-
-fn texts_of<'a>(answers: &[Option<&'a Answer>]) -> Vec<&'a str> {
-    answers.iter().flatten().map(|a| a.text.as_str()).collect()
 }
 
 fn spec(
@@ -172,14 +168,15 @@ fn spec(
     let old = then.spec.as_deref().map(notes::spec);
     let old = old.iter().flat_map(|s| &s.points);
     let old = old.filter(|p| p.number == point.number);
-    let known = [
+    let given = [
         old.filter_map(|p| p.answer.as_ref()).next(),
         point.answer.as_ref(),
     ];
+    let known: Vec<&str> = given.iter().flatten().map(|a| a.text.as_str()).collect();
     let answer = sent
         .map(|sent| {
-            let words = words(desk, "answer", &Note::Spec, sent, &texts_of(&known))?;
-            Ok(dated(words, &known))
+            let words = words(desk, "answer", &Note::Spec, sent, &known)?;
+            Ok(dated(words, given.map(Option::<&Answer>::cloned)))
         })
         .transpose()?;
     let new = notes::set_point(text, point.place.line, fixed, answer.as_ref());
@@ -237,12 +234,12 @@ fn answer(desk: &Desk, now: &Texts, then: &Texts, mark: &str, sent: Option<&str>
     let (kind, point) = open_point(text, &all, mark)?;
     let old = committed(then, kind, &point.text).and_then(|p| p.answer);
     let given = [old.as_ref(), point.answer.as_ref()];
-    let mut known = texts_of(&given);
+    let mut known: Vec<&str> = given.iter().flatten().map(|a| a.text.as_str()).collect();
     known.extend(point.options.iter().map(String::as_str));
     let answer = sent
         .map(|sent| {
             let words = words(desk, "text", &Note::Open, sent, &known)?;
-            Ok(dated(words, &given))
+            Ok(dated(words, given.map(|reply| reply?.dated())))
         })
         .transpose()?;
     let new = notes::set_answer(text, point.place.line, answer.as_ref());

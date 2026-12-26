@@ -1,13 +1,17 @@
 //! What stands in an entry: its text, and the values that have a line of their own.
 
-use super::Answer;
+use super::Reply;
 use super::lines::{Kind, Line, Span, Wrong, wrong};
 use crate::clock::is_date;
 
 /// A set-in line that begins with one of these words holds a value of its own, up to the next such line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Word {
+    /// In SPEC.md, always with its date.
     Answer,
+    /// The answer in OPEN.md. Somebody may type it by hand, so its date can be missing, and what only looks like one is kept in
+    /// the owner's sight.
+    Reply,
     Options,
     How,
     Says,
@@ -17,8 +21,9 @@ pub enum Word {
 }
 
 impl Word {
-    const ALL: [Word; 6] = [
+    const ALL: [Word; 7] = [
         Word::Answer,
+        Word::Reply,
         Word::Options,
         Word::How,
         Word::Says,
@@ -28,7 +33,7 @@ impl Word {
 
     pub fn text(self) -> &'static str {
         match self {
-            Word::Answer => "Answer",
+            Word::Answer | Word::Reply => "Answer",
             Word::Options => "Options",
             Word::How => "How",
             Word::Says => "Says",
@@ -70,10 +75,9 @@ impl Body {
         self.field(word).map(|field| field.text.clone())
     }
 
-    pub fn answer(&self) -> Option<Answer> {
-        let field = self.field(Word::Answer)?;
-        Some(Answer {
-            date: field.date.clone()?,
+    pub fn reply(&self, word: Word) -> Option<Reply> {
+        self.field(word).map(|field| Reply {
+            date: field.date.clone(),
             text: field.text.clone(),
         })
     }
@@ -100,15 +104,21 @@ pub fn value_in<'a>(line: &Line<'a>, word: Word) -> Option<(Option<String>, &'a 
         return None;
     }
     let rest = line.text().trim_start().strip_prefix(word.text())?;
-    if word != Word::Answer {
+    if !matches!(word, Word::Answer | Word::Reply) {
         return Some((None, rest.strip_prefix(':')?));
+    }
+    if word == Word::Reply
+        && let Some(text) = rest.strip_prefix(':')
+    {
+        // With nothing behind it nobody has answered yet.
+        return (!text.trim().is_empty()).then_some((None, text));
     }
     let (date, text) = rest.strip_prefix(" (")?.split_once("):")?;
     is_date(date).then(|| (Some(date.to_string()), text))
 }
 
-/// Whether the line is an answer that somebody wrote in another form, `Answer: yes` for example. In the specification such a
-/// line is an error, so its reader looks for less; here it only keeps the words in the owner's sight.
+/// Whether the line, which is no answer, looks like one that somebody wrote in another form, `Answer yes` for example. In the
+/// specification such a line is an error, so its reader looks for less; here it only keeps the words in the owner's sight.
 fn is_nearly_an_answer(line: &Line) -> bool {
     let behind = line.text().trim_start().strip_prefix(Word::Answer.text());
     let is_the_word = behind.is_some_and(|b| b.is_empty() || b.starts_with([' ', ':', '(']));
@@ -159,9 +169,9 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
             }),
             None => {
                 let part = parts.last_mut().expect("the first line's");
-                let is_for_agents = matches!(part.start, Some((Word::ForAgents, _)));
-                // Folded away with the words for agents, the owner's answer would be missed by everybody.
-                if is_for_agents && words.contains(&Word::Answer) && is_nearly_an_answer(line) {
+                // As a part of the value above it, a choice or the words for agents, everybody would miss it.
+                if part.start.is_some() && words.contains(&Word::Reply) && is_nearly_an_answer(line)
+                {
                     parts.push(Part {
                         start: None,
                         rest: line.text(),

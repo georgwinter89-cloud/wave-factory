@@ -44,3 +44,17 @@ test('the specification is named as the file that is shown, also one without a p
   assert.match(await at({ spec: { file: 'factory/SPEC.md', points: [] } }), /factory\/SPEC\.md$/)
   assert.match(await at({ spec: null }), /[^/]SPEC\.md$/)
 })
+
+test('an answer that somebody typed without its date counts, says so in both languages, and can be changed', async () => {
+  for (const [lang, words] of [['en', 'Which paper?Your answer, without a date: plain change take back'], ['de', 'Which paper?Deine Antwort, ohne Datum: plain ändern zurücknehmen']]) {
+    const p = await opened('open', { lang, post: () => notes() })
+    assert.ok(p.main().includes(words), p.main())
+    assert.equal(p.waits('open'), '2', 'it waits no longer')
+    assert.ok(!p.main().includes('null'))
+    await p.click(p.at('ask:1:Which paper?:change'))
+    await p.type(p.at('ask:1:Which paper?:text'), 'lined')
+    await p.click(p.at('ask:1:Which paper?:take'))
+    await p.click(p.at('ask:1:Which paper?:clear'))
+    assert.deepEqual(p.sent(), ['lined', null].map((text) => ({ do: 'answer', mark: 'm:Which paper?', text })))
+  }
+})
