@@ -22,7 +22,7 @@ const PART: &str = "m:app-";
 const TIMES: u32 = 3;
 
 /// What agents call by a bare name and what is still no program of its own, beside the readers and writers of `shell.rs`.
-/// Into this list belongs what every Linux or macOS computer has for work with files, text, processes and services, what belongs to
+/// Into this list belongs what every Linux computer has for work with files, text, processes and services, what belongs to
 /// the shell itself, what only runs a script or fetches packages, and what has another machine on the board. What a project
 /// chooses for its work does not: a compiler of another language, a database, a converter for pictures.
 const EVERYDAY: &str = "
@@ -49,9 +49,6 @@ const EVERYDAY: &str = "
     systemctl systemd-run taskset timedatectl tmux top udevadm umount unshare vmstat w
     blkid cal clear fallocate findmnt flock losetup namei reset tput xdg-open wl-copy wl-paste xclip
 
-    open launchctl pbcopy pbpaste say sw_vers vm_stat diskutil defaults mdfind mdls plutil scutil caffeinate pmset
-    system_profiler hdiutil ditto codesign xcrun xcode-select dscl networksetup screencapture afplay sips
-
     dig ftp host ifconfig ip nc ncat netstat nslookup ping route rsync scp sftp ssh ssh-add ssh-agent ssh-keygen
     ssh-keyscan telnet tracepath traceroute whois
 
@@ -63,6 +60,14 @@ const EVERYDAY: &str = "
 
     cargo clippy-driver curl gh git rustc rustdoc rustfmt wave-factory wget
 ";
+
+#[cfg(target_os = "macos")]
+const EVERYDAY_HERE: &str = "
+    open launchctl pbcopy pbpaste say sw_vers vm_stat diskutil defaults mdfind mdls plutil scutil caffeinate pmset
+    system_profiler hdiutil ditto codesign xcrun xcode-select dscl networksetup screencapture afplay sips
+";
+#[cfg(not(target_os = "macos"))]
+const EVERYDAY_HERE: &str = "";
 
 /// How a script is called by its name; the shell runs `bash render.sh` as `render.sh`.
 const SCRIPTS: [&str; 12] = [
@@ -101,7 +106,10 @@ fn is_everyday(name: &str) -> bool {
     let is_known = |name: &str| {
         READERS.contains(&name)
             || WRITERS.contains(&name)
-            || EVERYDAY.split_whitespace().any(|x| x == name)
+            || EVERYDAY
+                .split_whitespace()
+                .chain(EVERYDAY_HERE.split_whitespace())
+                .any(|x| x == name)
     };
     is_known(name) || is_known(bare)
 }
