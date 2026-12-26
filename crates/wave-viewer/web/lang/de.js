@@ -103,7 +103,7 @@ WV.words.de = {
   'state.none': 'noch nicht gestartet',
   'rack.lane': 'Spur {id}', 'rack.after': 'startet nach {id}', 'rack.count': '{active} aktiv · {done} fertig',
   'rack.waits': 'wartet, bis Spur {id} fertig ist', 'rack.soon': 'startet gleich', 'rack.never': 'hier hat niemand gearbeitet',
-  'slot.post': 'Nachprüfung: {role}', 'slot.second': '2. {lens}', 'slot.empty': 'nicht gebraucht',
+  'slot.post': 'Nachprüfung: {role}', 'slot.second': '2. {lens}', 'slot.last': 'Letzter Nachbesserer', 'slot.empty': 'nicht gebraucht',
 
   // What events are.
   'kind.build': 'Bauen', 'kind.test': 'Testen', 'kind.precheck': 'Vorprüfung', 'kind.device': 'Testgerät',

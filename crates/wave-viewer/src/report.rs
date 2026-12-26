@@ -189,7 +189,8 @@ fn complete(v: &mut Value, fields: Fields) {
     }
 }
 
-/// The findings of the checkers before this fixer, numbered as the workflow numbered them for it: lens by lens.
+/// The findings of the checkers before this fixer, for the last one of a lane those of the second looks, numbered as the
+/// workflow numbered them for it: lens by lens.
 fn findings_for(
     fixer: &Agent,
     all: &[Agent],
@@ -201,9 +202,11 @@ fn findings_for(
         let known = LENSES.iter().chain(&LAST).position(|l| *l == a.lens);
         known.unwrap_or(LENSES.len() + LAST.len())
     };
+    let is_last = labels::parse(&fixer.label).is_some_and(|l| l.last);
+    let role = if is_last { "second" } else { "check" };
     let mut checkers: Vec<&Agent> = all
         .iter()
-        .filter(|a| a.role == "check" && a.lane == fixer.lane && a.post == fixer.post)
+        .filter(|a| a.role == role && a.lane == fixer.lane && a.post == fixer.post)
         .collect();
     // The repeat counts only where the first gave no answer, so it stands behind it.
     checkers.sort_by_key(|a| (rank(a), a.retry));

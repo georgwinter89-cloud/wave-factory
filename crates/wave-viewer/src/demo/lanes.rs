@@ -46,6 +46,8 @@ pub struct Lane<'a> {
     pub tests: u32,
     /// What its checkers find.
     pub found: &'static [Finding],
+    /// What the second look at the fixer's commit finds, for the last fixer.
+    pub found_again: &'static [Finding],
 }
 
 impl Lane<'_> {
@@ -216,8 +218,31 @@ impl Lane<'_> {
                 )
                 .think(0.5);
                 a.test(0.6, &self.cargo("test"), tests, 0).think(0.3);
-                json!({ "findings": [] })
+                json!({ "findings": self.found_again.iter().map(Finding::json).collect::<Vec<_>>() })
             },
         )
+    }
+
+    /// The last fixer answers what the second look found, with the commit `head`.
+    pub fn last_fix(&self, crew: &mut Crew, start: f64, head: &str, subject: &str) -> f64 {
+        let tests = self.tests + 1;
+        let label = format!("fix {} last", self.id);
+        crew.agent(&label, "Fix", start + 0.1, &self.task(), |a| {
+            a.read(self.file).think(0.3).edit(self.file).think(0.2);
+            a.test(0.7, &self.cargo("test"), tests, 0);
+            a.sh(
+                0.05,
+                &format!("git commit -am '{subject}'"),
+                "1 file changed",
+            );
+            work(
+                &format!("{subject}. The pages stay the same, byte for byte."),
+                &[self.file],
+                &format!("cargo test -p {}", self.krate),
+                "unchanged",
+                head,
+                json!({ "verdicts": verdicts(self.found_again) }),
+            )
+        })
     }
 }

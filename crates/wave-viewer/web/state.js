@@ -211,8 +211,8 @@ WV.Board = class {
     const rack = this.L.parts.get('rack:' + ag.lane);
     const pre = 'slot:' + ag.lane + ':';
     const to = (step) => rack.slots.filter((s) => s === pre + step || s.startsWith(pre + step + ':'));
-    const ORDER = ['scope', 'scout', 'build', 'integrate', 'check', 'fix', 'second', 'branch', 'post:check', 'post:fix', 'post:second'];
-    for (const step of ORDER.slice(ORDER.indexOf((ag.post ? 'post:' : '') + ag.role) + 1)) {
+    const ORDER = ['scope', 'scout', 'build', 'integrate', 'check', 'fix', 'second', 'last', 'branch', 'post:check', 'post:fix', 'post:second'];
+    for (const step of ORDER.slice(ORDER.indexOf(WV.isLastFixer(ag) ? 'last' : (ag.post ? 'post:' : '') + ag.role) + 1)) {
       const next = to(step);
       if (next.length) return next;
     }

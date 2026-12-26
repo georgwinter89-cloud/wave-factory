@@ -128,7 +128,7 @@ export const notes = (over = {}) => noNotes({
       { id: 'DA', title: 'Dark page', after: null, in: false, spec: ['S2'], text: 'A second set of colors.' },
       { id: 'CO', title: 'Colors for code', after: 'DA', in: false, spec: [], text: 'Color each language.' },
     ],
-    agents: { small: null, lean: [6, 12], full: [16, 53] }, blocked_by: ['S4'], problems: [],
+    agents: { small: null, lean: [6, 12], full: [16, 54] }, blocked_by: ['S4'], problems: [],
   },
   building: {
     wave: '003-lists', file: 'factory/waves/003-lists.json', goal: 'Lists that hold lists.', size: 'full', points: ['S2'],

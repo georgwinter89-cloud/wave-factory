@@ -97,10 +97,12 @@ WV.report = function (answer, c, verdictOn = () => UNANSWERED) {
   return [answer.earlier ? WV.dim(WV.t('report.earlier')) : null, ...body].filter(Boolean);
 };
 
-// The fixer that answered this checker's findings: the last one of the same lane and round that is done.
+// The fixer that answered these findings, of the same lane and round: a checker's the first one, a second look's the last fixer
+// of the lane. Of several with one label the last that is done.
 function fixerOf(board, a, live) {
-  if (a.role !== 'check') return null;
-  const all = [...board.agents.values()].filter((x) => x.role === 'fix' && x.lane === a.lane && x.post === a.post);
+  if (a.role !== 'check' && a.role !== 'second') return null;
+  const answers = (x) => x.role === 'fix' && x.lane === a.lane && x.post === a.post && WV.isLastFixer(x) === (a.role === 'second');
+  const all = [...board.agents.values()].filter(answers);
   return all.filter((x) => board.agentState(x, live) === 'done').sort((x, y) => x.start - y.start).pop() || null;
 }
 

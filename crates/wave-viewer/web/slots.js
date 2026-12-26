@@ -28,6 +28,7 @@ WV.drawRack = function (ctx, rack, board, now, live) {
 };
 
 WV.slotTitle = function (p) {
+  if (p.key === 'last') return WV.t('slot.last');
   const role = WV.t('role.' + p.role);
   if (!p.lens) return p.post ? WV.t('slot.post', { role }) : role;
   const lens = WV.word('lens', p.lens);

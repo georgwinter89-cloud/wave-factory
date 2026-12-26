@@ -101,7 +101,7 @@ WV.words.en = {
   'state.running': 'working', 'state.idle': 'waiting', 'state.done': 'done', 'state.lost': 'cut off', 'state.none': 'not started yet',
   'rack.lane': 'Lane {id}', 'rack.after': 'starts after {id}', 'rack.count': '{active} working · {done} done',
   'rack.waits': 'waits until lane {id} is done', 'rack.soon': 'starts soon', 'rack.never': 'nobody worked here',
-  'slot.post': 'Final {role}', 'slot.second': '2nd {lens}', 'slot.empty': 'not needed',
+  'slot.post': 'Final {role}', 'slot.second': '2nd {lens}', 'slot.last': 'Last fixer', 'slot.empty': 'not needed',
 
   // What events are.
   'kind.build': 'Compiling', 'kind.test': 'Testing', 'kind.precheck': 'Quick checks', 'kind.device': 'Test device',

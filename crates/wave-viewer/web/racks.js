@@ -2,7 +2,13 @@
 // certainly starts. A fixer or a second look appears when there is one.
 'use strict';
 
+// The last fixer of a lane, `fix PA last`, which answers the second looks. Its role is that of every fixer, and only its label
+// tells it from the first one.
+WV.isLastFixer = (a) => a.role === 'fix' && / last( retry)?$/.test(a.label);
+
 WV.slotKey = function (a) {
+  // No `fix:last`: behind a colon stands a lens.
+  if (WV.isLastFixer(a)) return 'last';
   const lens = a.role === 'check' || a.role === 'second' ? ':' + a.lens : '';
   return (a.post ? 'post:' : '') + a.role + lens;
 };
@@ -26,14 +32,15 @@ function steps(rack, agents, run) {
   const list = rack.integ
     ? [one('scope', 'scout'), one('integrate'), all('check:'), one('fix'), all('second:'), one('branch'), all('post:check:'),
       one('post:fix'), all('post:second:')]
-    : [one('scout'), one('build'), all('check:'), one('fix'), all('second:')];
+    : [one('scout'), one('build'), all('check:'), one('fix'), all('second:'), one('last')];
   return list.filter((keys) => keys.length);
 }
 
 function slot(L, add, rack, key, box, agents, short) {
   const id = 'slot:' + rack.lane + ':' + key;
   const mine = agents.filter((a) => WV.slotKey(a) === key);
-  const [role, lens] = key.replace('post:', '').split(':');
+  const [step, lens] = key.replace('post:', '').split(':');
+  const role = step === 'last' ? 'fix' : step;
   for (const a of mine) L.slotOf.set(a.id, id);
   rack.slots.push(id);
   add({
