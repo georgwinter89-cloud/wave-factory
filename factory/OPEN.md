@@ -20,6 +20,12 @@ that is no build rule. Others may stand beside them.
 
 ## For the next wave
 
+- On the English page of messages, what German calls "Freigabe" is called "Leave". That is wrong: people read it as "go away". A word such
+  as "Permission" says that a lane may change one file more. Reported by the owner, 2026-12-27.
+  For agents: `talk.leave`, `talk.leaves`, `talk.leaves.one`, `talk.leaves_lost` and `talk.show.allow` in
+  crates/wave-viewer/web/lang/en-messages.js; docs/viewer.md; SPEC.md; and the text that a lane gets, `Leave <n> from the desk`, in
+  crates/wave-factory/src/talk/agent.rs, with the texts and tests that name it. One word everywhere.
+
 ## Later
 
 - A specification of Wave Factory itself, by a walk through it: the owner wants it later, 2026-12-24.
