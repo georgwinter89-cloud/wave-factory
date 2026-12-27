@@ -90,15 +90,14 @@ fn push(out: &mut Vec<(String, bool)>, cur: &mut String, bg: bool) {
 /// The commands inside of double quotes: `"$(grep "a|b" f)"`. The quotes in them are their own and end nothing outside.
 #[derive(Default)]
 struct Inner {
-    /// The signs that were read for a command without an end. When there are any, no end is looked for again: behind that one
-    /// is none either, and a long text would be read again at each bracket in it.
-    read_in_vain: usize,
+    /// One had no end, so there is none to look for behind it either. A long text is then read once and not again and again.
+    is_open: bool,
 }
 
 impl Inner {
     /// Where the `$(…)` that begins at `at` ends, behind its bracket; none when there is no whole one.
     fn end(&mut self, chars: &[char], at: usize) -> Option<usize> {
-        if self.read_in_vain > 0 || chars[at..].get(..2) != Some(&['$', '(']) {
+        if self.is_open || chars[at..].get(..2) != Some(&['$', '(']) {
             return None;
         }
         // What closes each part that is open.
@@ -129,7 +128,7 @@ impl Inner {
             }
             i += 1;
         }
-        self.read_in_vain += chars.len() - at;
+        self.is_open = true;
         None
     }
 }
@@ -186,15 +185,15 @@ pub fn words(s: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// The work is counted and not timed: with a look at each bracket this is red at the second one, and does not run on.
+    /// The looks are counted and not timed: each one behind the first finds the end of a whole command here, so it shows, and
+    /// is short.
     #[test]
-    fn a_text_of_brackets_without_an_end_is_not_read_again_at_each_of_them() {
-        let text: Vec<char> = "$(".repeat(100_000).chars().collect();
+    fn behind_a_bracket_without_an_end_no_other_one_is_looked_at() {
+        let text: Vec<char> = format!("$({}", "$(a)".repeat(1000)).chars().collect();
         let mut inner = Inner::default();
-        for at in (0..text.len()).step_by(2) {
-            assert_eq!(inner.end(&text, at), None);
-            let read = inner.read_in_vain;
-            assert_eq!(read, text.len(), "read once, at bracket {}", at / 2 + 1);
-        }
+        assert_eq!(inner.end(&text, 0), None);
+        let behind = (2..text.len()).step_by(4);
+        let looks = behind.filter(|at| inner.end(&text, *at).is_some()).count();
+        assert_eq!(looks, 0);
     }
 }
