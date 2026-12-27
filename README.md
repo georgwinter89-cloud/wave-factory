@@ -171,10 +171,11 @@ You can get the two programs from Homebrew instead. This repository is not calle
 
 ```sh
 brew tap georgwinter89-cloud/wave-factory https://github.com/georgwinter89-cloud/wave-factory
+brew trust --formula georgwinter89-cloud/wave-factory/wave-factory
 brew install georgwinter89-cloud/wave-factory/wave-factory
 ```
 
-It builds them with Rust from Homebrew, so it takes a few minutes. The plugin comes separately with the four lines above, or from the copy
+Without the second line Homebrew refuses a formula that is not its own. It builds them with Rust from Homebrew, so it takes a few minutes. The plugin comes separately with the four lines above, or from the copy
 that Homebrew keeps: `brew info wave-factory` shows the two lines for that. On macOS the formula stops at once and says that version 0.2.0
 needs Linux.
 
