@@ -1,4 +1,4 @@
-//! The text of a message: how it is given, and what it may hold.
+//! The text of a message: how it is given, what it may hold, and how it is set off from the words of the factory.
 
 use super::record::MOST_TEXT;
 use crate::fail::{Res, broken, refused};
@@ -25,17 +25,37 @@ impl Words {
             (None, Some(file)) => read(&file)?,
             (None, None) => String::new(),
         };
-        let text = text.trim();
-        check(text).map_err(broken)?;
-        // A lane's worktree may carry a changed config; what must not be told is up to main's.
-        let config = p.main_config.as_ref().unwrap_or(&p.config);
-        if let Some(name) = config.patterns()?.in_text(text) {
-            return Err(refused(format!(
-                "the text holds something that must not be told ({name}): say where it is, not what it is"
-            )));
-        }
-        Ok(text.into())
+        sendable(p, &text)
     }
+}
+
+/// The text without the space around it, when it can be sent.
+pub fn sendable(p: &Project, text: &str) -> Res<String> {
+    let text = text.trim();
+    check(text).map_err(broken)?;
+    tells_nothing(p, "the text", text)?;
+    Ok(text.into())
+}
+
+/// Refuses what holds a secret, or something that the project forbids.
+pub fn tells_nothing(p: &Project, what: &str, text: &str) -> Res<()> {
+    // A lane's worktree may carry a changed config; what must not be told is up to main's.
+    let config = p.main_config.as_ref().unwrap_or(&p.config);
+    match config.patterns()?.in_text(text) {
+        None => Ok(()),
+        Some(name) => Err(refused(format!(
+            "{what} holds something that must not be told ({name}): say where it is, not what it is"
+        ))),
+    }
+}
+
+/// The text with a `> ` before each of its lines, for whoever reads it: so it cannot pass for words of the factory, none of
+/// whose own lines begin like that. Empty for one that is empty.
+pub fn set_off(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    format!("\n> {}", text.replace('\n', "\n> "))
 }
 
 fn read(file: &Path) -> Res<String> {

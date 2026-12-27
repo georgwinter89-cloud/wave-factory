@@ -1,6 +1,8 @@
 //! The messages of a wave: `talk ask`, `answer`, `tell` and `show`. Whoever waits is in `wait`; what the hook delivers is in
-//! `deliver`, through the plugin's script in `hook`, and when it says nothing in `silent`.
+//! `deliver`, through the plugin's script in `hook`, and when it says nothing in `silent`. What the desk lets a lane edit is in
+//! `allow`.
 
+mod allow;
 mod deliver;
 mod earlier;
 mod hook;
@@ -89,9 +91,9 @@ fn a_question_and_its_answers_are_in_the_record_and_shown() {
     let shown = talk(&w, "check PA safety", &["show"]).expect(0, &[]).out;
     let places = [
         "1  question from build PA to lane PB",
-        "    What is it called?",
+        "\n> What is it called?",
         "2  answer to question 1, from fix PB to lane PA",
-        "    It takes a &str",
+        "\n> It takes a &str",
         "3  answer to question 1, from the desk to lane PA",
         "4  information from build IN to all",
     ]
@@ -174,7 +176,12 @@ fn two_askers_at_the_same_moment_get_a_number_and_a_whole_line_each() {
 #[test]
 fn the_help_leaves_out_what_only_the_hook_calls() {
     let ran = World::empty().run(&["talk", "--help"]);
-    let ran = ran.expect(0, &["ask", "answer", "await", "tell", "show", "wait"]);
+    let ran = ran.expect(
+        0,
+        &[
+            "ask", "answer", "await", "tell", "allow ", "allowed", "show", "wait",
+        ],
+    );
     assert!(!ran.out.contains("deliver"), "{}", ran.out);
 }
 

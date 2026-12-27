@@ -44,7 +44,7 @@ fn a_question_that_comes_during_the_wait_ends_it_and_an_answer_lets_it_go_on() {
     talk(&w, "build PA", &["answer", "2", "x"]).expect(0, &[]);
     let waiter = spawn(&mut command(&w, "build PA", &["await", "1"]));
     talk(&w, "build PB", &["answer", "1", "parse"]).expect(0, &[]);
-    finish(waiter).expect(0, &["    parse"]);
+    finish(waiter).expect(0, &["\n> parse"]);
 }
 
 /// Also one that it was asked before, and has read.
@@ -65,7 +65,7 @@ fn what_the_lane_has_left_unanswered_ends_the_wait_at_once() {
 
     // The answer it wants comes first when it is there.
     s.say("build PB", &["answer", "3", "parse"]);
-    let ran = talk(&s.w, "build PA", &["await", "3"]).expect(0, &["    parse"]);
+    let ran = talk(&s.w, "build PA", &["await", "3"]).expect(0, &["\n> parse"]);
     assert!(!ran.out.contains("seen"), "{}", ran.out);
 }
 
@@ -92,9 +92,9 @@ fn a_question_to_the_desk_does_not_end_its_wait() {
     let desk = spawn(&mut command(&w, "desk", &args));
     until_said(&w, 2);
     talk(&w, "build PB", &["answer", "2", "parse"]).expect(0, &[]);
-    let ran = finish(desk).expect(0, &["    parse"]);
+    let ran = finish(desk).expect(0, &["\n> parse"]);
     assert!(!ran.out.contains("for the desk"), "{}", ran.out);
-    talk(&w, "desk", &["await", "2"]).expect(0, &["    parse"]);
+    talk(&w, "desk", &["await", "2"]).expect(0, &["\n> parse"]);
     let late = ["ask", "--to", "PB", "--wait", "0.001", "x"];
     talk(&w, "desk", &late).expect(1, &["no answer yet"]);
 }

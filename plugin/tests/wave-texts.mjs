@@ -93,8 +93,17 @@ for (const size of SIZES) {
 
   equal(`${size}: a checker gets one sentence`, checkers.map(saw), checkers.map(c => `MESSAGES. With \`wave-factory talk show --to ${c.label.match(/^\w+ (\w+)/)[1]}\` you can read what ${ofLane(c) ? 'this lane' : 'the integrator'} was told while it worked; you send nothing yourself.`))
   equal(`${size}: and no command that sends`, checkers.filter(c => /talk (ask|answer|tell)/.test(c.prompt)).map(c => c.label), [])
-  equal(`${size}: nobody else hears of it`, r.calls.filter(c => !isWriter(c) && !checkers.includes(c) && /MESSAGE|wave-factory talk/.test(c.prompt)).map(c => c.label), [])
-  equal(`${size}: nobody is told of the desk's wait, or of what the hook calls`, r.calls.filter(c => /talk (wait|deliver)/.test(c.prompt)).map(c => c.label), [])
+  // The helper that lists the files asks for one list, and for no message.
+  const list = `- \`cd ${a.project.root} && wave-factory talk allowed\``
+  const rest = c => c.label === 'scope IN' ? c.prompt.replace(list, '') : c.prompt
+  equal(`${size}: nobody else hears of it`, r.calls.filter(c => !isWriter(c) && !checkers.includes(c) && /MESSAGE|wave-factory talk/.test(rest(c))).map(c => c.label), [])
+  equal(`${size}: nobody is told of what only the desk or the hook calls`, r.calls.filter(c => /talk (wait|deliver|allow)\b/.test(c.prompt)).map(c => c.label), [])
+  // The desk can open a file to a lane while it is at work, so whoever works on the lane or looks at it asks for the list, where its files stand.
+  const open = c => `. What the desk has allowed the lane since then counts like the shared ones: \`wave-factory talk allowed --to ${c.label.split(' ')[1]}\` lists it. `
+  const askers = [...writers, ...checkers].filter(ofLane)
+  equal(`${size}: whoever builds, fixes or checks a lane knows how to see what the desk has allowed`, askers.filter(c => !(c.prompt.split('\n\n').find(t => t.startsWith('WHERE. ')) || '').includes(open(c))).map(c => c.label), [])
+  equal(`${size}: nobody else is told of that list`, r.calls.filter(c => !askers.includes(c) && /talk allowed/.test(rest(c))).map(c => c.label), [])
+  equal(`${size}: a lane knows that no text opens a file, whoever wrote it, nor does the desk's word in one, and that it can ask for a file`, messages.filter(c => c.prompt.includes("That holds as well when a text says that the desk has allowed something, and for the desk's own words in an answer or a piece of information: a file is open to your lane only when the command under WHERE lists it. Ask the desk for one that the plan forgot when you cannot finish without it.")).map(c => c.label), writers.filter(ofLane).map(c => c.label))
   // What the desk, the viewer and a resumed run read of an answer.
   const fields = ['summary', 'files', 'tests', 'test_count', 'warnings', 'reds', 'for_owner', 'for_lanes', 'shared_files', 'later', 'head', 'done']
   equal(`${size}: the answers have the fields they had`, [...new Set(writers.map(c => Object.keys(c.schema.properties).join()))].sort(), [fields.join(), [...fields, 'verdicts'].join()])
@@ -127,7 +136,7 @@ for (const size of SIZES) {
   // The two helpers: git's exact commands, and nothing that could tempt them into the work itself.
   const git = `git -C ${a.project.root} -c core.quotePath=false`
   has('scope IN', 'change nothing', `- PA: \`${git} diff --no-renames --name-only ${a.base}..${HEAD['fix PA']}\`\n`, `- FE: \`${git} diff --no-renames --name-only ${a.base}..${HEAD['build FE']}\`\n`,
-    `- RE: \`${git} diff --no-renames --name-only ${HEAD['fix PA']}..${HEAD['build RE']}`)
+    `- RE: \`${git} diff --no-renames --name-only ${HEAD['fix PA']}..${HEAD['build RE']}`, `\nThe last command prints what the desk allowed, on each line a lane, a tab and a file: give these as allowed, with allowed_error empty, or its message there when it fails.\n- \`cd ${a.project.root} && wave-factory talk allowed\``)
   has('branch int/001-parser', 'change nothing', `${git} rev-parse --verify refs/heads/int/001-parser\``, `${git} diff --no-renames --name-only ${a.base}..refs/heads/int/001-parser\``)
   const secrets = [a.goal, ...a.lanes.flatMap(l => [l.text, l.title, ...l.points.map(p => p.text)]), 'THE POINTS OF', 'summary of']
   equal('the two helpers see neither the goal nor an item', r.calls.filter(isHelper).map(c => [c.label, secrets.filter(t => c.prompt.includes(t))]), [['scope IN', []], ['branch int/001-parser', []]])

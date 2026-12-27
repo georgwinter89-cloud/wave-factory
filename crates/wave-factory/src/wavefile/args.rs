@@ -6,6 +6,7 @@ use super::rules::Frozen;
 use crate::config::{Config, Device, Lens, Part, Size};
 use crate::fail::{OrBroken, Res};
 use crate::files;
+use crate::names::inside;
 use crate::project::{Project, integration_branch, lane_branch};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -64,6 +65,28 @@ pub struct LaneArgs {
     /// Missing in what was stored before there were points.
     #[serde(default)]
     pub points: Vec<PointArgs>,
+}
+
+impl LaneArgs {
+    /// Whether the plan gives the file to this lane, by itself or with a folder. Compared by components, so that
+    /// `crates/co` does not hold `crates/core`.
+    pub fn owns(&self, file: &Path) -> bool {
+        plain(&self.owned).any(|path| file.starts_with(path))
+    }
+
+    pub fn shares(&self, file: &Path) -> bool {
+        plain(&self.shared).any(|path| file.starts_with(path))
+    }
+
+    /// What the plan names for it, in the plain form.
+    pub fn paths(&self) -> impl Iterator<Item = PathBuf> {
+        plain(&self.owned).chain(plain(&self.shared))
+    }
+}
+
+/// The paths of a plan's list in the plain form. `plan` has refused every other form.
+pub(super) fn plain(paths: &[String]) -> impl Iterator<Item = PathBuf> {
+    paths.iter().filter_map(|path| inside(path).ok())
 }
 
 /// A point of factory/SPEC.md that a lane builds, with the owner's answer in its text.

@@ -248,15 +248,17 @@ passed over.
 |---|---|
 | `n` | the message's number, from 1 on; none is there twice |
 | `at` | when it was sent, in unix milliseconds |
-| `kind` | `ask` for a question, `answer`, or `tell` for information that wants no answer |
-| `from` | the agent's label, such as `build PA`, or `desk` |
-| `to` | a lane's id, `IN` for the integrator, `desk`, or `all`, which only a `tell` has |
-| `re` | the number of the question that an `answer` belongs to, else `null` |
-| `text` | at most 2000 characters |
+| `kind` | `ask` for a question, `answer`, `tell` for information that wants no answer, or `allow` when the desk lets a lane edit files |
+| `from` | the agent's label, such as `build PA`, or `desk`; an `allow` is always from `desk` |
+| `to` | a lane's id, `IN` for the integrator, `desk`, or `all`, which only a `tell` has; an `allow` always goes to one lane |
+| `re` | the number of the question that an `answer` or an `allow` belongs to, else `null`. An `answer` always has one; with either the question is no longer open |
+| `text` | at most 2000 characters; that of an `allow` is the desk's reason, and it alone can be empty |
+| `files` | only at an `allow`: the files that the lane may edit from then on until the wave is over. At least one, each a path from the root of the repository with slashes, without a backtick or a control character. The whole list, each path in backticks and `, ` between them, has at most 1500 characters |
 
 ```json
 {"n":1,"at":1798012345678,"kind":"ask","from":"build PA","to":"RE","re":null,"text":"What is the state of an undefined label called?"}
 {"n":2,"at":1798012399012,"kind":"answer","from":"build RE","to":"PA","re":1,"text":"State::Undefined"}
+{"n":3,"at":1798012461907,"kind":"allow","from":"desk","to":"PA","re":null,"text":"No other lane has touched it.","files":["tests/common/mod.rs"]}
 ```
 
 A question can have several answers. The folder `talk/` beside the file is the program's own: who has got which message.

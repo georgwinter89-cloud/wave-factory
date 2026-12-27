@@ -29,7 +29,8 @@ const ALLOW: [&str; 24] = [
     "wave-factory reds overdue:*",
     "wave-factory notes:*",
     "wave-factory device status:*",
-    // `ask`, `answer` and `tell` write into the state folder alone, and an agent that waits for a yes answers nobody.
+    // It writes into the state folder alone, and an agent that waits for a yes answers nobody. `allow`, which opens files to
+    // a lane, refuses every agent.
     "wave-factory talk:*",
     // Without a star: `set`, `protect` and `unprotect` stay a question.
     "wave-factory machine",

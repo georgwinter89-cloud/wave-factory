@@ -317,6 +317,8 @@ fn is_asked_about(root: &str) {
         "wave-factory talk ask --to PB --wait 9 'What is it called?'".into(),
         "wave-factory talk answer 3 'It is called parse'".into(),
         "wave-factory talk show".into(),
+        "wave-factory talk allowed --to PA".into(),
+        "wave-factory talk allow --to PA --re 3 --why 'Nobody has it' src/a.rs".into(),
         "git log -3".into(),
     ] {
         assert!(rules.is_free(&command), "{command}");

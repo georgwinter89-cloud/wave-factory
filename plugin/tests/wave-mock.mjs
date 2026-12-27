@@ -235,22 +235,39 @@ const FIXED = label => more => report(label, { verdicts: verdicts([1, 'fixed']),
 
 // ---- The integrator: file table, branch check, head.
 {
-  const files = { lanes: [{ id: 'PA', files: ['crates/linkcheck-parser/src/lib.rs', 'Cargo.toml', 'README.md'], error: '' }, { id: 'FE', files: ['Cargo.toml', 'AGENTS.md'], error: 'exit 128' }] }
+  const files = { lanes: [{ id: 'PA', files: ['crates/linkcheck-parser/src/lib.rs', 'Cargo.toml', 'README.md'], error: '' }, { id: 'FE', files: ['Cargo.toml', 'AGENTS.md'], error: 'exit 128' }], allowed: [], allowed_error: '' }
   const r = await run(argsOf('full'), { 'scope IN': files })
   equal('the file table shows files of two lanes, files a lane did not declare, and the desk\'s files', r.out.integration.scope.rows, [
-    { file: 'Cargo.toml', lanes: ['PA', 'FE'], outside: [], desk: false }, { file: 'README.md', lanes: ['PA'], outside: ['PA'], desk: false }, { file: 'AGENTS.md', lanes: ['FE'], outside: ['FE'], desk: true }])
-  const alone = await run(argsOf('lean'), { 'scope IN': { lanes: ['PA', 'RE'].map(id => ({ id, files: id === 'PA' ? ['Cargo.toml', 'Cargo.lock'] : [], error: '' })) } })
+    { file: 'Cargo.toml', lanes: ['PA', 'FE'], outside: [], allowed: [], desk: false }, { file: 'README.md', lanes: ['PA'], outside: ['PA'], allowed: [], desk: false }, { file: 'AGENTS.md', lanes: ['FE'], outside: ['FE'], allowed: [], desk: true }])
+  const alone = await run(argsOf('lean'), { 'scope IN': { lanes: ['PA', 'RE'].map(id => ({ id, files: id === 'PA' ? ['Cargo.toml', 'Cargo.lock'] : [], error: '' })), allowed: [], allowed_error: '' } })
   equal('a shared file that one lane changed is no row, and Cargo.lock is always shared', alone.out.integration.scope.rows, [])
   const owner = argsOf('lean')
   owner.lanes[0].owned.push('AGENTS.md')
-  const owns = await run(owner, { 'scope IN': { lanes: [{ id: 'PA', files: ['AGENTS.md'], error: '' }] } })
-  equal('one of the desk\'s files is a row even when a lane owns it', owns.out.integration.scope.rows, [{ file: 'AGENTS.md', lanes: ['PA'], outside: [], desk: true }])
+  const owns = await run(owner, { 'scope IN': { lanes: [{ id: 'PA', files: ['AGENTS.md'], error: '' }], allowed: [], allowed_error: '' } })
+  equal('one of the desk\'s files is a row even when a lane owns it', owns.out.integration.scope.rows, [{ file: 'AGENTS.md', lanes: ['PA'], outside: [], allowed: [], desk: true }])
   const plain = argsOf('lean')
   plain.lanes[0].owned = ['crates/linkcheck', 'README.md']
-  const near = await run(plain, { 'scope IN': { lanes: [{ id: 'PA', files: ['crates/linkcheck/src/a.rs', 'README.md', 'crates/linkcheck-parser/src/lib.rs'], error: '' }] } })
+  const near = await run(plain, { 'scope IN': { lanes: [{ id: 'PA', files: ['crates/linkcheck/src/a.rs', 'README.md', 'crates/linkcheck-parser/src/lib.rs'], error: '' }], allowed: [], allowed_error: '' } })
   equal('an owned path is a folder or a file, not the start of a longer name', near.out.integration.scope.rows.map(x => x.file), ['crates/linkcheck-parser/src/lib.rs'])
   equal('it names what git did not answer', r.out.integration.scope.notes, ['RE: its files were not listed', 'FE: exit 128'])
   check('the integrator reads it', ['Cargo.toml | changed by PA, FE\n', 'README.md | changed by PA | outside the paths of PA\n', 'AGENTS.md | changed by FE | outside the paths of FE | the desk\'s: take the change back', 'FE: exit 128'].every(t => r.get('build IN').prompt.includes(t)), null)
+
+  // README.md is allowed to PA alone, and nobody changed docs/a.md.
+  const leaves = [{ lane: 'PA', file: 'README.md' }, { lane: 'PA', file: 'docs/a.md' }, { lane: 'RE', file: 'src/x.rs' }, { lane: 'PA', file: 'AGENTS.md' }]
+  const changes = { lanes: [{ id: 'PA', files: ['README.md', 'src/x.rs'], error: '' }, { id: 'FE', files: ['README.md', 'AGENTS.md'], error: '' }, { id: 'RE', files: ['src/x.rs/y'], error: '' }] }
+  const opened = await run(argsOf('full'), { 'scope IN': { ...changes, allowed: leaves, allowed_error: '' } })
+  equal('a file that the desk allowed a lane is not outside its paths, but is outside those of every other lane', opened.out.integration.scope, { rows: [
+    { file: 'README.md', lanes: ['PA', 'FE'], outside: ['FE'], allowed: ['PA'], desk: false }, { file: 'src/x.rs', lanes: ['PA'], outside: ['PA'], allowed: [], desk: false },
+    { file: 'AGENTS.md', lanes: ['FE'], outside: ['FE'], allowed: [], desk: true }, { file: 'src/x.rs/y', lanes: ['RE'], outside: ['RE'], allowed: [], desk: false }], notes: [] })
+  const single = await run(argsOf('lean'), { 'scope IN': { lanes: ['PA', 'FE', 'RE'].map(id => ({ id, files: id === 'PA' ? ['README.md'] : [], error: '' })), allowed: leaves, allowed_error: '' } })
+  check('its row says that the desk allowed it, also when nothing else is to say', single.get('build IN').prompt.includes('README.md | changed by PA | allowed by the desk for PA\n'), single.out.integration.scope)
+  const noList = await run(argsOf('lean'), { 'scope IN': { ...changes, allowed: leaves, allowed_error: 'unrecognized subcommand' } })
+  equal('without the list of what is allowed there is a table all the same', noList.out.integration.scope, { rows: [
+    { file: 'README.md', lanes: ['PA', 'FE'], outside: ['PA', 'FE'], allowed: [], desk: false }, { file: 'src/x.rs', lanes: ['PA'], outside: ['PA'], allowed: [], desk: false },
+    { file: 'AGENTS.md', lanes: ['FE'], outside: ['FE'], allowed: [], desk: true }, { file: 'src/x.rs/y', lanes: ['RE'], outside: ['RE'], allowed: [], desk: false }],
+    notes: ['what the desk has allowed the lanes is not in this table: unrecognized subcommand'] })
+  check('and the integrator reads why', noList.get('build IN').prompt.includes('\nwhat the desk has allowed the lanes is not in this table: unrecognized subcommand'), null)
+
   const helpers = r.calls.filter(c => /^(scope|branch)/.test(c.label))
   const a = sample()
   check('the two helpers see neither the goal nor an item', helpers.length === 2 && helpers.every(c => ![a.goal, ...a.lanes.map(l => l.text), ...a.lanes.map(l => l.title), 'summary of'].some(t => c.prompt.includes(t))), null)

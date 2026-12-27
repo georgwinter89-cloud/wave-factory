@@ -17,7 +17,7 @@ fn an_agent_can_wait_for_the_answer_to_a_question_it_has_asked_before() {
     let waiter = spawn(&mut command(&w, "build PA", &["await", "1"]));
     talk(&w, "build PB", &["answer", "1", "parse"]).expect(0, &[]);
     let ran = finish(waiter).expect(0, &["answer to question 1, from build PB"]);
-    assert!(ran.out.ends_with("    parse\n"), "{}", ran.out);
+    assert!(ran.out.ends_with("\n> parse\n"), "{}", ran.out);
     assert_eq!(record(&w).len(), 2, "it asks nothing once more");
 }
 
@@ -29,7 +29,7 @@ fn each_agent_of_the_lane_gets_every_answer_that_is_there_at_once() {
     talk(&w, "desk", &["answer", "1", "parse it is"]).expect(0, &[]);
     for who in ["build PA", "build PA", "fix PA", "build PA retry"] {
         let args = ["await", "1", "--minutes", "9"];
-        talk(&w, who, &args).expect(0, &["from build PB", "    parse it is"]);
+        talk(&w, who, &args).expect(0, &["from build PB", "\n> parse it is"]);
     }
 }
 
@@ -40,11 +40,11 @@ fn an_answer_comes_once_from_the_hook_and_from_the_command_whenever_it_is_called
     s.say("build PA", &["ask", "--to", "PB", "What is it called?"]);
     s.say("build PB", &["answer", "1", "parse"]);
     assert!(s.news("a1").contains("> parse"));
-    talk(&s.w, "build PA", &["await", "1"]).expect(0, &["    parse"]);
+    talk(&s.w, "build PA", &["await", "1"]).expect(0, &["\n> parse"]);
 
     s.say("build PA", &["ask", "--to", "PB", "And yours?"]);
     s.say("build PB", &["answer", "3", "print"]);
-    talk(&s.w, "build PA", &["await", "3"]).expect(0, &["    print"]);
+    talk(&s.w, "build PA", &["await", "3"]).expect(0, &["\n> print"]);
     assert_eq!(s.news("a1"), "", "the command has printed it");
     assert_eq!(s.held("a1"), "");
 }

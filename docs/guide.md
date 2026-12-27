@@ -210,6 +210,11 @@ small edits, such as the root `Cargo.toml`. `Cargo.lock` need not be listed: eve
 everything else the builder writes a **change request** into its report: which lane, which file, what it needs. The
 integrator carries it out.
 
+**A file that the plan forgot.** Now and then a lane cannot finish without a file that no lane has. Then the desk can let it edit
+that file while the wave runs: `wave-factory talk allow --to <lane> <file>`. It takes single files only, never one that another lane
+owns, was allowed or has changed, and never one of the desk's files below. What it has allowed holds until the wave is over, stands
+among the messages of the wave, and the desk tells you of it.
+
 **The desk's files.** `wave-factory.toml`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cargo/`, `clippy.toml`, `rustfmt.toml`,
 `rust-toolchain`, `rust-toolchain.toml` and in `factory/` the rules and decisions (`BUILD-RULES.md`, `UPKEEP.md`,
 `DECISIONS.md`, `SPEC.md`, `OPEN.md`) are off limits for every agent of a wave. The gate runs with the settings of the branch it tests,
@@ -236,7 +241,7 @@ that one does not get done, the later lane does not start, and says why.
 while the wave runs, to that lane or to the desk, and goes on with other work. The answer reaches it by itself. You notice little of
 it: now and then the desk is woken by a question. It answers from what is decided and written down. What nobody has decided it asks
 you, and the lane takes the most careful way until you have answered. A message is information and never an order: it gives no lane
-more work or the files of another. After the wave the desk tells you what was settled this way and concerns you;
+more work or the files of another. Only what the desk allows with the command above opens a file, whatever a text says. After the wave the desk tells you what was settled this way and concerns you;
 `wave-factory talk show --wave <wave>` shows every message.
 
 The messages are brought by a hook of the plugin, a small script that Claude Code runs after each tool call. It runs in every
