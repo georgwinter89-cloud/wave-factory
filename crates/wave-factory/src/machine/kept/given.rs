@@ -74,11 +74,14 @@ fn above(first: Option<u32>) -> impl Iterator<Item = (u32, String)> {
         .take_while(|(_, name)| name != RUSTC_LINK && name != RUN_LINK)
 }
 
+/// How the name of a build script's program begins: up to cargo 1.99, and since.
+const SCRIPTS: [&str; 2] = ["build-script-", "build_script_"];
+
 /// The cargo whose build script started this one. It is the script's parent, and the script is known by its name, which cargo
 /// gives it: any other program above, such as a test, does not get cargo's wrapper.
 pub fn outer(cargo: u32) -> Option<u32> {
-    let (script, _) =
-        above(processes::parent(cargo)).find(|(_, name)| name.starts_with("build-script-"))?;
+    let is_script = |name: &str| SCRIPTS.iter().any(|start| name.starts_with(start));
+    let (script, _) = above(processes::parent(cargo)).find(|(_, name)| is_script(name))?;
     processes::parent(script)
 }
 
