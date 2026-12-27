@@ -151,12 +151,18 @@ fn holds(root: &str) {
         }
     }
     let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
-    let want = [
+    let detached = if cfg!(target_os = "macos") {
+        "wave-factory detach --minutes"
+    } else {
+        "setsid nohup timeout"
+    };
+    let mut want = [
         "kill -- -4711",
-        "setsid nohup timeout",
+        detached,
         "wave-factory device hold",
         "wave-factory reds rerun",
     ];
+    want.sort();
     assert_eq!(asked, want, "only these are asked without the second list");
 }
 
@@ -201,6 +207,7 @@ fn what_the_owner_decides_is_asked_and_nothing_allows_it() {
         "wave-factory device hold pi --who x --minutes 1 -- git push",
         "wave-factory reds rerun git push",
         "setsid nohup timeout 20m sh -c 'git push'",
+        "wave-factory detach --minutes 20 -- sh -c 'git push'",
         "kill -- -4711",
     ] {
         assert!(

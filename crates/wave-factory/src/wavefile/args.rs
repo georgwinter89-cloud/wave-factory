@@ -37,6 +37,8 @@ pub struct Args {
     /// The same of what the checker for upkeep looks for.
     #[serde(default = "yes")]
     pub has_upkeep: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
 }
 
 fn yes() -> bool {
@@ -218,6 +220,7 @@ impl Args {
             has_gate_b: !config.steps(Part::B).is_empty(),
             has_build_rules: frozen.has_build_rules,
             has_upkeep: frozen.has_upkeep,
+            system: cfg!(target_os = "macos").then(|| "macos".to_string()),
             wave: name,
         }
     }

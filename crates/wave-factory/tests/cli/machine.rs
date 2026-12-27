@@ -5,6 +5,7 @@ mod commands;
 mod protect;
 mod queue;
 mod shell;
+#[cfg(target_os = "linux")]
 mod slice;
 mod slot;
 
@@ -13,6 +14,30 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_wave-factory");
+
+#[cfg(target_os = "linux")]
+pub fn host_targets() -> Vec<String> {
+    let arch = std::env::consts::ARCH;
+    ["gnu", "musl"]
+        .map(|libc| format!("{arch}-unknown-linux-{libc}"))
+        .into()
+}
+
+#[cfg(target_os = "macos")]
+pub fn host_targets() -> Vec<String> {
+    vec![format!("{}-apple-darwin", std::env::consts::ARCH)]
+}
+
+pub fn host_target() -> String {
+    host_targets().remove(0)
+}
+
+pub fn runner_key(target: &str) -> String {
+    format!(
+        "CARGO_TARGET_{}_RUNNER",
+        target.to_uppercase().replace('-', "_")
+    )
+}
 
 /// A project on the list of protected ones, with these settings for the computer.
 pub fn protected(settings: &str) -> World {

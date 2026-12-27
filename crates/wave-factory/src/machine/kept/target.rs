@@ -40,8 +40,7 @@ fn built(started: &Path, is_for_musl: bool, host: impl FnOnce() -> Res<String>) 
         return Ok(told.clone());
     }
     if !is_for_musl {
-        let [gnu, _] = targets;
-        return Ok(gnu);
+        return Ok(targets[0].clone());
     }
     host().map_err(|e| {
         e.after(
@@ -113,8 +112,22 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_os = "macos")]
+    fn a_program_on_a_mac_is_for_the_mac_and_nobody_is_asked() {
+        let never = || -> Res<String> { panic!("asked without need") };
+        let mac = &host_targets()[0];
+        for started in [
+            "/p/target/debug/deps/t".to_string(),
+            format!("/p/target/{mac}/debug/deps/t"),
+        ] {
+            assert_eq!(built(Path::new(&started), false, never).unwrap(), *mac);
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
     fn only_a_program_for_musl_asks_for_which_computer_cargo_builds() {
-        let [gnu, musl] = host_targets();
+        let [gnu, musl] = host_targets().try_into().unwrap();
         let told = |target: &str| format!("/p/target/{target}/debug/deps/t-0123456789abcdef");
         let not_told = "/p/target/debug/deps/t-0123456789abcdef".to_string();
         let never = || -> Res<String> { panic!("asked without need") };
@@ -186,7 +199,12 @@ mod tests {
     #[test]
     fn the_compiler_says_its_host_or_it_is_an_error() {
         let host_of = |compiler: &str| host(OsStr::new(compiler));
-        assert!(host_of("rustc").unwrap().contains("-linux-"));
+        let system = if cfg!(target_os = "macos") {
+            "-darwin"
+        } else {
+            "-linux-"
+        };
+        assert!(host_of("rustc").unwrap().contains(system));
         for wrong in ["/nowhere/rustc", "true", "false"] {
             let why = host_of(wrong).unwrap_err().to_string();
             assert!(why.contains(wrong), "{why}");

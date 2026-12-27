@@ -195,6 +195,13 @@ fn every_command_a_text_names_exists() {
     let mut wrong = Vec::new();
     for file in texts() {
         for command in commands(&file) {
+            let is_only_on_macos = ["detach", "await"]
+                .map(|name| format!("wave-factory {name}"))
+                .iter()
+                .any(|name| command.command.starts_with(name));
+            if is_only_on_macos && !cfg!(target_os = "macos") {
+                continue;
+            }
             seen += 1;
             let why = helps.wrong(&command);
             let command = &command.command;

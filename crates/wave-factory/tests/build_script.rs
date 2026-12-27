@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 #[test]
-fn it_builds_for_linux_and_says_so_everywhere_else() {
+fn it_builds_for_linux_and_macos_and_says_so_everywhere_else() {
     let dir = tempfile::tempdir().unwrap();
     let project = Path::new(env!("CARGO_MANIFEST_DIR"));
     let script = dir.path().join("build");
@@ -26,14 +26,17 @@ fn it_builds_for_linux_and_says_so_everywhere_else() {
         String::from_utf8(done.stdout).unwrap()
     };
     // cargo shows such a line, and builds nothing that needs this library.
-    for system in ["macos", "windows", "android"] {
-        let error = "cargo::error=Wave Factory runs on Linux only\n";
+    for system in ["windows", "android"] {
+        let error = "cargo::error=Wave Factory runs on Linux and macOS only\n";
         assert_eq!(run(system), error, "{system}");
         assert!(!templates.exists(), "{system}");
     }
-    let lines = run("linux");
-    assert!(!lines.contains("error"), "{lines}");
-    assert!(templates.exists());
+    for system in ["linux", "macos"] {
+        let lines = run(system);
+        assert!(!lines.contains("error"), "{system}: {lines}");
+        assert!(templates.exists(), "{system}");
+        std::fs::remove_file(&templates).unwrap();
+    }
 }
 
 fn said(output: &Output) -> String {

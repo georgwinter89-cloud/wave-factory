@@ -33,7 +33,7 @@ fn a_runner_and_flags_that_cargo_was_given_count_as_for_cargo() {
     let lib = "/// ```\n/// ```\npub fn a() {}\n#[test]\nfn t() {}\n";
     package(&w.root, &[("src/lib.rs", lib)]);
     let runner = runner.display().to_string();
-    let host = format!("{}-unknown-linux-gnu", std::env::consts::ARCH);
+    let host = super::super::host_target();
     let runs = |condition: &str| format!("[target.'cfg({condition})']\nrunner = \"{runner}\"\n");
     let given = |runner: &str| format!("--config \"target.'cfg(unix)'.runner={runner}\"");
     let (this, nowhere) = (given(&format!("'{runner}'")), given("'/nowhere/runner'"));
@@ -317,27 +317,30 @@ fn a_doc_test_gets_the_runner_of_its_target() {
     let w = protected("slots = 1\nreserve_gb = 0");
     ran(&mut super::shell(&w, "true")).expect(0, &[]);
     let run = link(&w, "run-slot");
-    let targets = ["gnu", "musl"].map(|c| format!("{}-unknown-linux-{c}", std::env::consts::ARCH));
-    let runners = targets.each_ref().map(|target| notes(&w, target));
-    let tables = [0, 1].map(|n: usize| {
-        let runner = runners[n].0.display();
-        format!("[target.{}]\nrunner = \"{runner}\"\n", targets[n])
+    let targets = super::super::host_targets();
+    let runners: Vec<_> = targets.iter().map(|target| notes(&w, target)).collect();
+    let tables = runners.iter().zip(&targets).map(|((runner, _), target)| {
+        format!("[target.{target}]\nrunner = \"{}\"\n", runner.display())
     });
-    write(&w.root.join(".cargo/config.toml"), &tables.concat());
+    write(
+        &w.root.join(".cargo/config.toml"),
+        &tables.collect::<String>(),
+    );
     let program = w.dir.path().join("rustdoctestGGVm3C/rust_out");
     w.script(&program, "echo it runs");
     let line = format!("'{}' '{}'; exit $?", run.display(), program.display());
     let cargo = shell_named_cargo(&w);
     for (n, target) in targets.iter().enumerate() {
-        let before = runners.each_ref().map(|(_, log)| count(log));
+        let before: Vec<_> = runners.iter().map(|(_, log)| count(log)).collect();
         let mut command = Command::new(&cargo);
         command.args(["-c", "bash -c \"$@\"; exit $?", "cargo", &line]);
         command.args(["rustdoc", "--test", "--target", target]);
         w.prepare(command.current_dir(&w.root));
         ran(&mut command).expect(0, &["it runs"]);
-        let now = runners.each_ref().map(|(_, log)| count(log));
-        let called = [0, 1].map(|n: usize| now[n] > before[n]);
-        assert_eq!(called, [n == 0, n == 1], "{target}");
+        let now: Vec<_> = runners.iter().map(|(_, log)| count(log)).collect();
+        let called: Vec<_> = (0..targets.len()).map(|at| now[at] > before[at]).collect();
+        let expected: Vec<_> = (0..targets.len()).map(|at| at == n).collect();
+        assert_eq!(called, expected, "{target}");
     }
 }
 

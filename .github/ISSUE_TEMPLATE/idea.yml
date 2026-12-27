@@ -17,6 +17,6 @@ body:
     id: limits
     attributes:
       label: Two things are fixed
-      description: Wave Factory is for Rust, on Linux, with Claude Code. And nothing merges or publishes without the owner's yes.
+      description: Wave Factory is for Rust, on Linux or macOS, with Claude Code. And nothing merges or publishes without the owner's yes.
       options:
         - label: My idea fits into that.

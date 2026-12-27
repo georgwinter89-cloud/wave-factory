@@ -95,12 +95,13 @@ fn program(own: &Path) -> PathBuf {
 fn settings_file(root: &Path) -> Res<PathBuf> {
     let file = root.join(SETTINGS);
     let folder = file.parent().expect("it lies in .claude");
+    let real_root = root.canonicalize().unwrap_or_else(|_| root.into());
     for path in [folder, &file] {
         let Ok(meta) = path.symlink_metadata() else {
             continue;
         };
         let real = path.canonicalize();
-        if !real.as_ref().is_ok_and(|real| real.starts_with(root)) {
+        if !real.as_ref().is_ok_and(|real| real.starts_with(&real_root)) {
             let to = std::fs::read_link(path).unwrap_or_default();
             return Err(refused(format!(
                 "{} leads out of the project, to {}: nothing is written there",

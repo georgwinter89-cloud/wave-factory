@@ -3,6 +3,30 @@
 use super::{holds, list, protected, ran, settings_file, shell, shows};
 use crate::harness::{PLAIN, World, finish, write};
 
+#[cfg(target_os = "macos")]
+#[test]
+fn the_listing_has_one_line_for_each_thing_on_macos() {
+    let w = protected("memory_gb = 3\nslots = 7\nreserve_gb = 1");
+    let out = w.run(&["machine"]).expect(0, &[]).out;
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 4, "{out}");
+    assert!(
+        lines[0].starts_with("limit: none, macOS has no shared memory limit")
+            && lines[0].ends_with("(memory_gb = 3 has no effect here)"),
+        "{out}"
+    );
+    assert!(
+        lines[1].contains(" free of ") && lines[1].contains("below 1.0 GB"),
+        "{out}"
+    );
+    assert_eq!(lines[2], "slots: 7, 0 held, 0 waiting");
+    assert_eq!(
+        lines[3],
+        format!("project: parser, protected, {}", w.root.display())
+    );
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 fn the_listing_has_one_line_for_each_thing() {
     let w = protected("memory_gb = 3\nslots = 7\nreserve_gb = 1");
@@ -23,8 +47,13 @@ fn the_listing_has_one_line_for_each_thing() {
 #[test]
 fn a_change_is_written_and_what_cannot_be_is_refused() {
     let w = protected("slots = 7");
+    let effect = if cfg!(target_os = "macos") {
+        "memory_gb has no effect here"
+    } else {
+        "from the next command"
+    };
     w.run(&["machine", "set", "--memory-gb", "4", "--reserve-gb", "0"])
-        .expect(0, &["wrote ", "from the next command"]);
+        .expect(0, &["wrote ", effect]);
     let text = std::fs::read_to_string(settings_file(&w)).unwrap();
     for line in [
         "memory_gb = 4",
@@ -57,6 +86,61 @@ fn a_change_is_written_and_what_cannot_be_is_refused() {
         .expect(0, &["slots: 7"]);
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn doctor_says_the_queue_works_and_the_memory_limit_does_not_on_macos() {
+    let w = World::new(PLAIN);
+    let said = "ok      shared memory: macOS has no shared memory limit, but the queue still limits how many compilers and tests run at once";
+    let doctor = w.run(&["doctor"]).expect(0, &[said, "ok      slots: "]);
+    for word in ["systemctl", "systemd", "cgroup"] {
+        assert!(!doctor.out.contains(word), "{word}: {}", doctor.out);
+    }
+    list(&w, "memory_gb = 3");
+    w.run(&["doctor"])
+        .expect(0, &[said, "memory_gb = 3 has no effect here"]);
+    write(&settings_file(&w), "slot = 3\n");
+    w.run(&["doctor"])
+        .expect(2, &["missing machine.toml: ", "slot", "the defaults hold"]);
+    w.run(&["machine"]).expect(2, &["machine.toml", "slot"]);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn protect_works_on_macos_says_what_is_missing_and_unprotect_restores_the_file() {
+    let w = World::new(PLAIN);
+    write(&settings_file(&w), "slots = 3\n");
+    let before = std::fs::read_to_string(settings_file(&w)).unwrap();
+    let protected = w.run(&["machine", "protect", "."]).expect(
+        0,
+        &[
+            "parser is protected",
+            "macOS has no shared memory limit, but the queue still limits how many compilers and tests run at once",
+        ],
+    );
+    for word in ["systemctl", "systemd", "cgroup"] {
+        assert!(!protected.err.contains(word), "{word}: {}", protected.err);
+    }
+    assert!(w.root.join(".claude/settings.local.json").exists());
+    w.run(&["machine"]).expect(
+        0,
+        &[
+            "limit: none, macOS has no shared memory limit",
+            "project: parser, protected",
+        ],
+    );
+    let through = ran(&mut shell(&w, "echo [$RUSTC_WRAPPER]")).expect(0, &["/rustc-slot]"]);
+    assert_eq!(through.err, "");
+    w.run(&["machine", "unprotect", "."]).expect(0, &[]);
+    let after = std::fs::read_to_string(settings_file(&w)).unwrap();
+    assert!(
+        after.contains("slots = 3") && !after.contains("[[project]]"),
+        "{after}"
+    );
+    assert_eq!(before, "slots = 3\n");
+    w.run(&["machine"]).expect(0, &["slots: 3"]);
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 fn doctor_says_whether_the_project_is_protected_and_names_a_broken_file() {
     let w = World::new(PLAIN);

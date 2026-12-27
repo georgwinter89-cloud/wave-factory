@@ -61,6 +61,14 @@ const EVERYDAY: &str = "
     cargo clippy-driver curl gh git rustc rustdoc rustfmt wave-factory wget
 ";
 
+#[cfg(target_os = "macos")]
+const EVERYDAY_HERE: &str = "
+    open launchctl pbcopy pbpaste say sw_vers vm_stat diskutil defaults mdfind mdls plutil scutil caffeinate pmset
+    system_profiler hdiutil ditto codesign xcrun xcode-select dscl networksetup screencapture afplay sips
+";
+#[cfg(not(target_os = "macos"))]
+const EVERYDAY_HERE: &str = "";
+
 /// How a script is called by its name; the shell runs `bash render.sh` as `render.sh`.
 const SCRIPTS: [&str; 12] = [
     "sh", "bash", "zsh", "fish", "py", "pl", "rb", "js", "mjs", "ts", "lua", "php",
@@ -98,7 +106,10 @@ fn is_everyday(name: &str) -> bool {
     let is_known = |name: &str| {
         READERS.contains(&name)
             || WRITERS.contains(&name)
-            || EVERYDAY.split_whitespace().any(|x| x == name)
+            || EVERYDAY
+                .split_whitespace()
+                .chain(EVERYDAY_HERE.split_whitespace())
+                .any(|x| x == name)
     };
     is_known(name) || is_known(bare)
 }

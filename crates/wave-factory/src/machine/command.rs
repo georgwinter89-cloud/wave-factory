@@ -6,7 +6,7 @@ use super::owner::Owner;
 use super::projects::projects;
 use super::runtime;
 use super::settings::Settings;
-use super::slice::Share;
+use super::slice::{ONLY_QUEUE, Share};
 use super::state::{State, Work, state};
 use crate::clock;
 use crate::fail::Res;
@@ -29,17 +29,25 @@ pub fn print() -> Res<u8> {
         waiting,
     } = state();
     let unknown = || "unknown".to_string();
-    out::plain(match (limit, settings.limit()) {
-        (Some(limit), _) => format!(
-            "limit: {} for all protected projects together",
-            shown(limit)
-        ),
-        (None, Some(limit)) => format!(
-            "limit: {} for all protected projects together, from their next command on; none has run one since the login",
-            shown(limit)
-        ),
-        (None, None) => "limit: unknown".into(),
-    });
+    if cfg!(target_os = "macos") {
+        let ignored = match settings.memory_gb {
+            0 => String::new(),
+            gb => format!(" (memory_gb = {gb} has no effect here)"),
+        };
+        out::plain(format!("limit: none, {ONLY_QUEUE}{ignored}"));
+    } else {
+        out::plain(match (limit, settings.limit()) {
+            (Some(limit), _) => format!(
+                "limit: {} for all protected projects together",
+                shown(limit)
+            ),
+            (None, Some(limit)) => format!(
+                "limit: {} for all protected projects together, from their next command on; none has run one since the login",
+                shown(limit)
+            ),
+            (None, None) => "limit: unknown".into(),
+        });
+    }
     let ended = match killed {
         Some(n) if n > 0 => format!(
             ", {} ended for lack of memory",
@@ -47,11 +55,13 @@ pub fn print() -> Res<u8> {
         ),
         _ => String::new(),
     };
-    out::plain(format!(
-        "used: {}{ended}",
-        used.map_or("nothing".into(), shown)
-    ));
-    used_by(&shares).into_iter().for_each(out::plain);
+    if cfg!(target_os = "linux") {
+        out::plain(format!(
+            "used: {}{ended}",
+            used.map_or("nothing".into(), shown)
+        ));
+        used_by(&shares).into_iter().for_each(out::plain);
+    }
     out::plain(format!(
         "computer: {} free of {}; below {} free nothing new starts beside what runs",
         available.map_or_else(unknown, shown),

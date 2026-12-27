@@ -176,12 +176,14 @@ fn the_board_shows_what_wave_factory_writes_and_holds() {
     let runner = format!("{} slot", wave_factory().display());
     let mut tests = at_home(&home, Path::new(env!("CARGO")), &["test", "--lib"]);
     let arch = std::env::consts::ARCH.to_uppercase();
+    let system = if cfg!(target_os = "macos") {
+        "APPLE_DARWIN"
+    } else {
+        "UNKNOWN_LINUX_GNU"
+    };
     tests
         .current_dir(&root)
-        .env(
-            format!("CARGO_TARGET_{arch}_UNKNOWN_LINUX_GNU_RUNNER"),
-            runner,
-        )
+        .env(format!("CARGO_TARGET_{arch}_{system}_RUNNER"), runner)
         .env("CARGO_TARGET_DIR", home.join("target"))
         .env("CARGO_HOME", home.join("cargo"))
         .env("WAVE_FACTORY_WAVE", "001-notes")

@@ -206,7 +206,10 @@ fn a_lock_that_is_taken_and_left_is_told() {
     assert_eq!(p.look(1), ["locks"]);
     let l = p.state().locks[0].clone();
     assert_eq!((l.state, &*l.who), (Hold::Held, "gate a"));
+    #[cfg(target_os = "linux")]
     gate.unlock().unwrap();
+    #[cfg(not(target_os = "linux"))]
+    drop(gate);
     assert_eq!(p.look(2), ["locks"]);
     assert_eq!(p.state().locks[0].state, Hold::Free);
 }

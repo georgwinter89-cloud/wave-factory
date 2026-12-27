@@ -5,7 +5,9 @@ mod changed;
 mod told;
 
 use super::{WAVE, command, file, record, talk};
-use crate::harness::{PLAIN, Ran, World, finish, lane, spawn, wait_for, wave_file, write};
+use crate::harness::{
+    PLAIN, Ran, World, finish, has_open, lane, spawn, wait_for, wave_file, write,
+};
 use serde_json::json;
 
 /// PA and PB side by side, and RE that starts from the finished branch of PA.
@@ -287,12 +289,8 @@ fn two_leaves_at_the_same_moment_give_a_file_to_one_lane() {
         spawn(&mut command(&w, "desk", &args))
     });
     for one in &both {
-        let fds = format!("/proc/{}/fd", one.id());
         wait_for("the command at the record", || {
-            let mut open = std::fs::read_dir(&fds).ok()?.flatten();
-            let is_it = |target| target == real;
-            open.any(|fd| std::fs::read_link(fd.path()).is_ok_and(is_it))
-                .then_some(())
+            has_open(one.id(), &real).then_some(())
         });
     }
     drop(held);

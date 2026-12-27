@@ -29,7 +29,10 @@ extern "C" fn pass_on(signal: libc::c_int, info: *mut libc::siginfo_t, _: *mut l
     // is taken back before the child is waited for the last time.
     unsafe {
         // Ctrl-C and a closed terminal reach the whole group, and with it the child, by themselves.
+        #[cfg(target_os = "linux")]
         let from_terminal = (*info).si_code == libc::SI_KERNEL;
+        #[cfg(target_os = "macos")]
+        let from_terminal = (*info).si_pid == 0;
         let child = CHILD.load(Ordering::Relaxed);
         if child > 0 && !from_terminal {
             libc::kill(child, signal);
@@ -59,7 +62,10 @@ pub fn run(mut command: Command, output: Option<Tee>) -> io::Result<Ended> {
     unsafe {
         command.pre_exec(move || {
             // A killed `slot` frees its slot, so its program has to go with it.
+            #[cfg(target_os = "linux")]
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            #[cfg(target_os = "macos")]
+            end_with(own)?;
             if libc::getppid() != own {
                 libc::_exit(128 + libc::SIGKILL);
             }
@@ -94,9 +100,107 @@ pub fn die_of(signal: i32) {
     unsafe {
         // The program has left its own core dump; a second one of this process would only hide it. A limit of 0 would not
         // stop one that goes to a program, as systemd has it.
+        #[cfg(target_os = "linux")]
         libc::prctl(libc::PR_SET_DUMPABLE, 0);
+        #[cfg(target_os = "macos")]
+        {
+            let none = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            libc::setrlimit(libc::RLIMIT_CORE, &none);
+        }
         libc::signal(signal, libc::SIG_DFL);
         libc::raise(signal);
+    }
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn end_with(above: libc::pid_t) -> io::Result<()> {
+    unsafe {
+        let program = libc::getpid();
+        let between = libc::fork();
+        if between < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if between == 0 {
+            match libc::fork() {
+                0 => watch(above, program),
+                watcher => libc::_exit(i32::from(watcher < 0)),
+            }
+        }
+        let mut status = 0;
+        while libc::waitpid(between, &mut status, 0) < 0 {
+            let e = io::Error::last_os_error();
+            if e.kind() != io::ErrorKind::Interrupted {
+                return Err(e);
+            }
+        }
+        if status != 0 {
+            return Err(io::Error::from_raw_os_error(libc::EAGAIN));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn close_every_file() {
+    unsafe {
+        let mut open = [libc::proc_fdinfo {
+            proc_fd: 0,
+            proc_fdtype: 0,
+        }; 256];
+        let size = size_of_val(&open) as libc::c_int;
+        let got = libc::proc_pidinfo(
+            libc::getpid(),
+            libc::PROC_PIDLISTFDS,
+            0,
+            open.as_mut_ptr().cast(),
+            size,
+        );
+        if 0 < got && got < size {
+            let count = got as usize / size_of::<libc::proc_fdinfo>();
+            for file in &open[..count] {
+                libc::close(file.proc_fd);
+            }
+            return;
+        }
+        for file in 0..libc::getdtablesize() {
+            libc::close(file);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn watch(above: libc::pid_t, program: libc::pid_t) -> ! {
+    unsafe {
+        for signal in PASSED_ON {
+            libc::signal(signal, libc::SIG_IGN);
+        }
+        close_every_file();
+        let queue = libc::kqueue();
+        let end_of = |pid: libc::pid_t| libc::kevent {
+            ident: pid as usize,
+            filter: libc::EVFILT_PROC,
+            flags: libc::EV_ADD,
+            fflags: libc::NOTE_EXIT,
+            data: 0,
+            udata: std::ptr::null_mut(),
+        };
+        let none = std::ptr::null();
+        if libc::kevent(queue, &end_of(program), 1, std::ptr::null_mut(), 0, none) < 0 {
+            libc::_exit(0);
+        }
+        if libc::kevent(queue, &end_of(above), 1, std::ptr::null_mut(), 0, none) < 0 {
+            libc::kill(program, libc::SIGKILL);
+            libc::_exit(0);
+        }
+        let mut ended = end_of(0);
+        while libc::kevent(queue, none.cast(), 0, &mut ended, 1, none) < 1 {}
+        if ended.ident == above as usize {
+            libc::kill(program, libc::SIGKILL);
+        }
+        libc::_exit(0)
     }
 }
 

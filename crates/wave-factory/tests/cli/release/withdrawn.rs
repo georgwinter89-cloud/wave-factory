@@ -173,7 +173,7 @@ fn a_lock_file_that_changes_while_cargo_is_asked_does_not_go_out() {
     s.w.fake(
         "cargo",
         &format!(
-            "[ \"$1\" = package ] && sed -i 's/1\\.0\\.0/1.0.1/' '{}'\nexec '{real}' \"$@\"",
+            "[ \"$1\" = package ] && perl -pi -e 's/1\\.0\\.0/1.0.1/' '{}'\nexec '{real}' \"$@\"",
             lock.display()
         ),
     );

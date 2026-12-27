@@ -93,10 +93,54 @@ fn send_to(whom: &str, signal: &str) {
 }
 
 /// Whether the process runs; one that has ended and waits for its parent does not.
+#[cfg(target_os = "macos")]
+pub fn runs(pid: u32) -> bool {
+    let said = Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
+}
+
+#[cfg(target_os = "linux")]
 pub fn runs(pid: u32) -> bool {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
     stat.rsplit_once(") ")
         .is_some_and(|(_, rest)| !rest.starts_with('Z'))
+}
+
+#[cfg(target_os = "macos")]
+#[allow(dead_code)]
+#[path = "../../../src/processes/macos.rs"]
+mod libproc;
+
+#[cfg(target_os = "macos")]
+pub fn have_open(file: &Path) -> usize {
+    use std::os::unix::fs::MetadataExt;
+    let inode = file.metadata().unwrap().ino();
+    libproc::all()
+        .filter(|pid| {
+            libproc::open_files(*pid)
+                .iter()
+                .any(|open| open.inode == inode)
+        })
+        .count()
+}
+
+/// Whether that process has the file open. `real` is its path without links.
+#[cfg(target_os = "linux")]
+pub fn has_open(pid: u32, real: &Path) -> bool {
+    let open = std::fs::read_dir(format!("/proc/{pid}/fd"));
+    let mut open = open.into_iter().flatten().flatten();
+    open.any(|fd| std::fs::read_link(fd.path()).is_ok_and(|target| target == real))
+}
+
+#[cfg(target_os = "macos")]
+pub fn has_open(pid: u32, real: &Path) -> bool {
+    libproc::open_files(pid)
+        .iter()
+        .any(|open| open.path == real)
 }
 
 /// The process id a script wrote into a file.

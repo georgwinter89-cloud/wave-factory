@@ -58,7 +58,7 @@ fn a_push_that_is_stopped_while_the_remote_works_is_not_taken_back() {
         "ssh",
         &format!(
             "[ \"$1\" = -G ] && echo hostname github.example && exit 0\nfor last; do :; done\n\
-             cd '{}' && exec setsid sh -c \"$last\" 2>/dev/null",
+             cd '{}' && exec perl -MPOSIX -e 'exit 0 if fork; POSIX::setsid(); exec @ARGV' sh -c \"$last\" 2>/dev/null",
             remotes.display()
         ),
     );

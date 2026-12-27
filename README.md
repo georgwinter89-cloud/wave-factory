@@ -101,17 +101,17 @@ The [changelog](CHANGELOG.md) says what came with which version.
 
 ## Is it for you?
 
-**Yes,** if you have a Rust project under git, work on Linux with Claude Code, and want larger pieces built while you decide what
-gets built and what is merged.
+**Yes,** if you have a Rust project under git, work on Linux or macOS with Claude Code, and want larger pieces built while you decide
+what gets built and what is merged.
 
-**No,** if you use another language, macOS or Windows, or if your subscription's limits are tight already. Wave Factory is free, but
+**No,** if you use another language or Windows, or if your subscription's limits are tight already. Wave Factory is free, but
 a wave starts many Claude sessions; the [table below](#sizes-and-what-they-cost) says how many. For a change of a few lines a wave is
 too much: just ask Claude.
 
 ## Install
 
-You need Linux and Claude Code, with a paid plan or with access through the API. On the Pro plan, turn on the row
-*Dynamic workflows* in `/config` first.
+You need Linux or macOS and Claude Code, with a paid plan or with access through the API. On the Pro plan, turn on the row
+*Dynamic workflows* in `/config` first. What is different on macOS stands under [Questions](#questions).
 
 Open your project in Claude Code and type these four lines, one after the other:
 
@@ -255,7 +255,14 @@ Read that file before you use Wave Factory in a project of somebody else. [SECUR
 **Why only Rust?** Because the checks know Rust. The setup divides the work along crates, a warning of cargo makes the gate red, test
 results are read in the form that Rust's test programs print, and what the agents are told speaks of cargo, clippy and `unsafe`.
 
-**macOS or Windows?** No. The programs read locks and processes from `/proc`, and the shared memory limit uses systemd.
+**macOS?** Yes, as experimental support, and so far only from `main`: the released version 0.2.0 does not build there. It was tried on
+Apple Silicon only, not on an Intel Mac. The setup script works there. Protection and the queue work as on a Linux without systemd, but
+there is **no shared memory limit**, because that one rests on systemd and cgroups. `wave-factory machine protect` says so, and
+`memory_gb` has no effect. Nor can macOS be told to end builds first when the memory runs out. Several waves at once can fill the
+memory: start fewer, or watch it. Where the Linux commands in the plugin use `setsid` and `tail --pid`, macOS has
+`wave-factory detach` and `wave-factory await` instead.
+
+**Windows?** No.
 
 **Which Linux?** It is built and used on x86-64 with glibc, as most distributions have it. For musl (Alpine) and ARM the programs are
 only compiled in the automatic checks, and nobody has tried them by hand. WSL is not tried either.

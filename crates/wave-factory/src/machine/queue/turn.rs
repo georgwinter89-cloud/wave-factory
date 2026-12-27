@@ -12,6 +12,8 @@ use crate::processes;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
+#[cfg(target_os = "macos")]
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::sync::Arc;
@@ -109,6 +111,21 @@ fn be_interrupted() -> io::Result<()> {
     }
 }
 
+/// Another kernel hands the lock to a paused one that waits for it, and leaves that one no time to sign: so the holder of the
+/// file is not who says it, and every one who waits is asked.
+#[cfg(target_os = "macos")]
+fn is_paused_in_line(line: &Path) -> bool {
+    let Some(folder) = line.parent() else {
+        return false;
+    };
+    let waiting = locks::held_in(folder).unwrap_or_default();
+    waiting.iter().any(|(name, holder)| {
+        name.starts_with(super::WAITER)
+            && processes::is_paused(holder.pid)
+            && locks::has_open(holder.pid, line)
+    })
+}
+
 /// What all who wait know together. It is memory and no lock: nobody can be paused with it, and to read it costs nothing.
 /// Any number in it does no harm: at worst somebody looks once too often, or lines up again.
 #[repr(C)]
@@ -148,6 +165,20 @@ impl Drop for Board {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn make_room(file: &File) -> io::Result<()> {
+    let metadata = file.metadata()?;
+    let zeros = [0u8; SIZE];
+    let len = usize::try_from(metadata.len()).unwrap_or(SIZE);
+    if len < SIZE {
+        file.write_all_at(&zeros[len..], len as u64)
+    } else if std::os::unix::fs::MetadataExt::blocks(&metadata) == 0 {
+        file.write_all_at(&zeros, 0)
+    } else {
+        Ok(())
+    }
+}
+
 impl Board {
     fn open(path: &Path) -> Res<Board> {
         let doing = || format!("cannot use {}", path.display());
@@ -156,8 +187,12 @@ impl Board {
         let file: File = open.open(path).or_broken(doing)?;
         // Memory that the file has no room for would end the program that touches it. So it only grows, and the room is taken
         // now: on a full disk that is an error like any other.
+        #[cfg(target_os = "macos")]
+        make_room(&file).or_broken(doing)?;
         // SAFETY: it takes numbers alone, and the descriptor is open.
+        #[cfg(target_os = "linux")]
         let done = unsafe { libc::posix_fallocate(file.as_raw_fd(), 0, SIZE as libc::off_t) };
+        #[cfg(target_os = "linux")]
         if done != 0 {
             return Err(io::Error::from_raw_os_error(done)).or_broken(doing);
         }
@@ -205,6 +240,10 @@ impl Board {
         // One that has not signed counts as not paused: a copy from before never does, and would not find out that its turn
         // is over.
         if locks::signed_holder(line).is_some_and(|holder| processes::is_paused(holder.pid)) {
+            let _ = files::remove(line);
+        }
+        #[cfg(target_os = "macos")]
+        if is_paused_in_line(line) {
             let _ = files::remove(line);
         }
         // Said anew at each look: whoever was to say it may have been paused in between.

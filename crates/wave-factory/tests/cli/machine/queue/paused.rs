@@ -4,6 +4,7 @@
 use super::{computes, holds, protected, runtime, started, waiting};
 use crate::harness::{World, finish, pid_in, runs, send, spawn, wait_for, write};
 use std::fs::File;
+#[cfg(target_os = "linux")]
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -245,7 +246,7 @@ fn one_that_does_not_sign_counts_as_not_paused() {
         Some(old.metadata().unwrap().ino()),
         "its file is still there"
     );
-    old.unlock().unwrap();
+    drop(old);
     paused.go_on();
     ends(last, &last_go);
     begins(&w, "next");
@@ -275,8 +276,16 @@ fn one_from_before_that_hangs_behind_a_paused_one_does_not_stop_the_others() {
     let mut paused = Paused::new(&[&one]);
     ends(holder, &holder_go);
     begins(&w, "two");
-    let target = std::fs::read_link(format!("/proc/self/fd/{}", hangs.as_raw_fd())).unwrap();
-    assert!(target.ends_with("queue.lock (deleted)"), "{target:?}");
+    #[cfg(target_os = "linux")]
+    {
+        let target = std::fs::read_link(format!("/proc/self/fd/{}", hangs.as_raw_fd())).unwrap();
+        assert!(target.ends_with("queue.lock (deleted)"), "{target:?}");
+    }
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::nlink(&hangs.metadata().unwrap()),
+        0
+    );
     drop((hangs, lock));
     paused.go_on();
     ends(two, &two_go);

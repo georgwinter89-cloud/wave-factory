@@ -4,7 +4,7 @@ use super::claude::{self, Entry};
 use super::memory::shown;
 use super::owner::checkout_here;
 use super::settings::{InForce, Settings};
-use super::slice::Slice;
+use super::slice::{ONLY_QUEUE, Slice};
 use super::state::{State, state};
 use super::tmp::{self, TMP};
 use crate::doctor::State as Word;
@@ -70,6 +70,13 @@ fn protecting(root: &Path) -> String {
 }
 
 fn memory(settings: &InForce, state: &State, root: Option<&Path>) -> Word {
+    if cfg!(target_os = "macos") {
+        let ignored = match settings.settings.memory_gb {
+            0 => String::new(),
+            gb => format!("; memory_gb = {gb} has no effect here"),
+        };
+        return Word::Ok(format!("{ONLY_QUEUE}{ignored}"));
+    }
     let slice = match Slice::shared() {
         Ok(slice) => slice,
         Err(e) => return Word::Note(e.to_string()),

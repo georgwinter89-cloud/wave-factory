@@ -56,24 +56,26 @@ fn protect(owner: &Owner) -> Variables {
         Some(wrong) => note_once("settings", wrong),
         None => forget("settings"),
     }
-    let joined = Slice::shared().and_then(|slice| {
-        if slice.holds_me() {
-            return Ok(());
-        }
-        slice.join(
-            &owner.id(),
-            settings.settings.limit(),
-            settings.wrong.is_none(),
-        )
-    });
-    match joined {
-        Ok(()) => forget("slice"),
-        Err(e) => note_once(
-            "slice",
-            &format!(
-                "the shared memory limit does not hold here, the commands run without it: {e}"
+    if cfg!(target_os = "linux") {
+        let joined = Slice::shared().and_then(|slice| {
+            if slice.holds_me() {
+                return Ok(());
+            }
+            slice.join(
+                &owner.id(),
+                settings.settings.limit(),
+                settings.wrong.is_none(),
+            )
+        });
+        match joined {
+            Ok(()) => forget("slice"),
+            Err(e) => note_once(
+                "slice",
+                &format!(
+                    "the shared memory limit does not hold here, the commands run without it: {e}"
+                ),
             ),
-        ),
+        }
     }
     match variables(owner) {
         Ok(variables) => {

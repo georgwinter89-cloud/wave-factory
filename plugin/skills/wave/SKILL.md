@@ -96,6 +96,8 @@ Those in such a copy are leftovers when `git worktree list` shows the copy at a 
 run beside this one: leave its processes alone, and every other one. After the owner's yes stop them the same way, and take the
 copies away with `git worktree remove --force <copy>`.
 
+On macOS there is no /proc. `ps -axEww -o pid=,pgid=,etime=,command= | grep -a WAVE_FACTORY_AGENT=` lists the same, with the environment behind the command, and `lsof -a -d cwd -Fn -p <pid>` gives the folder. `ps -E` shows no environment for Apple's protected programs (`/bin/sleep`, say), so a leftover of that kind only shows by its group or folder: look at `ps -axo pid,pgid,command` too.
+
 `resume` finds the wave's last run in Claude Code's transcripts, takes over every answer that is there, commits what an
 agent left half done in its worktree, and writes a script. It says who starts again and why; tell the owner. Its last line
 is the call to make, with no args, because they are in the script:

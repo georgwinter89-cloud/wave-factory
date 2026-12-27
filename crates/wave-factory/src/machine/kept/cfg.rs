@@ -196,13 +196,19 @@ mod tests {
     fn a_condition_is_worked_out_for_this_computer() {
         let target = &super::super::host_targets()[0];
         let facts = of(target, &Configs::default()).unwrap();
-        let arch = format!("cfg(all(target_arch = \"{ARCH}\", target_os = \"linux\"))");
+        let (os, env) = if cfg!(target_os = "linux") {
+            ("linux", "gnu")
+        } else {
+            ("macos", "")
+        };
+        let arch = format!("cfg(all(target_arch = \"{ARCH}\", target_os = \"{os}\"))");
+        let env = format!("cfg(any(target_os = \"none\", target_env = \"{env}\"))");
         for (text, value) in [
             ("cfg(unix)", true),
             ("cfg(windows)", false),
             ("cfg(not(windows))", true),
             (&arch, true),
-            ("cfg(any(target_os = \"none\", target_env = \"gnu\"))", true),
+            (&env, true),
             (
                 "cfg(all(target_arch = \"arm\", target_os = \"none\"))",
                 false,

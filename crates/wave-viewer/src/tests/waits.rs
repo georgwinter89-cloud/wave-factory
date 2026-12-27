@@ -38,6 +38,15 @@ fn a_wait_lasts_as_long_as_its_timeout_says() {
             Some(Limit::Until(3_600_000)),
         ),
         ("timeout 0 tail --pid=7", Some(Limit::Open)),
+        (
+            "wave-factory await 7 --seconds 540; cat t.exit",
+            Some(Limit::Until(540_000)),
+        ),
+        (
+            "/opt/bin/wave-factory await 7 --seconds 60; tail --pid=8",
+            Some(Limit::Until(60_000)),
+        ),
+        ("wave-factory talk await 7", None),
     ];
     for (cmd, want) in table {
         assert_eq!(wait_of(cmd).map(|w| w.limit), want, "{cmd}");
@@ -70,6 +79,11 @@ fn a_wait_names_its_process_only_by_a_number() {
         ("tail --pid=99999999999 -f /dev/null", None),
         ("tail --pid", None),
         ("sleep 4711", None),
+        (
+            "wave-factory await 4711 --seconds 540; cat t.exit",
+            Some(4711),
+        ),
+        ("wave-factory await $P --seconds 540", None),
     ] {
         assert_eq!(wait_of(cmd).and_then(|w| w.pid), want, "{cmd}");
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Looks for what Wave Factory needs on this computer, and installs what can be installed without root.
 # The skill `setup` runs it before the program `wave-factory` exists, so it needs nothing but bash, coreutils, sed, grep and
-# awk. tools-look.sh finds out what there is, tools-packages.sh knows the distributions.
+# awk. tools-look.sh finds out what there is, tools-packages.sh knows the distributions and Homebrew.
 set -u
 # What other programs say has one language then. Nothing of it is ever run.
 export LC_ALL=C
@@ -30,7 +30,11 @@ broken() {
   exit 2
 }
 
-[ "$(uname -s)" = Linux ] || broken "Wave Factory runs on Linux only, and this is $(uname -s)."
+kernel=$(uname -s)
+case $kernel in
+  Linux | Darwin) ;;
+  *) broken "Wave Factory runs on Linux and macOS only, and this is $kernel." ;;
+esac
 [ -n "${HOME:-}" ] || broken 'HOME is not set, so there is no place to install to.'
 folder=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || broken 'cannot find the folder of this script'
 # shellcheck source=plugin/scripts/tools-look.sh
@@ -153,7 +157,7 @@ do_programs() {
     return
   fi
   [ -z "$rust_fix" ] || stop "the programs are built with Rust, and Rust is not ready. See the lines above for it, then run this again."
-  there cc || stop "the programs are built with a C linker, and it is missing. Type the command marked with \`you\` above in a terminal of your own, then run this again."
+  have_cc || stop "the programs are built with a C linker, and it is missing. Type the command marked with \`you\` above in a terminal of your own, then run this again."
   fresh_folder
   run "$names" "${with[@]}" 2>&1 | tee "$tmp/cargo.log"
   if [ "${PIPESTATUS[0]}" != 0 ]; then

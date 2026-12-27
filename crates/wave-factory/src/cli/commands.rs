@@ -43,7 +43,7 @@ pub enum Commands {
         #[arg(long)]
         add: bool,
         /// Also what a wave needs while nobody is there and your permission mode asks about every command without a rule:
-        /// setsid, kill, reds rerun and device hold. Know that they run any command: this allows everything, git push too
+        /// setsid (on macOS wave-factory detach), kill, reds rerun and device hold. Know that they run any command: this allows everything, git push too
         #[arg(long)]
         unattended: bool,
     },
@@ -113,6 +113,22 @@ pub enum Commands {
         /// The whole line, as one word
         #[arg(allow_hyphen_values = true)]
         line: OsString,
+    },
+    /// Run a command in a session of its own, and stop all of it when the time is over; prints nothing itself
+    #[cfg(target_os = "macos")]
+    Detach {
+        /// After this many minutes the command and what it started are stopped
+        #[arg(long)]
+        minutes: f64,
+        #[arg(required = true, last = true)]
+        command: Vec<String>,
+    },
+    /// Return when the process is gone or the time is over (exit 124)
+    #[cfg(target_os = "macos")]
+    Await {
+        pid: u32,
+        #[arg(long)]
+        seconds: f64,
     },
     /// Wait for a free slot, then run a compiler or a test program; cargo calls it for each of them
     Slot {

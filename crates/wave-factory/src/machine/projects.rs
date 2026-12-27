@@ -5,7 +5,7 @@ mod unprotect;
 use super::claude::{self, Undo};
 use super::owner::Owner;
 use super::settings::{Protected, Settings, changing};
-use super::slice::Slice;
+use super::slice::{ONLY_QUEUE, Slice};
 use crate::desk;
 use crate::fail::{OrBroken, Res, broken, refused};
 use crate::files;
@@ -167,6 +167,9 @@ pub fn protect(folder: &Path) -> Res<Vec<String>> {
     } else {
         format!("{} was protected already", owner.name)
     }];
+    if cfg!(target_os = "macos") {
+        said.push(ONLY_QUEUE.into());
+    }
     if tracked {
         said.push(format!(
             "git tracks {} of this project, and the entry holds on this computer alone: do not commit it",

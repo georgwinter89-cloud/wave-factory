@@ -68,6 +68,7 @@ import { argsOf, check, equal, misfits, newContext, run, sample, source } from '
     ...[null, 'pandoc', { name: 'pandoc', note: '' }].map(v => ['args.programs', 'full', set('programs', v)]), ['args.programs[0]', 'full', set('programs', ['pandoc'])],
     ['args.programs[0].name', 'full', set('programs.0.name', ' ')], ['args.programs[0].note', 'full', a => { delete a.programs[0].note; return a }],
     ...['has_build_rules', 'has_upkeep'].flatMap(k => [null, 'yes'].map(v => ['args.' + k, 'full', set(k, v)])),
+    ...[null, 'linux', 'macOS'].map(v => ['args.system', 'full', set('system', v)]),
   ]
   const wrong = []
   for (const [i, [field, size, change]] of cases.entries()) {

@@ -38,13 +38,18 @@ fn target_key(target: &str, key: &str) -> String {
 }
 
 /// The names cargo may have for programs of this computer. To ask rustc would cost time at every command.
-pub fn host_targets() -> [String; 2] {
+pub fn host_targets() -> Vec<String> {
     let arch = match std::env::consts::ARCH {
         "riscv64" => "riscv64gc",
         "x86" => "i686",
         arch => arch,
     };
-    ["gnu", "musl"].map(|libc| format!("{arch}-unknown-linux-{libc}"))
+    if cfg!(target_os = "macos") {
+        return vec![format!("{arch}-apple-darwin")];
+    }
+    ["gnu", "musl"]
+        .map(|libc| format!("{arch}-unknown-linux-{libc}"))
+        .into()
 }
 
 /// The wrapper to put before rustc. Set and empty means none, as for cargo. A path in a variable begins at cargo's folder, and

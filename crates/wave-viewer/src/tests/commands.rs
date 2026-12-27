@@ -149,6 +149,13 @@ fn an_agents_commands_go_to_their_machines() {
             "",
         ),
         (
+            "wave-factory await 4711 --seconds 540",
+            Kind::Wait,
+            "",
+            Key::Waits,
+            "",
+        ),
+        (
             "cat src/lib.rs",
             Kind::Read,
             "m:files",
@@ -202,6 +209,8 @@ fn what_stands_before_the_command_is_peeled_off() {
         "cd /home/alice/notes-wt/002-search-PA && export WAVE_FACTORY_AGENT='build PA' CARGO_BUILD_JOBS=4 && nice -n 19 cargo test -p store",
         "CARGO_TARGET_DIR=target timeout 600 cargo test -p store 2>&1 | tail -20",
         "setsid nohup sh -c 'cargo test -p store > target/t.log 2>&1; echo $? > target/t.exit' &",
+        "wave-factory detach --minutes 20 -- sh -c 'cargo test -p store > target/t.log 2>&1; echo $? > target/t.exit' &",
+        "/opt/bin/wave-factory detach --minutes 20 -- cargo test -p store > /dev/null 2>&1 &",
         "timeout 1h cargo test -p store",
         "timeout -k 5 1.5d nice -n 19 cargo test -p store",
         "# don't use the default target\ncargo test -p store",

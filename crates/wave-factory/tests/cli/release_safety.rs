@@ -67,10 +67,13 @@ fn a_tracked_file_the_build_changes_does_not_go_out() {
 /// By its own name, not only by that of the folder it lies in, also when that name is no text.
 #[test]
 fn a_new_file_the_build_makes_does_not_go_out() {
-    for (made, shown) in [
+    let names = [
         ("a.txt", "made/a.txt"),
         ("$(printf '\\377')", "made/\u{fffd}"),
-    ] {
+    ];
+    // The disk of a Mac takes only names that are text.
+    let possible = if cfg!(target_os = "macos") { 1 } else { 2 };
+    for (made, shown) in &names[..possible] {
         let s = with_build(&format!("mkdir -p made && echo x > \"made/{made}\""));
         let before = s.w.git(&s.remote, &["show-ref"]);
         let said = format!("the build changes {shown}: what it makes belongs into .gitignore");

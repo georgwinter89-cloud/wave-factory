@@ -9,6 +9,7 @@ use std::path::Path;
 pub const GB: u64 = 1 << 30;
 
 /// The magic number of a tmpfs, from linux/magic.h.
+#[cfg(target_os = "linux")]
 const TMPFS: i64 = 0x0102_1994;
 
 /// The file system that holds a path, in bytes.
@@ -31,17 +32,25 @@ pub fn file_system(path: &Path) -> Res<FileSystem> {
         }
         stat
     };
+    #[cfg(target_os = "macos")]
+    let (block, is_memory) = (
+        u64::from(stat.f_bsize),
+        unsafe { std::ffi::CStr::from_ptr(stat.f_fstypename.as_ptr()) } == c"tmpfs",
+    );
     // The unit of the counts; a file system that names none counts in its usual blocks.
+    #[cfg(target_os = "linux")]
     let block = if stat.f_frsize > 0 {
         stat.f_frsize
     } else {
         stat.f_bsize
     } as u64;
+    #[cfg(target_os = "linux")]
+    let is_memory = stat.f_type as i64 == TMPFS;
     let bytes = |blocks: u64| blocks.saturating_mul(block);
     Ok(FileSystem {
         free: bytes(stat.f_bavail),
         used: bytes(stat.f_blocks.saturating_sub(stat.f_bfree)),
-        is_memory: stat.f_type as i64 == TMPFS,
+        is_memory,
     })
 }
 
@@ -73,21 +82,28 @@ pub fn need_free(min_gb: u64, paths: &[&Path]) -> Res<()> {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    const NO_SPACE: &str = "/proc";
+    #[cfg(target_os = "macos")]
+    const NO_SPACE: &str = "/dev";
+
     #[test]
     fn only_a_folder_in_memory_is_memory() {
-        assert!(!file_system(Path::new("/proc")).unwrap().is_memory);
+        assert!(!file_system(Path::new(NO_SPACE)).unwrap().is_memory);
         // Every Linux has this one in memory.
+        #[cfg(target_os = "linux")]
         assert!(file_system(Path::new("/dev/shm")).unwrap().is_memory);
         assert!(file_system(Path::new("/nowhere")).is_err());
     }
 
     #[test]
     fn every_disk_counts() {
-        // The gate asks for the worktree's and the state folder's. /proc is a disk of its own without any space.
-        let (here, full) = (Path::new("."), Path::new("/proc"));
+        // The gate asks for the worktree's and the state folder's. /proc, and on macOS /dev, is a disk of its own without any
+        // space.
+        let (here, full) = (Path::new("."), Path::new(NO_SPACE));
         assert!(need_free(0, &[here, full]).is_ok());
         let why = need_free(1, &[full]).unwrap_err().to_string();
-        assert!(why.contains("/proc"), "{why}");
+        assert!(why.contains(NO_SPACE), "{why}");
         let least = free_gb(here).unwrap().min(1);
         assert!(need_free(least, &[here]).is_ok());
         assert!(least == 0 || need_free(least, &[here, full]).is_err());

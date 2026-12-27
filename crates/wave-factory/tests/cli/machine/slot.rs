@@ -8,7 +8,7 @@ use super::{
     PROGRAM, cargo, holds, link, list, most, notes, package, protected, protected_in, ran,
     settings_file, shell,
 };
-use crate::harness::{Ran, World, finish, pid_in, send, spawn, write};
+use crate::harness::{Ran, World, finish, pid_in, runs, send, spawn, wait_for, write};
 use std::path::Path;
 use std::process::Command;
 
@@ -148,7 +148,7 @@ fn a_runner_whose_condition_hangs_on_the_flags_is_found() {
     let w = protected("slots = 1\nreserve_gb = 0");
     let (runner, log) = notes(&w, "runner");
     package(&w.root, &[("src/lib.rs", "#[test]\nfn t() {}\n")]);
-    let host = format!("{}-unknown-linux-gnu", std::env::consts::ARCH);
+    let host = super::host_target();
     let of_host = host.to_uppercase().replace('-', "_");
     let of_host = format!("CARGO_TARGET_{of_host}_RUSTFLAGS");
     let mine = "rustflags = [\"--cfg\", \"mine\"]\n";
@@ -313,20 +313,64 @@ fn a_program_in_a_slot_ends_as_it_would_alone() {
     send(child.id(), "TERM");
     finish(child).expect(5, &["asked"]);
 
-    // What was ignored before, as by `nohup`, stays ignored: bit 0 is that of HUP.
-    let line = format!("trap '' HUP; exec '{PROGRAM}' slot grep SigIgn /proc/self/status");
-    let ignored = ran(&mut shell(&w, &line)).expect(0, &[]).out;
-    let ignored = ignored.trim().trim_start_matches("SigIgn:").trim();
-    assert_eq!(
-        u64::from_str_radix(ignored, 16).unwrap() & 1,
-        1,
-        "{ignored}"
-    );
-
-    let adj = ran(&mut slot("cat /proc/self/oom_score_adj; ulimit -c")).out;
-    let first: i32 = adj.lines().next().unwrap().parse().unwrap();
-    assert!(first >= 800, "a build is the first to go: {first}");
+    #[cfg(target_os = "linux")]
+    {
+        let line = format!("trap '' HUP; exec '{PROGRAM}' slot grep SigIgn /proc/self/status");
+        let ignored = ran(&mut shell(&w, &line)).expect(0, &[]).out;
+        let ignored = ignored.trim().trim_start_matches("SigIgn:").trim();
+        assert_eq!(
+            u64::from_str_radix(ignored, 16).unwrap() & 1,
+            1,
+            "{ignored}"
+        );
+        let adj = ran(&mut slot("cat /proc/self/oom_score_adj; ulimit -c")).out;
+        let first: i32 = adj.lines().next().unwrap().parse().unwrap();
+        assert!(first >= 800, "a build is the first to go: {first}");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let says = "perl -e 'print $SIG{HUP} // q(default), q( ), $SIG{INT} // q(default)'";
+        let line = format!("trap '' HUP; exec '{PROGRAM}' slot {says}");
+        ran(&mut shell(&w, &line)).expect(0, &["IGNORE default"]);
+    }
     ran(&mut w.program(&w.root, &["slot", "/nowhere/program"])).expect(2, &["cannot start"]);
+}
+
+fn with_the_words(marker: &str) -> usize {
+    let listed = ran(Command::new("ps").args(["-axo", "command="]));
+    listed
+        .out
+        .lines()
+        .filter(|line| line.contains(marker))
+        .count()
+}
+
+#[test]
+fn a_killed_slot_ends_its_program_and_leaves_nothing_behind() {
+    let w = protected("");
+    let ready = w.dir.path().join("ready");
+    let marker = w
+        .dir
+        .path()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let script = format!(
+        "echo $$ > '{}'; while :; do sleep 0.02; done; : {marker}",
+        ready.display()
+    );
+    let mut child = spawn(&mut w.program(&w.root, &["slot", "sh", "-c", &script]));
+    let program = pid_in(&ready);
+    assert!(with_the_words(&marker) >= 2);
+    send(child.id(), "KILL");
+    child.wait().unwrap();
+    wait_for("the program to end with its slot", || {
+        (!runs(program)).then_some(())
+    });
+    wait_for("nothing of the run to be left", || {
+        (with_the_words(&marker) == 0).then_some(())
+    });
 }
 
 #[test]

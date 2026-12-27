@@ -7,6 +7,8 @@ mod doctor;
 mod gate;
 mod harness;
 mod init;
+#[cfg(target_os = "macos")]
+mod jobs;
 mod locks;
 mod machine;
 mod merge;

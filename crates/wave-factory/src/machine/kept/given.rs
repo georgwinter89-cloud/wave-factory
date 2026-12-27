@@ -322,6 +322,7 @@ mod tests {
 
     /// A process of another user cannot be made here, so the test says that it is somebody else.
     #[test]
+    #[cfg(target_os = "linux")]
     fn a_program_that_cannot_be_read_is_an_error_only_when_it_is_ours() {
         let dir = tempfile::tempdir().unwrap();
         let hidden = dir.path().join("service");

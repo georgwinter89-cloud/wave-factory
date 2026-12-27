@@ -45,6 +45,9 @@ impl Rules {
             .to_vec();
         own.extend(["/tmp", "/var/tmp", "/dev/shm"].map(PathBuf::from));
         own.push(std::env::temp_dir());
+        if cfg!(target_os = "macos") {
+            own.extend(["/private/tmp", "/private/var/folders"].map(PathBuf::from));
+        }
         Rules {
             programs: p.programs.clone(),
             red,

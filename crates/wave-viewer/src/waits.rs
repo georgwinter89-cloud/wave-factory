@@ -21,6 +21,16 @@ pub enum Limit {
 
 pub fn wait_of(cmd: &str) -> Option<Wait> {
     let w: Vec<&str> = cmd.split_whitespace().collect();
+    let number = |x: &&str| pid(x.trim_matches(['"', '\'', ';', ')']));
+    let on_macos = |two: &[&str]| two[0].ends_with("wave-factory") && two[1] == "await";
+    if let Some(at) = w.windows(2).rposition(on_macos) {
+        let told = w[at..].iter().position(|x| *x == "--seconds");
+        let time = told.and_then(|i| seconds(w.get(at + i + 1)?.trim_end_matches([';', ')'])));
+        return Some(Wait {
+            limit: time.map_or(Limit::Open, |s| Limit::Until((s * 1000.0) as i64)),
+            pid: w.get(at + 2).and_then(number),
+        });
+    }
     let flag = w.iter().rposition(|x| x.starts_with("--pid"))?;
     let named = match &w[flag]["--pid".len()..] {
         "" => w.get(flag + 1).copied(),
@@ -28,7 +38,7 @@ pub fn wait_of(cmd: &str) -> Option<Wait> {
     };
     Some(Wait {
         limit: limit_of(&w[flag.saturating_sub(6)..flag]),
-        pid: named.and_then(|x| pid(x.trim_matches(['"', '\'', ';', ')']))),
+        pid: named.as_ref().and_then(number),
     })
 }
 

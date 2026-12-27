@@ -23,6 +23,8 @@ mod device;
 mod doctor;
 mod gate;
 mod init;
+#[cfg(target_os = "macos")]
+mod jobs;
 mod json_text;
 mod merge;
 mod names;

@@ -34,7 +34,8 @@ fn a_lock_is_held_only_while_the_kernel_says_so() {
     ];
     assert_eq!(now(), free, "a file alone is no lock");
 
-    // Unlocked, not closed: a program another test starts at this moment inherits the open file for an instant.
+    // Unlocked, not closed: a program another test starts at this moment inherits the open file for an instant. Where the
+    // kernel goes on telling the lock of an open file after the unlock, it is closed.
     let gate = File::open(&path).unwrap();
     gate.lock().unwrap();
     let held = lock(
@@ -44,13 +45,19 @@ fn a_lock_is_held_only_while_the_kernel_says_so() {
         Some(1_772_445_600_000),
     );
     assert_eq!(now(), [held, free[1].clone(), free[2].clone()]);
+    #[cfg(target_os = "linux")]
     gate.unlock().unwrap();
+    #[cfg(not(target_os = "linux"))]
+    drop(gate);
 
     let device = File::open(dir.path().join("device-pi.lock")).unwrap();
     device.lock().unwrap();
     let held = lock("dev-pi", Hold::Held, "build PA", Some(5000));
     assert_eq!(now(), [free[0].clone(), held, free[2].clone()]);
+    #[cfg(target_os = "linux")]
     device.unlock().unwrap();
+    #[cfg(not(target_os = "linux"))]
+    drop(device);
     assert_eq!(now(), free);
 }
 
@@ -85,6 +92,9 @@ fn a_time_that_is_none_is_left_out() {
             }
         };
         assert_eq!((lock.state, lock.since), (Hold::Held, None), "{text}");
+        #[cfg(target_os = "linux")]
         gate.unlock().unwrap();
+        #[cfg(not(target_os = "linux"))]
+        drop(gate);
     }
 }

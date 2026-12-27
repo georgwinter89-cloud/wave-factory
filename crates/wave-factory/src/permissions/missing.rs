@@ -115,10 +115,15 @@ pub fn command(p: &Project, add: bool, unattended: bool) -> Res<u8> {
          choose; what stands nowhere is up to that mode"
     ));
     if unattended {
-        out::note(
-            "with `setsid`, `reds rerun` and `device hold` allowed, an agent can run any command without a question, \
-             `git push` too",
-        );
+        let detached = if cfg!(target_os = "macos") {
+            "detach"
+        } else {
+            "setsid"
+        };
+        out::note(format!(
+            "with `{detached}`, `reds rerun` and `device hold` allowed, an agent can run any command without a question, \
+             `git push` too"
+        ));
     } else {
         out::note(
             "only when your permission mode asks about every command that no rule names, and a wave shall run while nobody \

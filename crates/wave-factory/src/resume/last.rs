@@ -156,18 +156,54 @@ pub fn is_over(run: &Last) -> Res<()> {
     )))
 }
 
+#[cfg(target_os = "linux")]
+fn labelled(pids: Vec<u32>) -> Vec<(u32, Option<String>)> {
+    let label = |pid| processes::variable(pid, desk::AGENT);
+    pids.into_iter().map(|pid| (pid, label(pid))).collect()
+}
+
+/// The kernel hides the environment of Apple's own programs (sh, bash, sleep), so such a command takes the label of
+/// the nearest parent, or else of a process in its group, that shows one. A protected program that is left alone in
+/// its group, with no parent that shows a label, stays unnamed.
+#[cfg(target_os = "macos")]
+fn labelled(pids: Vec<u32>) -> Vec<(u32, Option<String>)> {
+    let own: Vec<(u32, Option<String>)> = pids
+        .into_iter()
+        .map(|pid| (pid, processes::variable(pid, desk::AGENT)))
+        .collect();
+    let in_group: BTreeMap<i32, String> = own
+        .iter()
+        .filter_map(|(pid, label)| Some((processes::group(*pid)?, label.clone()?)))
+        .collect();
+    let from_parents = |first: u32| {
+        let mut parent = processes::parent(first);
+        for _ in 0..32 {
+            let up = parent.filter(|up| *up > 1)?;
+            if let Some(label) = processes::variable(up, desk::AGENT) {
+                return Some(label);
+            }
+            parent = processes::parent(up);
+        }
+        None
+    };
+    own.into_iter()
+        .map(|(pid, label)| {
+            let label = label
+                .or_else(|| from_parents(pid))
+                .or_else(|| in_group.get(&processes::group(pid)?).cloned());
+            (pid, label)
+        })
+        .collect()
+}
+
 /// Refuses while commands of agents run in the wave's worktrees: they outlive the run that started them.
 pub fn nobody_works(plan: &Args) -> Res<()> {
     let places = plan.places();
     let places: Vec<PathBuf> = places.iter().map(|w| files::real(w.worktree)).collect();
     let mut groups: BTreeMap<i32, Vec<String>> = BTreeMap::new();
-    for pid in processes::all() {
-        if !places.iter().any(|w| processes::is_below(pid, w)) {
-            continue;
-        }
-        let (Some(who), Some(group)) =
-            (processes::variable(pid, desk::AGENT), processes::group(pid))
-        else {
+    let below = processes::all().filter(|pid| places.iter().any(|w| processes::is_below(*pid, w)));
+    for (pid, who) in labelled(below.collect()) {
+        let (Some(who), Some(group)) = (who, processes::group(pid)) else {
             continue;
         };
         let known = groups.entry(group).or_default();

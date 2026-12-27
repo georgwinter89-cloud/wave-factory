@@ -280,7 +280,8 @@ asks the owner for the merge. Agents and the gate take turns at the board.
 
 This one is not part of a project and is not committed: it holds for all projects on this computer. It lies in
 `~/.config/wave-factory/`, or in `$XDG_CONFIG_HOME/wave-factory/`. Without it every key has its default, and no project is
-protected. Chapter 14 of the [guide](guide.md) says what it is good for.
+protected. Chapter 14 of the [guide](guide.md) says what it is good for. On macOS `memory_gb` has no effect, because there is no
+shared memory limit there; the other keys work.
 
 ```text
 memory_gb = 0        # the memory limit for all protected projects together

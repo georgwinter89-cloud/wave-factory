@@ -81,7 +81,8 @@ function signal(child, name) {
     process.kill(-child.pid, name)
     return true
   } catch (e) {
-    if (e.code === 'ESRCH') return false
+    // macOS refuses the signal when all that is left of the group has ended and nobody has asked for its end yet.
+    if (e.code === 'ESRCH' || (e.code === 'EPERM' && process.platform === 'darwin')) return false
     throw e
   }
 }

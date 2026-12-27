@@ -65,7 +65,7 @@ look() {
   lines='' todos='' needed='' wanted='' upgrade='' git_old='' identity_fix=''
   look_system
   look_git
-  if there cc; then
+  if have_cc; then
     line ok cc "$(type -P cc)"
   else
     line missing cc 'there is no C linker, and cargo cannot build without one'
@@ -81,7 +81,25 @@ look() {
   line note gh "${found:-not installed}, needed for releases alone"
 }
 
+xcode_ready() { xcode-select -p >/dev/null 2>&1 </dev/null; }
+
+# On a Mac /usr/bin/cc and /usr/bin/git are stubs that open a dialog when Xcode's command line tools are missing.
+usable() {
+  there "$1" || return 1
+  if [ "$kernel" = Darwin ] && [ "$(type -P "$1")" = "/usr/bin/$1" ] && ! xcode_ready; then return 1; fi
+  return 0
+}
+
+have_cc() { usable cc; }
+
 look_system() {
+  local release
+  if [ "$kernel" = Darwin ]; then
+    release=$(sw_vers -productVersion 2>/dev/null)
+    line ok system "macOS${release:+ $release}, $(uname -m)"
+    line note memory 'projects cannot share one memory limit on macOS; everything else works'
+    return
+  fi
   line ok system "Linux, $(uname -m)"
   # `degraded` is a systemd that runs, and the exit code does not tell it from none at all.
   case $(systemctl --user is-system-running 2>/dev/null) in
@@ -92,7 +110,7 @@ look_system() {
 
 look_git() {
   local found
-  if there git; then
+  if usable git; then
     found=$(version_of 3 git --version)
     if [ -n "$found" ] && new_enough "$found" "$GIT"; then
       line ok git "$found"
@@ -285,8 +303,12 @@ look_path() {
   fi
 
   # The login shell comes from the user database: inside of Claude Code, SHELL may name another one.
-  uid=$(id -u)
-  shell=$({ getent passwd "$uid" || cat /etc/passwd; } 2>/dev/null | awk -F: -v uid="$uid" '$3 == uid { print $7; exit }')
+  if [ "$kernel" = Darwin ]; then
+    shell=$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{ print $2; exit }')
+  else
+    uid=$(id -u)
+    shell=$({ getent passwd "$uid" || cat /etc/passwd; } 2>/dev/null | awk -F: -v uid="$uid" '$3 == uid { print $7; exit }')
+  fi
   shell=${shell:-${SHELL:-}}
   shell=${shell##*/}
   path_line=''
@@ -297,8 +319,14 @@ look_path() {
   start_file=''
   case $shell in
     bash)
-      start_file=$HOME/.bashrc
-      start_files=("$start_file")
+      if [ "$kernel" = Darwin ]; then
+        start_file=$HOME/.bash_profile
+        [ -e "$start_file" ] || [ ! -e "$HOME/.profile" ] || start_file=$HOME/.profile
+        start_files=("$start_file" "$HOME/.bash_profile" "$HOME/.profile" "$HOME/.bashrc")
+      else
+        start_file=$HOME/.bashrc
+        start_files=("$start_file")
+      fi
       ;;
     zsh)
       start_file=${ZDOTDIR:-$HOME}/.zshrc
@@ -358,6 +386,23 @@ has_line() {
 # Whether a file lies in the home when all links are followed. What is not there yet lies where its folder does.
 in_home() {
   local at=$1 real
-  while ! real=$(readlink -f "$at") || [ -z "$real" ]; do at=$(dirname "$at"); done
-  case $real/ in "$(readlink -f "$HOME")"/*) ;; *) return 1 ;; esac
+  while ! real=$(real_path "$at") || [ -z "$real" ]; do at=$(dirname "$at"); done
+  case $real/ in "$(real_path "$HOME")"/*) ;; *) return 1 ;; esac
+}
+
+# readlink -f, which macOS has only since 12.3. Every folder but the last part must be there.
+real_path() {
+  local at=$1 dir link=0
+  if readlink -f / >/dev/null 2>&1; then
+    readlink -f "$at"
+    return
+  fi
+  while [ -L "$at" ] && [ $((link += 1)) -lt 40 ]; do
+    case $(readlink "$at") in
+      /*) at=$(readlink "$at") ;;
+      *) at=$(dirname "$at")/$(readlink "$at") ;;
+    esac
+  done
+  dir=$(cd -P "$(dirname "$at")" 2>/dev/null && pwd -P) || return 1
+  printf '%s/%s\n' "${dir%/}" "${at##*/}"
 }

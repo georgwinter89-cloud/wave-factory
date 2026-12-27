@@ -3,7 +3,9 @@
 //! next run away from its ports. The file's text only says who took it.
 
 use crate::clock;
-use crate::fail::{OrBroken, Res, broken};
+#[cfg(target_os = "linux")]
+use crate::fail::broken;
+use crate::fail::{OrBroken, Res};
 use crate::files::{self, value_of};
 use crate::out;
 use crate::processes;
@@ -230,6 +232,7 @@ pub fn signed_holder(path: &Path) -> Option<Holder> {
 }
 
 /// Whether anybody holds the lock, without taking it: a probe that takes it could make a starting run wait.
+#[cfg(target_os = "linux")]
 pub fn is_held(path: &Path) -> Res<bool> {
     let meta = match std::fs::metadata(path) {
         Ok(meta) => meta,
@@ -238,6 +241,15 @@ pub fn is_held(path: &Path) -> Res<bool> {
     };
     let (locks, device) = table(path)?;
     Ok(names(&locks, device, meta.ino()) || signed_holder(path).is_some())
+}
+
+#[cfg(target_os = "macos")]
+pub fn is_held(path: &Path) -> Res<bool> {
+    match std::fs::metadata(path) {
+        Ok(_) => Ok(!holding(path).is_empty()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).or_broken(|| format!("cannot read {}", path.display())),
+    }
 }
 
 /// The files directly in `folder` that are locked by whoever has signed them, by name. While somebody only looks whether a
@@ -263,6 +275,7 @@ pub fn held_in(folder: &Path) -> Res<Vec<(String, Holder)>> {
 /// The kernel's table of locks, and the device by which it names the file system of `path`. The kernel gives the table
 /// in pieces: when another lock ends meanwhile, the rest moves up and a line can be missing. So who is not in it is
 /// asked for by itself, with [`has_lock`].
+#[cfg(target_os = "linux")]
 fn table(path: &Path) -> Res<(String, (u32, u32))> {
     let path = path
         .canonicalize()
@@ -278,6 +291,7 @@ fn table(path: &Path) -> Res<(String, (u32, u32))> {
 
 /// The device (major, minor) of the mount that holds `path`. The file's own st_dev is no help: some file systems
 /// (btrfs) report another number there than the one /proc/locks prints.
+#[cfg(target_os = "linux")]
 fn device_of(mounts: &str, path: &Path) -> Option<(u32, u32)> {
     let mut best: Option<(usize, (u32, u32))> = None;
     for line in mounts.lines() {
@@ -302,6 +316,7 @@ fn device_of(mounts: &str, path: &Path) -> Option<(u32, u32)> {
 }
 
 /// mountinfo writes a space, a tab, a line end and a backslash as `\` and three octal digits.
+#[cfg(target_os = "linux")]
 fn unescape(field: &str) -> String {
     [
         ("\\040", " "),
@@ -316,6 +331,7 @@ fn unescape(field: &str) -> String {
 }
 
 /// Whether the table of /proc/locks has a lock on that file (`major:minor:inode`, the first two in hex).
+#[cfg(target_os = "linux")]
 fn names(locks: &str, (major, minor): (u32, u32), inode: u64) -> bool {
     let file = format!("{major:02x}:{minor:02x}:{inode}");
     locks
@@ -331,6 +347,7 @@ fn holding(path: &Path) -> Vec<(u32, String)> {
 
 /// Whether that process has the file open and locked. One that only waits for the lock also has it open, so the
 /// kernel's own note about the descriptor decides.
+#[cfg(target_os = "linux")]
 pub fn has_lock(pid: u32, path: &Path) -> bool {
     let Ok(path) = path.canonicalize() else {
         return false;
@@ -344,13 +361,38 @@ pub fn has_lock(pid: u32, path: &Path) -> bool {
     })
 }
 
+#[cfg(target_os = "macos")]
+pub fn has_lock(pid: u32, path: &Path) -> bool {
+    let Ok(there) = std::fs::metadata(path) else {
+        return false;
+    };
+    let is_there = |open: &processes::OpenFile| {
+        (u64::from(open.device), open.inode) == (there.dev(), there.ino())
+    };
+    processes::open_files(pid)
+        .iter()
+        .any(|open| open.has_lock && is_there(open))
+}
+
+#[cfg(target_os = "macos")]
+pub fn has_open(pid: u32, path: &Path) -> bool {
+    let Ok(there) = std::fs::metadata(path) else {
+        return false;
+    };
+    processes::open_files(pid)
+        .iter()
+        .any(|open| (u64::from(open.device), open.inode) == (there.dev(), there.ino()))
+}
+
 /// Whether that process has the file open. `real` is its path without links, so that whoever asks again and again finds that
 /// out only once.
+#[cfg(target_os = "linux")]
 pub fn has_open(pid: u32, real: &Path) -> bool {
     open_files(pid).any(|(_, target)| target == real)
 }
 
 /// Whether that process has a file open that was at `path` and was removed since.
+#[cfg(target_os = "linux")]
 pub fn has_removed(pid: u32, path: &Path) -> bool {
     // The kernel puts a word behind the name of such a file.
     let mut removed = files::real(path).into_os_string();
@@ -358,7 +400,17 @@ pub fn has_removed(pid: u32, path: &Path) -> bool {
     open_files(pid).any(|(_, target)| target == removed)
 }
 
+#[cfg(target_os = "macos")]
+pub fn has_removed(pid: u32, path: &Path) -> bool {
+    let path = files::real(path);
+    let there = std::fs::metadata(&path).ok().map(|m| m.ino());
+    processes::open_files(pid)
+        .iter()
+        .any(|open| open.path == path && Some(open.inode) != there)
+}
+
 /// The descriptors of a process and where they lead; none when it has ended or is somebody else's.
+#[cfg(target_os = "linux")]
 fn open_files(pid: u32) -> impl Iterator<Item = (String, PathBuf)> {
     let open = std::fs::read_dir(format!("/proc/{pid}/fd"));
     open.into_iter().flatten().flatten().filter_map(|fd| {

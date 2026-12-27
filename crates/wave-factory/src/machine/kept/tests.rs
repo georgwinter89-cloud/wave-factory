@@ -40,7 +40,7 @@ fn a_runner_is_found_as_cargo_finds_it() {
 /// To find the target the compiler may be asked, and when that fails no test starts.
 #[test]
 fn the_target_is_looked_for_only_when_there_is_a_runner() {
-    let [gnu, _] = host_targets();
+    let gnu = host_targets().remove(0);
     let configs = |text: &str| vec![(PathBuf::from("/"), text.parse().unwrap())];
     let mine = format!("[target.{gnu}]\nrunner = \"r\"\n");
     let never = || -> Res<String> { panic!("looked for without need") };

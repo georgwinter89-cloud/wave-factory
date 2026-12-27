@@ -8,8 +8,9 @@ use std::{env, fs};
 
 fn main() {
     // The system it is built for, which need not be the one it is built on.
-    if env::var("CARGO_CFG_TARGET_OS").expect("set by cargo") != "linux" {
-        println!("cargo::error=Wave Factory runs on Linux only");
+    let system = env::var("CARGO_CFG_TARGET_OS").expect("set by cargo");
+    if !["linux", "macos"].contains(&system.as_str()) {
+        println!("cargo::error=Wave Factory runs on Linux and macOS only");
         return;
     }
     println!("cargo:rerun-if-changed=templates");

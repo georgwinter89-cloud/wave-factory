@@ -40,7 +40,7 @@ body:
         claude --version:
         cargo --version:
         git --version:
-        Linux distribution:
+        Linux distribution, or macOS version:
     validations:
       required: true
   - type: textarea

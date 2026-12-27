@@ -10,7 +10,7 @@ mod silent;
 mod two_ask;
 mod wait;
 
-use crate::harness::{PLAIN, Ran, World, finish, spawn, wait_for, write};
+use crate::harness::{PLAIN, Ran, World, finish, has_open, spawn, wait_for, write};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::process::Command;
@@ -152,12 +152,8 @@ fn two_askers_at_the_same_moment_get_a_number_and_a_whole_line_each() {
     let both = ["build PA", "build PB"].map(ask);
     let real = file.canonicalize().unwrap();
     for asker in &both {
-        let fds = format!("/proc/{}/fd", asker.id());
         wait_for("the asker at the record", || {
-            let mut open = std::fs::read_dir(&fds).ok()?.flatten();
-            let is_it = |target| target == real;
-            open.any(|fd| std::fs::read_link(fd.path()).is_ok_and(is_it))
-                .then_some(())
+            has_open(asker.id(), &real).then_some(())
         });
     }
     assert_eq!(record(&w).len(), 0, "nobody writes without the lock");

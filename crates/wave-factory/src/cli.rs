@@ -181,6 +181,10 @@ fn run(command: Commands) -> Res<u8> {
             said?.iter().for_each(out::say);
             Ok(0)
         }
+        #[cfg(target_os = "macos")]
+        Commands::Detach { minutes, command } => crate::jobs::detach(minutes, &command),
+        #[cfg(target_os = "macos")]
+        Commands::Await { pid, seconds } => crate::jobs::wait(pid, seconds),
         Commands::Shell { line } => machine::shell(&line),
         Commands::Slot { program } => machine::slot(&program),
     }

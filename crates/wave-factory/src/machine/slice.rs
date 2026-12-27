@@ -19,6 +19,8 @@ const SHARED: &str = "app-wavefactory.slice";
 /// Another name for it. The tests have slices of their own.
 const NAME: &str = "WAVE_FACTORY_SLICE";
 const CGROUPS: &str = "/sys/fs/cgroup";
+pub const NO_LIMIT: &str = "macOS has no shared memory limit";
+pub const ONLY_QUEUE: &str = "macOS has no shared memory limit, but the queue still limits how many compilers and tests run at once";
 /// How long nobody asks it again after it did not answer: every command would else wait as long.
 const SILENCE: Duration = Duration::from_secs(30);
 /// The kernel rounds a limit down to a whole page, which is no bigger than this anywhere.
@@ -181,6 +183,9 @@ impl Slice {
     /// the slice when it has none, and when `is_owners` also when it has another one: the owner may have changed the settings
     /// by hand. The default that stands in for a broken file changes no limit that is there.
     pub fn join(&self, project: &str, limit: Option<u64>, is_owners: bool) -> Res<()> {
+        if cfg!(target_os = "macos") {
+            return Err(broken(NO_LIMIT));
+        }
         if !Path::new(CGROUPS).join("cgroup.controllers").exists() {
             return Err(broken("this system has no cgroups of version 2"));
         }
