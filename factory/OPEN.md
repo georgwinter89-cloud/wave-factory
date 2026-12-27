@@ -68,6 +68,9 @@ that is no build rule. Others may stand beside them.
 - A git command of an agent can fail when another lane gets its folder at the same moment. Doing it again helps, but nobody tells the agents,
   2026-12-27.
   For agents: SPEC.md says so, the agents' texts in plugin/ do not.
+- When the live view is replaced by a newer one, a page that is open goes on with the old one until somebody loads it anew, and does not
+  say so, 2026-12-27.
+  For agents: the page connects to the new program again by itself, but keeps its old scripts; crates/wave-viewer/web/live.js.
 - macOS as experimental support, after 0.2.0. Somebody has built it and waits for that version, 2026-12-27.
   For agents: https://github.com/georgwinter89-cloud/wave-factory/pull/2; what it needs before a merge stands in DECISIONS.md.
 - Some small places in the code are left to tidy up; the owner notices nothing of them, 2026-12-26.
@@ -76,13 +79,6 @@ that is no build rule. Others may stand beside them.
   `a_long_text_of_open_brackets_is_read_once` in crates/wave-viewer never ends when the line it guards breaks, a shorter text would do.
 
 ## Waiting for the owner
-
-- Shall Wave Factory say by itself that there is a new version, when a wave is planned? It would have to look on the internet for that, and
-  the README promises that the programs send nothing but a release. Without it people hear of a version only by auto-update, by GitHub or
-  from you, 2026-12-27.
-  For agents: `doctor` never uses the network (SPEC.md 3.3); the README, "What it does not do".
-  Options: yes | later | no, auto-update is enough
-  Answer (2026-12-27): Yes and note it in the Readme with the exact place it checks for updates
 
 ## To try by hand
 

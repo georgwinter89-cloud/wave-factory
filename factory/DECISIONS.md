@@ -166,3 +166,10 @@ when a decision changes, replace its entry. Git keeps the old one.
 
 ## People are told how to hear of new versions (2026-12-27)
 - The README and the text of the release say how to turn on auto-update for the plugin, and that the two programs need the setup afterwards.
+
+## Wave Factory says when there is a newer version (2026-12-27)
+- When a wave is planned, `wave-factory` asks the public repository on GitHub once which versions there are, and the desk says when one is
+  newer. Nothing is installed by itself.
+- The README names the exact place where it looks: https://github.com/georgwinter89-cloud/wave-factory/tags
+- `WAVE_FACTORY_UPDATE_CHECK=off` turns it off, and the README says so.
+- It is still part of 0.2.0.
