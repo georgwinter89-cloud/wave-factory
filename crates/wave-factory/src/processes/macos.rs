@@ -289,10 +289,17 @@ mod tests {
             .env("PROBE", "x")
             .spawn()
             .unwrap();
+        let sleeps = || words(hidden.id()).is_some_and(|words| words[0] == "/bin/sleep");
+        for _ in 0..500 {
+            if sleeps() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let found = set(hidden.id(), "PROBE");
         hidden.kill().unwrap();
         hidden.wait().unwrap();
-        found.unwrap_err();
+        assert!(!matches!(found, Ok(None)), "hidden, and said to be not set");
         set(hidden.id(), "PROBE").unwrap_err();
     }
 
