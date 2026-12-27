@@ -177,3 +177,11 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## The test of long texts measures again before it is red (2026-12-27)
 - The test that compares the time for a text with that for one eight times as long measures up to three times more when a value is above
   its limit, and is red only when each one is. The limit of 24 stays. It had been red on GitHub without a mistake in the code.
+
+## The card of the messages sits left of the owner (2026-12-27)
+- On the board the card "Messages" moves from below the lanes to the top, left of the owner, as high as the desk.
+- It says more the closer one looks. The whole board: how many messages there are and, in orange, how many questions wait, who asks whom and
+  since when; when nobody waits, the last message. Closer: who wrote to whom, one line each, every lane in its colour. From close by: the
+  messages word for word, in a size that stays readable while more of them fit.
+- Questions that wait stand on top, below them the newest first. A click opens the page as before.
+- The balls run from the lanes through the channel on the left up to the card, and from there above the owner to the desk.
