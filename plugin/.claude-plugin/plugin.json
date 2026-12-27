@@ -1,6 +1,6 @@
 {
   "name": "wave-factory",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Build a Rust project with waves of parallel agents that check each other, and watch them live in the browser. You plan with one Claude Code session and decide what is merged and released. Linux only. Begin with /wave-factory:setup: it installs what is missing after your yes.",
   "author": { "name": "georgwinter89-cloud" },
   "homepage": "https://github.com/georgwinter89-cloud/wave-factory",
