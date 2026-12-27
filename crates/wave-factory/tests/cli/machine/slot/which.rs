@@ -2,8 +2,8 @@
 
 use super::given::{copy_program, real_cargo, shell_named_cargo};
 use super::{PROGRAM, cargo, count, link, notes, package, protected, ran, shell};
-use crate::harness::{finish, spawn};
-use std::path::Path;
+use crate::harness::{World, finish, spawn};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The outer cargo is known by its name, the one that works for the test only by what it is.
@@ -97,13 +97,10 @@ fn a_subcommand_that_starts_the_tests_is_no_cargo() {
 /// Its `--config` may name a runner that locks the program in, so it is not passed over. Without one nothing is lost.
 #[test]
 fn a_config_of_a_program_that_cannot_be_read_stops_the_program() {
-    use std::os::unix::fs::PermissionsExt;
     let w = protected("slots = 1\nreserve_gb = 0");
     ran(&mut shell(&w, "true")).expect(0, &[]);
     let line = format!("'{}' echo it runs; exit $?", link(&w, "run-slot").display());
-    let hidden = w.dir.path().join("cargo-1.99");
-    copy_program(Path::new("/bin/sh"), &hidden);
-    std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(0o111)).unwrap();
+    let hidden = hidden_shell(&w);
     let with = |words: &[&str]| {
         let mut command = Command::new(&hidden);
         command.args(["-c", &line, "cargo"]).args(words);
@@ -113,4 +110,33 @@ fn a_config_of_a_program_that_cannot_be_read_stops_the_program() {
     with(&["test"]).expect(0, &["it runs"]);
     let why = ["cannot tell whether process", "the program does not start"];
     with(&["test", "--config", "a.b=1"]).expect(2, &why);
+}
+
+/// Only a wrapper with a relative path needs cargo's folder. Any other one is no reason to stop a build.
+#[test]
+fn a_program_that_cannot_be_read_stops_no_build_with_another_wrapper() {
+    let w = protected("slots = 1\nreserve_gb = 0");
+    ran(&mut shell(&w, "true")).expect(0, &[]);
+    let hidden = hidden_shell(&w);
+    let line = format!("'{}' rustc -vV; exit $?", link(&w, "rustc-slot").display());
+    for (wrapper, code, word) in [
+        ("/usr/bin/env", 0, "host:"),
+        ("env", 0, "host:"),
+        ("./env", 2, "cannot tell whether process"),
+    ] {
+        let mut command = Command::new(&hidden);
+        command.args(["-c", &line, "cargo", "test", "--config", "a.b=1"]);
+        w.prepare(command.current_dir(&w.root));
+        command.env("WAVE_FACTORY_KEPT_RUSTC_WRAPPER", wrapper);
+        ran(&mut command).expect(code, &[word]);
+    }
+}
+
+/// A program that can be started and not read.
+fn hidden_shell(w: &World) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let hidden = w.dir.path().join("cargo-1.99");
+    copy_program(Path::new("/bin/sh"), &hidden);
+    std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(0o111)).unwrap();
+    hidden
 }

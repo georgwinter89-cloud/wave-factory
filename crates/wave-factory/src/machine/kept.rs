@@ -50,25 +50,47 @@ pub fn host_targets() -> [String; 2] {
 /// The wrapper to put before rustc. Set and empty means none, as for cargo. A path in a variable begins at cargo's folder, and
 /// this program runs in the one that cargo gave rustc.
 pub fn wrapper() -> Res<Option<OsString>> {
-    let key = "rustc-wrapper";
     let found = match std::env::var_os(name(RUSTC_WRAPPER)) {
         // Only for such a path is cargo looked for: what is not understood about it must not stop anybody else's build.
         Some(set) if Path::new(&set).is_relative() && is_path(&set) => {
-            Some(program(&folder(given::cargo()?)?, &set))
+            let cargos = with_outer(given::cargo()?);
+            Some(program(&folder(cargos[0])?, &set))
         }
         Some(set) => Some(set),
         None => {
-            let configs = Configs::of_cargo(given::cargo()?)?;
-            let set = || {
-                let set = std::env::var_os("CARGO_BUILD_RUSTC_WRAPPER")?;
-                Some(program(&configs.folder, &set))
-            };
-            build_program(&configs.given, key)
-                .or_else(set)
-                .or_else(|| build_program(&configs.files, key))
+            let mut found = None;
+            for cargo in with_outer(given::cargo()?) {
+                found = configured_wrapper(&Configs::of_cargo(cargo)?);
+                if found.is_some() {
+                    break;
+                }
+            }
+            found
         }
     };
     Ok(found.filter(|w| !w.is_empty() && !runtime::is_own(w)))
+}
+
+/// This cargo behind those whose build scripts started it, the outermost first. cargo gives a build script the wrapper that it
+/// uses, with the whole path, and there it counts before everything that is set, also when it is set to none. With the queue
+/// the script gets this program instead, so whoever is above is asked.
+fn with_outer(cargo: Option<u32>) -> Vec<Option<u32>> {
+    let mut all = vec![cargo];
+    while let Some(outer) = all[0].and_then(given::outer) {
+        all.insert(0, Some(outer));
+    }
+    all
+}
+
+fn configured_wrapper(configs: &Configs) -> Option<OsString> {
+    let key = "rustc-wrapper";
+    let set = || {
+        let set = std::env::var_os("CARGO_BUILD_RUSTC_WRAPPER")?;
+        Some(program(&configs.folder, &set))
+    };
+    build_program(&configs.given, key)
+        .or_else(set)
+        .or_else(|| build_program(&configs.files, key))
 }
 
 /// The words to put before the program that cargo would run. An error when nobody can say which: a runner may be there to

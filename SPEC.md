@@ -228,7 +228,8 @@ worktree refuses the gate. This guards against mistakes; it is no sandbox, and t
 **worktree** beside another git: while one makes a worktree, git fails for a moment at whatever reads the entries of all of them,
 because a file of the new entry, `.git/worktrees/<name>/commondir`, is there before its line is. Where `wave-factory` lists, adds or
 removes worktrees it knows this failure by the file that git names. It waits as long as a program has that file open, says after a
-second for which process, and then asks git again. When nobody has the file open and it is still empty, a git was killed in
+second for which process, also when that one is paused and does not go on by itself, and then asks git again. A worktree that git
+has made although a hook of the project failed is not asked for again: the hook's words are the error. When nobody has the file open and it is still empty, a git was killed in
 between: that is an error, which names the entry's folder to delete. Any other failure comes through at once. A plain git
 command, such as a checker's own `git worktree add`, can still meet that moment; repeating it helps.
 
@@ -527,6 +528,8 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
   `cargo --config`, gets its call inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the
   flags that cargo gives it; when it does not answer, the program does not start, because the runner may be there to lock it in.
   A wrapper that a variable names by a path begins at the folder cargo was started in; a bare name is looked for in `PATH`.
+  A cargo that a build script starts has the wrapper of the cargo above that script, wherever that was set; only when nothing was
+  set for that one do its own settings count.
 - What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
   cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
   understood, the program does not start either; nor does it with a config from a pipe, which only cargo could read. A cargo

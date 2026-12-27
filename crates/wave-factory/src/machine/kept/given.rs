@@ -72,6 +72,23 @@ pub fn cargo() -> Res<Option<u32>> {
     Ok(None)
 }
 
+/// The cargo whose build script started this one. It is the script's parent, and the script is known by its name, which cargo
+/// gives it: any other program above, such as a test, does not get cargo's wrapper.
+pub fn outer(cargo: u32) -> Option<u32> {
+    let mut pid = processes::parent(cargo)?;
+    for _ in 0..FARTHEST {
+        let name = processes::name(pid);
+        if name.starts_with("build-script-") {
+            return processes::parent(pid);
+        }
+        if name == RUSTC_LINK || name == RUN_LINK {
+            return None;
+        }
+        pid = processes::parent(pid)?;
+    }
+    None
+}
+
 /// Whether the process is a cargo, whatever its file is called. The file says it, and that is read only when the command line
 /// could be one of cargo's: this runs for every compiler, with a shell or a build script in between perhaps. `user` is whom
 /// this program runs for.
