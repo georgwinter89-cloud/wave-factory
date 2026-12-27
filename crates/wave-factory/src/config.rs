@@ -187,9 +187,6 @@ impl Part {
     }
 }
 
-/// What a lens key must not be, besides the lenses every full wave has: the workflow's other words in that place.
-const OTHER_LENSES: [&str; 4] = [ALL, WHOLE[0], WHOLE[1], POST];
-
 fn default_main() -> String {
     "main".into()
 }
@@ -273,7 +270,8 @@ impl Config {
                 ));
             }
             let key = lens.key.as_str();
-            if LENSES.contains(&key) || OTHER_LENSES.contains(&key) {
+            // The workflow has all of these words in the place of a lens.
+            if LENSES.contains(&key) || WHOLE.contains(&key) || [ALL, POST].contains(&key) {
                 return Err(format!(
                     "[[lens]] key {:?} is one of the factory's own lenses: take another",
                     lens.key
