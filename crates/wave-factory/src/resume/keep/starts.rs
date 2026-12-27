@@ -3,7 +3,7 @@
 use super::super::journal::Answer;
 use super::Kept;
 use crate::config::Size;
-use crate::transcripts::labels::{self, INTEGRATOR, LENSES, Label};
+use crate::transcripts::labels::{self, ALL, INTEGRATOR, LENSES, Label, POST, WHOLE};
 use crate::wavefile::args::Args;
 use serde_json::Value;
 
@@ -53,7 +53,6 @@ impl Kept {
     /// The checkers whose findings the fixer answers; None where a wave of this size has no such fixer.
     fn looks(&self, plan: &Args, fixer: &Label) -> Option<Vec<String>> {
         let id = &fixer.id;
-        let full = plan.size == Size::Full;
         if fixer.last {
             // Whoever found something looks a second time. That the first fixer answered means that the checks are over.
             let hit = self.have.iter().filter_map(|(label, answer)| {
@@ -61,18 +60,18 @@ impl Kept {
                 let is_its = l.role == "check" && l.id == *id && !l.post;
                 (is_its && has_findings(answer)).then(|| format!("second {id} {}", l.lens))
             });
-            return full.then(|| hit.collect());
+            return (plan.size == Size::Full).then(|| hit.collect());
         }
-        let lenses: Vec<&str> = match (id == INTEGRATOR, fixer.post, full) {
-            (true, true, true) => vec!["wiring", "integration"],
-            (true, true, false) if plan.size == Size::Lean => vec!["post"],
-            (true, false, true) => LENSES.to_vec(),
-            (true, ..) => return None,
-            (false, _, true) => {
+        let lenses: Vec<&str> = match (plan.size, id == INTEGRATOR, fixer.post) {
+            (Size::Full, true, true) => WHOLE.to_vec(),
+            (Size::Lean, true, true) => vec![POST],
+            (Size::Full, true, false) => LENSES.to_vec(),
+            (_, true, _) => return None,
+            (Size::Full, false, _) => {
                 let own = plan.lenses.iter().map(|l| l.key.as_str());
                 LENSES.into_iter().chain(own).collect()
             }
-            (false, _, false) => vec!["all"],
+            (_, false, _) => vec![ALL],
         };
         let tag = if fixer.post { " post" } else { "" };
         let checks = lenses.iter().map(|lens| format!("check {id}{tag} {lens}"));
@@ -95,7 +94,7 @@ impl Kept {
     }
 
     fn step(&self, plan: &Args, label: &str) -> Step {
-        if let Some((_, answer)) = self.answer(label) {
+        if let Some(answer) = self.answer(label) {
             return if went_wrong(answer) {
                 Step::Failed
             } else {
@@ -115,17 +114,15 @@ impl Kept {
     /// Whether the checker found something; None while it is still to come. One that is lost found nothing.
     fn found(&self, look: &str) -> Option<bool> {
         match self.answer(look) {
-            Some((_, answer)) => Some(has_findings(answer)),
+            Some(answer) => Some(has_findings(answer)),
             None => self.is_lost(look).then_some(false),
         }
     }
 
     /// The answer of a label or of its repeat.
-    fn answer(&self, base: &str) -> Option<(&String, &Answer)> {
-        let again = labels::retry(base);
-        self.have
-            .get_key_value(base)
-            .or_else(|| self.have.get_key_value(&again))
+    fn answer(&self, base: &str) -> Option<&Answer> {
+        let again = || self.have.get(&labels::retry(base));
+        self.have.get(base).or_else(again)
     }
 
     fn is_lost(&self, label: &str) -> bool {
@@ -134,19 +131,20 @@ impl Kept {
 }
 
 /// Whether the workflow stops behind this answer: a writer that is not done or names no commit, or a branch that git does not
-/// know. A field that is missing says nothing here: the workflow takes no such answer and starts the agent again.
+/// know. It asks the same as `notDone` in wave.js, and as that asks of the branch, whose commit alone it trims. A field that is
+/// missing says nothing here: the workflow takes no such answer and starts the agent again.
 fn went_wrong(answer: &Answer) -> bool {
-    let is_commit = |text: &str| {
-        let text = text.trim();
-        let is_hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
-        (7..=40).contains(&text.len()) && text.bytes().all(is_hex)
-    };
-    let names_none = |key: &str| {
-        let named = answer.value.get(key).and_then(Value::as_str);
-        named.is_some_and(|text| !is_commit(text))
-    };
+    let text = |key: &str| answer.value.get(key).and_then(Value::as_str);
     let done = answer.value.get("done").and_then(Value::as_bool);
-    done == Some(false) || names_none("head") || names_none("commit")
+    done == Some(false)
+        || text("head").is_some_and(|head| !is_commit(head))
+        || text("commit").is_some_and(|commit| !is_commit(commit.trim()))
+}
+
+/// The same as `COMMIT` in wave.js.
+fn is_commit(text: &str) -> bool {
+    let is_hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+    (7..=40).contains(&text.len()) && text.bytes().all(is_hex)
 }
 
 pub fn has_findings(answer: &Answer) -> bool {

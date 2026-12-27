@@ -204,7 +204,7 @@ fn a_fixer_that_has_answered_or_stays_lost_does_not_start_again() {
 #[test]
 fn a_fixer_does_not_start_when_the_work_before_it_failed() {
     let not_done = || After::Answer(json!({ "done": false, "head": "0a1b2c3" }));
-    let no_commit = || After::Answer(json!({ "done": true, "head": "none" }));
+    let named = |head: &str| After::Answer(json!({ "done": true, "head": head }));
     for case in cases() {
         // Only the writer right before the last fixer decides: it would not have begun behind one that failed.
         let writers = ["build", "fix", "branch"];
@@ -220,7 +220,8 @@ fn a_fixer_does_not_start_when_the_work_before_it_failed() {
             let ends = if label == BRANCH {
                 vec![branch(""), After::Lost]
             } else {
-                vec![not_done(), no_commit(), After::Lost]
+                // The workflow trims the commit of the branch, but no head.
+                vec![not_done(), named("none"), named("0a1b2c3\n"), After::Lost]
             };
             for end in ends {
                 let mut before = case.before.clone();
