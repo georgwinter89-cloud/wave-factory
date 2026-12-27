@@ -25,6 +25,10 @@ that is no build rule. Others may stand beside them.
   For agents: `talk.leave`, `talk.leaves`, `talk.leaves.one`, `talk.leaves_lost` and `talk.show.allow` in
   crates/wave-viewer/web/lang/en-messages.js; docs/viewer.md; SPEC.md; and the text that a lane gets, `Leave <n> from the desk`, in
   crates/wave-factory/src/talk/agent.rs, with the texts and tests that name it. One word everywhere.
+- The card "Messages" lies in a bad place on the board, below the lanes. Better is the free space at the top, left of the owner. There it
+  shall be a card like those of the agents, which says more the closer you zoom in. Reported by the owner, 2026-12-27.
+  For agents: `talk` in crates/wave-viewer/web/layout.js, `toTalk` and `WV.talkRoute` in routes.js, `WV.drawTalk` in messages.js; the space is about 270 by 130;
+  `WV.readable` in draw.js decides what is shown at which zoom; docs/viewer.md, SPEC.md and the pictures. A draft for the owner comes first.
 
 ## Later
 
