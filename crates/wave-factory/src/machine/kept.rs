@@ -60,7 +60,7 @@ pub fn wrapper() -> Res<Option<OsString>> {
         None => {
             let mut found = None;
             for cargo in with_outer(given::cargo()?) {
-                found = configured_wrapper(&Configs::of_cargo(cargo)?);
+                found = configured_wrapper(cargo, &Configs::of_cargo(cargo)?)?;
                 if found.is_some() {
                     break;
                 }
@@ -82,15 +82,20 @@ fn with_outer(cargo: Option<u32>) -> Vec<Option<u32>> {
     all
 }
 
-fn configured_wrapper(configs: &Configs) -> Option<OsString> {
+fn configured_wrapper(cargo: Option<u32>, configs: &Configs) -> Res<Option<OsString>> {
     let key = "rustc-wrapper";
-    let set = || {
-        let set = std::env::var_os("CARGO_BUILD_RUSTC_WRAPPER")?;
-        Some(program(&configs.folder, &set))
+    if let Some(given) = build_program(&configs.given, key) {
+        return Ok(Some(given));
+    }
+    let variable = "CARGO_BUILD_RUSTC_WRAPPER";
+    let set = match cargo {
+        // Its own: a build script may have set another one for the cargo that it starts.
+        Some(cargo) => processes::set(cargo, variable)
+            .or_broken(|| format!("cannot read what is set for cargo (pid {cargo})"))?,
+        None => std::env::var_os(variable),
     };
-    build_program(&configs.given, key)
-        .or_else(set)
-        .or_else(|| build_program(&configs.files, key))
+    let set = set.map(|set| program(&configs.folder, &set));
+    Ok(set.or_else(|| build_program(&configs.files, key)))
 }
 
 /// The words to put before the program that cargo would run. An error when nobody can say which: a runner may be there to

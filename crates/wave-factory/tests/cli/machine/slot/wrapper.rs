@@ -90,6 +90,7 @@ fn a_cargo_that_a_build_script_starts_has_the_wrapper_of_the_outer_one() {
     let other = w.root.with_file_name("other");
     let script = "fn main() {\n    let mut cargo = std::process::Command::new(\"cargo\");\n    \
                   cargo.args([\"build\", \"-q\"]).current_dir(\"../other\");\n    \
+                  if let Ok(set) = std::env::var(\"FOR_INNER\") { cargo.env(\"CARGO_BUILD_RUSTC_WRAPPER\", set); }\n    \
                   assert!(cargo.env(\"CARGO_TARGET_DIR\", std::env::var(\"INNER\").unwrap()).status().unwrap().success());\n}\n";
     package(&w.root, &[("src/lib.rs", ""), ("build.rs", script)]);
     package(&other, &[("src/lib.rs", "")]);
@@ -98,15 +99,19 @@ fn a_cargo_that_a_build_script_starts_has_the_wrapper_of_the_outer_one() {
     symlink(outer, w.root.join("w")).unwrap();
     symlink(inner, other.join("w")).unwrap();
     let mut target = 0;
-    for (set, own, calls) in [
-        (Some((VARIABLES[0], "./w")), None, (3, 0)),
-        (Some((VARIABLES[1], "./w")), None, (3, 0)),
-        (None, Some("./w"), (3, 0)),
-        (None, None, (0, 1)),
+    for (set, own, for_inner, calls) in [
+        (Some((VARIABLES[0], "./w")), None, None, (3, 0)),
+        (Some((VARIABLES[1], "./w")), None, None, (3, 0)),
+        (None, Some("./w"), None, (3, 0)),
+        (None, None, None, (0, 1)),
+        // What the script sets for the inner one says nothing about the outer one.
+        (None, None, Some("./w"), (0, 1)),
+        (None, None, Some(""), (0, 0)),
+        (None, Some("./w"), Some(""), (3, 0)),
         // Set and empty is a setting as well: no wrapper, for both.
-        (Some((VARIABLES[0], "")), None, (0, 0)),
-        (Some((VARIABLES[1], "")), None, (0, 0)),
-        (None, Some(""), (0, 0)),
+        (Some((VARIABLES[0], "")), None, None, (0, 0)),
+        (Some((VARIABLES[1], "")), None, None, (0, 0)),
+        (None, Some(""), None, (0, 0)),
     ] {
         write(
             &w.root.join(".cargo/config.toml"),
@@ -121,11 +126,10 @@ fn a_cargo_that_a_build_script_starts_has_the_wrapper_of_the_outer_one() {
             let mut command = cargo(&w, "cargo build -q");
             command.env("CARGO_TARGET_DIR", folder("target"));
             command.env("INNER", folder("inner"));
-            if let Some((key, value)) = set {
-                command.env(key, value);
-            }
+            let for_inner = for_inner.map(|value| ("FOR_INNER", value));
+            command.envs(set.into_iter().chain(for_inner));
             let ran = finish(spawn(&mut command));
-            let case = format!("{set:?} {own:?}, protected: {protected}");
+            let case = format!("{set:?} {own:?} {for_inner:?}, protected: {protected}");
             assert_eq!(ran.code, 0, "{case}: {}{}", ran.out, ran.err);
             assert_eq!((count(&outer_log), count(&inner_log)), calls, "{case}");
         });

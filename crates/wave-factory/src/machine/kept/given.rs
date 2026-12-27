@@ -56,37 +56,30 @@ const WITH_VALUE: [&str; 18] = [
 /// `cargo-1.99`, names that in `CARGO`, but only where nothing stood there before: below another cargo it names the other.
 pub fn cargo() -> Res<Option<u32>> {
     let told = std::env::var_os("CARGO").and_then(|file| Path::new(&file).canonicalize().ok());
-    let mut pid = parent_id();
-    for _ in 0..FARTHEST {
-        match processes::name(pid).as_str() {
-            "cargo" => return Ok(Some(pid)),
-            RUSTC_LINK | RUN_LINK => return Ok(None),
-            _ if told.is_some() && processes::program(pid) == told => return Ok(Some(pid)),
-            _ if is_cargo(pid, processes::user())? => return Ok(Some(pid)),
-            _ => match processes::parent(pid) {
-                Some(parent) => pid = parent,
-                None => return Ok(None),
-            },
+    for (pid, name) in above(Some(parent_id())) {
+        let is_told = || told.is_some() && processes::program(pid) == told;
+        if name == "cargo" || is_told() || is_cargo(pid, processes::user())? {
+            return Ok(Some(pid));
         }
     }
     Ok(None)
 }
 
+/// This process and those above it, each with its name, up to a program in a slot: whatever runs in there belongs to a test or
+/// a compiler, and gets nothing that was set for the cargo behind it.
+fn above(first: Option<u32>) -> impl Iterator<Item = (u32, String)> {
+    std::iter::successors(first, |pid| processes::parent(*pid))
+        .take(FARTHEST)
+        .map(|pid| (pid, processes::name(pid)))
+        .take_while(|(_, name)| name != RUSTC_LINK && name != RUN_LINK)
+}
+
 /// The cargo whose build script started this one. It is the script's parent, and the script is known by its name, which cargo
 /// gives it: any other program above, such as a test, does not get cargo's wrapper.
 pub fn outer(cargo: u32) -> Option<u32> {
-    let mut pid = processes::parent(cargo)?;
-    for _ in 0..FARTHEST {
-        let name = processes::name(pid);
-        if name.starts_with("build-script-") {
-            return processes::parent(pid);
-        }
-        if name == RUSTC_LINK || name == RUN_LINK {
-            return None;
-        }
-        pid = processes::parent(pid)?;
-    }
-    None
+    let (script, _) =
+        above(processes::parent(cargo)).find(|(_, name)| name.starts_with("build-script-"))?;
+    processes::parent(script)
 }
 
 /// Whether the process is a cargo, whatever its file is called. The file says it, and that is read only when the command line
