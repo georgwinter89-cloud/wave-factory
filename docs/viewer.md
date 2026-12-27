@@ -100,6 +100,8 @@ its question, with the time it took. On the left you choose what to see and from
 file that is not its own, this is a leave, and it names the files. In a replay you see what had been said by that moment. You cannot
 write or answer a message here: that is for the agents, and the desk asks you when it needs you.
 
+![The messages of a wave: a question that waits for the desk, and the answered ones below it](images/messages.png)
+
 The tab "Files" shows for each lane the files that the plan gave it, those it shares and with whom, and those the desk allowed on
 the way, with a link to the message; a file that its commits changed is marked. Below stands what a lane changed although it is
 neither its own nor shared nor allowed. `Cargo.lock` belongs to everybody and is never named there. This tab shows the commits
