@@ -1,7 +1,10 @@
 // Holds the plugin's files and the project templates together: node plugin/tests/files.mjs
 // What it checks breaks silently otherwise: a version forgotten at a release, a template nobody lists, a skill whose name
-// is not its folder's, a link that leads nowhere, an example that no longer fits SPEC.md.
+// is not its folder's, a link that leads nowhere, a picture that no command takes, an example that no longer fits SPEC.md.
 import fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { PICTURES } from '../../docs/pictures.mjs'
 import { BUSY, argsOf, misfits, run } from './harness.mjs'
 
 const root = new URL('../../', import.meta.url)
@@ -51,6 +54,11 @@ const anchorsOf = text => {
   })
 }
 const HOME = plugin.repository + '/blob/main/'
+// docs/pictures.mjs takes them all anew. One that it does not know would grow old, and nobody would see it.
+const TAKEN = PICTURES.map(p => p.name + '.png').sort()
+same('the pictures in docs/images/, the list of docs/pictures.mjs being expected', fs.readdirSync(new URL('docs/images/', root)).filter(f => f.endsWith('.png')).sort(), TAKEN)
+const pictures = spawnSync(process.execPath, [fileURLToPath(new URL('docs/pictures.test.mjs', root))], { encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' })
+if (pictures.status !== 0) wrong.push(`docs/pictures.test.mjs ended with ${pictures.signal || pictures.status}: ${pictures.error || ''}\n${pictures.stdout}${pictures.stderr}`)
 for (const file of TEXTS) {
   // A link's words can hold code and run over the end of a line, so only whole blocks of code are taken out.
   const text = withoutBlocks(read(file))
@@ -62,6 +70,7 @@ for (const file of TEXTS) {
     if (/^[a-z]+:/.test(link) && !link.startsWith(HOME)) continue
     const url = link.startsWith(HOME) ? new URL(link.slice(HOME.length), root) : new URL(link, new URL(file, root))
     const [path, anchor] = [new URL(url.pathname, url), decodeURIComponent(url.hash.slice(1))]
+    if (picture && !TAKEN.some(name => path.href === new URL('docs/images/' + name, root).href)) wrong.push(`${file}: docs/pictures.mjs does not take the picture ${link}`)
     if (!fs.existsSync(path)) wrong.push(`${file}: the link ${link} leads to no file`)
     else if (anchor && !anchorsOf(fs.readFileSync(path, 'utf8')).includes(anchor)) wrong.push(`${file}: the link ${link} leads to no heading`)
   }
