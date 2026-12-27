@@ -173,3 +173,7 @@ when a decision changes, replace its entry. Git keeps the old one.
 - The README names the exact place where it looks: https://github.com/georgwinter89-cloud/wave-factory/tags
 - `WAVE_FACTORY_UPDATE_CHECK=off` turns it off, and the README says so.
 - It is still part of 0.2.0.
+
+## The test of long texts measures again before it is red (2026-12-27)
+- The test that compares the time for a text with that for one eight times as long measures up to three times more when a value is above
+  its limit, and is red only when each one is. The limit of 24 stays. It had been red on GitHub without a mistake in the code.

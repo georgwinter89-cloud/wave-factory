@@ -68,9 +68,16 @@ test('no HTML ever, and no text of any shape stops the page', () => {
     const [short, long] = [text(1), text(EIGHT)]
     // The time that this program computed, not the time that went by: others may have the processor in between. What is left of
     // them, both lengths feel alike, one right after the other, and the best of each counts. Below a millisecond nothing can be told.
-    const times = Array.from({ length: 5 }, () => [cost(short), cost(long)])
-    const [few, many] = [0, 1].map((i) => Math.max(1, Math.min(...times.map((t) => t[i]))))
-    assert.ok(many < TOO_LONG * few, `${name}: ${few} ms, and ${many} ms for eight times the length`)
+    const measure = () => {
+      const times = Array.from({ length: 5 }, () => [cost(short), cost(long)])
+      return [0, 1].map((i) => Math.max(1, Math.min(...times.map((t) => t[i]))))
+    }
+    // On a busy computer a good way is above the limit now and then, and one that grows with the square is so every time.
+    const seen = []
+    do seen.push(measure()); while (seen.at(-1)[1] >= TOO_LONG * seen.at(-1)[0] && seen.length < 4)
+    const [few, many] = seen.at(-1)
+    const all = seen.map(([f, m]) => `${f} ms, and ${m} ms for eight times the length`).join('; again: ')
+    assert.ok(many < TOO_LONG * few, `${name}: ${all}`)
   }
 })
 
