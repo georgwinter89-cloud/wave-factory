@@ -210,6 +210,11 @@ Then start Claude Code again in your project and type `/wave-factory:setup`. It 
 plugin, and installs the fitting ones after your yes. As long as there is no new version, `claude plugin update` does nothing. The
 [changelog](CHANGELOG.md) says when a project needs a change.
 
+**To hear of new versions,** turn on auto-update: in Claude Code open `/plugin`, go to **Marketplaces**, choose `wave-factory` and turn it on.
+It is off for marketplaces like this one until you do. Claude Code then fetches a new version of the plugin by itself, and uses it after
+`/reload-plugins` or the next start. The two programs do not come with it: type `/wave-factory:setup` afterwards, when no wave runs. Or choose
+*Watch*, *Custom*, *Releases* on GitHub, and it tells you of each version.
+
 **Remove** in this order, in a terminal. First:
 
 ```sh

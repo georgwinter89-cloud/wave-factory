@@ -6,11 +6,12 @@ owner understands. For example: `- The writer drops empty comments, since 2027-0
 Files, names and causes stand below it in a line `For agents: <...>`, set in, which Wave Factory Viewer folds away; only a
 proposed build rule has none, because all of it is for agents.
 
-These five groups have a meaning, and the owner can switch their points in Wave Factory Viewer. Others may stand beside them.
+These five groups have a meaning, and the owner can switch their points in Wave Factory Viewer, and take out there every one
+that is no build rule. Others may stand beside them.
 
 * `For the next wave` and `Later`: what is to be built.
 * `Waiting for the owner`: questions. Below a point there may be the lines `Options: <a> | <b>`, answers to choose from, and
-  `Answer (<yyyy-mm-dd>): <text>`, set in.
+  `Answer (<yyyy-mm-dd>): <text>`, set in. One typed by hand without a date, `Answer: <text>`, counts as well.
 * `To try by hand`: `- [new] <what to try and what to see>`, then `[works <yyyy-mm-dd>]` or `[fails <yyyy-mm-dd>]`. Below it
   there may be the lines `How: <what to type or click>` and `Says: <the owner's words>`, set in.
 * `Proposed build rules`: `- **<core>.** <more>. *Why: ...*`. Nobody follows one before the owner's yes; then it moves into
@@ -18,53 +19,6 @@ These five groups have a meaning, and the owner can switch their points in Wave 
   rule of a group has `Was: rule <n>, first of <group>`.
 
 ## For the next wave
-
-- The live view shows nothing of the messages that lanes and the desk write to each other during a wave; today only a command does. The
-  owner wants a page for them: questions that wait on top, each answer below its question, and on the board a card with a ball that runs
-  from one lane to the other. The page also lists which files belong to which lane, which ones lanes share, and which ones the desk
-  let a lane edit on the way, 2026-12-26.
-  For agents: the draft is factory/waves/008-drafts/messages.html; the messages are in `results/<wave>/talk.jsonl` (docs/formats.md),
-  the files in `owned` and `shared` of the wave file.
-- While a wave runs, the desk cannot let a lane edit a file that the plan forgot. The lane has to leave it alone, and its tests stay red
-  until the lanes are joined. The owner wants the desk to be able to do it, and to see it among the messages; between the lanes the
-  rule stays as it is, 2026-12-26.
-  For agents: seen in wave 007 with crates/wave-viewer/tests/web/language.test.mjs, message 3 to 5. The paragraph MESSAGES in
-  plugin/workflows/wave.js and the words of the hook in crates/wave-factory/src/talk/agent.rs forbid it for every sender; SPEC.md 3.3 and
-  4.7, the skill wave. The desk's leave needs a form of its own that only the desk can send, not words in an answer. Proposal: it
-  is refused for the desk's files (SPEC.md 4.5) and for a file that another lane owns or has changed; the checkers and the list
-  of files behind `integration.scope` learn of it, so that the file does not count as outside the lane's paths.
-- In the live view a point can only be switched. The owner wants to take out open points and points of the specification that are out
-  of date, also ones that are built already, 2026-12-26.
-  For agents: the draft is factory/waves/008-drafts/remove.html, and factory/DECISIONS.md says how it behaves ("Points that are out of
-  date can be taken out"). Today only git knows the number of a point that is gone (plugin/skills/spec/SKILL.md): somebody has to
-  remember it. The skill plan, section 1, has to know the new
-  kind of switch. crates/wave-factory/src/notes/change.rs, crates/wave-viewer/src/notes/, web/notes*.js.
-- The pictures in the documents are taken by hand, and each change of the page makes them old, since 2026-12-25.
-  For agents: docs/images/, from the demo.
-- When a wave that was cut off goes on, half-finished work of an agent can be left lying without a word to anybody. Seen in wave 007;
-  it was so before, 2026-12-26.
-  For agents: `wave-factory resume` gives the note about cut-off work to a lane's first fixer and to `fix IN post` also when no checker
-  found anything; that fixer then never starts. `Kept::last_fixer` in crates/wave-factory/src/resume/keep.rs shows how to decide it.
-- When several lanes start at the same moment, making the folder of one can fail. Seen once in a test, on a very busy computer,
-  2026-12-26.
-  For agents: probably `git worktree list` reads a worktree that another call has only half made. `wave-factory worktree` could list
-  under the lock that adds, or try again; the row in KNOWN-REDS.md.
-- When the desk reads the messages of a wave, the text of an agent looks the same as the program's own lines. So the desk could take an
-  agent's words for an instruction of the program. The text shall be marked, as it is for the agents already, 2026-12-26.
-  For agents: `talk wait` and `talk show` set the text in by four spaces, as their own line `answer it: ...` is; the hook puts `> `
-  before each line already (`block` in crates/wave-factory/src/talk/agent.rs).
-- A project that starts its compiler through a helper program, named by a path that begins in the project, may not build in the shared
-  memory limit. Only read in the code, not tried, 2026-12-26.
-  For agents: RUSTC_WRAPPER and CARGO_BUILD_RUSTC_WRAPPER with a relative path in crates/wave-factory/src/machine/kept.rs; RUSTC was
-  repaired in wave 007.
-- Two small parts of the programs are held by no good test; the owner notices nothing of it, 2026-12-26.
-  For agents: `is_open` in crates/wave-viewer/src/quotes.rs is held only by a test that runs without an end when it breaks; the condition
-  on `fix <ID>` in `Kept::last_fixer` (crates/wave-factory/src/resume/keep.rs) is held since wave 007 by
-  `a_last_fixer_starts_for_a_finding_and_is_open_while_a_second_look_is`: nothing is left to do there.
-- The explanations at the head of this file do not say yet that an answer without a date counts. The owner wants them to say it, before
-  the next release. Projects that are set up already are then told that their explanations are old, 2026-12-26.
-  For agents: crates/wave-factory/templates/OPEN.md. The head of this file has to have the same words; the desk puts them in when it
-  takes in the wave. `doctor`, line `explanations`, compares the two.
 
 ## Later
 
@@ -82,11 +36,52 @@ These five groups have a meaning, and the owner can switch their points in Wave 
 - The tests of the setup's script were red once in wave 007, and nobody knows why. More than sixty runs after it were green, 2026-12-26.
   For agents: plugin/tests/tools.mjs, "tools: 6 failed", at a load of about 50; the names of the checks were not kept. When it comes
   again, keep the whole output.
+- One test of the queue for builds was red once. Probably a program that is paused at the wrong moment holds up all others until it goes
+  on, 2026-12-27.
+  For agents: `one_that_is_paused_holds_nobody_up`, the row in KNOWN-REDS.md. A lead, read only: a waiting program gets the queue's lock
+  after the stop signal was sent and stops before it signs; then nobody counts it as paused (`Board::look` and `Turn::wait` in
+  crates/wave-factory/src/machine/queue/turn.rs). That a holder without a signature counts as not paused is on purpose, so the repair is a
+  question of design.
+- When git is killed while it makes the folder of a lane, the live view no longer shows the changes that are not committed yet, for any
+  lane, and does not say so. It stays so until somebody deletes the half-made entry, 2026-12-27.
+  For agents: pass the error of `worktrees_now` on in `folders()` (crates/wave-viewer/src/changes/folder.rs) in place of
+  `unwrap_or_default()`.
+- The live view sometimes hides a harmless word as if it were a password: the word that follows "secret" and a colon in a normal
+  sentence. Seen on the page of messages of wave 008, 2026-12-27.
+  For agents: crates/wave-viewer/src/secrets.rs takes the word behind the name and its colon for a value. What is a real one has to stay
+  hidden.
+- When a wave that was cut off goes on, half-finished work of an agent can in rare cases still be left without a word to anybody: when its
+  lane waits for another lane and that one failed, or when no lane was finished, 2026-12-27.
+  For agents: `resume` takes for granted that a builder without an answer starts again, and so does the integrator
+  (`Kept::starts`, crates/wave-factory/src/resume/keep/starts.rs, decides it for the fixers alone).
+- In a project that is under the shared memory limit, tests do not start when their helper program is named by a path that begins in the
+  project. With cargo alone they do, 2026-12-27.
+  For agents: `CARGO_TARGET_<host>_RUNNER` with a relative path, `runner_for` in crates/wave-factory/src/machine/kept.rs; the wrapper before
+  the compiler was repaired for the same reason in wave 008.
+- Under the shared memory limit, a build that starts another build with a home folder of its own may miss a setting of the outer one. Only
+  read in the code, not tried, 2026-12-27.
+  For agents: `files` in crates/wave-factory/src/machine/kept.rs and `alias` in machine/kept/given.rs look with the inner cargo's CARGO_HOME,
+  HOME and CARGO_ALIAS_*.
+- When a file has a quotation mark or a backslash in its name, the integrator is told that a lane changed a file outside its own ones,
+  although the file is the lane's, 2026-12-27.
+  For agents: git prints such a path in quotes; list with `-z` in plugin/workflows/wave.js.
+- A git command of an agent can fail when another lane gets its folder at the same moment. Doing it again helps, but nobody tells the agents,
+  2026-12-27.
+  For agents: SPEC.md says so, the agents' texts in plugin/ do not.
+- macOS as experimental support, after 0.2.0. Somebody has built it and waits for that version, 2026-12-27.
+  For agents: https://github.com/georgwinter89-cloud/wave-factory/pull/2; what it needs before a merge stands in DECISIONS.md.
 - Some small places in the code are left to tidy up; the owner notices nothing of them, 2026-12-26.
   For agents: the pattern `pem` in crates/wave-viewer/src/secrets.rs could stand beside those in crates/wave-factory/src/secrets;
-  crates/wave-viewer/src/documents.rs writes paths by hand that crates/wave-factory/src/shapes.rs has; the records of the demo have no `command`.
+  crates/wave-viewer/src/documents.rs writes paths by hand that crates/wave-factory/src/shapes.rs has; the records of the demo have no `command`; the test
+  `a_long_text_of_open_brackets_is_read_once` in crates/wave-viewer never ends when the line it guards breaks, a shorter text would do.
 
 ## Waiting for the owner
+
+- Shall Wave Factory say by itself that there is a new version, when a wave is planned? It would have to look on the internet for that, and
+  the README promises that the programs send nothing but a release. Without it people hear of a version only by auto-update, by GitHub or
+  from you, 2026-12-27.
+  For agents: `doctor` never uses the network (SPEC.md 3.3); the README, "What it does not do".
+  Options: yes | later | no, auto-update is enough
 
 ## To try by hand
 
@@ -105,5 +100,10 @@ These five groups have a meaning, and the owner can switch their points in Wave 
 - [new] An answer typed by hand without a date: does the live view show it as your answer, and say that it has no date?
   How: `wave-viewer --demo`, a click on `Open points` (German: `Offene Punkte`) on the left, then look at the question about the size of a
   printed page
+- [new] The page of messages: can you follow what the lanes and the desk wrote to each other in wave 008, and does the second tab show which
+  file belongs to which lane?
+  How: `wave-viewer` here, the card `Messages` (German: `Nachrichten`) below the lanes, then the tab `Files` (`Dateien`)
+- [new] The bin: does a point go when you press it, does it come back with `Undo` (`Rückgängig`), and are you asked at a point that is built?
+  How: `wave-viewer --demo`, a click on `Open points` (`Offene Punkte`) and on `Specification` (`Spezifikation`) on the left
 
 ## Proposed build rules

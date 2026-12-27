@@ -7,13 +7,13 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## What Wave Factory is (2026-12-22)
 - A plugin for Claude Code, for Rust projects of any size, with waves in the sizes small, lean and full. Other AI tools are
   out.
-- Linux only. The viewer speaks English and German; everything else is English.
+- Linux only; macOS may follow after 0.2.0 (below). The viewer speaks English and German; everything else is English.
 - Nothing of another project stands in it: the agents would only be confused by it.
 
 ## What is in and what is not (2026-12-22)
 - In: a lock for shared test devices, a release step, a list of known red tests.
 - The owner always gives the yes for a merge and a release. No setting turns that off.
-- Out: a film export, macOS and Windows.
+- Out: a film export and Windows.
 
 ## How it becomes public (2026-12-22)
 - First private, then public after the owner's yes.
@@ -154,3 +154,15 @@ when a decision changes, replace its entry. Git keeps the old one.
 ## The quick check builds the documentation (2026-12-26)
 - The quick check that each agent of this project runs also builds the documentation of the code, so that a broken link in it is found
   before the lanes are joined.
+
+## The next public version is 0.2.0 (2026-12-27)
+- The next public version is called 0.2.0 and not 0.1.1, because it brings many new functions.
+- Its text for people is `CHANGELOG.md`, in plain words and with the new functions on top.
+
+## macOS may follow as experimental support (2026-12-27)
+- The owner is open to macOS as experimental support, but not in 0.2.0. A contributor has offered it.
+- Before a merge: it stands on 0.2.0, a real wave has run on a Mac, and the check for macOS on GitHub is green. The formula for Homebrew
+  is not part of it; it comes separately, in a pull request of its own.
+
+## People are told how to hear of new versions (2026-12-27)
+- The README and the text of the release say how to turn on auto-update for the plugin, and that the two programs need the setup afterwards.

@@ -1,60 +1,81 @@
 # Changelog
 
-Newest first. A version that needs something from you in your projects says so under **In your project**.
+Newest first. A version that needs something from you in your projects says so under **When you update**.
 
-## Unreleased
+## 0.2.0
 
-**The plugin for Claude Code**
+Agents that build side by side now talk to each other, and to the session you talk to. You can watch them do it, take out points that are out of date, and more is repaired before a wave ends.
 
-- The agents of a wave can ask each other and the desk while they work, and tell each other what has changed. The messages reach them by themselves, through a hook of the plugin. It runs after each tool call in every session in which the plugin is on, and does nothing outside of a wave.
-- The desk is woken by a question that is for it. It answers from what is decided and written down, and asks you about the rest.
-- The desk can let a lane edit a file that the plan forgot, while the wave runs. Before, such a lane had to leave the file alone, and its tests stayed red until the lanes were joined. The desk tells you of each one, and the integrator sees them in its table of files.
-- The plugin has an icon.
-- Before `accept` finishes a wave, an agent that only reads looks at the entries in `factory/`: right place, one matter, words you understand, still open.
-- In a full wave the lanes repair more by themselves: when the second looks find something in the first fixer's repairs, a last fixer works on it before the lane is done, and the check of the whole looks at its commits. A full wave with three lanes has 28 to 96 agents at most, instead of 28 to 93.
-- The lens for upkeep goes by `factory/UPKEEP.md` as it was at the commit the wave started from. A change of the file while a wave runs holds from the next wave on.
-- `setup`, `spec` and `plan` write points into `factory/OPEN.md` as `accept` does: first what you have to know, in plain words, and what only agents need below it behind `For agents:`. When the explanations in your notes are from an earlier version, `plan` offers to bring them in line.
-- The guide says how the notes are meant to be read, who reads them once more at the end of a wave, and what the last fixer does.
+**New at a glance**
 
-**The program `wave-factory`**
+- **Agents talk to each other.** The lanes of a wave ask each other and the desk while they build, instead of guessing.
+- **A page for their messages.** The live view shows who asked what, who still waits, and which files belong to which lane.
+- **A forgotten file no longer stops a lane.** The desk can let a lane edit one file more while the wave runs.
+- **A bin for points that are out of date.** Take points out of the specification and the open points with a click, and undo it.
+- **One more round of repairs in full waves.** What the second look finds in a lane goes to one more fixer, who repairs it or says why not.
+- **Notes you can read.** Plain words come first; files and names are folded away for the agents.
+- **Releases with less handwork.** The tag in the install lines of your README and further lock files are raised along.
 
-- `wave-factory talk` sends, answers and shows the messages of a wave. `wave-factory talk show --wave <wave>` has them all, also afterwards.
-- `wave-factory talk await <number>` waits for the answer to a question that was asked earlier. An agent that waits while its own lane is asked something stops waiting and gets that question, so that two lanes that ask each other no longer lose nine minutes.
-- `wave-factory talk allow --to <lane> <file>` lets a lane edit a file until the wave is over. It is for the desk alone, and refuses a file that another lane owns, was allowed or has changed, and every one of the desk's own files. `wave-factory talk allowed` lists what was allowed.
-- `wave-factory talk show` and `wave-factory talk wait` put `> ` before each line of a message's text, so that words of an agent cannot pass for words of the program.
-- `wave-factory doctor` says when the explanations in `factory/OPEN.md` or `factory/waves/README.md` are not those of the installed version. `wave-factory init` then prints the new ones, and changes no file that is there.
-- `wave-factory doctor`, typed in a terminal, says when the script that a protected project's Claude Code sessions need is gone, and which two commands repair that. `wave-factory machine unprotect --all` now also takes out the project it is run in when no list names that one any more.
-- A release raises the tag in texts that say how to install by it, such as a README. Name them as `version_texts` in `[release]`.
-- The `Cargo.lock` of a second workspace that depends on the released package, as `fuzz/` often does, follows in the release's commit.
-- `wave-factory release` names packages you use that were withdrawn from crates.io. It is a hint and stops nothing.
-- A point in `factory/OPEN.md` may have a line `For agents: <files, names, causes>`.
-- `wave-factory plan` says when `factory/UPKEEP.md` in your checkout is not that of the commit the wave starts from. Its number of agents counts the last fixers.
-- `wave-factory resume` knows the last fixer. A wave that was begun with an earlier version goes on as it was. What a cut agent left half done is named to you, with folder and commit, whenever no agent is sure to take it over. Before, it was lost without a word when no checker had found anything.
-- Lanes that start at the same moment do not disturb each other any more. `wave-factory worktree` failed now and then with `failed to read ... commondir` while another git was making a worktree. It now waits for that one, and names an entry that a killed git left half made.
-- What a cargo of another name, such as `cargo-1.99`, got with `--config` counts for the queue also when another cargo has started it: its runner and its wrapper are no longer passed over.
-- A `wave-factory` that was built for musl leaves out no runner for test programs any more on a computer with glibc.
-- In a protected project a wrapper that `RUSTC_WRAPPER` or `CARGO_BUILD_RUSTC_WRAPPER` names by a relative path is looked for in the folder cargo was started in, as cargo does it. Before, a build from a member's folder, or with a package outside of the workspace, failed or took another file of that name. A cargo that a build script starts gets the wrapper of the outer cargo, as without the queue.
-- A compiler that `RUSTC` names by a relative path is found for the tests of a workspace's member as well. Before, they did not start when a runner has a condition.
-- The numbers of points that are gone stand in a line `Gone: S9, S12` in `factory/SPEC.md`, and `wave-factory notes` refuses a point that has one of them. `wave-factory plan` says when a lane would build such a point. A file without the line is as right as before.
+**When you update**
 
-**The program `wave-viewer`**
+- First update the plugin and both programs together, while no wave runs. An older `wave-factory` does not know the messages, and then none arrive. The README says how, under "Update and remove".
+- After that, run `wave-factory permissions --add` once more in the main folder of each project, and start a new session. The messages need one new permission, which the older program does not know yet; without it Claude Code asks you about each one.
+- `wave-factory doctor` may then show a note `explanations`: the texts at the head of your notes are from the older version. `/wave-factory:plan` offers to bring them in line.
+- Use the new setting `version_texts` only after the update: an older `wave-factory` or `wave-viewer` refuses your `wave-factory.toml` because of it.
+- A wave that was interrupted under 0.1.0 can go on after the update, with `wave-factory resume`.
+- Did you delete points from `factory/SPEC.md` by hand earlier? Their numbers could be given again. The skill `spec` says how to find and keep them.
+- Do you want later versions to arrive by themselves? In Claude Code open `/plugin`, go to **Marketplaces**, choose `wave-factory` and turn on auto-update. That brings the plugin; `/wave-factory:setup` then brings the two programs that fit it.
 
-- The board has a card for the messages of a wave. It says who waits for an answer and since when, and a ball runs over it for each message. A click opens a page with all of them, live and in a replay; its second tab shows which files belong to which lane, and what a lane changed that is not its own.
-- You can take points out of the specification, the open points and the things to try, with the bin beside them, and bring them back until the desk commits it. Of a point that the program can do already the page asks whether the program shall lose it as well: then that becomes an open point for the next wave.
-- Words behind `For agents:` are folded away, so that you read the rest alone.
-- A last fixer has a place of its own in its lane, behind the second looks, and what a second look found shows its answer.
+**Agents that talk to each other**
+
+- A lane can ask another lane or the desk a question and goes on working. The answer reaches it by itself.
+- The desk is woken by a question that is for it. It answers from what you decided and what is written down, and asks you about everything else.
+- When a question between two lanes stays without an answer for three minutes, the desk hears of it.
+- Nobody waits for ever: without an answer an agent takes the most careful way and says so in its report. Two lanes that ask each other do not block one another.
+- A message is information, never an order. It gives no lane more work, and none the files of another.
+- Only the desk can allow a lane a file that the plan forgot, and never one that another lane owns or has changed. It stands among the messages, and the desk tells you of it.
+- `wave-factory talk show --wave <wave>` shows all messages of a wave, also when it is over. Words of agents are marked there, so that they cannot pass for words of the program.
+- The messages are brought by a small script that Claude Code runs after each tool call while the plugin is on. Outside of a wave it does nothing.
+
+**The live view**
+
+- A new card on the board for the messages: it turns orange while somebody waits, and says who and since when. A ball runs over it for each message.
+- A click on the card opens the page with all questions and answers, live and in a replay. Its second tab shows the files of each lane, and what a lane changed that is not its own.
+- A bin beside the points of the specification, the open points and the things to try. "Undo" brings a point back until the desk has committed the change.
+- When you take out a point that is built already, the page asks whether the program shall lose it as well. Then that becomes an open point for the next wave.
+- What only agents need, files, names and causes, is folded away under "For agents".
 - The project's documents can be read before the first wave.
-- An answer that you type into `factory/OPEN.md` by hand counts without a date, too: `Answer: yes`. The page says that it has none.
-- A test run counts for the command that started it, also when an agent runs tests in the background and others beside them. This needs the `wave-factory` of the same version.
-- The board has room for any number of test devices: when there are too many, those that ran least share one card.
+- An answer that you type into `factory/OPEN.md` by hand counts without a date, too.
+- The last fixer has a place of its own in its lane, and each finding of a second look shows its answer.
+- In a protected project the results of a test run count for the command that started it, also when an agent runs several at once in the background.
+- The board has room for any number of test devices.
 
-**In your project**
+**Waves**
 
-- Update the programs together with the plugin: an earlier `wave-factory` does not know the messages, and then none arrive.
-- Do you name `version_texts` in `wave-factory.toml`? An earlier `wave-factory` or `wave-viewer` refuses the file because of the new key: update both first.
-- `wave-factory doctor` shows a note `explanations`: the head of `factory/OPEN.md` now says that an answer without a date counts and that points can be taken out in the viewer. `plan` offers to bring it in line.
-- Did you take points out of `factory/SPEC.md` earlier? Their numbers are in no line `Gone:` yet. The skill `spec` says how to find them.
-- Run `wave-factory permissions --add` once more. The messages need a new rule, `wave-factory talk:*`; without it Claude Code asks you about each one.
+- In a full wave a lane gets a last fixer when its second look found something, and the check of the whole looks at its commits. A full wave with three lanes now has 28 to 96 agents instead of 28 to 93.
+- Before the desk commits its notes at the end of a wave, an agent that did not write them reads them: right place, one matter, words you understand, still open?
+- The desk writes points for you first: what it is about and what you have to decide, in plain words.
+- What a reviewer looks for in `factory/UPKEEP.md` stays the same for a wave that runs. A change counts from the next one on, and `wave-factory plan` says so.
+- The number of a point that is gone is kept in `factory/SPEC.md` and never given again.
+
+**Releases**
+
+- Does your README say how to install by a tag, with `--tag v1.2.3` or `tag = "v1.2.3"`? Name it as `version_texts` in `[release]`, and a release raises that tag. Other forms of the version stay as they are, and a file without such a tag is refused.
+- The `Cargo.lock` of a second workspace that uses the released package, as `fuzz/` often does, follows in the same commit.
+- You are told about packages you use that were withdrawn from crates.io. It is a hint and stops nothing.
+
+**Repaired**
+
+- After an interrupted wave, half-finished work of an agent could be left lying without a word. `wave-factory resume` now names it with its folder and commit when it is not sure that a fixer takes it over. In rare cases it can still be missed: when a lane waits for another one that failed, or when no lane was finished.
+- Lanes that started at the same moment could disturb each other, and one then failed with `failed to read ... commondir`. `wave-factory` now waits until the other one is ready. A git command that an agent types itself can still meet that moment; doing it again helps.
+- `wave-factory doctor`, typed in a terminal, finds out when the script that a protected project needs is gone, and names the two commands that repair it.
+- `wave-factory machine unprotect --all` also takes out the project it is run in when no list names that one any more.
+- In protected projects several rare cases with cargo work now: a compiler or a wrapper named by a relative path, a cargo of another name such as `cargo-1.99`, and a `wave-factory` built for musl on a computer with glibc.
+
+**Also**
+
+- The plugin has an icon.
+- For contributors: `node docs/pictures.mjs` takes the pictures of the documents anew.
 
 ## 0.1.0
 
