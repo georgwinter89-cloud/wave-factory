@@ -214,10 +214,10 @@ fn a_late_command_in_the_background_leaves_the_next_call_alone() {
         let own = (14, Some(1), Some(1), true);
         for other in [
             "make check",
-            "cargo xtask ci",
+            "cargo make ci",
             "cargo build && ./run-tests",
-            "cargo xtask ci 2>&1 | tee ci.log",
-            "cargo fmt && cargo xtask ci",
+            "cargo make ci 2>&1 | tee ci.log",
+            "cargo fmt && cargo make ci",
             "./run-tests 2>&1 | tail -30",
         ] {
             let told = told_by(lines(faults, other), &records);

@@ -193,11 +193,11 @@ test('an open question and a thing to try ask and say why as the points do', asy
 })
 
 test('a bin that is off says why, in both languages', async () => {
-  const state = spec('S4', { bin: 'new' }, spec('S5', { bin: 'unsure' }, spec('S1', { bin: 'building', wave: '002-old' })))
+  const state = spec('S4', { bin: 'new' }, spec('S5', { bin: 'unsure' }, spec('S1', { bin: 'building', wave: 'old-012' })))
   state.open.groups[1].points[0].bin = 'twice'
   for (const [lang, old, now, fresh, unsure, twice] of [
-    ['en', 'wave 002-old is building it, so it can be taken out only afterwards', 'can be taken out only afterwards', 'can be taken out once the desk has committed it', 'nobody can tell whether a wave is building it', 'stands there twice'],
-    ['de', 'Welle 002-old baut daran, entfernen geht erst danach', 'entfernen geht erst danach', 'entfernen geht erst, wenn der Leitstand diesen Punkt eingetragen hat', 'nicht feststellen lässt, ob eine Welle daran baut', 'steht zweimal da'],
+    ['en', 'wave old-012 is building it, so it can be taken out only afterwards', 'can be taken out only afterwards', 'can be taken out once the desk has committed it', 'nobody can tell whether a wave is building it', 'stands there twice'],
+    ['de', 'Welle old-012 baut daran, entfernen geht erst danach', 'entfernen geht erst danach', 'entfernen geht erst, wenn der Leitstand diesen Punkt eingetragen hat', 'nicht feststellen lässt, ob eine Welle daran baut', 'steht zweimal da'],
   ]) {
     const p = await opened('spec', { lang, state })
     for (const [id, words] of [['S1', old], ['S2', now], ['S4', fresh], ['S5', unsure]]) {
