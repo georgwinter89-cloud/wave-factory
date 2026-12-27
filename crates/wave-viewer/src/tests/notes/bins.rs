@@ -179,6 +179,22 @@ fn a_point_that_the_commit_has_only_in_a_group_without_bins_stays() {
     );
 }
 
+/// No switch moves a point from what waits to what comes later, so none is offered to take it back.
+#[test]
+fn a_move_that_no_switch_makes_has_no_way_back_among_the_changes() {
+    let open = "# Open\n\n## Later\n- A sound.\n\n## Waiting for the owner\n- A name?\n";
+    let page = Page::new(Trouble::default(), &[("factory/OPEN.md", open)]);
+    page.c.change(&Note::Open, |t| {
+        t.replace("- A name?\n", "")
+            .replace("- A sound.\n", "- A sound.\n- A name?\n")
+    });
+    let v = page.state();
+    // The move did happen, and the page knows of it.
+    let moved = &v["open"]["groups"][0]["points"][1];
+    assert_eq!([&moved["text"], &moved["bin"]], ["A name?", "changed"]);
+    assert_eq!(v["changes"], json!([]));
+}
+
 #[test]
 fn a_twin_in_the_other_group_or_only_in_the_commit_has_its_bin_off() {
     let open = OPEN.replace("- A dark page.\n", "- A dark page.\n- Titles get lost.\n");

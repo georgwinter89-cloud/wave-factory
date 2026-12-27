@@ -236,7 +236,7 @@ second for which process, also when that one is paused and does not go on by its
 has made although a hook of the project failed is not asked for again: the hook's words are the error. When nobody has the file open and it is still empty, a git was killed in
 between: that is an error, which names the entry's folder to delete. Any other failure comes through at once. A plain git
 command, such as a checker's own `git worktree add`, can still meet that moment; repeating it helps. The viewer never waits: its
-answer then lacks what is not committed yet, and the next one has it again.
+answers lack what is not committed yet until that git is done, and after a git that was killed until the entry's folder is deleted.
 
 **init** never changes an existing file; it says what to add there by hand. It derives the areas from the Cargo workspace
 and adds `.lane`, `/target/` and `.claude/settings.local.json` to `.git/info/exclude`. `target/` at a worktree's root is
