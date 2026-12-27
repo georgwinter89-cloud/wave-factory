@@ -79,7 +79,13 @@ fn works(w: &World, script: &Path) {
 fn is_quiet(w: &World) {
     let ran = w.run(&["doctor"]).expect(0, &[]);
     let said = memory(&ran);
-    assert!(said.len() == 1 && said[0].starts_with("note "), "{said:?}");
+    // macOS has no shared memory to say more about.
+    let word = if cfg!(target_os = "macos") {
+        "ok "
+    } else {
+        "note "
+    };
+    assert!(said.len() == 1 && said[0].starts_with(word), "{said:?}");
 }
 
 /// The folder has a space, so the command works only when it is quoted.
