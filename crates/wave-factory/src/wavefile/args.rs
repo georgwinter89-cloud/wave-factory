@@ -84,8 +84,8 @@ impl LaneArgs {
     }
 }
 
-/// `plan` has refused every other form.
-fn plain(paths: &[String]) -> impl Iterator<Item = PathBuf> {
+/// The paths of a plan's list in the plain form. `plan` has refused every other form.
+pub(super) fn plain(paths: &[String]) -> impl Iterator<Item = PathBuf> {
     paths.iter().filter_map(|path| inside(path).ok())
 }
 

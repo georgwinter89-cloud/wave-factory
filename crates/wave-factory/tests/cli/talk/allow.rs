@@ -224,6 +224,27 @@ fn a_list_of_files_that_is_too_long_is_refused() {
     allow(&w, "PA", &files[..20]).expect(0, &[]);
     allow(&w, "PA", &files[20..]).expect(0, &[]);
     assert_eq!(allowed(&w, "desk", &[]).lines().count(), 40);
+
+    // Counted as the hook counts: such a character is two.
+    let wide = "\u{1F600}".repeat(55);
+    let files: Vec<String> = (0..14).map(|n| format!("d{n}/docs/{wide}.md")).collect();
+    assert!(files.concat().chars().count() < 1400);
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let before = bytes(&w);
+    allow(&w, "PA", &files).expect(2, &["at most 1500 characters"]);
+    assert_eq!(bytes(&w), before);
+}
+
+/// Or a leave would be gone without a word, and the edit that it allowed would look like a fault of the lane.
+#[test]
+fn the_list_names_a_line_of_the_record_that_cannot_be_read() {
+    let w = world();
+    allow(&w, "PA", &["docs/a.md"]).expect(0, &[]);
+    let mut lines = bytes(&w);
+    lines.extend(b"half\n");
+    std::fs::write(file(&w), lines).unwrap();
+    let ran = talk(&w, "build PA", &["allowed"]).expect(0, &["line 2 of"]);
+    assert_eq!(ran.out, "PA\tdocs/a.md\n");
 }
 
 #[test]

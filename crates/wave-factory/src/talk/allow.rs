@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 /// So long is the list of one leave's files at most, counted as the hook counts. A message that does not fit into what the
 /// hook says at once would never come, and none behind it.
-const MOST_LISTED: usize = 1500;
+pub(super) const MOST_LISTED: usize = 1500;
 
 #[derive(clap::Args)]
 pub struct Allow {

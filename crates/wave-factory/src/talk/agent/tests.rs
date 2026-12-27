@@ -1,3 +1,4 @@
+use super::super::allow::MOST_LISTED;
 use super::super::record::{DESK, Draft, MOST_TEXT};
 use super::*;
 use tempfile::TempDir;
@@ -54,8 +55,8 @@ fn the_longest_message_fits_in_one_piece() {
     }
     let n = t.say(Kind::Ask, DESK, "PB", None, &escaped);
     let last = t.say(Kind::Answer, DESK, "PA", Some(n), &lines);
-    // A leave with the longest list and the dearest reason.
-    let files = ["x".repeat(1498)];
+    // A leave with the longest list and the dearest reason. The two are the backticks around the path.
+    let files = ["x".repeat(MOST_LISTED - 2)];
     let leave = |files: &[String]| {
         let draft = Draft {
             kind: Kind::Allow,

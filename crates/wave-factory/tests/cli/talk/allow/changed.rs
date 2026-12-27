@@ -48,6 +48,13 @@ fn what_another_lane_has_changed_is_refused() {
     // A folder there, a file here.
     let words = "lane PB has changed `new folder/in/größe.rs`";
     refused(&w, "PA", "new folder/in", 1, &[words]);
+    // A repository of its own in the worktree, of which git names the folder alone.
+    let own = pb.join("vendor/x");
+    write(&own.join("a.rs"), "pub fn a() {}\n");
+    w.git(&own, &["init", "--quiet"]);
+    w.commit_in(&own, "A file");
+    let words = "`vendor/x/a.rs`: lane PB has changed `vendor/x";
+    refused(&w, "PA", "vendor/x/a.rs", 1, &[words]);
     allow(&w, "PA", &["src/free.rs"]).expect(0, &[]);
 }
 
