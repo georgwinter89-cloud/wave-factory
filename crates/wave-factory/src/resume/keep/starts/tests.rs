@@ -220,8 +220,7 @@ fn a_fixer_does_not_start_when_the_work_before_it_failed() {
             let ends = if label == BRANCH {
                 vec![branch(""), After::Lost]
             } else {
-                // The workflow trims the commit of the branch, but no head.
-                vec![not_done(), named("none"), named("0a1b2c3\n"), After::Lost]
+                vec![not_done(), named("none"), After::Lost]
             };
             for end in ends {
                 let mut before = case.before.clone();
@@ -235,6 +234,27 @@ fn a_fixer_does_not_start_when_the_work_before_it_failed() {
             let starts = case.starts_after(&before, &[]);
             assert_eq!(starts, Starts::Perhaps, "{} before {label}", case.name());
         }
+    }
+}
+
+/// The workflow trims the commit before it looks at it, a writer's as well as the branch's.
+#[test]
+fn a_line_end_behind_a_commit_does_not_make_the_work_failed() {
+    let head = After::Answer(json!({ "done": true, "head": "0a1b2c3\n" }));
+    for case in cases() {
+        let mut before = case.before.clone();
+        for (label, after) in &mut before {
+            match labels::parse(label).unwrap().role {
+                "build" | "fix" => *after = head.clone(),
+                "branch" => *after = branch("0a1b2c3\n"),
+                _ => {}
+            }
+        }
+        let name = case.name();
+        let starts = case.starts_after(&before, &[]);
+        assert_eq!(starts, Starts::Perhaps, "{name}: no check yet");
+        let starts = case.starts_after(&before, &case.all(&findings(1)));
+        assert_eq!(starts, Starts::Yes, "{name}: with findings");
     }
 }
 

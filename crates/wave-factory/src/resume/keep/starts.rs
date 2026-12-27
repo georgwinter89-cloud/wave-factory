@@ -131,14 +131,17 @@ impl Kept {
 }
 
 /// Whether the workflow stops behind this answer: a writer that is not done or names no commit, or a branch that git does not
-/// know. It asks the same as `notDone` in wave.js, and as that asks of the branch, whose commit alone it trims. A field that is
-/// missing says nothing here: the workflow takes no such answer and starts the agent again.
+/// know. It asks the same as `notDone` in wave.js, and as `checkWhole` there asks of the branch. The workflow trims both commits
+/// before it looks at them, a writer's in `askWriter`. A field that is missing says nothing here: the workflow takes no such
+/// answer and starts the agent again.
 fn went_wrong(answer: &Answer) -> bool {
     let text = |key: &str| answer.value.get(key).and_then(Value::as_str);
     let done = answer.value.get("done").and_then(Value::as_bool);
     done == Some(false)
-        || text("head").is_some_and(|head| !is_commit(head))
-        || text("commit").is_some_and(|commit| !is_commit(commit.trim()))
+        || ["head", "commit"]
+            .into_iter()
+            .filter_map(text)
+            .any(|commit| !is_commit(commit.trim()))
 }
 
 /// The same as `COMMIT` in wave.js.
