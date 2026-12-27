@@ -170,6 +170,15 @@ same('what the skill setup does not say', ['/scripts/tools.sh" check\n', '/scrip
 if (!flat('setup').includes('While a wave runs on this computer, in this project or another, let no other version be installed.') || !/when a program or `rust` is `old`.*?ask whether a wave runs in any of them/.test(flat('setup'))) wrong.push('the skill setup replaces programs without asking whether a wave runs')
 // Programs and plugin that do not fit are noticed only here, before a wave is planned or taken in.
 same('the skills that do not begin with doctor and lead to setup', ['plan', 'accept'].filter(s => !/`wave-factory doctor --plugin "\$\{CLAUDE_PLUGIN_ROOT\}"`.{0,200}`wave-factory:setup`/.test(flat(s))), [])
+// Whether there is a newer version is asked once for each plan, and nowhere else. The owner wanted the exact place in the README.
+same('the skills that look for a newer version', SKILLS.filter(s => skill(s).includes('check-update')), ['plan'])
+if (!/^- `wave-factory doctor .*?(?=^- )^- `wave-factory check-update`, once: .*?in one sentence of their language, with the address.*? go on with the plan\. Never update by yourself\..*?could not look.*? say nothing about it\.$/ms.test(skill('plan').split(/^## 2\. /m)[0])) wrong.push('the skill plan does not look for a newer version behind `doctor`, or not say what to do then')
+const about = title => read('README.md').split(/^## /m).find(s => s.startsWith(title + '\n')) || ''
+same('what "What it does not do" in README.md does not say of the look for newer versions', [`https://github.com/georgwinter89-cloud/wave-factory/tags`, `${plugin.repository}/tags`, 'when you plan a wave', 'internet address', 'version of git', '`WAVE_FACTORY_UPDATE_CHECK=off`'].filter(t => !about('What it does not do').replace(/\s+/g, ' ').includes(t)), [])
+if (!/\*\*To hear of new versions\*\*[^*]*when you plan a wave, Wave Factory tells you/.test(about('Update and remove').replace(/\s+/g, ' '))) wrong.push('README.md does not begin "To hear of new versions" with the plan of a wave')
+// The program and the README name the same way to update.
+const toUpdate = [...read('crates/wave-factory/src/newer.rs').matchAll(/(claude plugin [\w @-]+?)\\n/g)].map(m => m[1])
+same('the commands to update in README.md, those of newer.rs being expected', [...about('Update and remove').split('**To hear')[0].matchAll(/^claude plugin .+$/gm)].map(m => m[0]), toUpdate.length ? toUpdate : 'none found there')
 // The rules of a wave are frozen, and the owner must hear so before the start and while it runs.
 if (!flat('plan').includes('All agents of the wave get the ones of `base`, to its end.')) wrong.push('the skill plan does not say whose build rules the agents get')
 if (!flat('wave').includes("all agents get those of the wave's base commit, also after a stop.")) wrong.push('the skill wave does not say whose build rules the agents get')

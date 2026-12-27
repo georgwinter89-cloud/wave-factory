@@ -17,8 +17,10 @@ pub use missing::{command, note};
 use std::path::Path;
 
 /// What every agent and the desk do all day.
-const ALLOW: [&str; 24] = [
+const ALLOW: [&str; 25] = [
     "wave-factory doctor:*",
+    // It takes no options. The desk's alone: an agent is refused.
+    "wave-factory check-update",
     "wave-factory config:*",
     "wave-factory plan:*",
     "wave-factory worktree:*",

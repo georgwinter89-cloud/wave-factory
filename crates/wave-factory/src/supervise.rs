@@ -10,7 +10,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 const TICK: Duration = Duration::from_millis(50);
-/// How long a stopped group has between TERM and KILL.
+/// How long a stopped group usually has between TERM and KILL, to save what it was at.
 const GRACE: Duration = Duration::from_secs(5);
 /// How long what a command started may take to end after the command itself.
 const LINGER: Duration = Duration::from_secs(2);
@@ -41,9 +41,21 @@ pub enum Output<'a> {
 
 /// Runs the command to its end. The error is that it could not be started or watched.
 pub fn run(
+    command: Command,
+    lock: Option<&Lock>,
+    deadline: Option<Duration>,
+    output: Output,
+) -> io::Result<Ended> {
+    run_with_grace(command, lock, deadline, GRACE, output)
+}
+
+/// The same with another time between TERM and KILL, for a command that has nothing to save. Once the command has ended or
+/// the deadline is over, this takes no longer than [`LINGER`] and twice the grace.
+pub fn run_with_grace(
     mut command: Command,
     lock: Option<&Lock>,
     deadline: Option<Duration>,
+    grace: Duration,
     output: Output,
 ) -> io::Result<Ended> {
     if let Some(lock) = lock {
@@ -103,12 +115,12 @@ pub fn run(
                     stopped = Some((why, Instant::now()));
                 }
             }
-            Some((_, at)) if !killed && at.elapsed() > GRACE => {
+            Some((_, at)) if !killed && at.elapsed() > grace => {
                 send(group, libc::SIGKILL);
                 killed = true;
             }
             // Not even KILL ends a process that hangs in the kernel; waiting for it would hang this run too.
-            Some((_, at)) if status.is_some() && at.elapsed() > 2 * GRACE => break,
+            Some((_, at)) if status.is_some() && at.elapsed() > 2 * grace => break,
             Some(_) => {}
         }
     }

@@ -15,6 +15,9 @@ to start. Speak the owner's language in plain words. A question is not an order.
   go on without the setup. When it shows a note `explanations`, tell the owner that the explanations in their notes may be from an
   earlier version, and offer to bring them in line with what `wave-factory init` prints. Do it after a yes. The note never stops
   the plan.
+- `wave-factory check-update`, once: it asks GitHub whether there is a newer version of Wave Factory. When it names one, tell the owner
+  in one sentence of their language, with the address it prints for what is new, and go on with the plan. Never update by yourself.
+  When there is none, when it could not look or when it is turned off, say nothing about it.
 - `factory/SPEC.md` first: how the finished program shall be. A point that is `fixed` is decided. One that is `open` has to be
   asked about before a wave builds it. Without the file `wave-factory init` writes it; offer the walk (skill `wave-factory:spec`).
 - `wave-factory.toml`, `AGENTS.md`, `factory/DECISIONS.md`, `factory/OPEN.md`, `factory/CONTRACTS.md`.

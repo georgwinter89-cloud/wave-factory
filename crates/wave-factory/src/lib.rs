@@ -26,6 +26,7 @@ mod init;
 mod json_text;
 mod merge;
 mod names;
+mod newer;
 mod out;
 mod overwrite;
 mod permissions;

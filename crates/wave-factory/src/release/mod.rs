@@ -17,6 +17,7 @@ mod withdrawn;
 pub use checks::link_in;
 pub use publish::publish;
 pub use scan::{listed, uncommitted as uncommitted_secrets};
+pub use version::Version;
 
 use crate::desk;
 use crate::fail::{OrBroken, Res, refused, stopped};
