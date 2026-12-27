@@ -64,6 +64,21 @@ fn a_tracked_file_the_build_changes_does_not_go_out() {
     assert_eq!(s.w.git(&s.remote, &["show-ref"]), before);
 }
 
+/// By its own name, not only by that of the folder it lies in, also when that name is no text.
+#[test]
+fn a_new_file_the_build_makes_does_not_go_out() {
+    for (made, shown) in [
+        ("a.txt", "made/a.txt"),
+        ("$(printf '\\377')", "made/\u{fffd}"),
+    ] {
+        let s = with_build(&format!("mkdir -p made && echo x > \"made/{made}\""));
+        let before = s.w.git(&s.remote, &["show-ref"]);
+        let said = format!("the build changes {shown}: what it makes belongs into .gitignore");
+        s.w.run(&PUBLISH).expect(1, &[&said]);
+        assert_eq!(s.w.git(&s.remote, &["show-ref"]), before);
+    }
+}
+
 #[test]
 fn a_file_a_hook_adds_to_the_commit_does_not_go_out() {
     let s = Site::new("[release]\n");

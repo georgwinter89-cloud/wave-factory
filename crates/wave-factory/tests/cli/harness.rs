@@ -274,20 +274,9 @@ impl World {
         self.script(&self.root.join(".git/hooks").join(name), script);
     }
 
-    /// Writes a shell script that can be started at once. A process of its own writes it: a program that another test starts
-    /// at this moment would hold a file that this one has open, and a script that is open for writing does not start.
+    /// Writes a shell script that can be started at once.
     pub fn script(&self, file: &Path, text: &str) {
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let mut writer = Command::new("/bin/sh")
-            .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
-            .arg(file)
-            .stdin(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut input = writer.stdin.take().unwrap();
-        write!(input, "#!/bin/sh\n{text}\n").unwrap();
-        drop(input);
-        assert!(writer.wait().unwrap().success());
+        write_program(file, &format!("#!/bin/sh\n{text}\n"), "755");
     }
 
     /// A script in front of git: the shell lines run before the real one, which `$GIT` starts.
@@ -311,6 +300,23 @@ fn with_basics(config: &str) -> String {
         "[project]\nname = \"parser\"\n[areas.core]\npaths = [\"src/\"]\n[areas.docs]\npaths = [\"docs/\"]\n\
          [gate]\nmin_free_gb = 0\n{config}"
     )
+}
+
+/// Writes a file that can be started at once. A process of its own writes it: a program that another test starts at this
+/// moment would hold a file that this one has open, and a script that is open for writing does not start.
+pub fn write_program(file: &Path, text: &str, mode: &str) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod \"$2\" \"$1\"", "sh"])
+        .arg(file)
+        .arg(mode)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = writer.stdin.take().unwrap();
+    input.write_all(text.as_bytes()).unwrap();
+    drop(input);
+    assert!(writer.wait().unwrap().success());
 }
 
 pub fn write(path: &Path, text: &str) {

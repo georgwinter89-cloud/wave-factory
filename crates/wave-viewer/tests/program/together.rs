@@ -66,7 +66,8 @@ fn transcripts(home: &Path, root: &Path) {
     write(&run.join("agent-a1.jsonl"), &format!("{first}\n"));
 }
 
-/// A lane asks the desk with the real command, and the desk answers: the open page gets both by itself.
+/// A lane asks the desk with the real command, the desk answers and lets the lane edit a file that the plan gave to nobody:
+/// the open page gets each by itself, and the file stands at that lane.
 fn messages(home: &Path, root: &Path, board: &Running) {
     let talk = |args: &[&str], agent: Option<&str>| {
         let mut c = at_home(home, wave_factory(), args);
@@ -86,7 +87,17 @@ fn messages(home: &Path, root: &Path, board: &Running) {
     board.live("the answer", |said| {
         said.contains(r#""kind":"answer","from":"desk","lane":"desk","to":"PA","re":1"#)
     });
+    let why = "No other lane needs it.";
+    let file = "docs/empty.md";
+    talk(&["talk", "allow", "--to", "PA", "--why", why, file], None);
+    board.live("the leave", |said| {
+        said.contains(r#""kind":"allow","from":"desk","lane":"desk","to":"PA","re":null"#)
+            && said.contains(why)
+            && said.contains(file)
+    });
     let page = board.get("/api/messages?run=wf_01");
+    let allowed = format!(r#""allowed":[{{"path":"{file}","changed":false,"n":3}}]"#);
+    assert!(page.contains(&allowed), "{page}");
     assert!(page.contains(r#""missing":false"#), "{page}");
     assert!(
         page.contains(r#""owned":[{"path":"src/","changed":false}]"#),

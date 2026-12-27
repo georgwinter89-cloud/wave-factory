@@ -141,9 +141,9 @@ Click an agent, and its report stands beside the board: here what the checkers f
 
 ![The report of a fixer beside its lane: one finding is fixed, one is left for later with the reason](docs/images/report.png)
 
-The viewer also shows every changed file with who changed it, the tests with their results, and your project's rules and
-decisions. Points of the specification, the lanes of the next wave and some settings can be switched there with a click. Past waves
-can be replayed. The page speaks English and German. [docs/viewer.md](docs/viewer.md) has more pictures.
+The viewer also shows every changed file with who changed it, what the lanes and the desk write to each other, the tests with their
+results, and your project's rules and decisions. Points of the specification, the lanes of the next wave and some settings can be
+switched there with a click, and a point that is out of date can be taken out. Past waves can be replayed. The page speaks English and German. [docs/viewer.md](docs/viewer.md) has more pictures.
 
 ![The list of the files that a wave changed, each with the agents that changed it, and the change itself](docs/images/changes.png)
 

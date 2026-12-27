@@ -39,7 +39,7 @@ plugin/tests/accepts.mjs            runs the args on its standard input, a real 
                                     `resume` wrote
 plugin/tests/journal.mjs            prints the journal of a full wave, for the program's tests of `resume`
 plugin/tests/desk-files.json        what is one of the desk's files (4.5) and what is not; holds program and script together
-plugin/tests/files.mjs              versions, links, skills and templates fit together: node plugin/tests/files.mjs
+plugin/tests/files.mjs              versions, links, pictures, skills and templates fit together: node plugin/tests/files.mjs
 plugin/tests/tools.mjs              runs tools.sh on computers of stand-ins, without network: node plugin/tests/tools.mjs (with
                                     tools-computer.mjs, tools-path.mjs), and deliver.sh with stand-ins for the program (hook.mjs)
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which the viewer uses for
@@ -53,6 +53,8 @@ crates/wave-viewer/                 the program `wave-viewer` (section 7); its t
 wave-factory.toml AGENTS.md CLAUDE.md factory/   this repository is built with Wave Factory itself
 docs/                               guide.md (the whole method), config.md, formats.md (the form of every answer, record and
                                     text), viewer.md, images
+docs/pictures.mjs                   takes the pictures in docs/images/ anew from the invented wave, with an installed browser
+                                    (with docs/pictures/; tests with stand-ins in docs/pictures.test.mjs, which files.mjs runs)
 README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-APACHE .github/workflows/ci.yml
 .github/ISSUE_TEMPLATE/ .github/PULL_REQUEST_TEMPLATE.md   the forms on GitHub
 ```

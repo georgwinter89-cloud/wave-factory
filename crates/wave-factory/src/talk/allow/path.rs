@@ -4,6 +4,7 @@ use super::{no, nothing};
 use crate::fail::{OrBroken, Res};
 use crate::names::inside;
 use crate::project::{LANE_FILE, Project};
+use crate::release::link_in;
 use crate::wavefile::args::{Args, LaneArgs};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -41,24 +42,21 @@ pub fn is_single(p: &Project, args: &Args, lane: &LaneArgs, file: &Path) -> Res<
         return Err(nothing(is_folder(file)));
     }
     for checkout in [&p.root, &lane.worktree] {
-        let mut at = checkout.clone();
-        for part in file {
-            at.push(part);
-            let kind = match at.symlink_metadata() {
-                Ok(meta) => meta.file_type(),
-                Err(e) if e.kind() == ErrorKind::NotFound => break,
-                Err(e) => return Err(e).or_broken(|| format!("cannot look at {}", at.display())),
-            };
-            if kind.is_symlink() {
+        match link_in(checkout, &file.to_string_lossy()) {
+            Ok(Some(link)) => {
                 let why = format!(
                     "{} is a link, which can lead out of the repository or to a file of somebody else. Name the file \
                      that it leads to",
-                    at.display()
+                    link.display()
                 );
                 return Err(no(file, &why));
             }
-            if kind.is_dir() && at == checkout.join(file) {
-                return Err(nothing(is_folder(file)));
+            Ok(None) if checkout.join(file).is_dir() => return Err(nothing(is_folder(file))),
+            Ok(None) => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(e)
+                    .or_broken(|| format!("cannot look at {}", checkout.join(file).display()));
             }
         }
     }

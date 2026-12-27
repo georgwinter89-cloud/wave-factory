@@ -157,19 +157,17 @@ fn taken(name: &str, is_new: bool) -> Res<()> {
 }
 
 fn commit_changes(p: &Project, plan: &Plan, said: &str, work: &mut Work) -> Res<String> {
-    let status = [
-        "status",
-        "--porcelain",
-        "-z",
-        "--no-renames",
-        "--untracked-files=normal",
-    ];
-    let changed = git::read(&p.root, &status)?;
-    let changed: Vec<&str> = changed.split('\0').filter_map(|e| e.get(3..)).collect();
-    if let Some(other) = changed.iter().find(|path| !work.wrote(path)) {
-        return Err(refused(format!(
-            "the build changes {other}: what it makes belongs into .gitignore"
-        )));
+    let uncommitted = git::uncommitted(&p.root)?;
+    let mut changed = Vec::new();
+    for path in &uncommitted {
+        // The release itself writes no file whose name is no text.
+        let Some(own) = path.to_str().filter(|name| work.wrote(name)) else {
+            return Err(refused(format!(
+                "the build changes {}: what it makes belongs into .gitignore",
+                path.display()
+            )));
+        };
+        changed.push(own);
     }
     work.unchanged(p)?;
     if changed.is_empty() {
@@ -177,7 +175,7 @@ fn commit_changes(p: &Project, plan: &Plan, said: &str, work: &mut Work) -> Res<
     }
     let title = plan.title();
     let mut commit = vec!["commit", "--quiet", "-m", &title, "-m", said, "--"];
-    commit.extend(&changed);
+    commit.extend(changed);
     work.committing = true;
     git::read(&p.root, &commit)?;
     // A hook, or somebody in another terminal, can have added to it: what goes out is what was looked at.
