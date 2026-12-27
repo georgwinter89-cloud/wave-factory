@@ -19,11 +19,14 @@ WV.ROWS_OF_ALL = 1500;
 // them is named, or stays plain text. No text that somebody reads comes near them.
 const MOST_COLUMNS = 50, MOST_PIECES = 1000;
 
-// The text's blocks in order: { type, text, … } with `line`, where it begins. What stands between <!-- and --> is left out.
-WV.blocks = function (text) {
+// The text's blocks in order: { type, text, … } with `line`, where it begins, and `inside`, whether that line is set in. What
+// stands between <!-- and --> is left out. A line that fits the pattern `starts` begins a text of its own, `own`, also in the
+// middle of an item; what stands at the margin behind it is no part of it.
+WV.blocks = function (text, starts = null) {
   const out = [], lines = text.split(/\r\n?|\n/);
   let open = null;
-  const add = (b) => { out.push(b); return b; };
+  const isInside = (line) => /^[ \t]/.test(line);
+  const add = (b) => { out.push(b); b.inside = isInside(lines[b.line]); return b; };
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
     const fence = FENCE.exec(line);
@@ -58,7 +61,9 @@ WV.blocks = function (text) {
       open = null;
     } else {
       const quote = line.trim().startsWith('>'), words = quote ? line.trim().slice(1).trim() : line.trim();
-      if (open) open.text += ' ' + words; else open = add({ type: quote ? 'quote' : 'text', text: words, line: i });
+      const own = !!starts && starts.test(line);
+      if (open && !own && (!open.own || isInside(line))) open.text += ' ' + words;
+      else open = add({ type: quote ? 'quote' : 'text', text: words, line: i, own });
     }
   }
   return out;
@@ -139,13 +144,32 @@ const BLOCK = {
   quote: (b) => WV.el('blockquote', {}, WV.inline(b.text)),
   code: (b) => WV.el('pre', {}, b.text),
   table: tableOf,
+  agents: agentsOf,
 };
+
+// Words that the owner need not read, folded away. Whether they are open stays when the page is drawn anew.
+WV.forAgents = (kids, key) => WV.el('details', {
+  class: 'agents', open: A.more.has(key) ? '' : null, ontoggle: (e) => { if (e.target.open) A.more.set(key, 1); else A.more.delete(key); },
+}, WV.el('summary', { 'data-k': key }, WV.t('notes.for_agents')), kids);
+
+// The same for a block that holds such words, of a text whose parts share their `room`.
+function agentsOf(b, key, room) {
+  const n = Math.min(room.blocks, b.blocks.length);
+  room.blocks -= n;
+  return WV.forAgents(WV.someBlocks(b.blocks, b.key + '.blocks', n, room), b.key);
+}
 
 // Blocks as elements; items that follow each other become lists in lists. `key`: for what is unfolded.
 function blocksToElements(blocks, key, room) {
   const out = [];
   let lists = [];
   for (const b of blocks) {
+    // They belong to the point above them, whatever lists it holds.
+    if (b.type === 'agents' && lists.length) {
+      lists[0].item.append(agentsOf(b, key, room));
+      lists.length = 1;
+      continue;
+    }
     if (b.type !== 'item') {
       lists = [];
       out.push(BLOCK[b.type](b, key, room));

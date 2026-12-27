@@ -17,6 +17,8 @@ pub use who::{Writer, writers};
 
 use self::pictures::{Given, Picture, TooMany};
 use crate::long::{self, LONG};
+use crate::messages::{LaneFiles, Talk, lane_files};
+use crate::plan::Plan;
 use crate::project::Project;
 use crate::redact::Redactor;
 use crate::runs::Found;
@@ -169,6 +171,11 @@ impl Wave {
             writers,
             inside: inside(project),
         }
+    }
+
+    /// Which files belong to which lane, and which of them the lanes' commits changed.
+    pub fn lane_files(&self, red: &Redactor, plan: &Plan, talk: &Talk) -> LaneFiles {
+        lane_files(red, &self.inside, plan, talk, &self.commits)
     }
 
     /// Every change in the order of the time; what is not committed yet comes last.

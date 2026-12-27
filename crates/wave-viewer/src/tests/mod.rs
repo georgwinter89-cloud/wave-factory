@@ -24,6 +24,7 @@ mod live_trouble;
 mod locks;
 mod long;
 mod machine;
+mod messages;
 mod notes;
 mod outcome;
 mod page;
@@ -211,12 +212,22 @@ impl Disk {
     }
 
     pub fn ctx(&self) -> Ctx {
-        let config = fs::read_to_string(self.root().join(FILE)).unwrap_or_default();
-        self.ctx_on(Arc::new(crate::demo::Invented::new(&self.root(), &config)))
+        self.ctx_in(&self.root())
+    }
+
+    /// The same for a project in a folder of the checkout.
+    pub fn ctx_in(&self, folder: &Path) -> Ctx {
+        let config = fs::read_to_string(folder.join(FILE)).unwrap_or_default();
+        let computer = Arc::new(crate::demo::Invented::new(folder, &config));
+        self.ctx_of(folder, computer)
     }
 
     pub fn ctx_on(&self, computer: Arc<dyn Computer>) -> Ctx {
-        let p = self.project();
+        self.ctx_of(&self.root(), computer)
+    }
+
+    fn ctx_of(&self, folder: &Path, computer: Arc<dyn Computer>) -> Ctx {
+        let (p, _) = Project::find(folder, &self.base().join("state")).unwrap();
         let (rules, _) = crate::setup(&p, &self.base());
         Ctx::new(p, rules, self.claude(), self.base(), computer)
     }

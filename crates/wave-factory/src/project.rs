@@ -195,6 +195,7 @@ impl Project {
             release: c.release.as_ref().map(|r| config::ReleaseKeys {
                 version_file: self.absolute(&r.version_file),
                 more_version_files: self.all_absolute(&r.more_version_files),
+                version_texts: self.all_absolute(&r.version_texts),
                 notes: self.absolute(&r.notes),
                 artifacts: self.all_absolute(&r.artifacts),
                 ..r.clone()
@@ -274,12 +275,7 @@ pub fn main_checkout(dir: &Path) -> Res<PathBuf> {
 
 /// The same for whoever goes on without one: the inner error is no failure, but the folder that git names in its place.
 pub fn look_for_main_checkout(dir: &Path) -> Res<Result<PathBuf, PathBuf>> {
-    let list = git::worktrees(dir)?;
-    let first = list
-        .into_iter()
-        .next()
-        .ok_or_else(|| broken("git names no worktree"))?
-        .path;
+    let first = git::first_worktree(dir)?;
     if !first.join(".git").exists() {
         return Ok(Err(first));
     }

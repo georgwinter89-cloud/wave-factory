@@ -1,4 +1,7 @@
 use crate::harness::{PLAIN, World, finish, write};
+use std::path::PathBuf;
+
+mod half_made;
 
 const WAVE: &str = "001-parser";
 
@@ -260,7 +263,7 @@ fn lanes_that_start_at_the_same_moment_all_get_their_worktree() {
 }
 
 /// A lane whose wave is merged, with nothing left to commit.
-fn merged_lane(w: &World) -> std::path::PathBuf {
+fn merged_lane(w: &World) -> PathBuf {
     let lane = w.finished_wave(WAVE, "src/new.rs");
     w.run(&["merge", WAVE, "--owner-said", "yes"])
         .expect(0, &[]);

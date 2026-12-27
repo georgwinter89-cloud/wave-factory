@@ -30,6 +30,8 @@ path, a flag or a format changes this file in the same commit.
 plugin/.claude-plugin/plugin.json   name "wave-factory", version = the workspace version
 plugin/skills/<name>/SKILL.md       section 5
 plugin/workflows/wave.js            section 4, meta.name "wave"; one file, because a workflow script cannot import
+plugin/hooks/hooks.json             the hook that brings an agent its messages (4.7); Claude Code finds the file by itself
+plugin/scripts/deliver.sh           what the hook runs: it calls `talk deliver` (3.3), without harm when that is missing or old
 plugin/scripts/tools.sh             looks for the tools and installs what is missing (section 5, `setup`), in bash, because it runs
                                     before the programs are there (with tools-look.sh, tools-packages.sh)
 plugin/tests/wave-mock.mjs          runs wave.js against fake agents: node plugin/tests/wave-mock.mjs (with wave-args.mjs,
@@ -38,9 +40,9 @@ plugin/tests/accepts.mjs            runs the args on its standard input, a real 
                                     `resume` wrote
 plugin/tests/journal.mjs            prints the journal of a full wave, for the program's tests of `resume`
 plugin/tests/desk-files.json        what is one of the desk's files (4.5) and what is not; holds program and script together
-plugin/tests/files.mjs              versions, links, skills and templates fit together: node plugin/tests/files.mjs
+plugin/tests/files.mjs              versions, links, pictures, skills and templates fit together: node plugin/tests/files.mjs
 plugin/tests/tools.mjs              runs tools.sh on computers of stand-ins, without network: node plugin/tests/tools.mjs (with
-                                    tools-computer.mjs, tools-path.mjs)
+                                    tools-computer.mjs, tools-path.mjs), and deliver.sh with stand-ins for the program (hook.mjs)
 crates/wave-factory/                the program `wave-factory` (section 3) and its library, which the viewer uses for
                                     finding the project, its state, locks, secret patterns, Claude Code's transcripts, the
                                     entries of the notes in factory/ and their changes, the check of a wave file, the two
@@ -52,11 +54,13 @@ crates/wave-viewer/                 the program `wave-viewer` (section 7); its t
 wave-factory.toml AGENTS.md CLAUDE.md factory/   this repository is built with Wave Factory itself
 docs/                               guide.md (the whole method), config.md, formats.md (the form of every answer, record and
                                     text), viewer.md, images
+docs/pictures.mjs                   takes the pictures in docs/images/ anew from the invented wave, with an installed browser
+                                    (with docs/pictures/; tests with stand-ins in docs/pictures.test.mjs, which files.mjs runs)
 README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md SPEC.md LICENSE-MIT LICENSE-APACHE .github/workflows/ci.yml
 .github/ISSUE_TEMPLATE/ .github/PULL_REQUEST_TEMPLATE.md   the forms on GitHub
 ```
 
-One Cargo workspace, edition 2024, Rust 1.94 or newer, version 0.1.0, license "MIT OR Apache-2.0", repository
+One Cargo workspace, edition 2024, Rust 1.94 or newer, version 0.2.0, license "MIT OR Apache-2.0", repository
 https://github.com/georgwinter89-cloud/wave-factory. Both programs install with
 `cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v<version> wave-factory wave-viewer`: the tag
 of the plugin's version, so that a plugin never runs with programs it does not know. The README and docs/ name the workspace version
@@ -69,7 +73,7 @@ Every command finds the project by walking up to `wave-factory.toml`, but not ou
 needs an `init` of its own. Exit codes: 0 good, 1 red or refused by a check,
 2 wrong use or a broken setup. Exceptions: a run stopped by Ctrl-C, Ctrl-\, TERM or a closed terminal ends with 128
 and the signal's number, and `device hold`, `shell` and `slot` pass on the end of their command. `machine`, `shell` and `slot`
-(3.5) need no project around them. Messages say what is wrong and what to
+(3.5) and `check-update` need no project around them. Messages say what is wrong and what to
 do next. Prefix of its messages: `factory: `, further lines of the same message are set in by two spaces. The last line of
 `precheck`, `gate`, `reds check` and `release dry` starts with `GREEN: ` or `RED: ` instead, also when the check was
 refused or stopped in a step. Without such a line it came to no verdict, and the exit code says why: 2, or a stop while it
@@ -124,6 +128,7 @@ command = "blender"               # as it is called, by the last part of its pat
 [release]
 version_file = "Cargo.toml"       # .toml: version of [workspace.package] or [package]; .json: "version" at its top level
 more_version_files = []           # others with the same version, in the same two forms
+version_texts = []                # texts of any ending that name the tag of the version, such as a README
 notes = "CHANGELOG.md"            # the section "## <version>" becomes the release's text
 artifacts = []                    # globs, made by `build`
 build = ""
@@ -138,9 +143,9 @@ holds for the computer and not for one project stands in `machine.toml` (3.5).
 ### 3.2 State (never committed)
 
 `${XDG_STATE_HOME:-~/.local/state}/wave-factory/<project name>-<8 hex of FNV-1a 64 of the canonical main checkout path>/`,
-the same for every worktree of the project, and open to its owner alone (mode 0700). The main checkout is the first
-entry of `git worktree list`, the name is the one in the main checkout's config, and the 8 hex are the first 8 of the
-hash written with 16 digits.
+the same for every worktree of the project, and open to its owner alone (mode 0700). The main checkout is the folder
+that `git worktree list` names first; it is asked in a way that reads no other worktree's entry. The name is the one in the
+main checkout's config, and the 8 hex are the first 8 of the hash written with 16 digits.
 
 - `locks/gate.lock`, `locks/device-<name>.lock`, `locks/release.lock` (releases and merges): taken with flock; the
   holder writes the lines `pid=<n>`, `who=<text>`, `since=<unix seconds>`. Whether a lock is held is decided by the
@@ -157,12 +162,17 @@ hash written with 16 digits.
   to no project with a `wave-factory.toml`, to the one that `WAVE_FACTORY_PROJECT` names. A submodule belongs to the project
   around it. When git cannot read the checkout there is no record, and that is said once. A record has the number of tests that
   the program announced (`total`) and, when a signal or an abort ended the program, the test that ran (`running`), as far as the
-  output holds that: with one thread. The newest 500 of a wave stay.
+  output holds that: with one thread. And it has the time at which the command of Claude Code that the program belongs to was
+  started (`command`), when `shell` (3.5) started it; of the command itself it holds nothing. The newest 500 of a wave stay.
+- `results/<wave>/talk.jsonl`: the **messages** of the wave's lanes and the desk, one JSON object per line, only ever appended to
+  and under a flock. A line that cannot be read is skipped, and `talk show` names it. Beside it, in `talk/`:
+  `agent-<agent id>.json`, what the hook has delivered to that agent and which questions held it back, and `read.jsonl`, what was
+  printed to whoever waited for it.
 - `precheck/<worktree's folder>.log`: the output of the last precheck there. `release/`: build logs and release notes.
 - `claude-shell`: the script that Claude Code runs a protected project's commands through (3.5). Beside it `claude-env-made`,
   empty, when `machine protect` had to make the `env` of the project's settings for its entry.
 
-docs/formats.md has the fields of both records, and says when there is a test record and what it leaves out. While `slot` hears
+docs/formats.md has the fields of these records, and says when there is a test record and what it leaves out. While `slot` hears
 the output of a test program, these rules hold:
 
 - The caller gets every byte as it was written and as soon as it was. Standard error is not touched, except when both lead to
@@ -174,14 +184,16 @@ the output of a test program, these rules hold:
 - A record that cannot be written changes neither the output nor the end of the program; one line on standard error says so, once.
 
 Beside these folders lie `projects.json`, the main checkouts where `init`, `plan`, `machine protect` or the viewer has run,
-and `machine.lock`, held while that list or `machine.toml` changes.
+and `machine.lock`, held while that list or `machine.toml` changes. In `talk-runs/<run id>.json` it stands which wave a workflow's
+run is, or that it is none, so that `talk deliver` works that out once.
 
 ### 3.3 Commands
 
 | Command | What it does |
 |---|---|
 | `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, makes the folder of the worktrees, names the two forms of `permissions`, offers the protection of 3.5 |
-| `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), and whether there is a specification; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), whether there is a specification, and whether the explanations in `factory/OPEN.md` and `factory/waves/README.md` are those of this version; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, other explanations, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `check-update` | asks the public repository once which versions there are, and says whether one is newer than this program, what is new there and how to update. It installs nothing. 0 also when it could not look |
 | `permissions [--add] [--unattended]` | shows as JSON what of the permission proposal is missing in the project's `.claude/settings.local.json`; `--add` adds it there |
 | `config` | checks `wave-factory.toml`, the expressions of `[release]` too, and says in one line that it is good |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
@@ -194,6 +206,15 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `reds [list\|rerun\|overdue\|check]` | the known reds, section 3.4 |
 | `notes` | checks the form of the files in `factory/` (docs/formats.md): each entry of another form with file and line, and red then |
 | `merge <wave> --owner-said '<text>'` | merges the wave's result into main when its gate is green. Commits on main since the wave began that touch more than `factory/` ask for another gate afterwards |
+| `talk ask --to <lane\|IN\|desk> [--wait M] '<text>'` | asks a lane or the desk and prints the question's number; with `--wait` (above 0, at most 9 minutes) it prints the answer, or ends with 1 when none came |
+| `talk await <n> [--minutes M]` | waits for the answer to question `n`, which the caller's lane has asked before, and prints it as `ask --wait` does; 9 minutes when none are named |
+| `talk answer <n> '<text>'` | answers question `n`: the lane that was asked, or the desk, which may answer each |
+| `talk tell --to <lane\|IN\|desk\|all> '<text>'` | says something that wants no answer |
+| `talk allow --to <lane> [--re <n>] [--why '<text>'] <file>...` | lets a lane edit files that the plan forgot, until the wave is over; with `--re` it answers question `n` of that lane |
+| `talk allowed [--to <lane>]` | what was allowed, in that order: on each line a lane, a tab and a path; nothing when there is nothing |
+| `talk show [--open] [--to <lane\|IN\|desk>]` | the messages in order; `--open` only questions without an answer, `--to` only what was sent to that lane, to all or by that lane, and every answer to a question of those |
+| `talk wait [--after M]` | ends as soon as something is for the desk, and prints it |
+| `talk deliver` | not typed by anybody: the plugin's hook calls it with its JSON on standard input |
 | `device hold <name> --who W --minutes M -- <cmd...>` | runs the command while nobody else has the device; waits for it; stops the command when the minutes are over (counted from its start, exit 1) and says that what it started on the device itself may still run. No hold inside a hold; `WAVE_FACTORY_DEVICE` names the device to the command |
 | `device status` | one line per device: free, or who holds it, also when only a process of a killed run still does |
 | `release dry <version>` | checks and builds a release and prints what publishing would do; sets and sends nothing |
@@ -206,11 +227,20 @@ and `machine.lock`, held while that list or `machine.toml` changes.
 | `detach --minutes <m> -- <command...>` | macOS only: starts the command in a session of its own, so that it outlives the call that started it, and ends it after the minutes. The counterpart of `setsid` |
 | `await <pid> --seconds <n>` | macOS only: waits until the process has ended or the seconds are over. The counterpart of `tail --pid` |
 
-**The desk's alone:** `gate b`, `gate all`, `resume`, `merge`, `release`, `init`, `permissions --add`, `machine set`,
+**The desk's alone:** `gate b`, `gate all`, `talk wait`, `talk allow`, `resume`, `merge`, `release`, `init`, `check-update`, `permissions --add`, `machine set`,
 `machine protect` and `machine unprotect` refuse when `WAVE_FACTORY_AGENT` is set.
 `resume`, `merge`, `release`, `init` and `permissions --add` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
 wave's result, which is the integrator's, or in a small wave the only lane's. There its agent may run `gate a`. Every other
 worktree refuses the gate. This guards against mistakes; it is no sandbox, and the documents say so.
+
+**worktree** beside another git: while one makes a worktree, git fails for a moment at whatever reads the entries of all of them,
+because a file of the new entry, `.git/worktrees/<name>/commondir`, is there before its line is. Where `wave-factory` lists, adds or
+removes worktrees it knows this failure by the file that git names. It waits as long as a program has that file open, says after a
+second for which process, also when that one is paused and does not go on by itself, and then asks git again. A worktree that git
+has made although a hook of the project failed is not asked for again: the hook's words are the error. When nobody has the file open and it is still empty, a git was killed in
+between: that is an error, which names the entry's folder to delete. Any other failure comes through at once. A plain git
+command, such as a checker's own `git worktree add`, can still meet that moment; repeating it helps. The viewer never waits: its
+answers lack what is not committed yet until that git is done, and after a git that was killed until the entry's folder is deleted.
 
 **init** never changes an existing file; it says what to add there by hand. It derives the areas from the Cargo workspace
 and adds `.lane`, `/target/` and `.claude/settings.local.json` to `.git/info/exclude`. `target/` at a worktree's root is
@@ -218,7 +248,9 @@ where the agents of a wave build, wherever the Cargo workspace lies (4.5); `work
 clone. With no `Cargo.toml` at the root and one workspace in a folder below it (its `Cargo.toml` known to git or new), areas
 and steps are made for that one: `cd <folder> && cargo ...`. Several are named, and the owner adapts the file. To an
 `AGENTS.md` that does not name `factory/BUILD-RULES.md`, `init` prints the template's sections on hard rules, commands and
-files, filled in. A git repository is made only when there is none at or above the folder, and never in the home folder; a
+files, filled in. When the explanations of `factory/OPEN.md`, all that stands before its first line `## ...`, or those of
+`factory/waves/README.md`, the whole file, are not those of the template, filled in and compared without regard to how the lines
+are wrapped, it prints the template's. A git repository is made only when there is none at or above the folder, and never in the home folder; a
 repository git cannot read is an error. Nothing is written before the config it would write has passed the program's own
 check. Without `--name` the project is called like its folder, with a dash for what a name cannot hold. For the one workspace
 `init` also says when git does not ignore its `target/`, or its `Cargo.lock` is missing or not yet known to git: a build
@@ -230,7 +262,23 @@ else `main`, else `master`, else the one checked out, and then `init` says so.
 **doctor** starts no more than each program's `--version` and git, and never uses the network: rustup is told not to fetch a
 toolchain. It never shows the name or the address that git has for the commits. A cargo that is there and fails is told apart
 from one that is missing, with the first line of its own complaint; clippy and rustfmt, which are asked through it, then get no
-line.
+line. The line `explanations` compares the same two files in the same way as `init`. It names those that differ, because they are
+from an earlier version or because somebody changed them, and names `init`. A file that is missing is no matter of this line, and
+one that cannot be read is named in it, too.
+
+**check-update** runs `git ls-remote --tags --refs <repository> 'refs/tags/v*'` for the `repository` of Cargo.toml. No other command
+looks for newer versions, and only the skill `plan` calls it.
+
+- Nothing of the user goes along, and nothing waits for them. git runs outside of every repository and reads no settings, no
+  `.netrc` and no variable `GIT_*` from outside but `GIT_EXEC_PATH`, `GIT_SSL_CAINFO` and `GIT_SSL_CAPATH`; it may use https alone, and never
+  asks for a login. A proxy counts when it stands in the environment. The other side sees the internet address and git's version,
+  to which newer ones add the system's name.
+- It ends within ten seconds, and stops git with everything git has started. Of the answer it keeps at most 1 MB and
+  then reads no further. A tag counts when it is `v` and a version without a pre-release part; no other one is printed.
+- A newer version, none, or no answer, with the reason: each is said on standard output and ends with 0, so that no plan stops
+  for it. Only Ctrl-C and the like end it otherwise.
+- `WAVE_FACTORY_UPDATE_CHECK=off` turns it off: it asks nobody and says so. Empty counts as not set, any other value is a wrong use (2).
+- It writes no file and does not remember when it last looked.
 
 **notes**
 
@@ -244,6 +292,18 @@ line.
   can in a file with a comment or a block of code that is never closed: the entry above it would reach to the file's end. In
   `SPEC.md`, `OPEN.md`, `BUILD-RULES.md` and `UPKEEP.md` such a one is itself an entry of another form, named with the line it
   begins in by `notes`, `doctor`, `plan` and the gate.
+- A point of `OPEN.md` may have a line `For agents: <files, names, causes>`, set in below it, at most once and not empty, in every
+  group but the proposed build rules. The reader gives it apart from the text, a point moves with it, and no change of the owner's
+  words touches it.
+- An answer that somebody typed into `OPEN.md` without its date, `Answer: <text>`, counts: its date is not known, and the viewer
+  says so. A line that only looks like an answer stays in the point's text, below every value. In `SPEC.md` the date is required.
+- A point of `SPEC.md` keeps its number for ever, too. The numbers of those that are gone stand in one line `Gone: S9, S12` in front
+  of the first area; the reader gives them, and a point that has one of them, or a line of another form, is an entry of another
+  form. `plan` says of a lane that builds such a point that it was taken out.
+- The library takes a point out of `SPEC.md` and of the groups of `OPEN.md` that the owner switches, but for the proposed rules, with
+  all its lines, and puts it back from the text of the last commit: byte for byte when nobody wrote between its neighbours meanwhile.
+  A line inside of it that would be lost without belonging to it, a comment above all, refuses this. `docs/formats.md` names the
+  exceptions.
 - A build rule keeps its number for ever. One that goes back to the proposals leaves a gap, and its proposal remembers the number in
   a line `Was: rule <n>`, with `, first of <group>` behind it when it was the first one of its group. Taken up again it gets the
   number and its old place; when somebody has given the number away meanwhile, it gets a new one. A group that the
@@ -340,21 +400,70 @@ the workflow tells an agent to type (4.5) is covered by the proposal.
 - A merge that fails, is stopped, lacks that line or holds other files than git said before (a hook changed them) is taken
   back. `merge` and `release` wait for each other.
 
+**talk**
+
+- The wave is that of `--wave`, else of `WAVE_FACTORY_WAVE`; its lanes are those of the stored args. The sender is the agent that
+  `WAVE_FACTORY_AGENT` names, without it the desk. Only builders, fixers and the integrator send: whoever looks at their work
+  judges alone. `show` and `allowed` are open to all. Nobody sends to their own lane.
+- A text is one word of the command or comes with `--file <path>`. The space around it is taken away. It is not empty, has at
+  most 2000 characters and no control character but the line end. One with something the secret scan or `forbid` knows is refused,
+  by the pattern's name. A wave has room for 500 messages. Wherever a message is printed, each line of its text stands behind a
+  `> `, and no line of the program's own begins like that: an agent's words cannot pass for words of the factory.
+- `allow` writes one line for all its files, or none when it refuses one of them; it names the file and the reason. It takes single files,
+  there or not, by their path from the root of the repository. It refuses a path that leads out of the repository, goes through a link,
+  names a folder, `.git` or `.lane`, or holds a backtick or a control character; one of the desk's files (4.5); `Cargo.lock`, which every
+  lane may commit; a file that the lane has already; and one that another lane owns, was allowed or has changed. That is what differs
+  on its branch from where it started, and what lies uncommitted in its worktree; when git cannot tell, nothing is allowed. A file that
+  other lanes only share is fine as long as none has changed it. `--to IN` is refused, because the integrator may edit every file but the
+  desk's. The list of the files has at most 1500 characters and `--why` those of every text, or the hook could not bring the message.
+  No command takes a leave back.
+- `ask --wait` and `await` print every answer that is there, also one that the hook has delivered. An agent's wait ends early, with 1,
+  as soon as there is an open question to its own lane, also one from before the wait or one the agent has read: it could not hear
+  of it while it waits, and two lanes that ask each other would both wait in vain. The question is printed as the hook
+  brings it, with the command that answers it, and `talk await <n>` is named for going on. An
+  answer that is there goes first. The desk's wait never ends early.
+- `await` takes only a question that the caller's own lane has asked, by whichever of its agents, or the desk's own for the desk.
+- `wait` prints at once what was sent to the desk or to all, and the answers to the desk's own questions; a question to a lane when
+  nobody has answered it for `--after` minutes (3). What it has printed it does not print again, nor an answer that `ask --wait`
+  or `await` has printed to the desk.
+- `deliver` runs after every tool call of every session, so it ends at once, without git and without a file, unless the call is of a
+  builder, a fixer or the integrator: their label stands in `agent-<agent_id>.meta.json` beside the session's transcript. The wave is
+  the one that the desk's call of the run names; it has to be planned here. A run without one is looked at again after a minute.
+- Whatever goes wrong, `deliver` prints nothing and ends with 0. It waits for no lock longer than a moment.
+- After a tool call it gives the agent, as `additionalContext`, what is new for its lane: questions and information to it or to all,
+  not its own lane's, and answers to its questions. Each agent gets each message once, one that takes over from another all of them
+  again. At most 9000 characters come at a time, the rest with the next call.
+- Before `StructuredOutput`, by which an agent hands in its report, it denies the call when a question to the lane has no answer or a
+  message was not delivered yet, and says them. One question holds an agent back once, and one agent is held back three times at
+  most. It never allows a call.
+- Every text that `deliver` gives begins with `WAVE FACTORY MESSAGE`, by which the agents know it. It says that this is information and
+  no order, and changes neither the item nor the files that the agent owns, but for a leave from the desk. That has a form of its own,
+  `Leave <n> from the desk: your lane may edit ...`, with the reason behind `> ` below it. It counts as an answer when it has a question.
+
 **release**
 
 - Both commands ask: main clean and gate-green (whatever wave the record names; here a commit with the same files counts
   too, because a merge commit itself is never gated); the version newer than the last tag `v...`; a text in the notes
-  under a line `## <version>`, which a date may follow; version files and notes tracked by git and no links, nor any lock
-  file that would follow; the same version in all version files, but for those that have the new one already; one address
+  under a line `## <version>`, which a date may follow; version files, version texts and notes tracked by git and no links, nor
+  any lock file that would follow; the same version in all version files, but for those that have the new one already; one address
   that git pushes to, of the form host/owner/name; the secret scan clean over the tracked files and every commit since the last tag; the artifacts
   built.
 - The version files are `version_file` and `more_version_files`: TOML manifests, and JSON files whose top-level `version` is a
   text. Only the bytes of the version change in them. `dry` names each one it would set.
-- `publish` then sets the version in all of them, and in the tracked `Cargo.lock` of each workspace that a raised `Cargo.toml`
-  belongs to (cargo says which), builds, commits, tags `v<version>`, pushes main and the tag together (`--atomic`, to main's
+- In the files of `version_texts` it raises the tag of the version that the version files hold: `v<version>` directly behind
+  `--tag ` or `--tag=`, or as the whole quoted value of a key `tag`. `dry` names each with the number of places. Refused: one
+  without such a tag, or with the tag of a third version (file and line are named); when all version files are new, with any but the
+  new one. One that is no UTF-8 or larger than 4 MB is an error.
+- Tracked lock files follow: the `Cargo.lock` of each workspace that a raised `Cargo.toml` belongs to (cargo says which), and that of
+  each other workspace in the project which holds a raised package without a `source`. When the entry of a package with a `source`
+  would change, or cargo needs the network, it is refused. One that cannot be read stays, with a note.
+- Both print a `note:` for each package of crates.io in the lock file of the project's workspace that was withdrawn (yanked), with its
+  version and the `cargo update -p ...` that takes another version of exactly this one. cargo is asked for it, with a stand-in package in the state folder and a time limit. When it cannot
+  be found out, or a package comes from another registry, one note says so; without a `Cargo.lock` in git nothing is said. No note refuses a release.
+- `publish` then sets the version in all of these files, builds, commits, tags `v<version>`, pushes main and the tag together (`--atomic`, to main's
   remote or `origin`), and runs `gh release create` for the repository it pushed to. When every version file has the version
   already, there is no commit.
-- Only what was checked goes out: a commit, or a change to the version files, that comes while it runs is refused, and so is
+- Only what was checked goes out: a commit, or a change to one of these files, that comes while it runs is refused, and so is
   a commit that does not hold the new version.
 - The push is rehearsed first (`--dry-run`), so that a missing connection or right, or a hook's no, ends it with nothing sent.
 - What fails before the push is through is taken back: the run's own tag, commit and versions, never somebody else's
@@ -425,6 +534,8 @@ number, streams, descriptors and folder, and so with the same end. Before that, 
   `WAVE_FACTORY_PROJECT` to the main checkout. The links lie in the runtime folder, for each program file in a folder of its
   own (8 hex of its path's hash, as in 3.2), so that another copy cannot turn them. What the two were set to before is kept in
   `WAVE_FACTORY_KEPT_<name>`.
+- It sets `WAVE_FACTORY_COMMAND` to the time at which it was called, in unix milliseconds, new for each command and whatever was set
+  before. In a project that is not protected it takes the variable away.
 - It never stops the line. Without systemd, in a container, with a broken file, the line runs with what is left of the
   protection, and one note on standard error says what is missing: once for each reason, and again when it had worked in
   between. What a compiler has to say, the next `shell` or `machine` says: cargo would keep the compiler's own words and
@@ -461,14 +572,20 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
 - A wrapper or a runner that was set, in the environment, in cargo's `config.toml` and what that includes, or with
   `cargo --config`, gets its call inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the
   flags that cargo gives it; when it does not answer, the program does not start, because the runner may be there to lock it in.
+  A wrapper that a variable names by a path begins at the folder cargo was started in; a bare name is looked for in `PATH`.
+  A cargo that a build script starts has the wrapper of the cargo above that script, wherever that was set; only when nothing was
+  set for that one do its own settings count.
 - What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
   cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
   understood, the program does not start either; nor does it with a config from a pipe, which only cargo could read. A cargo
-  whose file has another name, such as `cargo-1.99`, is known by the variable `CARGO` that it sets. Not covered: `cargo run`,
-  whose program takes cargo's place, so that the line is gone (its compilers are covered); the `--config` of a subcommand of its
-  own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name when
-  `CARGO` was set before to yet another one.
-- The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it.
+  whose file has another name, such as `cargo-1.99`, is known by the variable `CARGO`, or, where that names another cargo, by
+  what the file holds; one of the same user with a `--config` whose file cannot be read stops the
+  program. Not covered: `cargo run`, whose program takes cargo's place, so that the line is gone (its compilers are covered);
+  the `--config` of a subcommand of its own such as `cargo nextest`, which takes cargo's place too; an alias that `--config` itself sets; a cargo of another name, with
+  `CARGO` set to yet another one, that runs a script file (`cargo -Zscript <file>`) without a `--config`.
+- The target of a test program stands in its path, and that of a doc test on the command line of rustdoc, which starts it. With
+  none there it is that of this computer. When a runner is set for any target, a `wave-factory` built for musl asks
+  `rustc -vV` which one that is, and keeps the answer as `host-<hash>` in the queue's folder until the login ends.
 - On Linux the program gets `oom_score_adj` 800, so that builds are ended before a session's hooks and servers. When the kernel ends it
   while the slice's counter of such ends rises, one line on standard error says that memory was the reason and not the code:
   the shared limit when the slice was at it, else the memory of the whole computer.
@@ -497,10 +614,16 @@ the project on the list; when git neither tracks nor ignores the file, it adds a
 - `unprotect --all` does that for every project on the list, and for each known one whose settings still have our entry, such as
   one that `unprotect` could not change and has put on the list of known projects for that. It takes the entries out first and then writes the list once. It goes on when one
   refuses, when its folder is gone, and when the list of known projects cannot be read, and names each with its result. One that
-  refuses stays on the list, so that the next call finds it also when the state folder is gone by then.
+  refuses stays on the list, so that the next call finds it also when the state folder is gone by then; one that was on no list
+  is put on the list of known projects, and when that fails, its result says so.
 - The entry must be the path of a script and nothing else, because Claude Code starts the servers of a project with it as one
   program. So nothing in it can catch that the script is gone: before the state folder is deleted, every project has to be
-  taken out. `unprotect --all` works without that folder too.
+  taken out. `unprotect --all` works without that folder too, and also takes out the project it is run in when no list names it, or
+  when the list of known projects can be neither read nor written.
+- When the script that our entry of this project names is gone or cannot be read and run, `doctor` says so as missing, before all
+  else about the shared memory: the file, the script, that no command of Claude Code works here, and the two ways out,
+  `machine protect <folder>` and `machine unprotect --all`. Its usual line about the shared memory is left out then,
+  and also when the settings file cannot be read: a note says why.
 
 **In the library**, for the viewer: `machine::state()` reads limit, use, kills, the computer's memory, slots, holders and
 waiters without a lock and without starting a program; what cannot be read is None and never 0. Each `Share` of the use has the
@@ -535,13 +658,14 @@ no other workflow. Workflow scripts have no file access, no clock and no randomn
   integrator: { id: "IN", branch, worktree } | null (size small: exactly one lane, no integrator),
   scout_model ("" = the session's model), jobs (at least 1), lenses: [{ key, text }], devices: [{ name, note }],
   programs: [{ name, note }] (from [[program]]), has_gate_b, has_build_rules (whether base has factory/BUILD-RULES.md),
+  has_upkeep (whether base has factory/UPKEEP.md),
   system ("macos" there, and left out on Linux; the agents are then told `detach` and `await`) }
 ```
 
 `size`, `after`, `shared` and `spec` may be missing in the wave file; `size` is then the config's. A lane there may also
 have `"off": true`: the owner took it out, and it is not in the args. In the args every field is there, empty when there
-is nothing to say; only args stored by an earlier version have no `points`, `programs` or `has_build_rules`: no points, no programs,
-and the rules are read. A point's text has the owner's answer in its
+is nothing to say; only args stored by an earlier version have no `points`, `programs`, `has_build_rules` or `has_upkeep`: no points, no
+programs, and both files are read. A point's text has the owner's answer in its
 last lines. An owned path that lies in another lane's is an error unless both lanes list it in `shared`; paths are
 compared by their parts, so `crates/co` does not hold `crates/core`. `ports` has one range for each area of the lane that
 has ports; lanes in the same area share its range out among them.
@@ -559,7 +683,7 @@ Three more are optional, and only a wave that goes on after a stop has them (4.6
 |---|---|---|
 | small | builder, one checker with all four lenses, a fixer if it found something | none: the lane's branch is the result; the builder runs gate part A after its last commit, a fixer that commits runs it again |
 | lean | the same | integrator (runs gate part A; a fixer that commits runs it again), one checker for wiring and integration, fixer |
-| full | scout, builder, four checkers (plus the project's lenses), fixer, a second look by each lens that found something | scout, integrator, the same four checkers, fixer, second looks, then two post checkers (wiring, integration), fixer, second looks |
+| full | scout, builder, four checkers (plus the project's lenses), fixer, a second look by each lens that found something, and a last fixer when one of these found something | scout, integrator, the same four checkers, fixer, second looks, then two post checkers (wiring, integration), fixer, second looks |
 
 The project's own lenses run only in a full wave, and check the lanes, not the joining; small and lean waves say in the
 log that they leave them out.
@@ -571,7 +695,7 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 |---|---|---|
 | small | 2 to 4 | none |
 | lean | 2 to 4 | 4 to 8 |
-| full | 6 + L to 20 + 4 L | 10 to 33 |
+| full | 6 + L to 21 + 4 L | 10 to 33 |
 
 ### 4.3 Behaviour that must hold (the mock test proves each)
 
@@ -582,6 +706,20 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 - Checkers never run on a lane whose builder is not done. A finding always gets a verdict by number: fixed, rejected
   (with a reason) or later. A finding the fixer passed over, rejected without a reason, or called fixed without a new
   commit counts as later and stands in `open`.
+- **The last fixer.** In a full wave one more fixer, `fix ID last`, works in a lane whose second looks have at least one finding,
+  before the lane counts as done. It is a fixer in every respect, gets these findings numbered across the lenses and the first
+  fixer's report, and gives verdicts that count by the same rules. There is no further round: nobody in the lane looks at its
+  commits, and it is told so, because a repair that is not small and sure is then better left for later. A small or lean wave, the
+  integrator's own second looks and those of the post check have none.
+- When it is done, the lane's head is its head. When it is lost, not done or names no commit, the lane stays done at the first
+  fixer's head, the status says why, every second-look finding stays open whatever it said to them, and `open` and the integrator's
+  task name the commit it left, or that there may be some: they are not joined. What such a one asks the owner and other lanes, and
+  what it leaves for later, is still handed on, and nothing else of its report. The scouts of the lane that comes after and of the
+  integrator read such a lane by its commit, because its worktree may hold what does not count.
+- The check of the whole looks at the last fixers' commits: the lens `integration` (and `post`) gets for each lane where there are
+  some the command `git log -p <first fixer's head>..<last fixer's head>` and the findings with their verdicts, and hears that no
+  checker has seen them. Without an answer of that lens, or without a check of the whole, `open` says per lane that nobody has
+  checked its last repairs. Where no lane had a last fixer, no task has a word about them.
 - Everybody who works on a lane, its scout too, gets the lane's `points` word for word: the owner decided them, the point
   holds against the item's text and the code, and a contradiction is a question for the owner. Only `factory/DECISIONS.md`
   holds against a point: what the owner decided on the way is the newer word, and the desk brings the point in line
@@ -594,45 +732,53 @@ fixer once; L is the number of the project's lenses, which check lanes and not t
 - An agent that breaks off with an error (a limit, for example) counts as lost. The status holds the message of a builder,
   integrator or fixer, the log that of every agent. It costs neither the reports and findings of others on the same item nor the other lanes.
 - One hand-off per item: the fixer's report tells the state of the branch (summary, test count, warnings, reds, head); its
-  lists are added to the builder's. A test that ran again counts with its later result.
+  lists are added to the builder's. A test that ran again counts with its later result. After a last fixer the state is its, its
+  lists are added as well, each entry of `second_look` has `n`, `verdict` and `reason`, and `last_fix: { from, head, why }` names the
+  first fixer's head, its own (null when it named none) and why its work does not count (null when it does). The integrator's task
+  names the second-look points that are left; the fixed ones it need not repair again.
 - The integrator gets every lane's hand-off and the file-scope table, computed from
   `git -c core.quotePath=false diff --no-renames --name-only` (so that a file moved away is listed too, and one with an
   umlaut under its own name) by a read-only helper that sees neither the goal nor an item. A row is a file that two lanes
-  changed, one that a lane lists neither in `owned` nor in `shared` (`outside`; never `Cargo.lock`), or one of the desk's
-  (4.5). Unfinished lanes are left out and named.
+  changed, one that a lane lists neither in `owned` nor in `shared` (`outside`; never `Cargo.lock`), one of the desk's
+  (4.5), or one that the desk allowed a lane that changed it (`allowed`; it is not `outside` then). The same helper runs
+  `wave-factory talk allowed` for that; when this fails, the table is made without it and a note says so. Unfinished lanes are left out and named.
 - Post checkers run only when the integrator is done and its branch exists, which a second read-only helper asks git; what
   git says the branch stands at counts, not the report. The same helper lists the files the branch changes: each of the
   desk's among them stands in `open`, and so does one the post fixer reports to have changed later. (A small wave has no such helper; the skill `accept` looks for them after every wave.)
-  The returned head includes the last fixer's commits.
+  The returned head includes the post fixer's commits.
 - A lane's own work can be done while a red it did not cause remains; that red is reported as a row.
 - Bad arguments throw at once with the field's name.
 - Result: `{ wave, size, done, head, branch, lanes: [handoff...], integration, post, open: [...], for_owner: [...],
   unchecked: [...] }`. `done`: the result branch is ready for the desk's acceptance (small: the lane is done; else: the
   integrator and the post check are done). A lane that is not done does not make the wave undone; it stands in `open`.
   `open`, `for_owner` and `unchecked` are lists of texts that begin with the lane's id, `IN` or `IN post`; `open` holds
-  what is not done, findings left for later, second-look points, reds that still stand, changed files of the desk's, and
+  what is not done, findings left for later, second-look points that are not fixed, reds that still stand, changed files of the desk's, and
   change requests nobody took over.
+
+- Builders, fixers and the integrator are told of the messages of the wave (4.7), and nobody else may send any. Messages change
+  neither the args nor an agent's answer: what an agent learns there and somebody needs later stands in its report.
 
 ### 4.4 Labels (the viewer reads them; do not change one without the other)
 
-`scout ID`, `build ID`, `check ID <lens>`, `fix ID`, `second ID <lens>`, `scope IN`, `branch <name>`,
+`scout ID`, `build ID`, `check ID <lens>`, `fix ID`, `second ID <lens>`, `fix ID last` (a lane's, never `IN`), `scope IN`, `branch <name>`,
 `check IN post <lens>`, `fix IN post`, `second IN post <lens>`; a repeat adds ` retry`. Lens keys: `correctness`,
 `safety`, `tests`, `upkeep`, `all`, `wiring`, `integration`, `post`, or the project's own (lower-case letters, digits, dashes).
-Phases: Scout, Build, Check, Fix (with the second looks) for the lanes; Integrate for all of `IN`; Post for `branch` and `IN post`.
+Phases: Scout, Build, Check, Fix (with the second looks and the last fixer) for the lanes; Integrate for all of `IN`; Post for `branch` and `IN post`.
 
 ### 4.5 What every agent is told
 
 The two helpers (`scope`, `branch`) are told only their commands and their label. Every other agent: its role, the project's
 name, the goal, the lanes with their areas, its item, what to read first (`AGENTS.md`, and the build rules of the wave's base with
-`git -C <root> show <base>:factory/BUILD-RULES.md`; the upkeep lens also `factory/UPKEEP.md`; `factory/SPEC.md`, if there is one, `factory/DECISIONS.md` and `factory/CONTRACTS.md` by
-need), the points of `factory/SPEC.md` that its item builds (4.3), which no agent ever changes, and these rules: a builder
+`git -C <root> show <base>:factory/BUILD-RULES.md`; the upkeep lens also the base's `factory/UPKEEP.md`, in the same way;
+`factory/SPEC.md`, if there is one, `factory/DECISIONS.md` and `factory/CONTRACTS.md` by need), the points of `factory/SPEC.md` that its item builds (4.3), which no agent ever changes, and these rules: a builder
 makes its own worktree with `wave-factory worktree add`, and keeps what an interrupted run left there, uncommitted work too;
 a scout, a checker and a second look change nothing (what a checker builds goes below `target/`); export
 `WAVE_FACTORY_AGENT=<label>` and directly behind it `WAVE_FACTORY_WAVE=<wave>` (the helpers too; `wave-factory permissions`
 proposes the permission `export WAVE_FACTORY_AGENT=*`); whoever builds also exports `CARGO_BUILD_JOBS` and
 `CARGO_TARGET_DIR=<worktree>/target`; `nice -n 19` for every build and test; targeted tests only, never the gate (except
 part A for whoever writes on the branch that is the wave's result: the integrator, its fixers, and the one lane of a small
-wave); zero warnings; never skip or weaken a test; stay in your owned files, ask for the rest by a change request; never
+wave); zero warnings; never skip or weaken a test; stay in your owned files and in what `wave-factory talk allowed --to <id>` lists (checkers are told of it, too,
+because a change in any other file is a finding), ask for the rest by a change request; never
 change **the desk's files**: `wave-factory.toml`, every `AGENTS.md` and `CLAUDE.md`, everything in a folder `.claude` or
 `.cargo`, every `clippy.toml`, `rustfmt.toml`, `rust-toolchain.toml` and `rust-toolchain`, and `BUILD-RULES.md`,
 `UPKEEP.md`, `DECISIONS.md`, `SPEC.md`, `OPEN.md` in `factory/` (they steer the gate and every later agent; a change to them is a
@@ -648,15 +794,16 @@ Code asks a person about the two together; a throwaway copy is made with `git -C
 of one's own, with a target folder beside it; commit on your branch, with the message in a file (3.3) and `Wave-Agent: <label>` as its last line, a
 git trailer, in merges too (builders, fixers and the integrator; the viewer's log of the changes reads it); the integrator merges
 each lane by its own command, whose message `Merge lane/<id>-<wave>` the viewer reads; report reds as rows; the report
-claims only what the code does. A scout, which builds nothing, gets no word about jobs, target folder, ports, programs, devices
-and waiting. A command to type stands in backticks; a test holds each of them against the permissions that
+claims only what the code does; and the messages of 4.7. A scout, which builds nothing, gets no word about jobs, target folder,
+ports, programs, devices, waiting and messages. A command to type stands in backticks; a test holds each of them against the permissions that
 `wave-factory permissions` shows (3.3).
 
 **The build rules of a wave are frozen.** All its agents get those of its base commit, also after a stop, because the owner can
 switch a rule in the checkout at any time and the later agents would work by other rules than the earlier ones. `plan` compares them
 with the file in the main checkout, committed or not, and prints a note when they differ: which rules are new, gone or changed, and
 that what lies there holds for this wave only when `base` is a commit that has it. Where the base has no such file (a link counts as
-none) `plan` says so, and no agent is told of build rules.
+none) `plan` says so, and no agent is told of build rules. `factory/UPKEEP.md` is frozen in the same way for every checker that gets
+the lens `upkeep` (or `all`), with the same note about its points; where the base has none, the lens asks its question alone.
 
 ### 4.6 Going on after a stop
 
@@ -683,16 +830,23 @@ as in section 7), or from the one `--run` names:
 - An answer is taken over when everything it was built upon (the item's steps before it, the lanes the item comes after, all
   lanes for `IN`) had its newest answer before it began; else it is dropped, and its agent starts again. A scout's map is only a
   help and never counts for that. Whoever never answered starts again, except when the work went on without it: then it stays
-  `lost`, as it was.
+  `lost`, as it was. The last fixer's place is behind the second looks of its lane. One that a run of an earlier version did not
+  have, although a second look had found something, counts as lost when others went on from that lane: it would move what they
+  built upon.
 - It refuses while a run of the wave may be at work: when its folder changed in the last ten minutes and no record says it
   has ended, or when a process with `WAVE_FACTORY_AGENT` runs in one of the wave's worktrees; it lists these by process
   group, which `kill -- -<group>` stops as a whole. It also refuses a merged wave, a run whose result is done or that ended
   with nobody to start again, and a worktree on another branch.
 - What a builder, fixer or integrator without an answer left uncommitted in its worktree becomes one commit, `WIP: <label> of
   wave <wave> was cut off` with the label as its `Wave-Agent`, without hooks and signature; its successor's note names it:
-  read it first, an edit may be half done, do not start over. When the work went on without that agent, nobody takes over:
-  the commit is named instead. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of
-  nobody known is named and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the
+  read it first, an edit may be half done, do not start over. Its successor is the first writer in that worktree that starts in
+  the next run. A builder starts when its answer is missing or does not count any more. A fixer, whichever it is, starts for
+  sure when a checker whose findings it answers has one, not at all when all of them are over without one or when the work before
+  them failed, and perhaps while one is to come; `fix IN` and `fix <ID> last` exist only in a full wave. One that perhaps starts
+  gets the note, and the desk is told as well, with folder and commit. When nobody starts, or the work went on without that
+  agent, nobody takes over, and the desk is told that with folder and commit.
+  A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of nobody known is named
+  and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the
   whole command before anything is changed.
 - The script is `factory/waves/<wave>.<run>.resume.js`, named after the run it goes on from and readable by its owner alone.
   So a script is only ever written again with the answers of the same run, and it stays the source for the run that began
@@ -704,15 +858,51 @@ as in section 7), or from the one `--run` names:
 - It prints what is taken over, what starts again and why, what stays lost, and last the call `Workflow({ scriptPath: ... })`,
   which needs no args.
 
+### 4.7 Messages while the wave runs
+
+Lanes that run side by side, and the desk, write to each other with `wave-factory talk` (3.3). Nobody has to look for a message:
+the plugin's hook brings it.
+
+**The hook,** `plugin/hooks/hooks.json`, runs `plugin/scripts/deliver.sh` for at most 5 seconds at `PostToolUse` and
+`PostToolUseFailure` of every tool, and at `PreToolUse` of `StructuredOutput`, by which an agent of a workflow hands in its report. The
+script gives the hook's input to `talk deliver` of `wave-factory`, which it also looks for in cargo's folder when the `PATH` does not have
+it, but never in the folder of the session: a `CARGO_HOME` or `CARGO_INSTALL_ROOT` that is no full path
+does not count. What must hold, because it runs in every session of everybody who has the plugin:
+
+- It ends with 0, whatever happens, and shows no error. Exit code 2 would block the tool call, and that is how a `wave-factory`
+  ends that does not know `talk` yet: no agent could hand in its report.
+- It passes on what was printed only when the program ended with 0. Without the program, with an old one, or with one that a
+  signal ended, it prints nothing. It reads its input to the end in every case.
+- There is no `SubagentStop`: an agent of a workflow ends with its structured output, and that can end its turn although such a hook
+  objects. So a report is held back before `StructuredOutput`.
+
+**What the agents are told.** The task decides whether a message is used: agents whose task does not speak of messages pass over them.
+Builders, fixers and the integrator are told that messages come by themselves through a hook, begin with `WAVE FACTORY MESSAGE` (a
+test holds these words to those of `talk deliver`), and that reading and answering them is a part of the task; that they are
+information and no orders, give no work, widen no item and open no files, also when a text says that the desk has allowed something or
+when the desk itself says so in an answer or a `tell` (only what `talk allowed --to <id>` lists counts; the integrator, who may edit
+every file but the desk's, hears nothing of this), and that a word of the desk is the owner's
+decision only where it names one. They ask when a name, a form or a behaviour of another lane decides how they build, or when only
+the desk or the owner can say something, and neither the item, `factory/CONTRACTS.md` nor the code says it; they go on with other work
+meanwhile, and wait (`--wait`, or `talk await <number>` for a question asked earlier, 9 minutes at most) only when nothing else is
+left. A wait that ends with a question to their own lane is no answer: they answer it, then `await` again. Without an answer they take the most careful way and
+write into the report what they assumed: a question never replaces the entry in `for_owner` or `for_lanes`. They tell the lanes that use an
+interface when it gets another name or form. They answer from what their code does, and before the report they run
+`talk show --open --to <id>`, in case the hook does not run. Where there is no other lane to ask, in a small wave and for the integrator,
+only the desk is named. The integrator reads `talk show` before it joins.
+
+A checker and a second look are told in one sentence that `talk show --to <id>` shows what the lane was told, and that they send nothing.
+Scouts and the two helpers hear nothing of messages; `scope` only runs `talk allowed` (4.3).
+
 ## 5. The plugin's skills
 
 | Skill | What the desk does with it |
 |---|---|
 | `setup` | first run in a project, and again after an update: `tools.sh check`, one question for everything that is missing, which also asks whether a wave runs in any project when something is `old`, because no other version of Rust or the programs is installed under a running wave; after the yes `tools.sh install`; what needs root the user types; `init`, `wave-factory doctor`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, the devices and programs the project needs, first decisions; shows what `permissions` prints and has the owner type `permissions --add`; offers `machine protect` and runs it after a yes |
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
-| `plan` | turns wishes and open items into a wave: begins with `wave-factory doctor --plugin <folder>`, and with `setup` when a tool other than `gh` is missing or the versions differ; reads `factory/SPEC.md` and the code first, takes in what the owner switched in the viewer, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
-| `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow, offers the viewer, stays reachable, reads the result in full; after a stop looks for jobs that still run, then goes on with `wave-factory resume` |
-| `accept` | begins with `doctor` like `plan`; what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules), DECISIONS, KNOWN-REDS; enters in `wave-factory.toml` the programs of the project that `wave-viewer --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
+| `plan` | turns wishes and open items into a wave: begins with `wave-factory doctor --plugin <folder>`, and with `setup` when a tool other than `gh` is missing or the versions differ; runs `wave-factory check-update` once and tells the owner in one sentence of a newer version, else nothing; reads `factory/SPEC.md` and the code first, takes in what the owner switched in the viewer, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
+| `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow and right after it `wave-factory talk wait` as a background job, whose end wakes the desk: it reads, answers and starts it again until the wave ends; offers the viewer, stays reachable. It answers agents only from what is decided or can be read, and names the source; what nobody decided it asks the owner, and tells the agent at once to take the most careful way; it answers in the place of a lane that is finished, and gives no lane new work or another's files. With `talk allow` it lets a lane edit a file that the plan forgot, when the lane cannot finish without it and nobody else has it, and tells the owner of each. Reads the result in full, with `wave-factory talk show`; after a stop looks for jobs that still run, then goes on with `wave-factory resume`, stops the old waiting job if it still runs, and starts a new one |
+| `accept` | begins with `doctor` like `plan`; what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules; what the owner reads first, files, names and causes behind `For agents:`), DECISIONS, KNOWN-REDS; after `wave-factory notes` is green and before the commit, starts one agent that only reads and looks at each new or changed entry and at all of OPEN: right place, one matter, words the owner understands, still open, no contradiction to a decision; puts right what is wording or place, asks the owner about whatever changes or removes an entry, never touches an `Answer` or `Says`, and runs `notes` again (when no agent can be started, the desk goes through the same questions and says so); enters in `wave-factory.toml` the programs of the project that `wave-viewer --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
 | `release` | commits the owner's switches first; dry, shows it, asks, publish |
 | `look` | starts `wave-viewer` for this project in the background and gives the address |
 
@@ -771,10 +961,16 @@ or a relative `XDG_STATE_HOME`.
   wave script, one rack per lane with the agents that size has (a small wave has no empty slots for missing ones), the
   integrator, the gate (from `run.json`), merge and release, locks; machines: compiler, tests, precheck, each `[[device]]`,
   each program, web, files, git. Commands are sorted by the shapes of cargo, git, `wave-factory` and the config's own `run`
-  lines. How many tests passed and failed comes from the test records (3.2) that were written while the call ran; a record that
-  no such call covers, as of a run in the background, counts by itself, and one of the gate, of a person or of an agent's own
-  script does not count. One in the background is taken to be of the newest test run there, and a wait to be for the newest
-  run. A call without records has what it printed: the summary of cargo-nextest, and a line `test result` whose numbers add up
+  lines. How many tests passed and failed comes from the test records (3.2): each counts for the call whose command started it, or,
+  when it does not say that, for the call during which it was written. A record of no such call, as of a run in the background,
+  counts by itself, and one of the gate, of a person or of an agent's own script does not count. One in the background that does
+  not say its command is taken to be of the newest test run there, and a wait to be for the run whose process it names, when the
+  call that began it printed that number alone, else for the newest run not known to be over.
+  A script in the background whose command begins only after its call was answered can be taken for the call sent together with
+  it: live when that one is in the background, too, and in a replay as well when it may start tests and has no record of its own.
+  When that call by its main part only reads, writes, fetches or waits, as an unknown program behind `tail` does, its tests, red
+  ones too, are left out unless a record that is there when it is answered shows that the script's command is another one.
+  A call without records has what it printed: the summary of cargo-nextest, and a line `test result` whose numbers add up
   to what its own program announced before it (`running N tests`). A line that does not fit is no result, because a test can
   print one itself. A `FAILED` that does not fit still makes the call red, without numbers, as behind `tail` or in an output that
   was cut, unless a program that was announced before it ends with a result of its own afterwards: then a test of it printed it.
@@ -783,6 +979,8 @@ or a relative `XDG_STATE_HOME`.
   `xvfb-run`, `flatpak run` and their like. What a build script or another script starts is not seen. `--programs` lists the
   programs of the second kind in the newest wave, or in that of `--run`, as JSON with their calls, failures, agents and one
   command as an example, and ends.
+- No machine is drawn smaller than half its height. When that is still too much for the board, the programs that ran least share
+  one card, as few of them as it takes, and when all programs on one card are not enough, the devices do the same.
 - The locks of the gate and of every device are shown, the one of releases and merges is not. A lock is free, held or
   unknown; it is unknown when `/proc/locks` (on macOS: the open files of the processes, read through libproc) or its file cannot be read,
   never free. A held one says since when, if its file
@@ -797,10 +995,13 @@ or a relative `XDG_STATE_HOME`.
 - Live over Server-Sent Events: the newest wave, which stays on the board for 12 hours after its last change. Replay of any
   past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and the page
   says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the view has
-  worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
+  worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew. The list
+  of runs in the head names the live wave as long as the page is live, and in a replay the one that is replayed.
 - An agent's report is its answer as the workflow's schema has it. One of an earlier run stands in the arguments (`have`); a
-  fixer's findings are the answers of its lane's checkers. An answer in whose shape a field is missing that has always been
-  there, or is of another type, is shown as it is; a field that came later is null where an answer lacks it.
+  fixer's findings are the answers of its lane's checkers, those of a lane's last fixer the answers of its second looks. When a
+  last fixer is not done or names no commit, its verdicts do not count, and what a second look found is shown as left for later.
+  An answer in whose shape a field is missing that has always been there, or is of another type, is shown as it is; a field that
+  came later is null where an answer lacks it.
 - An agent's context is what the model saw and wrote in its latest answer, cache reads included; how full a context can be
   is the median of what Claude Code wrote down when it summed one up (`compactMetadata.preTokens`).
 - Changes come from git alone: the commits of the wave's branches since the base, of a merge only what the merge itself
@@ -816,6 +1017,20 @@ or a relative `XDG_STATE_HOME`.
   Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched. The server remembers which picture belongs
   to an address of the list, for up to 4,000 of them, and answers one of these without reading the wave again. When more come,
   the earlier ones are forgotten and looked up again.
+- Messages come from `results/<wave>/talk.jsonl` (3.2), the first 16 MiB and 500 messages of it. A line that is broken or of an
+  unknown kind, or that `wave-factory` would not count as a message, is skipped and counted, also in the note above the board,
+  where a record that cannot be read at all counts as one line; one that is still being written is read at the next look. Each
+  is an event of the board (`who` is `talk`), live and in a replay, so a replay shows what had been said by then. A card below
+  the lanes says how many there are and, while the wave runs, who waits for an answer, from whom and since when; of several,
+  how many and the one that waits longest. It is there in every wave and takes no place from the lanes. A ball runs from the
+  sender's rack over the card to the receiver's, for `all` to each other lane; the desk is the part `desk`.
+- The page of messages has two tabs. The first has the waiting questions on top, then the course, the newest first, each answer
+  below its question; one whose question is missing stands alone and says so. The second has for each lane the files that the
+  stored plan gives it (`owned`, `shared`), those a leave (`allow`) names, and which of them the lane's commits changed; below
+  them what a lane changed that is none of these, without `Cargo.lock`. Without a plan, or when the record cannot be read, it
+  says that this is not known; when only a part of the record is missing, that a leave may be among it. `GET /api/messages`
+  answers with the second and with what the record lacks (`missing`, `unreadable`, `skipped`, `more`), at most 500 entries in a
+  list. A message's text goes into the page as text, words in backticks as code; no link in it becomes one. The page only reads.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
   has a row of its own when its tests are only counted, or when it ended early once: it is red then, whatever its exit code,
   because an announced test has no result. The first later run that got through makes up for it, also one with red tests, which
@@ -834,7 +1049,10 @@ or a relative `XDG_STATE_HOME`.
   chooses among the records.
 - Documents are the banks' files and the specification from the project's own checkout, at most 1 MB of each:
   `factory/SPEC.md`, or the `SPEC.md` at the project's root when there is no such file; the page says when the rest is left
-  out. The page names one by a key. No path from the page is opened: one that names a change is compared with those git gave.
+  out. The page names one by a key. Without a run `/api/document` answers from the same checkout, by the same list and with the same
+  care, so that a project can read them before its first wave; only the plan needs a wave, and a run that does not exist is a 404.
+  What a point of `OPEN.md` says behind `For agents:` is folded away in every group, and stays open once the owner opened it. No path
+  from the page is opened: one that names a change is compared with those git gave.
 - This computer (3.5): the shared limit, what the projects use of it, who holds a slot and who waits, looked at every two
   seconds and sent when something changed. Other projects are named by their name, on the settings page also by their folder.
 - The settings page changes the values of machine.toml, which projects are protected (3.5, with all that `machine protect`
@@ -855,7 +1073,8 @@ or a relative `XDG_STATE_HOME`.
 - The switches change `factory/SPEC.md`, `factory/OPEN.md`, `factory/BUILD-RULES.md` and the file of the newest wave that has not
   started (no branch, no gate, not merged), always those of the main checkout: a point fixed or open, with the owner's answer to
   a question; a point for the next wave or for later; an answer to a point that waits for the owner; what the owner saw when
-  trying something; a rule in force or proposed; a lane in or out, with those that build on it; the wave's size. What needs
+  trying something; a rule in force or proposed; a lane in or out, with those that build on it; the wave's size; a point of
+  `SPEC.md` or `OPEN.md` taken out, or brought back as the last commit has it. What needs
   the owner's yes has no switch: the start of a wave, a merge, a release, a push. The rules of a wave are those of its base, so
   the page of the rules says while a wave is being built that a click holds from the next one on. The page of plans has the
   goal, the lanes and their texts of the wave that is being built and of the next one.
@@ -865,6 +1084,15 @@ or a relative `XDG_STATE_HOME`.
   in the file stays and does not refuse the click; an entry that was changed, or that is there twice, does (409). Right before
   the file is replaced it must still say what was read, else the click is applied anew, five times at most. A rule that moves
   changes two files, both or none. A link stays a link, the mode stays, and a link that leads out of the project is not followed.
+- A point is taken out only when the last commit can give it back: one that the commit does not have is refused, one whose text is
+  there twice too, and at one that was changed since then the click has to say that the owner knows what is lost. Of a built point
+  it has to say whether the program shall lose it as well: then `OPEN.md` first gets an open point that says so, in the language
+  of the project, and `SPEC.md` loses the point after that. Bringing it back takes that open point out again, unless somebody
+  changed or committed it, or it can no longer be read as one: then the answer says that it stays. So a built point whose
+  words or answer differ from the commit does not leave the program this way, and while `OPEN.md` cannot be read no point of
+  `SPEC.md` comes back. A point that a wave builds which has begun and is not merged is refused, whichever of several that is,
+  and every point of `SPEC.md` is while nobody can tell what such a wave builds. The page shows the same with bins that are
+  off.
 - A text of the owner that the secret scan or `forbid` knows is refused, because these files are committed. An entry with
   something hidden can still be switched, but the page offers no way back to a text that it cannot show whole: the last
   commit has it. The same refusals as for settings: another page or user, an agent, a file that cannot be written.
@@ -875,10 +1103,11 @@ or a relative `XDG_STATE_HOME`.
   the config and one that the wave calls again and again, a device that one of its agents holds for a while, and a test program that
   crashed. It reads no project and no transcripts; what is saved or switched there changes the demo only, in memory.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
-  events with a key and values; every visible word is in `web/lang/`, for each language in two files (`en.js` and
-  `en-notes.js`, the switches' words, and the same for `de`); a test holds both languages to the same keys.
+  events with a key and values; every visible word is in `web/lang/`, for each language in three files (`en.js`,
+  `en-notes.js`, the switches' words, and `en-messages.js`, and the same for `de`); a test holds both languages to the same keys.
 - Redaction of secrets and of what `forbid` matches before anything leaves the program: everything the secret scan (3.3)
-  finds and more shapes, because a command line writes a secret in more ways than a file (values never shown); of a file or
+  finds and more shapes, because a command line writes a secret in more ways than a file (values never shown); above an END
+  line and below a BEGIN line, of whatever block, every line that may be one of a key goes, however short; of a file or
   command that touches secrets, no output at all. A name like `x.key` is taken for such a file unless the text shows a field
   of source code: a search for it, a numbered line of another file, an assignment, a comparison or a call.
 - Answers only requests whose Host is `127.0.0.1` or `localhost` with its port, and its data only to its own page, not to

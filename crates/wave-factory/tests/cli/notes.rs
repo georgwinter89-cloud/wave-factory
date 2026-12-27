@@ -21,6 +21,44 @@ fn they_are_checked_by_a_command_of_their_own() {
     assert_eq!(ran.last_line(), "RED: 1 line in factory/ of another form");
 }
 
+/// Somebody types it by hand and thinks of no date. In the specification it stays an error.
+#[test]
+fn an_answer_without_a_date_is_right_in_the_open_points_alone() {
+    let w = World::new(PLAIN);
+    let open = "## Waiting for the owner\n- Keep it?\n  Options: a | b\n  Answer: yes\n";
+    w.write("factory/OPEN.md", open);
+    w.run(&["notes"]).expect(0, &["GREEN: "]);
+    let text = std::fs::read_to_string(w.root.join("factory/OPEN.md")).unwrap();
+    assert_eq!(text, open, "nobody writes a date into it");
+    w.write(
+        "factory/SPEC.md",
+        "## A\n- S1 [fixed] Keep it?\n  Answer: yes\n",
+    );
+    let hint = "factory/SPEC.md:3: want `Answer (<yyyy-mm-dd>): <text>`";
+    w.run(&["notes"]).expect(1, &[hint]);
+}
+
+/// The numbers of the points that were taken out, which only git knew before there was the line.
+#[test]
+fn a_number_that_is_gone_is_not_given_again() {
+    let w = World::new(PLAIN);
+    let file = |gone: &str| format!("# Spec\n\n{gone}## A\n- S1 [open] a\n- S3 [open] b\n");
+    for right in ["", "Gone: S2, S4\n\n"] {
+        w.write("factory/SPEC.md", &file(right));
+        w.run(&["notes"]).expect(0, &["GREEN: "]);
+    }
+    w.write("factory/SPEC.md", &file("Gone: S2, S3\n\n"));
+    let hint =
+        "factory/SPEC.md:7: S3 stands in the line `Gone:`, and a number is never given again";
+    let ran = w.run(&["notes"]).expect(1, &[hint]);
+    assert_eq!(ran.last_line(), "RED: 1 line in factory/ of another form");
+    w.write("factory/SPEC.md", &file("Gone: S4, S2\n\n"));
+    w.run(&["notes"]).expect(
+        1,
+        &["factory/SPEC.md:3: want one line `Gone: S<number>, S<number>`"],
+    );
+}
+
 #[test]
 fn no_wave_starts_beside_an_entry_of_another_form() {
     let w = World::new(PLAIN);

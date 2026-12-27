@@ -23,10 +23,10 @@ pub fn agents(size: Size, lanes: usize, lenses: usize) -> Option<Agents> {
         Size::Full => (
             {
                 let checkers = 4 + lenses;
-                // Scout, builder, checkers; at most the scout twice, the checkers and second looks twice, a fixer.
+                // Scout, builder, checkers; at most the scout twice, the checkers and second looks twice, two fixers.
                 Agents {
                     least: 2 + checkers,
-                    most: 4 + 4 * checkers,
+                    most: 5 + 4 * checkers,
                 }
             },
             // Scope, scout, integrator, four checkers, branch, two post checkers; at most the readers twice, second
@@ -53,8 +53,9 @@ mod tests {
         assert_eq!(count(Size::Small, 1, 0), Some((2, 4)));
         assert_eq!(count(Size::Small, 1, 3), Some((2, 4)));
         assert_eq!(count(Size::Lean, 3, 1), Some((10, 20)));
-        assert_eq!(count(Size::Full, 1, 0), Some((16, 53)));
-        assert_eq!(count(Size::Full, 3, 1), Some((31, 105)));
+        assert_eq!(count(Size::Full, 1, 0), Some((16, 54)));
+        assert_eq!(count(Size::Full, 3, 0), Some((28, 96)));
+        assert_eq!(count(Size::Full, 3, 1), Some((31, 108)));
         assert_eq!(count(Size::Small, 2, 0), None);
         assert_eq!(count(Size::Full, 0, 0), None);
     }

@@ -27,7 +27,7 @@ pub struct Exchanged {
 }
 
 /// What goes when an entry goes: its own lines. The line before it stays the file's last one when it was that.
-fn taken_out(lines: &[Line], span: Span) -> Range<usize> {
+pub(super) fn taken_out(lines: &[Line], span: Span) -> Range<usize> {
     let last = &lines[span.last];
     let start = lines[span.first].start;
     if last.ending.is_empty() && span.first > 0 {
@@ -81,8 +81,22 @@ fn with_group(text: &str, kind: GroupKind) -> String {
     edited(text, vec![(at..at, new)])
 }
 
+/// Whether an empty line stands above an entry that comes behind the last one of this group.
+pub(super) fn has_gap(lines: &[Line], sections: &[Section], into: &Section) -> bool {
+    if into.last == into.heading {
+        return gap_below_headings(lines, sections);
+    }
+    let own = gap_between(lines, into.entries.iter());
+    let others = || {
+        sections
+            .iter()
+            .find_map(|s| gap_between(lines, s.entries.iter()))
+    };
+    own.or_else(others).unwrap_or(true)
+}
+
 /// Puts an entry behind the last one of the first group of that kind, which is made when there is none.
-fn put_into(text: &str, kind: GroupKind, piece: &str) -> String {
+pub(super) fn put_into(text: &str, kind: GroupKind, piece: &str) -> String {
     let is_there = |text: &str| {
         let lines = scan(text);
         let sections = outline(&lines).sections;
@@ -106,22 +120,12 @@ fn put_into(text: &str, kind: GroupKind, piece: &str) -> String {
         .iter()
         .find(|s| GroupKind::of(s.name) == kind)
         .expect("looked for above");
-    let has_gap = if into.last == into.heading {
-        gap_below_headings(&lines, &sections)
-    } else {
-        let own = gap_between(&lines, into.entries.iter());
-        let others = || {
-            sections
-                .iter()
-                .find_map(|s| gap_between(&lines, s.entries.iter()))
-        };
-        own.or_else(others).unwrap_or(true)
-    };
+    let has_gap = has_gap(&lines, &sections, into);
     edited(text, vec![below(&lines, into.last, piece, has_gap)])
 }
 
 /// The first group of that kind in the values, made as `with_group` makes it.
-fn group_of(all: &mut Open, kind: GroupKind) -> &mut Group {
+pub(super) fn group_of(all: &mut Open, kind: GroupKind) -> &mut Group {
     let there = all.groups.iter().position(|g| g.kind == kind);
     let at = there.unwrap_or_else(|| {
         let later = all.groups.iter().position(|g| g.kind == GroupKind::Later);
@@ -139,7 +143,7 @@ fn group_of(all: &mut Open, kind: GroupKind) -> &mut Group {
     &mut all.groups[at]
 }
 
-fn remove_point(all: &mut Open, line: usize) {
+pub(super) fn remove_point(all: &mut Open, line: usize) {
     for group in &mut all.groups {
         group.points.retain(|point| point.place.line != line);
     }
@@ -347,6 +351,7 @@ pub fn put_back(rules_text: &str, line: usize, open_text: &str) -> Result<Exchan
             tried: None,
             how: None,
             says: None,
+            for_agents: None,
             core: Some(rule.core),
             was: Some(rule.number),
         });

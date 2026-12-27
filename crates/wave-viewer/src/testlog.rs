@@ -31,6 +31,8 @@ struct Record {
     format: String,
     #[serde(default)]
     agent: String,
+    /// When the command that it belongs to was started. A record from before has none.
+    command: Option<i64>,
     #[serde(default)]
     commit: String,
     #[serde(default)]
@@ -92,6 +94,9 @@ struct Run {
     /// Filled in for each answer: which agent it was can change while the wave runs.
     agent: Option<String>,
     who: String,
+    /// The page has no use for it.
+    #[serde(skip)]
+    command: Option<i64>,
     start: i64,
     end: Option<i64>,
     commit: Option<String>,
@@ -265,6 +270,7 @@ impl Log {
             },
             agent: None,
             who: who.to_string(),
+            command: r.command,
             start: r.start,
             end: r.end,
             commit: Some(red.line(&r.commit, 40)).filter(|c| !c.is_empty()),

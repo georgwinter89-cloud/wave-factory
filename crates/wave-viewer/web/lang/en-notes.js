@@ -20,7 +20,7 @@ Object.assign(WV.words.en, {
   'notes.lost': 'You had typed this for an entry that is no longer there: {text}', 'notes.lost.drop': 'Throw away',
 
   // The owner's words.
-  'notes.answer.given': 'Your answer: {text}', 'notes.answer.field': 'Your answer', 'notes.change': 'change', 'notes.clear': 'take back',
+  'notes.answer.given': 'Your answer: {text}', 'notes.answer.undated': 'Your answer, without a date: {text}', 'notes.answer.field': 'Your answer', 'notes.change': 'change', 'notes.clear': 'take back',
   'notes.instead.given': 'Your words: {text}', 'notes.instead.field': 'What happens instead?',
 
   // The specification.
@@ -29,9 +29,22 @@ Object.assign(WV.words.en, {
   'notes.fixed': 'Fixed', 'notes.open': 'Open', 'notes.fixed_or_open': '{id}: fixed or open', 'notes.built': 'built', 'notes.in_work': 'in work, wave {wave}',
   'notes.not_built': 'not built yet', 'notes.unconfirmed': 'a proposal that you have not confirmed', 'notes.answer_first': 'answer it, then it is fixed',
 
+  // Taking a point out, and bringing it back.
+  'notes.bin': 'Take out: {text}', 'notes.bin.new': 'can be taken out once the desk has committed it',
+  'notes.bin.twice': 'stands there twice, so it cannot be taken out here',
+  'notes.bin.unsure': 'cannot be taken out now, because nobody can tell whether a wave is building it',
+  'notes.bin.after': 'can be taken out only afterwards', 'notes.bin.building': 'wave {wave} is building it, so it can be taken out only afterwards',
+  'notes.bin.built': 'The program can do this already.', 'notes.bin.what': 'What shall happen?', 'notes.bin.program': 'Take it out of the program as well',
+  'notes.bin.only': 'Take only the point out', 'notes.bin.anyway': 'Take it out all the same', 'notes.bin.cancel': 'Cancel',
+  'notes.bin.lost': 'This point was changed since the last commit. “Undo” brings it back only as it stands there. This would be lost:',
+  'notes.bin.lost_text': 'what else is different since then in its words or its place',
+  'notes.out': 'will be taken out', 'notes.out.number': 'will be taken out, and its number is not given again',
+  'notes.back': 'Undo', 'notes.back.of': 'Undo: {text}', 'notes.taken_out': 'taken out', 'notes.there': 'there',
+
   // What is open, and what to try.
   'notes.waiting': 'Waiting for you', 'notes.next': 'For the next wave', 'notes.later': 'Later', 'notes.when': 'When: {text}',
   'notes.group.next': 'Next wave', 'notes.group.later': 'Later', 'notes.failed_try': 'You tried it, and it does not work',
+  'notes.for_agents': 'For agents',
   'notes.nothing_to_try': 'There is nothing to try at the moment.', 'notes.tried_of': '{done} of {all} tried', 'notes.tried': 'tried on {date}',
   'notes.result': 'Result: {text}', 'notes.state.new': 'not tried yet', 'notes.state.works': 'Works', 'notes.state.fails': 'Does not work',
 

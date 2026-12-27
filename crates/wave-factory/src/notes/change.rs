@@ -3,9 +3,10 @@
 use super::body::{Body, Word, body};
 use super::lines::{Kind, Line, Span, ending, scan, unclosed};
 use super::read::{marks, words};
-use super::words::{paragraph, wrapped};
+use super::words::{paragraph, spaced, wrapped};
 use super::{
-    Answer, GroupKind, Open, OpenPoint, Place, Refusal, Rules, Spec, Tried, Wrong, open, spec,
+    Answer, GroupKind, Open, OpenPoint, Place, Refusal, Reply, Rules, Spec, Tried, Wrong, open,
+    spec,
 };
 use crate::clock::is_date;
 use std::ops::Range;
@@ -196,19 +197,17 @@ pub fn valued(
     })
 }
 
+/// `word` is the file's own for an answer.
 fn answered(
     lines: &[Line],
     span: Span,
     body: &Body,
-    old: Option<&Answer>,
+    word: Word,
     new: Option<&Answer>,
 ) -> Result<Option<(Range<usize>, String)>, Refusal> {
-    if old == new {
-        return Ok(None);
-    }
-    let start = new.map(|a| format!("{} ({}):", Word::Answer.text(), a.date));
+    let start = new.map(|a| format!("{} ({}):", word.text(), a.date));
     let value = start.as_deref().zip(new.map(|a| a.text.as_str()));
-    valued(lines, span, body, Word::Answer, value)
+    valued(lines, span, body, word, value)
 }
 
 /// Makes a point of SPEC.md fixed or open. A question gets fixed with an answer, or keeps the one it has; open takes the
@@ -251,13 +250,10 @@ pub fn set_point(
     let state = |fixed| if fixed { "fixed" } else { "open" };
     let start = marked(&lines[span.first]).start;
     let mut edits = vec![(start..start + state(was_fixed).len(), state(fixed).into())];
-    edits.extend(answered(
-        &lines,
-        span,
-        &body,
-        old.as_ref(),
-        point.answer.as_ref(),
-    )?);
+    if old != point.answer {
+        let new = point.answer.as_ref();
+        edits.extend(answered(&lines, span, &body, Word::Answer, new)?);
+    }
     inside(text, edits, spec, wanted)
 }
 
@@ -273,7 +269,8 @@ pub fn point_on(all: &mut Open, line: usize) -> Result<(GroupKind, &mut OpenPoin
         .ok_or(missing)
 }
 
-/// Writes the answer of a point that waits for the owner, or takes it out.
+/// Writes the answer of a point that waits for the owner, or takes it out. One in the words that stand there already changes
+/// nothing: somebody may have typed them, longer than a click may be or without a date.
 pub fn set_answer(text: &str, line: usize, answer: Option<&Answer>) -> Result<String, Refusal> {
     closed(text)?;
     let mut wanted = open(text);
@@ -281,12 +278,17 @@ pub fn set_answer(text: &str, line: usize, answer: Option<&Answer>) -> Result<St
     if kind != GroupKind::Waiting {
         return Err(unfit("only a point that waits for the owner has an answer"));
     }
+    if let (Some(old), Some(new)) = (&point.answer, answer)
+        && spaced(&old.text) == spaced(&new.text)
+    {
+        return Ok(text.into());
+    }
     let new = answer.map(checked).transpose()?;
-    let old = std::mem::replace(&mut point.answer, new.clone());
+    point.answer = new.clone().map(Reply::from);
     let lines = scan(text);
     let span = span_on(&lines, line);
     let body = body(&lines, span, "", words(kind));
-    let edit = answered(&lines, span, &body, old.as_ref(), new.as_ref())?;
+    let edit = answered(&lines, span, &body, Word::Reply, new.as_ref())?;
     inside(text, edit.into_iter().collect(), open, wanted)
 }
 

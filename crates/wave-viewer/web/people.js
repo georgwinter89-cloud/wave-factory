@@ -15,6 +15,10 @@ WV.who = function (board, id, label) {
 
 // A project's colour: the shown project has the first, the others follow as they appear.
 const PROJECT_COLORS = ['#4dffb0', '#5fb8ff', '#c9a2ff', '#ffb347', '#ff7ad9', '#ffd84a', '#7fe3ff', '#c0c8d0'];
+// A lane's colour goes by its place in the wave; the integrator and the desk have their own.
+const OWN_COLORS = { [WV.INTEGRATOR]: '#7fe3ff', desk: '#ffffff', all: '#cfe8dc' };
+const LANE_COLORS = PROJECT_COLORS.filter((c) => c !== OWN_COLORS[WV.INTEGRATOR]);
+WV.laneColor = (board, id) => OWN_COLORS[id] || LANE_COLORS[Math.max(0, board.L.lanes.indexOf(id)) % LANE_COLORS.length];
 const projects = [];
 WV.projectColor = function (name) {
   if (!projects.includes(name)) projects.push(name);

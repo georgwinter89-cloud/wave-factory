@@ -18,7 +18,9 @@ are switches: read it there. Commit these first and by themselves, without anoth
 about everything else in the diff, and about whatever else is not committed, before you commit or remove it.
 
 Does the version stand in another file than `version_file`, such as a plugin's `plugin.json`? Then that file belongs into
-`more_version_files` of `[release]`, or its users never hear of the new version. Show the line, and enter and commit it after a yes.
+`more_version_files` of `[release]`, or its users never hear of the new version. Does a text such as the README say how to install by
+the tag of the version, with `--tag v<version>` or `tag = "v<version>"`? Then it belongs into `version_texts`, or people go on
+installing the old one. Show the lines, and enter and commit them after a yes.
 
 Suggest the version number from what changed since the last tag: something that breaks users, something new, only repairs.
 Let the owner choose. Write the section `## <version>` into the notes file (`CHANGELOG.md`): what a user notices, in their
@@ -34,6 +36,10 @@ repeat. A wave name has no dots, so for version 0.2.0 it is:
 
     wave-factory gate all --wave release-0-2-0
 
+A `note:` says that a package the project uses was withdrawn from crates.io, or that this could not be found out. It stops nothing.
+Pass each one on to the owner: users see a warning at `cargo install --locked`, and the command in the note takes another version.
+Run it only after a yes, then commit, run the gate and repeat the dry run.
+
 If it finds a secret it names the file, line and kind: never print the value. A secret that is in the history already must be
 replaced where it is used; tell the owner.
 
@@ -47,7 +53,7 @@ Show the version, the notes, the files with their sizes, where it goes, and ever
     wave-factory release publish <version> --owner-said '<the owner'\''s own words>'
 
 Single quotes, always, and every `'` inside written as `'\''`: between double quotes the shell would run what stands in
-backticks or `$(...)` in the owner's words. It repeats the checks, raises the version in every version file by one commit, tags, pushes the main branch and
+backticks or `$(...)` in the owner's words. It repeats the checks, raises the version in every version file and version text by one commit, tags, pushes the main branch and
 the tag, and makes the GitHub release. If it stops halfway, do not repair by hand: show what it printed, say what is
 public already, and ask.
 

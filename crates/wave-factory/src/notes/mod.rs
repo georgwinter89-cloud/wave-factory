@@ -7,21 +7,29 @@
 
 mod body;
 mod change;
+mod dropped;
+mod gone;
 pub(crate) mod lines;
 mod moving;
 mod placing;
 mod read;
 mod rules;
+mod taking;
 #[cfg(test)]
 mod tests;
 mod was;
 mod words;
 
 pub use change::{set_answer, set_point, set_try};
+pub use dropped::{Dropped, drop_from_program, dropped};
 pub use lines::Wrong;
 pub use moving::{Exchanged, Target, move_point, put_back, take_up};
 pub use read::{open, spec};
 pub use rules::rules;
+pub use taking::{
+    bring_back_open, bring_back_point, gone_open, gone_points, is_same_entry, take_out_open,
+    take_out_point,
+};
 
 pub(crate) use read::number;
 
@@ -44,13 +52,42 @@ pub struct Answer {
     pub text: String,
 }
 
+/// An answer as OPEN.md has it, where somebody may type one by hand and leave the date out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply {
+    /// None when nobody wrote it down: then it is not known.
+    pub date: Option<String>,
+    pub text: String,
+}
+
+impl Reply {
+    /// None without a date, which nobody can make up.
+    pub fn dated(&self) -> Option<Answer> {
+        Some(Answer {
+            date: self.date.clone()?,
+            text: self.text.clone(),
+        })
+    }
+}
+
+impl From<Answer> for Reply {
+    fn from(Answer { date, text }: Answer) -> Reply {
+        Reply {
+            date: Some(date),
+            text,
+        }
+    }
+}
+
 /// `factory/SPEC.md`: how the finished program shall be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spec {
     /// Only those that have their form.
     pub points: Vec<Point>,
-    /// The numbers of points that are there in another form, or twice.
+    /// The numbers of points that are there in another form, or twice, or although they are gone.
     pub unread: Vec<u32>,
+    /// The numbers of points that were taken out, going up. None of them is given again.
+    pub gone: Vec<u32>,
     pub wrong: Vec<Wrong>,
 }
 
@@ -133,6 +170,15 @@ impl GroupKind {
         found.map_or(GroupKind::Other, |(kind, _)| *kind)
     }
 
+    /// Whether the owner can take its points out. The numbers of build rules have rules of their own, and a group of the
+    /// project's own means nothing here.
+    pub fn has_a_bin(self) -> bool {
+        match self {
+            GroupKind::Next | GroupKind::Later | GroupKind::Waiting | GroupKind::Try => true,
+            GroupKind::Rules | GroupKind::Other => false,
+        }
+    }
+
     /// None for a group of the project's own.
     pub fn name(self) -> Option<&'static str> {
         let found = GroupKind::NAMES.iter().find(|(kind, _)| *kind == self);
@@ -148,13 +194,16 @@ pub struct OpenPoint {
     /// Of a point that waits for the owner: answers to choose from.
     pub options: Vec<String>,
     /// Of a point that waits for the owner.
-    pub answer: Option<Answer>,
+    pub answer: Option<Reply>,
     /// Of a point to try by hand, and only of such a one.
     pub tried: Option<Tried>,
     /// Of a point to try by hand: what to type or click.
     pub how: Option<String>,
     /// Of a point to try by hand: the owner's words.
     pub says: Option<String>,
+    /// Of any point but a proposed build rule: files, names and causes, which the owner need not read. Its line ends are kept,
+    /// as those of the text.
+    pub for_agents: Option<String>,
     /// Of a proposed build rule, and only of such a one: its bold words.
     pub core: Option<String>,
     /// Of a proposed build rule that held before: the number it had, which it gets again.

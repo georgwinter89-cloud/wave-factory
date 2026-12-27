@@ -4,11 +4,11 @@
 
 const jitter = (s, n) => ((WV.hash(s) % (2 * n + 1)) - n) * 3;
 
-// The part that an event's target stands for. A program without a card of its own lies in the one that holds several; a
-// target without any part, as a program that ran once, keeps its name and has no trace.
+// The part that an event's target stands for. A program or a device without a card of its own lies in the one that holds
+// several; a target without any part, as a program that ran once, keeps its name and has no trace.
 WV.partFor = function (L, target) {
   const id = WV.targetKey(target);
-  return L.gathered.has(id.slice(2)) ? 'm:apps' : id;
+  return L.gathered.get(id.slice(2)) || id;
 };
 
 WV.route = function (L, a, b) {
@@ -25,6 +25,7 @@ function compute(L, aId, bId) {
   if (aId.startsWith('rail:') || aId.startsWith('join:')) return rail(L, aId);
   const A = L.parts.get(aId), B = L.parts.get(bId);
   if (!A || !B) return null;
+  if (B.type === 'talk') return toTalk(L, A, B);
   if (A.type === 'slot') return fromSlot(L, A, B);
   if (A.id === 'desk') return fromDesk(L, A, B);
   return straight(A, B);
@@ -80,6 +81,31 @@ function fromSlot(L, A, B) {
   return [...up, [sx, 192], [B.cx, 192], [B.cx, B.y + B.h]];
 }
 
+// From a lane's rack, the integrator's or the desk to the card of the messages.
+function toTalk(L, A, B) {
+  if (A.id === 'desk') {
+    const y0 = A.y + A.h - 22;
+    return [[A.x + A.w, y0], [1584, y0], [1584, 192], [1766, 192], [1766, B.cy], [B.x + B.w, B.cy]];
+  }
+  const rack = A.type === 'slot' ? L.parts.get(A.rack) : A;
+  if (rack.type !== 'rack') return straight(A, B);
+  if (rack.integ) return [[B.cx + 30, rack.y], [B.cx + 30, B.y + B.h]];
+  const out = belowRack(L, rack, rack.cx + 14), [cx] = out[out.length - 1];
+  const x = B.x + 24 + rack.idx * Math.min(24, (B.w - 48) / L.lanes.length), y = B.y - 4;
+  return [...out, [cx, y], [x, y], [x, B.y]];
+}
+
+// The way of a message: over the card to the receiver.
+WV.talkRoute = function (L, from, to) {
+  const key = `talk:${from}>${to}`;
+  if (!L.routes.has(key)) {
+    const a = WV.route(L, from, 'talk'), b = WV.route(L, to, 'talk'), { cy } = L.parts.get('talk');
+    const [x1] = a ? a[a.length - 1] : [], [x2] = b ? b[b.length - 1] : [];
+    L.routes.set(key, a && b && from !== to ? [...a, [x1, cy], [x2, cy], ...b.slice().reverse()] : null);
+  }
+  return L.routes.get(key);
+};
+
 // Within a rack: down its steps, or across them in a wide one.
 WV.inner = function (A, B, rack) {
   if (rack.flat) {
@@ -91,6 +117,15 @@ WV.inner = function (A, B, rack) {
   return [[A.cx, y1], [A.cx, my], [B.cx, my], [B.cx, y2]];
 };
 
+// Out of a lane's rack at its bottom, to where the way down is free.
+function belowRack(L, rack, x) {
+  const bottom = rack.y + rack.h;
+  if (rack.row !== 0 || L.rows < 2) return [[x, bottom]];
+  // The second row is in the way: around it through the gutter.
+  const gap = bottom + 4 + (rack.idx % 5) * 2;
+  return [[x, bottom], [x, gap], [rack.x + rack.w + 8, gap]];
+}
+
 // A lane's branch: from its rack into the integrator, or straight to the gate when there is none.
 WV.railPoints = function (L, lane) {
   const rack = L.parts.get('rack:' + lane);
@@ -99,14 +134,7 @@ WV.railPoints = function (L, lane) {
   const into = L.integrator ? L.parts.get('rack:' + WV.INTEGRATOR) : L.parts.get('g:A');
   const x = L.integrator ? into.x + 40 + i * Math.min(28, (into.w - 80) / 12) : into.cx;
   const y = L.y.rail + (i % 14) * 5;
-  const out = [[rack.cx, rack.y + rack.h]];
-  let cx = rack.cx;
-  if (rack.row === 0 && L.rows > 1) {
-    // The second row is in the way: around it through the gutter.
-    const gap = rack.y + rack.h + 4 + (i % 5) * 2;
-    cx = rack.x + rack.w + 8;
-    out.push([rack.cx, gap], [cx, gap]);
-  }
+  const out = belowRack(L, rack, rack.cx), [cx] = out[out.length - 1];
   return [...out, [cx, y], [x, y], [x, into.y]];
 };
 

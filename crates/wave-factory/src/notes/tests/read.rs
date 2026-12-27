@@ -138,7 +138,7 @@ fn the_groups_of_open_have_a_meaning() {
     };
     assert_eq!(asked.text, "Keep it?");
     assert_eq!(asked.options, ["yes", "no", "a setting"]);
-    assert_eq!(asked.answer, Some(on("2027-03-04", "no")));
+    assert_eq!(asked.answer, Some(on("2027-03-04", "no").into()));
     // The group is older than these lines: words that only look like them are nobody's mistake.
     assert_eq!(words.text, "Plain,\nOptions: open\nAnswer (soon): a word");
     assert!(words.options.is_empty() && words.answer.is_none());
@@ -153,6 +153,104 @@ fn the_groups_of_open_have_a_meaning() {
     assert_eq!(rule.core.as_deref(), Some("Name the file."));
     assert_eq!(rule.text, "**Name the\nfile.** Always. *Why: x.*");
     assert_eq!((rule.was, plain.was), (Some(7), None));
+}
+
+/// The owner reads the rest alone, so nothing of these words may be left in it, and nothing of the rest in them.
+#[test]
+fn the_words_for_agents_are_a_value_of_their_own() {
+    let text = "## For the next wave\n- Titles get lost,\n  all of them.\n  For agents: src/title.rs,\n  since wave 3\n- Plain.\n\n\
+                ## Later\n- A search.\n  For agents:\n  - `src/find.rs`\n    or two\n\n  ```\n  For agents: code\n  ```\n\n\
+                ## Waiting for the owner\n- Which?\n  Options: a |\n  b\n  For agents: x.rs\n  Answer (2027-03-04): a\n  or so\n\
+                - Which?\n  Answer (2027-03-04): b\n  For agents: y.rs\n  Options: only this\n\n\
+                ## To try by hand\n- [new] Start it.\n  How: run\n  it\n  For agents: z.rs\n  Says: fine\n\n\
+                ## Ideas\n- Dark.\n  For agents: w.rs\n\n\
+                ## Proposed build rules\n- **Short.** x\n  For agents: v.rs\n";
+    let read = open(text);
+    assert_eq!(read.wrong, []);
+    let points: Vec<&OpenPoint> = read.groups.iter().flat_map(|g| &g.points).collect();
+    let shown: Vec<(&str, Option<&str>)> = (points.iter())
+        .map(|p| (p.text.as_str(), p.for_agents.as_deref()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (
+                "Titles get lost,\nall of them.",
+                Some("src/title.rs,\nsince wave 3")
+            ),
+            ("Plain.", None),
+            // A list and a block of code stay what they are, and a line in the block is no value.
+            (
+                "A search.",
+                Some("- `src/find.rs`\n  or two\n\n```\nFor agents: code\n```")
+            ),
+            ("Which?", Some("x.rs")),
+            // The group is older than these lines: what only looks like options stays in the text.
+            ("Which?\nOptions: only this", Some("y.rs")),
+            ("Start it.", Some("z.rs")),
+            ("Dark.", Some("w.rs")),
+            // The whole rule is for agents.
+            ("**Short.** x\nFor agents: v.rs", None),
+        ]
+    );
+    // It ends the value above it, and the next one ends it.
+    assert_eq!(points[3].options, ["a", "b"]);
+    assert_eq!(points[3].answer, Some(on("2027-03-04", "a or so").into()));
+    assert_eq!(points[4].answer, Some(on("2027-03-04", "b").into()));
+    let try_it = (points[5].how.as_deref(), points[5].says.as_deref());
+    assert_eq!(try_it, (Some("run it"), Some("fine")));
+}
+
+/// The viewer folds the words for agents away, and an answer among them would be seen by nobody.
+#[test]
+fn an_answer_of_another_form_is_not_taken_for_words_for_agents() {
+    for answer in [
+        "Answer keep it",
+        "Answer (soon): keep it",
+        "Answer 2027-03-04: keep it",
+        "Answer(2027-03-04): keep it",
+        "Answer (soon): keep it,\n  all of it",
+    ] {
+        let text = format!(
+            "## Waiting for the owner\n- Keep it?\n  For agents: src/a.rs,\n  Answers.rs\n  {answer}\n  Options: a | b\n"
+        );
+        let read = open(&text);
+        assert_eq!(read.wrong, []);
+        let point = &read.groups[0].points[0];
+        let want = format!("Keep it?\n{}", answer.replace("\n  ", "\n"));
+        assert_eq!(point.text, want);
+        assert_eq!(point.for_agents.as_deref(), Some("src/a.rs,\nAnswers.rs"));
+        assert_eq!((&point.answer, point.options.len()), (&None, 2));
+        // The other groups have no answers, so there it is a line like any other.
+        let read = open(&text.replace("Waiting for the owner", "Later"));
+        let point = &read.groups[0].points[0];
+        assert_eq!(point.text, "Keep it?");
+        assert!(
+            point
+                .for_agents
+                .as_ref()
+                .unwrap()
+                .contains(answer.split(' ').next().unwrap())
+        );
+    }
+}
+
+#[test]
+fn the_words_for_agents_stand_there_once_and_are_not_empty() {
+    for group in [
+        "For the next wave",
+        "Later",
+        "Waiting for the owner",
+        "To try by hand",
+        "Ideas",
+    ] {
+        let text = format!(
+            "## {group}\n- [new] a\n  For agents: x\n  For agents: y\n- [new] b\n  For agents:\n- [new] c\n  For agents: z\n"
+        );
+        let read = open(&text);
+        assert_eq!(lines(&read.wrong), [4, 6], "{group}");
+        assert_eq!(read.groups[0].points.len(), 1, "{group}");
+    }
 }
 
 #[test]

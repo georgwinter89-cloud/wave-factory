@@ -1,5 +1,6 @@
 //! A version that stands in several files: all of them are raised by one commit, or none is.
 
+use super::other_locks::fits_its_lock_file;
 use super::{Site, gated};
 use crate::harness::Ran;
 use crate::release_refusals::refused;
@@ -23,7 +24,7 @@ fn tool(version: &str) -> String {
 }
 
 /// A project whose two further files hold these versions; `more` goes into `[release]`.
-fn site(more: &str, in_plugin: &str, in_tool: &str) -> Site {
+pub fn site(more: &str, in_plugin: &str, in_tool: &str) -> Site {
     let s = Site::new(&format!(
         "[release]\nmore_version_files = [\"{PLUGIN}\", \"./{TOOL}\"]\n{more}"
     ));
@@ -35,12 +36,12 @@ fn site(more: &str, in_plugin: &str, in_tool: &str) -> Site {
     s
 }
 
-fn text(s: &Site, path: &str) -> String {
+pub fn text(s: &Site, path: &str) -> String {
     std::fs::read_to_string(s.w.root.join(path)).unwrap()
 }
 
 /// The lines of `dry` about versions and the commit.
-fn steps(ran: &Ran) -> Vec<&str> {
+pub fn steps(ran: &Ran) -> Vec<&str> {
     let lines = ran.out.lines().map(str::trim);
     lines
         .skip_while(|l| !l.contains("would be published like this"))
@@ -284,14 +285,7 @@ fn the_lock_file_of_each_workspace_follows() {
     std::fs::remove_file(s.w.root.join(".git/hooks/pre-push")).unwrap();
     s.w.run(&PUBLISH).expect(0, &["released v0.2.0"]);
     for manifest in ["Cargo.toml", "tool/Cargo.toml"] {
-        let mut cargo = std::process::Command::new(std::env::var("CARGO").unwrap());
-        cargo.args(["metadata", "--locked", "--offline", "--format-version=1"]);
-        cargo
-            .args(["--manifest-path", manifest])
-            .current_dir(&s.w.root);
-        let out = cargo.output().unwrap();
-        let said = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "{manifest}: {said}");
+        fits_its_lock_file(&s, manifest);
     }
 }
 

@@ -122,14 +122,15 @@ fn told(w: &World) -> BTreeSet<String> {
 fn holds(root: &str) {
     let w = World::named(root, &format!("{PLAIN}{BOARD}"));
     let rules = proposal(&w);
-    // Only a base that has rules has a command that shows them.
+    // Only a base that has these files has a command that shows them.
     w.write("factory/BUILD-RULES.md", "# Build rules\n\n1. **a.** x\n");
+    w.write("factory/UPKEEP.md", "# Upkeep\n\n1. **a.** x\n");
     w.commit("Agree on the rules");
     let told = told(&w);
-    assert!(
-        told.iter()
-            .any(|c| c.contains(" show ") && c.contains("BUILD-RULES"))
-    );
+    let is_told = |words: [&str; 2]| told.iter().any(|c| words.iter().all(|w| c.contains(w)));
+    assert!(is_told([" show ", "BUILD-RULES"]) && is_told([" show ", "UPKEEP"]));
+    // What the last fixer of a lane committed.
+    assert!(is_told([" log -p ", ".."]), "{told:?}");
     let worktrees = w.root.parent().unwrap().join("parser-wt");
     assert!(told.len() > 30, "{told:?}");
     let mut asked = BTreeSet::new();
@@ -216,6 +217,7 @@ fn what_the_owner_decides_is_asked_and_nothing_allows_it() {
     }
     for command in [
         "wave-factory release dry 1.0.0",
+        "wave-factory check-update --later-option",
         "wave-factory machine set --slots 1",
         "wave-factory machine protect .",
         "wave-factory shell -- git push",
@@ -318,8 +320,14 @@ fn is_asked_about(root: &str) {
         format!("{git} rm src/a.rs"),
         format!("{git} rm -r --cached src/old-format"),
         "nice -n 19 cargo test -p parser publish".into(),
+        "wave-factory check-update".into(),
         "wave-factory machine".into(),
         "wave-factory permissions".into(),
+        "wave-factory talk ask --to PB --wait 9 'What is it called?'".into(),
+        "wave-factory talk answer 3 'It is called parse'".into(),
+        "wave-factory talk show".into(),
+        "wave-factory talk allowed --to PA".into(),
+        "wave-factory talk allow --to PA --re 3 --why 'Nobody has it' src/a.rs".into(),
         "git log -3".into(),
     ] {
         assert!(rules.is_free(&command), "{command}");

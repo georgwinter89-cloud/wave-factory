@@ -74,6 +74,7 @@ fn agent(red: &Redactor, id: &str, label: &str, phase: &str) -> Option<Agent> {
         lane: if joining { INTEGRATOR.into() } else { l.id },
         post: l.post,
         retry: l.retry,
+        last_fixer: l.last,
         phase,
         model: String::new(),
         start: 0,

@@ -10,10 +10,10 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 const TICK: Duration = Duration::from_millis(50);
-/// How long a stopped group has between TERM and KILL.
+/// How long a stopped group usually has between TERM and KILL, to save what it was at.
 const GRACE: Duration = Duration::from_secs(5);
 /// How long what a command started may take to end after the command itself.
-const LINGER: Duration = Duration::from_secs(2);
+pub const LINGER: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop {
@@ -37,29 +37,43 @@ pub enum Output<'a> {
     Inherit,
     /// Both streams go here, in the order they were written.
     To(&'a mut dyn FnMut(&[u8])),
+    /// Both streams are kept here up to so many bytes. Then nobody reads on, and a command that still writes ends by that.
+    Kept(&'a mut Vec<u8>, usize),
 }
 
 /// Runs the command to its end. The error is that it could not be started or watched.
 pub fn run(
-    mut command: Command,
+    command: Command,
     lock: Option<&Lock>,
     deadline: Option<Duration>,
     output: Output,
+) -> io::Result<Ended> {
+    run_with_grace(command, lock, deadline, GRACE, output)
+}
+
+/// The same with another time between TERM and KILL, for a command that has nothing to save. Once the command has ended or
+/// the deadline is over, this takes no longer than [`LINGER`] and twice the grace.
+pub fn run_with_grace(
+    mut command: Command,
+    lock: Option<&Lock>,
+    deadline: Option<Duration>,
+    grace: Duration,
+    mut output: Output,
 ) -> io::Result<Ended> {
     if let Some(lock) = lock {
         lock.pass_to(&mut command);
     }
     command.process_group(0);
-    let (mut pipe, mut sink) = match output {
-        Output::Inherit => (None, None),
-        Output::To(sink) => {
+    let mut pipe = match output {
+        Output::Inherit => None,
+        Output::To(_) | Output::Kept(..) => {
             let (reader, writer) = io::pipe()?;
             // A background group that reads the terminal is stopped by the kernel and would hang.
             command
                 .stdin(Stdio::null())
                 .stdout(writer.try_clone()?)
                 .stderr(writer);
-            (Some(reader), Some(sink))
+            Some(reader)
         }
     };
     let started = Instant::now();
@@ -72,9 +86,18 @@ pub fn run(
     let mut stopped: Option<(Option<Stop>, Instant)> = None;
     let mut killed = false;
     loop {
-        match (&mut pipe, &mut sink) {
-            (Some(reader), Some(sink)) => {
+        match (&mut pipe, &mut output) {
+            (Some(reader), Output::To(sink)) => {
                 if drain(reader, sink)? {
+                    pipe = None;
+                }
+            }
+            (Some(reader), Output::Kept(words, most)) => {
+                let ended = drain(reader, &mut |bytes| {
+                    let room = most.saturating_sub(words.len());
+                    words.extend_from_slice(&bytes[..bytes.len().min(room)]);
+                })?;
+                if ended || words.len() >= *most {
                     pipe = None;
                 }
             }
@@ -103,12 +126,12 @@ pub fn run(
                     stopped = Some((why, Instant::now()));
                 }
             }
-            Some((_, at)) if !killed && at.elapsed() > GRACE => {
+            Some((_, at)) if !killed && at.elapsed() > grace => {
                 send(group, libc::SIGKILL);
                 killed = true;
             }
             // Not even KILL ends a process that hangs in the kernel; waiting for it would hang this run too.
-            Some((_, at)) if status.is_some() && at.elapsed() > 2 * GRACE => break,
+            Some((_, at)) if status.is_some() && at.elapsed() > 2 * grace => break,
             Some(_) => {}
         }
     }
@@ -195,4 +218,21 @@ fn exists(group: i32) -> bool {
 fn send(group: i32, signal: i32) {
     // SAFETY: the group is the one this module made for its child. That it may be gone by now is fine.
     unsafe { libc::killpg(group, signal) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_more_is_kept_than_was_asked_for_and_the_command_ends_by_that() {
+        let mut endless = Command::new("cat");
+        endless.arg("/dev/zero");
+        let mut words = Vec::new();
+        let limit = Some(Duration::from_secs(60));
+        let ended = run(endless, None, limit, Output::Kept(&mut words, 100_000)).unwrap();
+        assert_eq!(words.len(), 100_000);
+        assert_eq!(ended.stopped, None);
+        assert_eq!(ended.exit, 128 + libc::SIGPIPE);
+    }
 }

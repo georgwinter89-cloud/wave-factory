@@ -3,7 +3,7 @@
 
 mod keys;
 
-pub use keys::{Key, Trail};
+pub use keys::{BLOCK_BEGIN, BLOCK_END, Key, Trail, lines_to_hide};
 
 use keys::Keys;
 use regex_lite::Regex;
@@ -265,6 +265,30 @@ impl Patterns {
             })
         };
         self.forbidden.iter().filter_map(found).collect()
+    }
+
+    /// The name of the first pattern that a text of a few lines fits: a secret, or what the project forbids. Lines that the
+    /// project allows are passed over.
+    pub fn in_text(&self, text: &str) -> Option<String> {
+        let in_line = text
+            .lines()
+            .filter(|line| !self.is_allowed(line))
+            .find_map(|line| {
+                let mut hits = self.secrets(line, Writing::Text);
+                hits.extend(self.forbidden(line));
+                hits.into_iter().next()
+            });
+        // Without its first line a key shows only in all of its lines together.
+        let is_key = || {
+            self.keys(text).into_iter().any(|key| {
+                let mut lines = text[key.at].lines();
+                let ends = [lines.next(), lines.next_back()];
+                !ends.into_iter().flatten().any(|l| self.is_allowed(l))
+            })
+        };
+        in_line
+            .map(|hit| hit.name)
+            .or_else(|| is_key().then(|| PRIVATE_KEY.into()))
     }
 }
 

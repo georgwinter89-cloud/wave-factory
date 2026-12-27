@@ -12,10 +12,10 @@ const SIZES = [
 
 function each(check) {
   for (const s of SIZES) {
-    for (const devices of [0, 1, 3, 6]) {
+    for (const devices of [0, 1, 3, 6, 25]) {
       for (const full of [true, false]) {
         for (const state of [{ live: false }, { live: true, started: false }]) {
-          for (const n of [0, 1, 8, 20]) {
+          for (const n of devices > 6 ? [0, 20] : [0, 1, 8, 20]) {
             const { run, agents } = wave({ ...s, ...state })
             const info = WV.withPrograms({ ...project(devices, full), programs: programs(n) }, [], [])
             const L = WV.layout(agents, run, info, true)
@@ -48,16 +48,56 @@ test('every part lies on the board, and no two parts overlap', () => {
   })
 })
 
-test('however many programs there are, the hall ends above the board’s end, and each has a card or a place in the shared one', () => {
+const hallOf = (L) => [...L.parts.values()].filter((p) => p.type === 'machine')
+const bottomOf = (L) => L.y.gate + (L.integrator ? 242 : 330)
+
+test('however many programs and devices there are, the hall ends above the board’s end, and each has a card or a place in a shared one', () => {
   each((L, agents, run, what) => {
-    const hall = [...L.parts.values()].filter((p) => p.type === 'machine')
-    const bottom = L.y.gate + (L.integrator ? 242 : 330)
-    for (const p of hall) assert.ok(p.k >= 0.5 && p.y + p.h <= bottom + 0.01, `${what}: ${p.id} at ${p.k}`)
-    const all = L.info.programs.map((p) => p.key)
-    const shown = hall.flatMap((p) => (p.holds || (p.program ? [p] : [])).map((m) => m.key))
-    assert.deepEqual([...shown].sort(), [...all].sort(), what)
-    assert.ok(!hall.some((p) => p.holds && p.holds.length < 2), `${what}: a shared card holds one program`)
+    const hall = hallOf(L)
+    for (const p of hall) assert.ok(p.k >= 0.5 && p.y + p.h <= bottomOf(L) + 0.01, `${what}: ${p.id} at ${p.k}`)
+    const shown = (its) => its.flatMap((p) => p.holds || [p]).map((m) => m.key).sort()
+    assert.deepEqual(shown(hall.filter((p) => p.program)), [...L.info.programs.map((p) => p.key)].sort(), what)
+    const devices = hall.filter((p) => p.id.startsWith('m:dev'))
+    assert.deepEqual(shown(devices), [...L.info.devices.map((d) => 'dev-' + d.name)].sort(), what)
+    assert.ok(!hall.some((p) => p.holds && p.holds.length < 2), `${what}: a shared card holds one machine`)
+    if (L.parts.has('m:devices')) assert.ok(L.info.programs.length < 2 || L.parts.has('m:apps'), `${what}: the devices share a card before the programs do`)
   })
+})
+
+const hall = (size, devices, n, events = []) => {
+  const { run, agents } = wave({ size, lanes: 1 })
+  return WV.layout(agents, run, WV.withPrograms({ ...project(devices), programs: programs(n) }, [], events), true)
+}
+
+test('devices share a card from the first one on that has no room, and no more of them than it takes', () => {
+  // How many have a card each, without a program and beside the one that the programs share.
+  for (const [size, n, fit] of [['small', 0, 10], ['small', 20, 9], ['full', 0, 16], ['full', 20, 15]]) {
+    const full = hall(size, fit, n), more = hall(size, fit + 1, n), many = hall(size, 60, n)
+    assert.equal(hallOf(full).filter((p) => p.id.startsWith('m:dev-')).length, fit, `${size}, ${n} programs`)
+    assert.ok(!full.parts.has('m:devices'))
+    // The shared card needs a place as well, and two of them make room for it.
+    assert.deepEqual([...more.parts.get('m:devices').holds.map((m) => m.name)], ['device' + (fit - 1), 'device' + fit])
+    assert.equal(many.parts.get('m:devices').holds.length, 60 - (fit - 1))
+    for (const L of [full, more, many]) {
+      const last = hallOf(L).at(-1)
+      assert.ok(last.id === 'm:git' && last.y + last.h <= bottomOf(L) + 0.01 && last.k >= 0.5)
+    }
+  }
+})
+
+test('the devices that ran least share the card, and the order of the others stays', () => {
+  const often = [55, 3, 17]
+  const ran = (target, kind) => ({ kind, dir: 'out', target })
+  // Tests that run on a device use it, too.
+  const events = [...often.map((i) => ran('m:dev-device' + i, 'device')), ran('m:dev-device41', 'test'), { ...ran('m:dev-device59', 'device'), dir: 'back' }]
+  const L = hall('small', 60, 0, events)
+  const own = [...hallOf(L).filter((p) => p.id.startsWith('m:dev-')).map((p) => p.name)]
+  assert.deepEqual(own, [0, 1, 2, 3, 4, 5, 17, 41, 55].map((i) => 'device' + i))
+  const shared = L.parts.get('m:devices')
+  assert.ok(!shared.holds.some((m) => own.includes(m.name)) && shared.holds.length + own.length === 60)
+  assert.equal(WV.partFor(L, 'm:dev-device59'), 'm:devices')
+  assert.equal(WV.partFor(L, 'm:dev-device55'), 'm:dev-device55')
+  assert.ok(L.machines.includes('dev-device59'), 'it is counted for itself')
 })
 
 test('no trace to a machine runs through another part of the hall, nor along the lanes’ branches', () => {
@@ -116,6 +156,24 @@ test('every agent has a slot in its own rack', () => {
   })
 })
 
+test('a last fixer has a slot of its own behind the second looks, and a wave without one looks as before', () => {
+  const { run, agents } = wave({ size: 'full', lanes: 2, live: true })
+  const before = [...WV.layout(agents, run, project()).parts.get('rack:PA').slots]
+  assert.ok(!before.includes('slot:PA:last'), 'not even while the wave runs')
+  const last = { ...agents.find((a) => a.lane === 'PA' && a.role === 'fix'), id: 'last', label: 'fix PA last', last_fixer: true }
+  const L = WV.layout([...agents, last], run, project())
+  assert.deepEqual([...L.parts.get('rack:PA').slots], [...before, 'slot:PA:last'])
+  assert.deepEqual([...L.parts.get('rack:HT').slots].filter((s) => s.endsWith('last')), [])
+  const slot = L.parts.get('slot:PA:last'), first = L.parts.get('slot:PA:fix')
+  assert.deepEqual([[...slot.agents], slot.role, slot.lens, first.agents.length], [['last'], 'fix', '', 1])
+  for (const [lang, title, other] of [['en', 'Last fixer', 'Fixer'], ['de', 'Letzter Nachbesserer', 'Nachbesserer']]) {
+    WV.lang = lang
+    assert.deepEqual([WV.slotTitle(slot), WV.slotTitle(first)], [title, other])
+    assert.deepEqual([last, agents.find((a) => a.id === first.agents[0])].map(WV.agentName), [title + ' PA', other + ' PA'])
+  }
+  WV.lang = 'en'
+})
+
 test('a small wave has no empty places', () => {
   const { run, agents } = wave({ size: 'small', lanes: 1 })
   const L = WV.layout(agents.filter((a) => a.role !== 'fix'), run, project(0, false))
@@ -150,16 +208,40 @@ test('every trace is drawn at right angles and stays on the board', () => {
   each((L, agents, run, what) => {
     const targets = [...L.parts.values()].filter((p) => !['slot', 'locks', 'computer'].includes(p.type)).map((p) => p.id)
     const actors = ['desk', ...new Set(L.slotOf.values())]
+    const writers = ['desk', ...L.racks.map((r) => r.id)]
     const routes = [
       ...actors.flatMap((a) => targets.filter((t) => t !== a).map((t) => [`${a} to ${t}`, WV.route(L, a, t)])),
       ...L.lanes.flatMap((id) => [['rail ' + id, WV.route(L, 'rail:' + id, '')], ['join ' + id, WV.route(L, `join:${id}>IN`, '')]]),
       ...L.skeleton.map((s) => [s.kind, s.pts]),
+      ...writers.flatMap((a) => writers.filter((b) => b !== a).map((b) => [`message ${a} to ${b}`, WV.talkRoute(L, a, b)])),
     ]
     for (const [name, pts] of routes) {
       assert.ok(pts && pts.length > 1, `${what}: no trace for ${name}`)
       pts.forEach(([x, y], i) => {
         assert.ok(x >= 0 && x <= WV.W && y >= 0 && y <= L.H, `${what}: ${name} leaves the board at ${x}, ${y}`)
         if (i) assert.ok(Math.abs(x - pts[i - 1][0]) < 5 || Math.abs(y - pts[i - 1][1]) < 5, `${what}: ${name} is crooked`)
+      })
+    }
+  })
+})
+
+test('the card of the messages lies below the lanes, on every board, and takes no place from them', () => {
+  each((L, agents, run, what) => {
+    const card = L.parts.get('talk'), lanes = L.racks.filter((r) => !r.integ)
+    assert.ok(lanes.every((r) => r.y + r.h < card.y), `${what}: the card at ${card.y}`)
+    // The lanes fill their band as before: 530 high, or 400 where one stands alone.
+    const room = L.lanes.length > 1 || L.integrator ? 530 : 400
+    assert.equal(Math.round(Math.max(...lanes.map((r) => r.y + r.h)) - Math.min(...lanes.map((r) => r.y))), room, what)
+    for (const r of WV.regions(L)) assert.ok(apart(card, r), `${what}: the card reaches into ${r.word}`)
+    // A message runs over the card, and none runs through a lane's rack.
+    for (const a of ['desk', ...L.racks.map((r) => r.id)]) {
+      const pts = WV.route(L, a, 'talk')
+      pts.slice(0, -1).forEach(([x, y], i) => {
+        const [x2, y2] = pts[i + 1]
+        for (const r of lanes) {
+          const crosses = Math.max(x, x2) > r.x + 0.01 && Math.min(x, x2) < r.x + r.w - 0.01 && Math.max(y, y2) > r.y + 0.01 && Math.min(y, y2) < r.y + r.h - 0.01
+          assert.ok(!crosses, `${what}: a message of ${a} runs through ${r.id}`)
+        }
       })
     }
   })

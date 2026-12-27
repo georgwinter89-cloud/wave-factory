@@ -128,6 +128,21 @@ pub fn have_open(file: &Path) -> usize {
         .count()
 }
 
+/// Whether that process has the file open. `real` is its path without links.
+#[cfg(target_os = "linux")]
+pub fn has_open(pid: u32, real: &Path) -> bool {
+    let open = std::fs::read_dir(format!("/proc/{pid}/fd"));
+    let mut open = open.into_iter().flatten().flatten();
+    open.any(|fd| std::fs::read_link(fd.path()).is_ok_and(|target| target == real))
+}
+
+#[cfg(target_os = "macos")]
+pub fn has_open(pid: u32, real: &Path) -> bool {
+    libproc::open_files(pid)
+        .iter()
+        .any(|open| open.path == real)
+}
+
 /// The process id a script wrote into a file.
 pub fn pid_in(path: &Path) -> u32 {
     wait_for("the process id", || {

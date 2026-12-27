@@ -1,9 +1,10 @@
 //! The invented wave: an owner wants nested lists and a watch mode in a small Markdown program.
 
 use super::actor::{Actor, at};
-use super::answers::{HT_FINDINGS, PA_FINDINGS, map, work};
-use super::commits::{KEEP_MARKER, ONE_INDENT, commits};
+use super::answers::{HT_FINDINGS, HT_FOUND_AGAIN, PA_FINDINGS, map, work};
+use super::commits::{ITEM_INDENT, KEEP_MARKER, ONE_INDENT, commits};
 use super::lanes::{Crew, Lane};
+use super::messages::talk;
 use super::reports::{cl_report, ht_report, pa_report};
 use super::{Demo, ROOT, in_state};
 use crate::computer::Computer;
@@ -22,7 +23,9 @@ pub const PA: Lane = Lane {
     from: "main",
     worktree: "/home/alice/inkwell-wt/001-lists-PA",
     tests: 48,
+    shared: &[],
     found: PA_FINDINGS,
+    found_again: &[],
 };
 pub const HT: Lane = Lane {
     id: "HT",
@@ -33,7 +36,9 @@ pub const HT: Lane = Lane {
     from: "lane/PA-001-lists",
     worktree: "/home/alice/inkwell-wt/001-lists-HT",
     tests: 31,
+    shared: &["CHANGELOG.md"],
     found: HT_FINDINGS,
+    found_again: HT_FOUND_AGAIN,
 };
 pub const CL: Lane = Lane {
     id: "CL",
@@ -44,7 +49,9 @@ pub const CL: Lane = Lane {
     from: "main",
     worktree: "/home/alice/inkwell-wt/001-lists-CL",
     tests: 23,
+    shared: &["CHANGELOG.md"],
     found: &[],
+    found_again: &[],
 };
 
 /// The config knows nothing of this program; the wave calls it again and again.
@@ -62,7 +69,7 @@ const GO: f64 = 9.0;
 pub fn wave(computer: Arc<dyn Computer>) -> Demo {
     let mut crew = Crew::default();
     let t = PA.scout(&mut crew, GO + 0.1);
-    let built = PA.build(&mut crew, t, pa_report(), |a| {
+    let pa_built = PA.build(&mut crew, t, pa_report(), |a| {
         a.edit("crates/inkwell-core/src/tree.rs").think(0.4);
         // The whole of the old parser: this fills the context, and Claude Code sums it up.
         a.read("crates/inkwell-core/src/old_parser.rs")
@@ -80,11 +87,11 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
             .edit(PA.file);
         a.test(0.8, "cargo test -p inkwell-core", 48, 0);
     });
-    let checked = PA.check(&mut crew, built);
+    let checked = PA.check(&mut crew, pa_built);
     let pa = PA.fix(&mut crew, checked, "correctness", "5d02b7e", KEEP_MARKER);
 
     let t = CL.scout(&mut crew, GO + 0.3);
-    let built = CL.build(&mut crew, t, cl_report(), |a| {
+    let cl_built = CL.build(&mut crew, t, cl_report(), |a| {
         a.tool(
             0.2,
             "WebSearch",
@@ -94,17 +101,23 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
         a.write(CL.file)
             .think(0.6)
             .edit("crates/inkwell/src/main.rs");
-        a.sh(1.1, "cargo build -p inkwell", "Finished in 64.80s")
+        // A long build in the background, and the wait for its process.
+        a.sh(
+            0.02,
+            "nohup cargo build -p inkwell > target/build.log 2>&1 & echo $!",
+            "48213",
+        );
+        a.sh(0.96, "timeout 540 tail --pid=48213 -f /dev/null", "")
             .think(0.3);
         let hold =
             "wave-factory device hold pi --who 'build CL' --minutes 10 -- ssh pi inkwell --watch";
         a.sh(1.6, hold, "rebuilt 3 pages in 12 ms").think(0.4);
         a.test(0.9, "cargo test -p inkwell", 23, 0);
     });
-    let cl = CL.check(&mut crew, built);
+    let cl = CL.check(&mut crew, cl_built);
 
     let t = HT.scout(&mut crew, pa + 0.1);
-    let built = HT.build(&mut crew, t, ht_report(), |a| {
+    let ht_built = HT.build(&mut crew, t, ht_report(), |a| {
         a.edit("crates/inkwell-html/src/escape.rs").think(0.4);
         a.sh(0.1, "pandoc nested.md -o wanted.html", "").think(0.2);
         a.red(
@@ -115,14 +128,15 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
         a.edit(HT.file).sh(0.1, CHECK_PAGE, "");
         a.test(0.9, "cargo test -p inkwell-html", 31, 0);
     });
-    let checked = HT.check(&mut crew, built);
-    let ht = HT.fix(&mut crew, checked, "upkeep", "c06a915", ONE_INDENT);
+    let checked = HT.check(&mut crew, ht_built);
+    let looked = HT.fix(&mut crew, checked, "upkeep", "c06a915", ONE_INDENT);
+    let ht = HT.last_fix(&mut crew, looked, "e81d5f7", ITEM_INDENT);
 
     let joined = join(&mut crew, ht.max(cl));
     let desk = desk(joined.end);
     Demo {
         computer,
-        commits: commits(pa, cl, ht, joined.merged),
+        commits: commits(pa, cl, (looked, ht), joined.merged),
         gates: vec![
             gate("a", joined.gate, &[("tests", "cargo test --workspace", 96)]),
             gate(
@@ -132,6 +146,7 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
             ),
         ],
         plan: plan(),
+        talk: talk(pa_built, cl_built, ht_built),
         agents: crew.0,
         start: at(GO),
         end: at(joined.end),
@@ -141,8 +156,10 @@ pub fn wave(computer: Arc<dyn Computer>) -> Demo {
 }
 
 pub fn plan() -> Value {
-    let lane =
-        |l: &Lane, after: Option<&str>| json!({ "id": l.id, "title": l.title, "after": after });
+    let lane = |l: &Lane, after: Option<&str>| {
+        let owned = [format!("{}/", l.dir)];
+        json!({ "id": l.id, "title": l.title, "after": after, "owned": owned, "shared": l.shared })
+    };
     json!({
         "wave": WAVE, "size": "full", "base": "0f0f0f0",
         "goal": "Nested lists work from the parser to the page, and the program rebuilds when a file changes.",
@@ -279,6 +296,10 @@ fn join(crew: &mut Crew, start: f64) -> Joined {
                 a.read("factory/CONTRACTS.md")
                     .think(0.5)
                     .read("crates/inkwell/src/main.rs");
+                if lens == "integration" {
+                    // Nobody in the lane HT looked at the commit of its last fixer.
+                    a.sh(0.06, "git log -p c06a915..e81d5f7", "1 commit");
+                }
                 a.test(1.0, "cargo test --workspace nested", 12, 0)
                     .think(0.6);
                 json!({ "findings": [] })
@@ -322,7 +343,7 @@ fn desk(wave_end: f64) -> Desk {
     d.sh(
         0.1,
         "wave-factory plan factory/waves/001-lists.json",
-        "agents: at least 28 when every lane finishes and no check finds anything, at most 93",
+        "agents: at least 28 when every lane finishes and no check finds anything, at most 96",
     )
     .think(0.4);
     d.t = GO - 0.6;

@@ -1,40 +1,50 @@
 //! What stands in an entry: its text, and the values that have a line of their own.
 
-use super::Answer;
+use super::Reply;
 use super::lines::{Kind, Line, Span, Wrong, wrong};
 use crate::clock::is_date;
 
 /// A set-in line that begins with one of these words holds a value of its own, up to the next such line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Word {
+    /// In SPEC.md, always with its date.
     Answer,
+    /// The answer in OPEN.md. Somebody may type it by hand, so its date can be missing, and what only looks like one is kept in
+    /// the owner's sight.
+    Reply,
     Options,
     How,
     Says,
     Was,
+    /// Files, names and causes. The owner reads the rest alone.
+    ForAgents,
 }
 
 impl Word {
-    const ALL: [Word; 5] = [
+    const ALL: [Word; 7] = [
         Word::Answer,
+        Word::Reply,
         Word::Options,
         Word::How,
         Word::Says,
         Word::Was,
+        Word::ForAgents,
     ];
 
     pub fn text(self) -> &'static str {
         match self {
-            Word::Answer => "Answer",
+            Word::Answer | Word::Reply => "Answer",
             Word::Options => "Options",
             Word::How => "How",
             Word::Says => "Says",
             Word::Was => "Was",
+            Word::ForAgents => "For agents",
         }
     }
 }
 
-/// Whether a set-in line with these words at its start could be read as the start of a value.
+/// Whether a set-in line with these words at its start could be read as the start of a value. One value has a name of two
+/// words, so a line's first word alone does not tell.
 pub fn begins_a_value(words: &str) -> bool {
     Word::ALL.iter().any(|word| words.starts_with(word.text()))
 }
@@ -65,10 +75,9 @@ impl Body {
         self.field(word).map(|field| field.text.clone())
     }
 
-    pub fn answer(&self) -> Option<Answer> {
-        let field = self.field(Word::Answer)?;
-        Some(Answer {
-            date: field.date.clone()?,
+    pub fn reply(&self, word: Word) -> Option<Reply> {
+        self.field(word).map(|field| Reply {
+            date: field.date.clone(),
             text: field.text.clone(),
         })
     }
@@ -95,11 +104,25 @@ pub fn value_in<'a>(line: &Line<'a>, word: Word) -> Option<(Option<String>, &'a 
         return None;
     }
     let rest = line.text().trim_start().strip_prefix(word.text())?;
-    if word != Word::Answer {
+    if !matches!(word, Word::Answer | Word::Reply) {
         return Some((None, rest.strip_prefix(':')?));
+    }
+    if word == Word::Reply
+        && let Some(text) = rest.strip_prefix(':')
+    {
+        // With nothing behind it nobody has answered yet.
+        return (!text.trim().is_empty()).then_some((None, text));
     }
     let (date, text) = rest.strip_prefix(" (")?.split_once("):")?;
     is_date(date).then(|| (Some(date.to_string()), text))
+}
+
+/// Whether the line, which is no answer, looks like one that somebody wrote in another form, `Answer yes` for example. In the
+/// specification such a line is an error, so its reader looks for less; here it only keeps the words in the owner's sight.
+fn is_nearly_an_answer(line: &Line) -> bool {
+    let behind = line.text().trim_start().strip_prefix(Word::Answer.text());
+    let is_the_word = behind.is_some_and(|b| b.is_empty() || b.starts_with([' ', ':', '(']));
+    is_the_word && line.is_shown() && line.is_set_in
 }
 
 /// The options of a value `<a> | <b>`; none when it is only a sentence.
@@ -113,7 +136,7 @@ pub fn options(text: &str) -> Vec<String> {
 
 /// The text of an entry or one of its values, by the indexes of its lines.
 struct Part<'a> {
-    /// None for the text.
+    /// None for the text, which can go on behind a value.
     start: Option<(Word, Option<String>)>,
     /// What stands in its first line.
     rest: &'a str,
@@ -144,7 +167,21 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
                 first: i,
                 last: i,
             }),
-            None => parts.last_mut().expect("the first line's").last = i,
+            None => {
+                let part = parts.last_mut().expect("the first line's");
+                // As a part of the value above it, a choice or the words for agents, everybody would miss it.
+                if part.start.is_some() && words.contains(&Word::Reply) && is_nearly_an_answer(line)
+                {
+                    parts.push(Part {
+                        start: None,
+                        rest: line.text(),
+                        first: i,
+                        last: i,
+                    });
+                } else {
+                    part.last = i;
+                }
+            }
         }
     }
     let mut text = String::new();
@@ -159,7 +196,9 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
         let further = &lines[first + 1..=last];
         match start {
             Some((word, date)) => {
-                let value = joined(rest, further, ' ');
+                // Files and names often stand in a list, as the text of an entry may.
+                let glue = if word == Word::ForAgents { '\n' } else { ' ' };
+                let value = joined(rest, further, glue);
                 if word == Word::Options && options(&value).is_empty() {
                     // Somebody's own words that begin alike: they stay part of the text.
                     text.push('\n');
@@ -179,7 +218,12 @@ pub fn body(lines: &[Line], span: Span, rest: &str, words: &[Word]) -> Body {
                     last,
                 });
             }
-            None => text += &joined(rest, further, '\n'),
+            None => {
+                if first > span.first {
+                    text.push('\n');
+                }
+                text += &joined(rest, further, '\n');
+            }
         }
     }
     Body { text, fields }

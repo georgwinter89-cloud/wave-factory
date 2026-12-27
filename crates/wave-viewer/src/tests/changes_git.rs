@@ -262,3 +262,27 @@ fn a_list_that_stops_at_a_limit_says_so() {
     assert_eq!((names.len(), &list["cut"]), (500, &json!(true)));
     assert_eq!(names[0]["path"], "f001", "the oldest one is left out");
 }
+
+/// All answers share one place, so one that waited for a git that stands still would hold up the whole page.
+#[test]
+fn a_git_that_makes_a_worktree_holds_no_answer_up() {
+    let m = Made::new();
+    let pa = m.worktree("lane/PA-002-search", "main");
+    m.write(&pa, "new.rs", "new\n");
+    let ctx = m.wave(&[at_work(1, "build PA")], true);
+    let s = super::server::of_ctx(&m.d, ctx);
+    let changes = || s.json(&format!("/api/changes?run={RUN}"));
+    assert_eq!(file(&changes(), "new.rs")["open"], true);
+
+    let entry = m.d.root().join(".git/worktrees/half");
+    let half = m.d.base().join("wt/half");
+    m.write(&entry, "gitdir", &format!("{}/.git\n", half.display()));
+    m.write(&entry, "HEAD", "ref: refs/heads/half\n");
+    // Open as that git has it. Closed before the server ends, or a red test would wait with it for ever.
+    let mut making = fs::File::create(entry.join("commondir")).unwrap();
+    assert_eq!(changes()["files"], json!([]), "git cannot tell it now");
+    assert_eq!(s.get("/api/runs").0, 200);
+    making.write_all(b"../..\n").unwrap();
+    drop(making);
+    assert_eq!(file(&changes(), "new.rs")["open"], true);
+}

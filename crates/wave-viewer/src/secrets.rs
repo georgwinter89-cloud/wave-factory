@@ -5,6 +5,7 @@ use crate::fields;
 use crate::tokens;
 use regex_lite::{Captures, Regex};
 use std::sync::OnceLock;
+use wave_factory::secrets::{BLOCK_BEGIN, BLOCK_END};
 
 pub use wave_factory::secrets::HIDDEN;
 
@@ -82,7 +83,7 @@ fn patterns() -> &'static Patterns {
         let pem = with(
             // The scan looks for the last line of a private key as well.
             &["-----begin", "-----end"],
-            r"-----BEGIN [A-Z0-9 ]*-----[\s\S]*?(-----END [A-Z0-9 ]*-----|$)",
+            &format!(r"{BLOCK_BEGIN}[\s\S]*?({BLOCK_END}|$)"),
         );
         // GitHub, AWS, GitLab, Stripe, Anthropic and OpenAI, Slack.
         let shapes = with(

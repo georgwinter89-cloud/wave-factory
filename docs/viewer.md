@@ -46,7 +46,8 @@ Leave it running: the next wave appears by itself, and a change of `wave-factory
 
 **Every ball is something that really happened.** An agent starts a build, and a ball runs to the compiler; the answer
 runs back. Its colour is the kind of work (the legend on the right lists them), its size the amount of data. A trace
-lights up when it is first used.
+lights up when it is first used. A message runs from the rack of its sender over the card "Messages" to that of its receiver: a
+question in orange, a leave in yellow, everything else in white.
 
 | Part | What it shows |
 |---|---|
@@ -55,6 +56,7 @@ lights up when it is first used.
 | Locks | the gate and every test device: free, held, by whom and since when, or unknown when the system does not tell. In a replay this is worked out from the wave's runs, because nobody writes it down, and a lock that no run shows is unknown; a click lists from when to when each was held |
 | Wave script | the phases of the wave, and which one it is in |
 | Lanes, middle | one rack per lane, one slot per agent: its light, what it does now, its last commands |
+| Messages, below the lanes | what the lanes and the desk write to each other: how many messages there are and, in orange, who waits for an answer, from whom and since when |
 | Joining | the integrator and the checks of the joined work; a small wave has none |
 | Gate, and below | the gate's parts, your yes, main, the release, and the way back to the next wave |
 | This computer | the memory all protected projects share, how much of it each of them uses, and who holds a place for a compiler or a test program or waits for one |
@@ -66,6 +68,10 @@ drafted. They are on the board so that the way is whole, but they never light up
 **Programs** are those that `wave-factory.toml` names with `[[program]]`, such as Blender. Another one that is no everyday command gets
 its machine once a wave has called it three times. The viewer sees the commands of the agents; what a script or a build starts
 by itself it does not see.
+
+When there are more machines than the board has room for, the programs that ran least share one card, *More programs*. Only when
+that is not enough do the test devices the same, on *More devices*. A click on such a card names them with their counts; the locks
+still show each device by its own name.
 
 The lights: green is working, orange waits, blue is done, red was cut off, dark has not started. A lane that starts
 after another says so in its title bar. The bar at the foot of an agent shows how full its context is, that is, how much of what it
@@ -88,6 +94,20 @@ name, changed lines, time or who changed them; the arrow turns the order around.
 
 ![The changes of a wave, file by file](images/changes.png)
 
+**Messages** open with a click on the card "Messages", or with the button in the panel on the right. The tab "Messages" has the
+questions that wait on top, each with how long it has waited, and below them the course, the newest first. An answer stands below
+its question, with the time it took. On the left you choose what to see and from or to whom. When the desk lets a lane change a
+file that is not its own, this is a leave, and it names the files. In a replay you see what had been said by that moment. You cannot
+write or answer a message here: that is for the agents, and the desk asks you when it needs you.
+
+![The messages of a wave: a question that waits for the desk, and the answered ones below it](images/messages.png)
+
+The tab "Files" shows for each lane the files that the plan gave it, those it shares and with whom, and those the desk allowed on
+the way, with a link to the message; a file that its commits changed is marked. Below stands what a lane changed although it is
+neither its own nor shared nor allowed. `Cargo.lock` belongs to everybody and is never named there. This tab shows the commits
+as they are now, in a replay too; only the leaves follow the slider. A wave without a stored plan says that nothing is known.
+When a part of the record of the messages cannot be read, a warning stands on top: a file that is named below may have been allowed.
+
 **Tests** open with a click on the machine "Test bench": every test by name, with its latest result and how often it was red; a click
 on the head of a column sorts by it. **Only a protected project writes its tests down;** in another one the list stays empty.
 Protected means that its builds share the memory limit of this computer, after `wave-factory machine protect <folder>`;
@@ -105,7 +125,8 @@ stands under its own name. With it stands how many tests the program had announc
 ran when it ended.
 
 **Documents** open with a click on a card of the knowledge: the project's knowledge files and its specification, as they are in
-your checkout now. The specification is `factory/SPEC.md`, or the `SPEC.md` in the project's folder when there is no such file.
+your checkout now. A project can read them here before its first wave; only the plan of a wave, and who changed and who read a
+document, need one. The specification is `factory/SPEC.md`, or the `SPEC.md` in the project's folder when there is no such file.
 
 A wave from before these records existed opens as before, with less to show: the tests come from what `wave-factory slot`
 wrote down, and who made a commit is then told by the time it was made. In a window of at most 1000 pixels the large view
@@ -120,7 +141,7 @@ release happen. The page's address
 names the run; add `&at=600` to it to open the replay ten minutes into the wave.
 
 **Links.** The address also says which large view is open, so you can keep it as a bookmark: `#open=changes`, `#open=tests`,
-`#open=settings`, or `#open=doc&key=spec` for the specification.
+`#open=messages`, `#open=messages&tab=files`, `#open=settings`, or `#open=doc&key=spec` for the specification.
 
 **A wave that went on after a stop** is two runs of the same wave. In the second one, agents that finished in the first are done
 from the beginning and say "in an earlier run"; their steps and times are in the replay of that run.
@@ -133,14 +154,22 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
 
 | Page | What you switch | File |
 |---|---|---|
-| Specification | a point is fixed or open; a question gets fixed with your answer | `factory/SPEC.md` |
-| Open points | a point is for the next wave or for later; your answer to what waits for you | `factory/OPEN.md` |
-| Things to try | it works or it does not, with your words | `factory/OPEN.md` |
+| Specification | a point is fixed or open; a question gets fixed with your answer; a point goes | `factory/SPEC.md` |
+| Open points | a point is for the next wave or for later; your answer to what waits for you; a point goes | `factory/OPEN.md` |
+| Things to try | it works or it does not, with your words; a point goes | `factory/OPEN.md` |
 | Build rules | a proposed rule comes into force, or goes back to the proposals | `factory/BUILD-RULES.md` and `factory/OPEN.md` |
 | The next wave | a lane is in or out, and the size of the wave | `factory/waves/<wave>.json` |
 
 ![The next wave: lanes in or out, its size, and what keeps it from starting](images/plan.png)
 
+- **The bin beside a point takes it out**, in the specification, the open points and the things to try. It stands there struck
+  through, and "Undo" brings it back as the last commit has it, until the desk has committed the change. What you changed at it since
+  that commit cannot come back, so there the page asks first. Where the bin is off, the page says why: no commit has the point yet,
+  another one says the same, or a wave that has begun is building it.
+- Of a point that is built already the page asks what the program shall do. "Take it out of the program as well" makes an open
+  point for the next wave that says so; "Take only the point out" leaves the program as it is. The first needs the point with the
+  words of the last commit: when you have changed its answer since, take that back before, or let the desk commit it. A number is
+  never given again: the specification keeps those of the points that are gone in a line `Gone:`.
 - A click is saved at once, in your main checkout, and changes that entry only. If the desk writes in the same file, nothing of its
   work is lost. If it changed the very same entry, your click is refused, and the page shows how the entry stands now.
 - "Your changes" lists what differs from the last commit, and takes each of it back, except to a text of which a part is hidden here:
@@ -152,6 +181,10 @@ Some documents are yours to decide on. The viewer shows them entry by entry, wit
 - While a wave is being built, its goal and the tasks of its lanes stand there beside those of the next one.
 - Only a wave that has not started can be switched. Which points keep it from starting stands on its page.
   Once it has started, its plan still lists a lane that you took out, as "Out" and without its task.
+- An answer that you typed into `factory/OPEN.md` by hand counts without a date, too: `Answer: yes`. The page says that it has none;
+  once you change it here, it gets that day's.
+- What a point says to agents alone, files, names and causes, is folded away under "For agents". A click opens it. The desk writes it
+  into `factory/OPEN.md` behind the words `For agents:`.
 - **No switch says yes for you.** You start a wave, and allow a merge, a release or a push, in the chat.
 - What you type is committed later. A text that looks like a secret, or that `forbid` matches, is refused.
 - An entry of another form than [formats.md](formats.md) describes is named with its line. It cannot be switched; the others can.
@@ -188,7 +221,7 @@ not at all when an agent started the viewer.
 | a note that the address names no wave | the run in the page's address does not exist here; the live board is shown instead |
 | a note that the live view hit an error | it has started again by itself. The note goes away once the view has worked for five minutes. If it comes back, please report it, with what the terminal shows |
 | a lock that is "unknown" | `/proc/locks` (on macOS the open files of the processes) or the lock's file cannot be read, so nobody can say whether it is held. In a replay: no run of the wave shows this lock, or the run that held it was killed |
-| a note about skipped lines | some lines of the transcripts were broken or of a shape the viewer does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
+| a note about skipped lines | some lines of the transcripts, or of the records of tests and messages, were broken or of a shape the viewer does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
 | settings that cannot be saved | an agent started this viewer, or one of the two files cannot be written or read, or Wave Factory's list of known projects (`projects.json` in its state folder) is broken. Start it yourself in a terminal, or repair the file |
 | switches that cannot be used | an agent started this viewer, or one of the files in `factory/` cannot be written |
 | "Somebody changed this entry" at a switch | the desk changed the same entry, or two entries say exactly the same: then change one of them in the file. The program's own reason stands behind it |
@@ -201,7 +234,7 @@ not at all when an agent started the viewer.
 ## What it reads, and what it never does
 
 It reads the transcripts Claude Code writes on your computer (`~/.claude/projects/`), the project's `wave-factory.toml`,
-the records of gates, waves and tests in Wave Factory's state folder, the locks from `/proc/locks` (on macOS from the open files of the processes), the shared memory and its
+the records of gates, waves, tests and messages in Wave Factory's state folder, the locks from `/proc/locks` (on macOS from the open files of the processes), the shared memory and its
 queue, the project's knowledge files and wave files, and from Git the wave's commits, the files of its tests, the last commit of
 the notes, and what its agents have not committed yet.
 

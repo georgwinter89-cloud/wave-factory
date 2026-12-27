@@ -17,12 +17,12 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
     assert_eq!(
         shown(&p[0]),
         json!({ "id": "S1", "area": "Goal", "text": "It keeps notes.", "fixed": true, "built": true, "question": false,
-                "answer": null })
+                "answer": null, "bin": "free", "wave": null, "more": false })
     );
     assert_eq!(
         shown(&p[3]),
         json!({ "id": "S4", "area": "Looks", "text": "May it blink?", "fixed": true, "built": false, "question": true,
-                "answer": { "date": "2026-01-02", "text": "never" } })
+                "answer": { "date": "2026-01-02", "text": "never" }, "bin": "free", "wave": null, "more": false })
     );
     assert_eq!(p[4]["text"], "Runs on •••.");
     let groups = v["open"]["groups"].as_array().unwrap();
@@ -31,7 +31,7 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
     let point = |group: usize, n: usize| shown(&groups[group]["points"][n]);
     let entry = |text: &str, with: Value| {
         let mut all = json!({ "text": text, "options": [], "answer": null, "state": null, "date": null, "how": null,
-                              "says": null, "core": null, "was": null });
+                              "says": null, "for_agents": null, "core": null, "was": null, "bin": "free", "more": false });
         for (key, value) in with.as_object().unwrap() {
             all[key] = value.clone();
         }
@@ -61,6 +61,15 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
     );
     assert_eq!(point(5, 0)["core"], "Every error names its line.");
     assert_eq!(point(5, 0)["was"], Value::Null);
+    // Build rules and a group of the project's own have none.
+    assert_eq!(
+        [4, 5].map(|group| point(group, 0)["bin"].clone()),
+        [json!(null), json!(null)]
+    );
+    assert_eq!(
+        [&v["spec"]["gone"], &v["open"]["gone"]],
+        [&json!([]), &json!([])]
+    );
     let held = OPEN.to_string() + "- **Old.** x\n  Was: rule 7\n";
     let held = Page::new(Trouble::default(), &[("factory/OPEN.md", &held)]).state();
     assert_eq!(held["open"]["groups"][5]["points"][1]["was"], 7);
@@ -80,7 +89,7 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
                 { "id": "DA", "title": "Dark", "after": "CO", "in": true, "spec": [], "text": "x" },
                 { "id": "FO", "title": "Fonts", "after": null, "in": false, "spec": ["S2"], "text": "x" },
             ],
-            "agents": { "small": null, "lean": [8, 16], "full": [22, 73] }, "blocked_by": ["S3"],
+            "agents": { "small": null, "lean": [8, 16], "full": [22, 75] }, "blocked_by": ["S3"],
             "problems": ["size small has exactly one lane, this wave has 2: take size lean or full"],
         })
     );
@@ -95,6 +104,47 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
             &json!(null)
         ]
     );
+}
+
+/// A part of the entry of its own, in every group, with nothing in it that is to stay hidden; and a click leaves it where it is.
+#[test]
+fn the_words_for_agents_come_apart_from_the_rest_and_redacted() {
+    let line = "  For agents: `src/title.rs`,\n  seen on internal-12\n";
+    let mut open = OPEN.to_string();
+    for entry in [
+        "- Titles get lost.\n",
+        "- A dark page.\n",
+        "  Answer (2026-01-02): green\n",
+        "- [new] Write a note.\n",
+        "- A sound.\n",
+    ] {
+        assert!(open.contains(entry));
+        open = open.replace(entry, &format!("{entry}{line}"));
+    }
+    let page = Page::new(Trouble::default(), &[("factory/OPEN.md", &open)]);
+    let v = page.state();
+    assert_eq!(v["wrong"], json!([]));
+    let groups = &v["open"]["groups"];
+    let point = |group: usize, n: usize| {
+        let p = &groups[group]["points"][n];
+        (p["text"].as_str().unwrap(), &p["for_agents"])
+    };
+    let hidden = json!("`src/title.rs`,\nseen on •••");
+    assert_eq!(point(0, 0), ("Titles get lost.", &hidden));
+    assert_eq!(point(1, 0), ("A dark page.", &hidden));
+    assert_eq!(point(2, 0), ("Which font?", &Value::Null));
+    assert_eq!(point(2, 1), ("Which color?", &hidden));
+    assert_eq!(point(3, 0), ("Write a note.", &hidden));
+    assert_eq!(groups[3]["points"][0]["how"], "`notes add`");
+    assert_eq!(point(4, 0), ("A sound.", &hidden));
+
+    let later = json!({ "do": "point", "mark": page.mark("Titles"), "to": "later" });
+    let v = page.click(&later);
+    assert_eq!(v["changes"][0]["text"], "Titles get lost.");
+    let moved = format!("- A dark page.\n{line}- Titles get lost.\n{line}");
+    assert!(page.c.text(&Note::Open).contains(&moved));
+    page.click(&v["changes"][0]["undo"]);
+    assert_eq!(page.c.text(&Note::Open), open);
 }
 
 #[test]

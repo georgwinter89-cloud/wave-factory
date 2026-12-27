@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!-- A draft for the owner: the messages of a wave in Wave Factory Viewer. The wave is the invented one, and so are the messages. -->
+<html lang="de"><head><meta charset="utf-8"><title>Entwurf: Nachrichten im Viewer</title>
+<link rel="stylesheet" href="../../../crates/wave-viewer/web/style.css">
+<style>
+html, body { height: auto; overflow: visible; display: block; }
+body { width: 1400px; padding: 26px 30px 34px; }
+h1 { font-size: 17px; margin: 0 0 4px; color: #fff; } .cap { color: var(--dim); margin: 0 0 12px; font-size: 14px; }
+.boardcut { position: relative; height: 610px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 30px;
+  background: url(../../../docs/images/viewer.png) -356px -372px / 2880px auto; }
+.boardcut svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.msgcard { position: absolute; left: 640px; top: 527px; width: 400px; height: 66px; border-radius: 8px; border: 1.6px solid #ffb347; padding: 9px 14px;
+  background: linear-gradient(#26302c, #151c19); box-shadow: 0 0 26px #ffb34740; cursor: pointer; }
+.msgcard b { color: #fff; font-size: 16px; } .msgcard .n { float: right; font-size: 13px; color: #cfe8dc; }
+.msgcard .w { display: block; margin-top: 4px; font-size: 13px; color: #ffd89a; }
+.sheet { background: #07120e; border: 1px solid #2f6450; border-radius: 14px; overflow: hidden; }
+.cols2 { display: grid; grid-template-columns: 250px 1fr; min-height: 690px; font-size: 14px; line-height: 1.5; }
+.lst { padding: 14px 10px; } .lst h3 { font-size: 12px; color: var(--dim); margin: 16px 8px 6px; font-weight: 600; }
+.lst h3:first-child { margin-top: 0; }
+.pick { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 8px; border: 1px solid transparent; }
+.pick.on { background: #14352a; border-color: #2f8261; color: #fff; } .pick span { color: var(--dim); }
+.pick .hot { color: #ffd89a; font-weight: 700; }
+.main { padding: 18px 24px; } .main h3 { font-size: 14px; color: #e8f6ef; margin: 22px 0 8px; } .main h3:first-child { margin-top: 0; }
+.msg { border: 1px solid #21463a; background: #0a1914; border-radius: 10px; margin: 0 0 12px; overflow: hidden; }
+.msg.open { border-color: #b98327; background: #1b1508; }
+.head { display: flex; align-items: center; gap: 9px; padding: 9px 14px 0; }
+.head .time { margin-left: auto; color: var(--dim); font-size: 12.5px; }
+.who { font-weight: 600; } .to { color: var(--dim); }
+.sq { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.txt { padding: 3px 14px 11px 33px; color: #d7ebe1; }
+.reply { margin: 0 14px 12px 33px; border-left: 3px solid #2f8261; background: #0d2219; border-radius: 0 8px 8px 0; }
+.reply .txt { padding-left: 14px; } .wait { padding: 0 14px 12px 33px; color: #ffd89a; font-size: 13px; }
+.pa { color: #4dffb0; } .ht { color: #5fb8ff; } .cl { color: #c9a2ff; } .in { color: #7fe3ff; } .dk { color: #fff; }
+.b-pa { background: #4dffb0; } .b-ht { background: #5fb8ff; } .b-cl { background: #c9a2ff; } .b-in { background: #7fe3ff; } .b-dk { background: #fff; }
+.sw { display: flex; gap: 6px; margin-left: 6px; }
+.free { border-color: #ffd84a; background: #1f1b08; } .t-free { background: #4a3d0a; color: #ffe27a; } .key { color: #ffe27a; }
+.lanes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start; }
+.lane { border: 1px solid #21463a; background: #0a1914; border-radius: 10px; padding: 12px 14px 14px; }
+.lane .ttl { font-weight: 700; font-size: 15px; } .lane .g { color: var(--dim); font-size: 12px; margin: 12px 0 4px; }
+.f { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border-bottom: 1px solid #12291f; font-family: "DejaVu Sans Mono", monospace; font-size: 12px; color: #cfe8dc; }
+.f:last-child { border: 0; } .f em { margin-left: auto; font: 11.5px "DejaVu Sans", sans-serif; color: var(--dim); white-space: nowrap; } .f em.ch { color: #5fe3a4; }
+.f.rel { background: #1f1b08; border: 1px solid #ffd84a; border-radius: 7px; padding: 6px 9px; color: #ffe27a; flex-wrap: wrap; } .f.rel em { color: #ffe27a; }
+.note { color: var(--dim); margin-top: 16px; font-size: 13px; }
+</style></head><body>
+
+<h1>1. Auf der Platine</h1>
+<p class="cap">Eine neue Karte „Nachrichten“ unter den Spuren. Schreibt eine Spur der anderen, läuft eine Kugel über die Karte dorthin. Orange heißt: Jemand wartet.</p>
+<div class="boardcut">
+  <svg viewBox="0 0 1340 610"><defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+    <g fill="none" stroke="#ffb347" stroke-linejoin="round" stroke-width="3"><path id="t" d="M660 522V538H640M1040 560H1090V522"/></g>
+    <g fill="none" stroke="#ffb347" stroke-width="10" opacity=".5" filter="url(#glow)"><path d="M660 522V538H640M1040 560H1090V522"/></g>
+    <circle cx="1090" cy="540" r="17" fill="#ffb347" filter="url(#glow)"/><circle cx="1090" cy="540" r="7" fill="#fff"/></svg>
+  <div class="msgcard"><span class="n">9 Nachrichten</span><b>Nachrichten</b><span class="w">● 1 Frage wartet: HT fragt CL, seit 2 min</span></div>
+</div>
+
+<h1>2. Nach einem Klick auf die Karte</h1>
+<p class="cap">Dieselbe große Ansicht wie bei Änderungen und Tests. Offene Fragen stehen immer oben, die Antwort steht direkt unter ihrer Frage.</p>
+<div class="sheet">
+  <div class="bh"><h2>Nachrichten dieser Welle</h2><div class="sw"><button class="on">Nachrichten</button><button>Dateien</button></div><div style="display:flex;gap:14px;color:var(--dim);font-size:13px"><span>9 Nachrichten</span><span style="color:#ffd89a">1 Frage wartet</span></div>
+    <span class="esc">Esc schließt</span><button>Schließen</button></div>
+  <div class="cols2">
+    <div class="lst">
+      <h3>Zeigen</h3>
+      <div class="pick on">Alle <span>9</span></div><div class="pick">Wartet auf Antwort <span class="hot">1</span></div><div class="pick">Fragen <span>4</span></div><div class="pick">Hinweise <span>2</span></div><div class="pick">Freigaben <span class="key">1</span></div>
+      <h3>Von oder an</h3>
+      <div class="pick"><div><i class="sq b-pa"></i>&ensp;PA · Parser</div><span>3</span></div>
+      <div class="pick"><div><i class="sq b-ht"></i>&ensp;HT · HTML</div><span>4</span></div>
+      <div class="pick"><div><i class="sq b-cl"></i>&ensp;CL · Kommandozeile</div><span>6</span></div>
+      <div class="pick"><div><i class="sq b-dk"></i>&ensp;Leitstand</div><span>4</span></div>
+    </div>
+    <div class="main">
+      <h3>Wartet auf Antwort</h3>
+      <div class="msg open"><div class="head"><i class="sq b-ht"></i><span><span class="who ht">Erbauer HT</span> <span class="to">fragt</span> <span class="who cl">Spur CL</span></span><span class="time">09:41:12</span></div>
+        <div class="txt">Schreibt ihr die fertige Seite in eine Datei, oder gebt ihr sie nur aus? Davon hängt ab, ob ich am Ende eine Leerzeile setze.</div>
+        <div class="wait">● wartet seit 2 min 10 s, höchstens 9 min</div></div>
+
+      <h3>Verlauf, das Neueste zuerst</h3>
+      <div class="msg free"><div class="head"><i class="sq b-cl"></i><span><span class="who cl">Erbauer CL</span> <span class="to">fragt</span> <span class="who dk">Leitstand</span></span><span class="tag t-free">Datei freigegeben</span><span class="time">09:37:02</span></div>
+        <div class="txt">Ich brauche eine Zeile in <code>tests/common/mod.rs</code>. Die Datei gehört keiner Spur. Darf ich sie ändern?</div>
+        <div class="reply" style="border-color:#ffd84a;background:#2a240b"><div class="head"><i class="sq b-dk"></i><span class="who dk">Leitstand</span><span class="time">09:37:40 · nach 38 s</span></div>
+          <div class="txt"><span class="key">Freigabe:</span> Spur <span class="who cl">CL</span> darf <code>tests/common/mod.rs</code> ändern. Keine andere Spur hat sie angefasst.</div></div></div>
+
+      <div class="msg"><div class="head"><i class="sq b-pa"></i><span><span class="who pa">Reparierer PA</span> <span class="to">an</span> <span class="who">alle</span></span><span class="tag t-low">Hinweis</span><span class="time">09:33:50</span></div>
+        <div class="txt">Ein leerer Listenpunkt bleibt jetzt offen, weil noch eine Liste folgen kann. Wer ihn ausgibt, muss damit rechnen.</div></div>
+
+      <div class="msg"><div class="head"><i class="sq b-ht"></i><span><span class="who ht">Erbauer HT</span> <span class="to">fragt</span> <span class="who pa">Spur PA</span></span><span class="tag t-ok">beantwortet</span><span class="time">09:26:03</span></div>
+        <div class="txt">Wie heißt das Feld für verschachtelte Punkte, und kann es leer sein?</div>
+        <div class="reply"><div class="head"><i class="sq b-pa"></i><span class="who pa">Erbauer PA</span><span class="time">09:27:20 · nach 1 min 17 s</span></div>
+          <div class="txt"><code>children</code>. Es ist immer da und bei einem einfachen Punkt leer.</div></div></div>
+
+      <div class="msg"><div class="head"><i class="sq b-cl"></i><span><span class="who cl">Erbauer CL</span> <span class="to">fragt</span> <span class="who dk">Leitstand</span></span><span class="tag t-ok">beantwortet</span><span class="time">09:18:31</span></div>
+        <div class="txt">Soll das Programm bei jeder Änderung neu bauen, oder erst nach einer kurzen Pause?</div>
+        <div class="reply" style="border-color:#cfe8dc"><div class="head"><i class="sq b-dk"></i><span class="who dk">Leitstand</span><span class="time">09:19:05 · nach 34 s</span></div>
+          <div class="txt">Nach einer kurzen Pause. So steht es in den Entscheidungen vom 4. Januar.</div></div></div>
+
+      <div class="msg"><div class="head"><i class="sq b-cl"></i><span><span class="who cl">Erbauer CL</span> <span class="to">an</span> <span class="who ht">Spur HT</span></span><span class="tag t-low">Hinweis</span><span class="time">09:15:47</span></div>
+        <div class="txt">Ich rufe euch mit dem ganzen Text auf, nicht Zeile für Zeile.</div></div>
+    </div>
+  </div>
+</div>
+
+<h1 style="margin-top:32px">3. Ein Klick auf „Dateien“</h1>
+<p class="cap">Welcher Spur der Plan welche Dateien zugeteilt hat, was sich Spuren teilen und was der Leitstand unterwegs freigegeben hat.</p>
+<div class="sheet"><div class="bh"><h2>Nachrichten dieser Welle</h2><div class="sw"><button>Nachrichten</button><button class="on">Dateien</button></div>
+  <div style="color:#ffe27a;font-size:13px">1 Freigabe</div><span class="esc">Esc schließt</span><button>Schließen</button></div>
+<div class="main"><div class="lanes"><div class="lane"><div class="ttl"><i class="sq b-pa"></i>&ensp;<span class="pa">PA</span> · Parser</div><div class="g">Gehört der Spur</div><div class="f">crates/inkwell-core/src/<em class="ch">geändert</em></div><div class="f">crates/inkwell-core/tests/<em class="ch">geändert</em></div><div class="g">Geteilt, nur kleine Änderungen</div><div class="f">CHANGELOG.md<em class="">mit HT, CL</em></div><div class="f">docs/lists.md<em class="">mit HT</em></div></div><div class="lane"><div class="ttl"><i class="sq b-ht"></i>&ensp;<span class="ht">HT</span> · HTML</div><div class="g">Gehört der Spur</div><div class="f">crates/inkwell-html/src/<em class="ch">geändert</em></div><div class="f">crates/inkwell-html/tests/<em class=""></em></div><div class="g">Geteilt, nur kleine Änderungen</div><div class="f">CHANGELOG.md<em class="">mit PA, CL</em></div><div class="f">docs/lists.md<em class="">mit PA</em></div></div><div class="lane"><div class="ttl"><i class="sq b-cl"></i>&ensp;<span class="cl">CL</span> · Kommandozeile</div><div class="g">Gehört der Spur</div><div class="f">crates/inkwell/src/<em class="ch">geändert</em></div><div class="f">crates/inkwell/tests/<em class=""></em></div><div class="g">Geteilt, nur kleine Änderungen</div><div class="f">CHANGELOG.md<em class="">mit PA, HT</em></div><div class="g">Vom Leitstand freigegeben</div><div class="f rel">tests/common/mod.rs<em>09:37:40 · zur Nachricht</em></div></div></div><div class="note">Geändert, ohne einer Spur zu gehören oder freigegeben zu sein: <span class="p">nichts</span></div></div></div>
+</body></html>

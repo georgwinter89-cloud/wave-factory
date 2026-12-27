@@ -146,6 +146,121 @@ fn a_lost_fixer_is_not_repeated_under_an_integrator_that_went_on() {
 }
 
 #[test]
+fn the_last_fixer_stands_behind_the_second_looks_and_below_whatever_builds_on_its_lane() {
+    let mut steps = vec![
+        "+build PA",
+        "=build PA",
+        "+check PA tests",
+        "=check PA tests",
+        "+fix PA",
+        "=fix PA",
+        "+second PA tests",
+        "=second PA tests",
+        "+fix PA last",
+        "=fix PA last",
+        "+build RE",
+        "=build RE",
+        "+build FE",
+        "=build FE",
+        "+scope IN",
+        "=scope IN",
+    ];
+    assert_eq!(again(&sorted(&story(&steps))), [""; 0]);
+    let kept = |more: &[&'static str]| {
+        let all = [&steps[..], more].concat();
+        sorted(&story(&all))
+    };
+    // A new second look counts for nobody before it.
+    assert_eq!(
+        again(&kept(&["+second PA tests", "=second PA tests"])),
+        ["fix PA last", "build RE", "scope IN"]
+    );
+    assert_eq!(
+        again(&kept(&["+fix PA last", "=fix PA last"])),
+        ["build RE", "scope IN"]
+    );
+    // One that is lost, and one that was cut off after others had gone on: nobody starts it again.
+    steps[9] = "-fix PA last";
+    let kept = sorted(&story(&steps));
+    assert_eq!(again(&kept), [""; 0]);
+    assert_eq!(kept.lost, ["fix PA last"]);
+    let kept = sorted(&story(&steps[..9]));
+    assert_eq!((again(&kept), kept.lost.len()), (vec!["fix PA last"], 0));
+}
+
+/// A run of a version that knew no last fixer. One that started now would move a lane that the integrator has joined.
+#[test]
+fn a_lane_that_others_went_on_from_gets_no_last_fixer_afterwards() {
+    let of = |findings: Value, more: &[(&str, Value)]| {
+        let looks = [("second PA tests", json!({ "findings": findings }))];
+        let mut lines = String::new();
+        for (n, (label, answer)) in looks.iter().chain(more).enumerate() {
+            let start = json!({ "type": "started", "agentId": format!("a{n}"), "label": label });
+            let end = json!({ "type": "result", "agentId": format!("a{n}"), "result": answer });
+            lines += &format!("{start}\n{end}\n");
+        }
+        sorted(&lines).lost
+    };
+    let one = || json!([{ "problem": "a case was cut" }]);
+    let joined = [("scope IN", json!({ "lanes": [] }))];
+    assert_eq!(of(one(), &joined), ["fix PA last"]);
+    assert_eq!(
+        of(one(), &[("scout RE", json!({ "map": "" }))]),
+        ["fix PA last"]
+    );
+    assert!(of(one(), &[]).is_empty(), "nobody has gone on yet");
+    assert!(
+        of(one(), &[("build FE", json!({}))]).is_empty(),
+        "nor from this lane"
+    );
+    assert!(
+        of(json!([]), &joined).is_empty(),
+        "nothing was left to answer"
+    );
+    let answered = [&[("fix PA last", json!({}))], &joined[..]].concat();
+    assert!(of(one(), &answered).is_empty(), "there was one");
+}
+
+/// Who takes over what a cut first fixer left hangs on it.
+#[test]
+fn a_last_fixer_starts_for_a_finding_and_is_open_while_a_second_look_is() {
+    let of = |answers: &[(&str, usize)], lost: &[&str]| {
+        let mut lines = String::new();
+        for (n, (label, findings)) in answers.iter().enumerate() {
+            let answer = json!({ "findings": vec![json!({}); *findings] });
+            let start = json!({ "type": "started", "agentId": format!("a{n}"), "label": label });
+            let end = json!({ "type": "result", "agentId": format!("a{n}"), "result": answer });
+            lines += &format!("{start}\n{end}\n");
+        }
+        let mut kept = sorted(&lines);
+        kept.lost.extend(lost.iter().map(|l| l.to_string()));
+        kept.starts(&plan(), "fix PA last")
+    };
+    // Two checkers found something, so both look again; the third did not.
+    let checks = [
+        ("check PA safety", 1),
+        ("check PA tests retry", 2),
+        ("check PA upkeep", 0),
+        ("fix PA", 0),
+    ];
+    let with = |more: &[(&str, usize)], lost: &[&str]| of(&[&checks[..], more].concat(), lost);
+    assert_eq!(with(&[], &[]), Starts::Perhaps);
+    assert_eq!(with(&[("second PA safety", 0)], &[]), Starts::Perhaps);
+    assert_eq!(with(&[("second PA safety", 1)], &[]), Starts::Yes);
+    let quiet = [("second PA safety", 0), ("second PA tests retry", 0)];
+    assert_eq!(with(&quiet, &[]), Starts::No);
+    assert_eq!(with(&quiet[..1], &["second PA tests"]), Starts::No);
+    // Another lane's says nothing about this one.
+    assert_eq!(with(&[("second FE tests", 1)], &[]), Starts::Perhaps);
+    // Without the first fixer's answer everything is still to come.
+    assert_eq!(of(&[], &[]), Starts::Perhaps);
+    assert_eq!(
+        with(&[("second PA safety", 1)], &["fix PA last"]),
+        Starts::No
+    );
+}
+
+#[test]
 fn an_answer_older_than_what_it_was_built_upon_does_not_count() {
     // As the tool's own resume leaves it: the builder ran again, and what stands behind it has not yet.
     let steps = [

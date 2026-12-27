@@ -17,11 +17,11 @@ function connect() {
     if (es.readyState === 2) again(3000);
   };
   on('snapshot', (s) => {
-    listRun(s.run);
     // The stream can begin anew under an open board: its cards stay until the project was asked for.
     const same = !!A.board && !!A.live.run && !!s.run && A.live.run.id === s.run.id;
     const noticed = same ? stillNoticed(s.noticed || []) : s.noticed || [];
     A.live = { run: s.run, agents: s.agents, events: s.events, locks: s.locks, noticed };
+    listRun(s.run);
     noteMachine(s.machine);
     setNotes(s.skipped, s.notes);
     buildLive();
@@ -35,8 +35,8 @@ function connect() {
   on('agents', liveAgents);
   on('run', (run) => {
     const same = layoutKey(run) === layoutKey(A.live.run);
-    listRun(run);
     A.live.run = run;
+    listRun(run);
     if (same && A.board) A.board.run = run;
     else buildLive();
   });
@@ -104,7 +104,7 @@ function projectNow() {
 }
 
 // The board is laid out anew only when a card or a station comes or goes: that ends the balls and the glows, and in a full
-// hall it chooses anew which programs share a card. Else the cards take their new words where they are.
+// hall it chooses anew which programs and devices share a card. Else the cards take their new words where they are.
 function hallChanged() {
   if (!A.board) return;
   const { L } = A.board, info = projectNow();
@@ -115,7 +115,6 @@ function hallChanged() {
     A.balls.clear();
     return layAnew();
   }
-  L.info = info;
   const holds = [...L.parts.values()].flatMap((p) => p.holds || []);
   for (const m of WV.machines(info).filter((x) => x.name)) {
     Object.assign(L.parts.get('m:' + m.key) || holds.find((p) => p.key === m.key), WV.cardWords(m));
@@ -145,10 +144,13 @@ function layAnew() {
   applyUntil(A.replay.t);
 }
 
-// A run that began or ended since the list of runs was read brings a new list.
+// The list of runs names the wave that is on the board from now on. One that began or ended since the list was read brings a
+// new one.
 function listRun(run) {
-  const known = run && A.runs.find((r) => r.id === run.id);
-  if (run && (!known || known.status !== run.status)) loadRuns();
+  if (!run) return;
+  if ($('run-pick').value !== run.id) listRuns();
+  const known = A.runs.find((r) => r.id === run.id);
+  if (!known || known.status !== run.status) loadRuns();
 }
 
 // What of a run the layout depends on.

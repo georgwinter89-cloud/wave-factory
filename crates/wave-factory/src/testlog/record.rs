@@ -22,6 +22,9 @@ pub struct Record {
     format: String,
     wave: String,
     agent: String,
+    /// When the command that the program belongs to was started, in unix milliseconds. Of the command itself nothing stands here: it
+    /// can hold a secret.
+    command: Option<u64>,
     commit: String,
     dirty: bool,
     #[serde(rename = "crate")]
@@ -51,6 +54,7 @@ impl Record {
             format: FORMAT.into(),
             wave: place.wave.clone(),
             agent: place.agent.clone(),
+            command: place.command,
             commit: place.commit.clone(),
             dirty: place.dirty,
             package: program.package,

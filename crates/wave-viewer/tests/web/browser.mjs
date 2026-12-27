@@ -157,6 +157,8 @@ export async function open(answer, { hash = '', languages = ['en-GB'], stored = 
   // What a person does with an element: a click, a key, or something typed or chosen.
   page.click = async (e) => { if (!('disabled' in e.attrs)) (e.onclick || e.heard.click)({ target: e }); await settle(); await settle() }
   page.type = async (e, value) => { e.value = value; (e.heard.input || e.heard.change)({ target: e }); await settle() }
+  // Opens or closes a `details`, as a click on its summary or a key does.
+  page.fold = (e, open) => { if (open) e.setAttribute('open', ''); else delete e.attrs.open; e.open = open; e.heard.toggle({ target: e }) }
   page.press = (key, target = { tagName: 'BODY' }) => { let kept = false; heard.keydown({ key, target, preventDefault: () => { kept = true } }); return kept }
   // Draws this many pictures, `ms` apart.
   page.frames = (n, ms = 50) => { for (let i = 0; i < n; i++) next(page.now += ms) }

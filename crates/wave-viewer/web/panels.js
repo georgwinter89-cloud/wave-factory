@@ -89,6 +89,7 @@ const PANELS = {
         ['panel.agents', WV.t('panel.agent_counts', { active: n.running + n.idle, done: n.done, lost: n.lost })],
       ]),
       title('panel.lanes'), ...lanes,
+      title('part.talk'), WV.dim(WV.talkLine(board).text), opener(board.L.parts.get('talk')),
       ...about(),
     ];
   },
@@ -154,7 +155,7 @@ const PANELS = {
     ];
   },
 
-  // One program, or the several that share a card.
+  // One program, or the several programs or devices that share a card.
   program(board, p) {
     const calls = (p.holds || [p]).flatMap((m) => board.machines[m.key].last).sort((a, b) => a.t - b.t).slice(-30);
     const names = (ids) => [...new Set(ids.map((who) => WV.shortWho(board, who)))].join(', ');
@@ -170,7 +171,7 @@ const PANELS = {
         ['panel.now', busy.length ? names(busy) : WV.t('machine.idle')], ['panel.users', names(users) || '–'],
         ['panel.runs', String(uses)], ['panel.errors', String(bad)],
       ]),
-      ...(p.holds ? [title('panel.programs'), ...p.holds.map(one)] : []),
+      ...(p.holds ? [title(p.program ? 'panel.programs' : 'set.devices'), ...p.holds.map(one)] : []),
       title('panel.last'), ...(calls.length ? calls.reverse().map((e) => eventRow(e, WV.shortWho(board, e.who))) : [WV.dim(WV.t('panel.nothing_yet'))]),
     ];
   },
@@ -217,6 +218,15 @@ const PANELS = {
       ...head(WV.label(p), WV.sub(p)),
       table([['top.wave', run.wave || run.id], ['panel.phase', now.join(', ') || '–']]),
       s && s.say ? WV.el('div', {}, usedLine(s)) : null,
+    ];
+  },
+
+  talk(board, p) {
+    const { all } = board.talk, waiting = WV.waiting(board);
+    return [
+      ...head(WV.label(p), WV.sub(p)),
+      table([['part.talk', String(all.length)], ['talk.show.open', String(waiting.length)]]),
+      WV.el('div', {}, WV.talkLine(board).text), opener(p),
     ];
   },
 

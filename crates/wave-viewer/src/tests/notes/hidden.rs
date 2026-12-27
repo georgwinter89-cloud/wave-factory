@@ -178,6 +178,7 @@ fn every_switch_works_beside_what_is_hidden_and_shows_none_of_it() {
         }
         all
     };
+    let take = |file: &str, place: &str| json!({ "do": "take", "file": file, "mark": mark(place), "lose": false, "program": null });
     let (_, why) = page.refused(&json!({ "do": "internal-70" }));
     assert!(why.contains("•••"), "{why}");
     let id = &v["wave"]["lanes"][0]["id"];
@@ -206,6 +207,8 @@ fn every_switch_works_beside_what_is_hidden_and_shows_none_of_it() {
             json!({ "do": "rule", "mark": mark("/open/groups/5/points/0"), "holds": true }),
             1,
         ),
+        (take("spec", "/spec/points/0"), 1),
+        (take("open", "/open/groups/0/points/0"), 1),
         (wave("lane", json!({ "id": id, "in": false })), 2),
         (wave("size", json!({ "size": "full" })), 1),
     ] {

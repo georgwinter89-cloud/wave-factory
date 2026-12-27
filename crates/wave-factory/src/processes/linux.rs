@@ -1,7 +1,9 @@
 //! What /proc says about the processes.
 
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -29,18 +31,29 @@ pub fn parent(pid: u32) -> Option<u32> {
     fields(&stat)?.get(1)?.parse().ok()
 }
 
-/// The value a process has for a variable of its environment, None when it is not set or empty.
-pub fn variable(pid: u32, key: &str) -> Option<String> {
-    let all = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
-    let value = all
-        .split(|b| *b == 0)
-        .find_map(|set| set.strip_prefix(key.as_bytes())?.strip_prefix(b"="))?;
-    (!value.is_empty()).then(|| String::from_utf8_lossy(value).into_owned())
+/// What a process was started with for a variable of its environment, also when it is set to nothing. None when it is not set.
+pub fn set(pid: u32, key: &str) -> std::io::Result<Option<OsString>> {
+    let all = std::fs::read(format!("/proc/{pid}/environ"))?;
+    let mut all = all.split(|b| *b == 0);
+    let value = all.find_map(|set| set.strip_prefix(key.as_bytes())?.strip_prefix(b"="));
+    Ok(value.map(|value| OsStr::from_bytes(value).into()))
+}
+
+/// The user it runs for. Unlike its file, that can be read for a process of any user.
+pub fn owner(pid: u32) -> Option<u32> {
+    std::fs::metadata(format!("/proc/{pid}"))
+        .ok()
+        .map(|it| it.uid())
 }
 
 /// The file it runs, without links.
 pub fn program(pid: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
+/// The same file, to read. The kernel opens it also when it was removed or replaced since.
+pub fn file(pid: u32) -> std::io::Result<File> {
+    File::open(format!("/proc/{pid}/exe"))
 }
 
 /// Its current folder. The kernel names it without links.
@@ -78,6 +91,34 @@ fn times_in(stat: &str) -> Option<(u32, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::processes::variable;
+
+    #[test]
+    fn a_variable_that_is_set_and_empty_is_told_from_one_that_is_not_set() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("sh")
+            .args(["-c", "echo up; read end"])
+            .env_clear()
+            .envs([("PROBE_LONG", "other"), ("PROBE", "a=b"), ("EMPTY", "")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut said = BufReader::new(child.stdout.take().unwrap());
+        said.read_line(&mut String::new()).unwrap();
+        let pid = child.id();
+        let found = ["PROBE", "EMPTY", "PROB"].map(|key| (set(pid, key), variable(pid, key)));
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        let [full, empty, none] = found.map(|(set, variable)| (set.unwrap(), variable));
+        assert_eq!(full, (Some("a=b".into()), Some("a=b".into())));
+        assert_eq!(empty, (Some("".into()), None));
+        assert_eq!(none, (None, None));
+        // It has ended.
+        set(pid, "PROBE").unwrap_err();
+        assert_eq!(variable(pid, "PROBE"), None);
+    }
 
     #[test]
     fn the_work_of_a_process_is_found_behind_any_name() {

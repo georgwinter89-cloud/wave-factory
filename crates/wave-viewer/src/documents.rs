@@ -5,7 +5,6 @@ use crate::notes::{Note, WAVES};
 use crate::redact::Redactor;
 use crate::secrets;
 use crate::settings::file::is_gone;
-use crate::source::Source;
 use serde::Serialize;
 use serde_json::Value;
 use std::fs::{self, File};
@@ -31,6 +30,9 @@ pub const MOST: usize = 1 << 20;
 /// A document's first bytes and when it last changed (ms).
 pub type Text = (Vec<u8>, i64);
 
+/// Opens a file of the list, named from the project's folder on. No run is needed for it.
+pub type Open<'a> = &'a dyn Fn(&str) -> Option<Text>;
+
 #[derive(Serialize)]
 pub struct Document {
     /// From the project's folder on, as the changes name it.
@@ -42,7 +44,8 @@ pub struct Document {
     cut: bool,
 }
 
-/// The file a key stands for; nothing for any other word. The bank of the waves is a folder and opens this wave's file.
+/// The file a key stands for; nothing for any other word. The bank of the waves is a folder and opens this wave's file, and
+/// nothing where `wave` is empty because there is none.
 pub fn file_of(key: &str, wave: &str) -> Option<String> {
     match key {
         "spec" => return Some("SPEC.md".into()),
@@ -57,16 +60,16 @@ pub fn file_of(key: &str, wave: &str) -> Option<String> {
 
 /// The file that a key opens in this project: its specification is one the owner decides point by point, and an older
 /// project has only the text at its root.
-pub fn opened(src: &dyn Source, key: &str, wave: &str) -> Option<String> {
+pub fn opened(open: Open, key: &str, wave: &str) -> Option<String> {
     let points = Note::Spec.path();
-    if key == "spec" && src.document(&points).is_some() {
+    if key == "spec" && open(&points).is_some() {
         return Some(points);
     }
     file_of(key, wave)
 }
 
-pub fn read(red: &Redactor, src: &dyn Source, file: String) -> Document {
-    let Some((bytes, changed)) = src.document(&file) else {
+pub fn read(red: &Redactor, open: Open, file: String) -> Document {
+    let Some((bytes, changed)) = open(&file) else {
         return Document {
             file: red.redact(&file),
             text: String::new(),

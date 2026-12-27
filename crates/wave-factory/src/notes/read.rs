@@ -1,6 +1,7 @@
 //! The points of SPEC.md and OPEN.md, read out of their lines.
 
 use super::body::{Word, body, options, value_in};
+use super::gone::gone;
 use super::lines::{Line, Outline, Span, Wrong, outline, scan, unclosed, wrong};
 use super::rules::core;
 use super::was::{self, Was};
@@ -71,11 +72,26 @@ pub fn spec(text: &str) -> Spec {
             unread.push(*number);
         }
     }
+    let gone = gone(&lines);
+    found.extend(gone.wrong);
+    for (number, line) in &seen {
+        if gone.numbers.contains(number) {
+            found.push(wrong(
+                *line,
+                format!(
+                    "S{number} stands in the line `Gone:`, and a number is never given again: a new point gets the highest \
+                     of all points and of that line plus one"
+                ),
+            ));
+            unread.push(*number);
+        }
+    }
     points.retain(|point| !unread.contains(&point.number));
     found.sort();
     Spec {
         points,
         unread,
+        gone: gone.numbers,
         wrong: found,
     }
 }
@@ -128,7 +144,8 @@ fn point(lines: &[Line], span: Span, area: &str) -> Result<Point, Wrong> {
     if let Some(trouble) = body.trouble(lines) {
         return Err(trouble);
     }
-    let answer = body.answer();
+    let answer = body.reply(Word::Answer);
+    let answer = answer.and_then(|reply| reply.dated());
     let point = Point {
         place: place(lines, span),
         number,
@@ -185,10 +202,11 @@ pub fn open(text: &str) -> Open {
 /// The values that the points of a group can have.
 pub fn words(kind: GroupKind) -> &'static [Word] {
     match kind {
-        GroupKind::Waiting => &[Word::Options, Word::Answer],
-        GroupKind::Try => &[Word::How, Word::Says],
+        GroupKind::Waiting => &[Word::Options, Word::Reply, Word::ForAgents],
+        GroupKind::Try => &[Word::How, Word::Says, Word::ForAgents],
+        // The whole rule is for agents.
         GroupKind::Rules => &[Word::Was],
-        GroupKind::Next | GroupKind::Later | GroupKind::Other => &[],
+        GroupKind::Next | GroupKind::Later | GroupKind::Other => &[Word::ForAgents],
     }
 }
 
@@ -229,9 +247,10 @@ fn open_point(lines: &[Line], span: Span, kind: GroupKind) -> Result<OpenPoint, 
     Ok(OpenPoint {
         place: place(lines, span),
         options: choices.map_or(Vec::new(), |field| options(&field.text)),
-        answer: body.answer(),
+        answer: body.reply(Word::Reply),
         how: body.value(Word::How),
         says: body.value(Word::Says),
+        for_agents: body.value(Word::ForAgents),
         text: body.text,
         tried,
         core,

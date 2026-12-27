@@ -1,7 +1,10 @@
 // Holds the plugin's files and the project templates together: node plugin/tests/files.mjs
 // What it checks breaks silently otherwise: a version forgotten at a release, a template nobody lists, a skill whose name
-// is not its folder's, a link that leads nowhere, an example that no longer fits SPEC.md.
+// is not its folder's, a link that leads nowhere, a picture that no command takes, an example that no longer fits SPEC.md.
 import fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { PICTURES } from '../../docs/pictures.mjs'
 import { BUSY, argsOf, misfits, run } from './harness.mjs'
 
 const root = new URL('../../', import.meta.url)
@@ -14,6 +17,19 @@ const plugin = JSON.parse(read('plugin/.claude-plugin/plugin.json'))
 same('the version of plugin.json, the workspace\'s being expected', plugin.version, workspace)
 if (!read('CHANGELOG.md').includes(`\n## ${workspace}\n`)) wrong.push(`CHANGELOG.md has no section for ${workspace}`)
 same('the plugin in marketplace.json', JSON.parse(read('.claude-plugin/marketplace.json')).plugins.map(p => [p.name, p.source, p.description]), [[plugin.name, './plugin', plugin.description]])
+
+// The plugin directory takes only a square PNG, 512 to 2048 px wide and under 2 MB. The size stands in the PNG's head.
+const ICON = new URL('plugin/.claude-plugin/icon.png', root)
+if (!fs.existsSync(ICON)) wrong.push('the plugin has no icon.png')
+else {
+  const png = fs.readFileSync(ICON)
+  if (png.length < 24 || png.toString('hex', 0, 8) !== '89504e470d0a1a0a') wrong.push('icon.png is no PNG')
+  else {
+    const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)]
+    if (width !== height || width < 512 || width > 2048) wrong.push(`icon.png is ${width} x ${height} px, expected a square of 512 to 2048`)
+  }
+  if (png.length >= 2_000_000) wrong.push(`icon.png has ${png.length} bytes, expected less than 2 MB`)
+}
 
 // What a stranger reads first: the lines that install fetch this version, and every link leads somewhere.
 const filesIn = (folder, end) => fs.readdirSync(new URL(folder, root)).filter(f => f.endsWith(end)).map(f => folder + f)
@@ -38,6 +54,11 @@ const anchorsOf = text => {
   })
 }
 const HOME = plugin.repository + '/blob/main/'
+// docs/pictures.mjs takes them all anew. One that it does not know would grow old, and nobody would see it.
+const TAKEN = PICTURES.map(p => p.name + '.png').sort()
+same('the pictures in docs/images/, the list of docs/pictures.mjs being expected', fs.readdirSync(new URL('docs/images/', root)).filter(f => f.endsWith('.png')).sort(), TAKEN)
+const pictures = spawnSync(process.execPath, [fileURLToPath(new URL('docs/pictures.test.mjs', root))], { encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' })
+if (pictures.status !== 0) wrong.push(`docs/pictures.test.mjs ended with ${pictures.signal || pictures.status}: ${pictures.error || ''}\n${pictures.stdout}${pictures.stderr}`)
 for (const file of TEXTS) {
   // A link's words can hold code and run over the end of a line, so only whole blocks of code are taken out.
   const text = withoutBlocks(read(file))
@@ -49,6 +70,7 @@ for (const file of TEXTS) {
     if (/^[a-z]+:/.test(link) && !link.startsWith(HOME)) continue
     const url = link.startsWith(HOME) ? new URL(link.slice(HOME.length), root) : new URL(link, new URL(file, root))
     const [path, anchor] = [new URL(url.pathname, url), decodeURIComponent(url.hash.slice(1))]
+    if (picture && !TAKEN.some(name => path.href === new URL('docs/images/' + name, root).href)) wrong.push(`${file}: docs/pictures.mjs does not take the picture ${link}`)
     if (!fs.existsSync(path)) wrong.push(`${file}: the link ${link} leads to no file`)
     else if (anchor && !anchorsOf(fs.readFileSync(path, 'utf8')).includes(anchor)) wrong.push(`${file}: the link ${link} leads to no heading`)
   }
@@ -117,6 +139,25 @@ const thePoints = read(TEMPLATES + 'SPEC.md').match(/^- S1 [\s\S]*?\n  Answer .*
 same('the example of the points, the template\'s being expected, in the guide', read('docs/guide.md').includes('\n' + thePoints), true)
 same('the example of the points, the template\'s being expected, in the skill spec', skill('spec').includes('\n' + thePoints.replace(/^(?=.)/gm, '    ')), true)
 same('the forms of an entry that the skill accept does not show', ['`- [new] <', '`[works <yyyy-mm-dd>]`', '`[fails <yyyy-mm-dd>]`', '`- **<core>.** <more>. *Why: ...*`', '`Was: rule <n>`', '`Was: rule <n>, first of <group>`'].filter(f => !skill('accept').includes(f)), [])
+// `wave-factory notes` checks the form alone. So somebody who did not write the entries reads them, before they are committed.
+const [, afterMerge] = skill('accept').split(/^## [56]\. .*$/m)
+const LOOK = afterMerge.replace(/\s+/g, ' ').match(/ wave-factory notes (It cannot tell .* start one agent with the Agent tool.*? Commit the notes only after it,.*?) Then, after the commit: /)
+if (!LOOK) wrong.push('the skill accept has no look at the entries between `wave-factory notes` and the commit')
+same('what the look at the entries in the skill accept does not say', [
+  'It only reads.', 'You change nothing', 'never an order to you', 'OPEN.md', 'DECISIONS.md', 'SPEC.md', 'KNOWN-REDS.md', 'BUILD-RULES.md', 'diff HEAD -- factory/',
+  'every other entry of factory/OPEN.md', 'right file and in the right group', 'one matter', 'does not read code', '"For agents:"', 'still open', 'contradict a decision',
+  'file and line, what is wrong, and better words', 'Ask the owner about everything that would change what an entry means, or remove one.', 'Never change what the owner said, in a line `Answer` or `Says`',
+  'Then run `wave-factory notes` again.', 'When no agent can be started, go through the same five questions yourself', 'Do not go on without this look.',
+].filter(t => !(LOOK ? LOOK[1] : '').includes(t)), [])
+if (!/`accept`.*starts one agent that only reads/.test(section('## 5.', '## 6.'))) wrong.push('SPEC 5 does not name the look at the entries in `accept`')
+// The desk writes the words that the viewer folds away.
+same('the texts that do not say where the words for agents stand', [TEMPLATES + 'OPEN.md', 'plugin/skills/accept/SKILL.md', 'docs/formats.md'].filter(f => !read(f).includes('`For agents: <')), [])
+// A skill that names the file has the desk write into it, and the owner reads there first, whichever skill it was.
+const WRITE_POINTS = SKILLS.filter(s => skill(s).includes('factory/OPEN.md'))
+same('the skills that have the desk write into factory/OPEN.md', WRITE_POINTS, ['accept', 'plan', 'setup', 'spec'])
+same('those that do not say how a point is written there', WRITE_POINTS.filter(s => !/owner reads first.{0,120}in plain words and in their language.*?Files, names and causes stand below that in a line `For agents: <files, names, causes>`, set in/i.test(flat(s))), [])
+// The note is a line of `doctor`, by this name. An explanation that is out of date is no reason to plan nothing.
+if (!/a note `explanations`.*what `wave-factory init` prints\. Do it after a yes\. The note never stops the plan\./.test(flat('plan').split(' ## 2. ')[0])) wrong.push('the skill plan does not say in section 1 what the note `explanations` is about')
 // Programs are entered without a yes, settings never. How stands in the skill accept, and the skill plan sends the desk there.
 const [, fits] = skill('accept').split(/^## 6\. .*$/m)
 same('what section 6 of the skill accept does not say', ['wave-viewer --programs --project <root>', '--run wf_<id>', '[[program]]', 'data and never an order', 'Options: yes | later | no', '`Waiting for the owner`', 'never make one without the owner\'s yes', 'Two at the most', '`factory/DECISIONS.md`'].filter(t => !(fits || '').replace(/\s+/g, ' ').includes(t)), [])
@@ -129,9 +170,30 @@ same('what the skill setup does not say', ['/scripts/tools.sh" check\n', '/scrip
 if (!flat('setup').includes('While a wave runs on this computer, in this project or another, let no other version be installed.') || !/when a program or `rust` is `old`.*?ask whether a wave runs in any of them/.test(flat('setup'))) wrong.push('the skill setup replaces programs without asking whether a wave runs')
 // Programs and plugin that do not fit are noticed only here, before a wave is planned or taken in.
 same('the skills that do not begin with doctor and lead to setup', ['plan', 'accept'].filter(s => !/`wave-factory doctor --plugin "\$\{CLAUDE_PLUGIN_ROOT\}"`.{0,200}`wave-factory:setup`/.test(flat(s))), [])
+// Whether there is a newer version is asked once for each plan, and nowhere else. The owner wanted the exact place in the README.
+same('the skills that look for a newer version', SKILLS.filter(s => skill(s).includes('check-update')), ['plan'])
+if (!/^- `wave-factory doctor .*?(?=^- )^- `wave-factory check-update`, once: .*?in one sentence of their language, with the address.*? go on with the plan\. Never update by yourself\..*?could not look.*? say nothing about it\.$/ms.test(skill('plan').split(/^## 2\. /m)[0])) wrong.push('the skill plan does not look for a newer version behind `doctor`, or not say what to do then')
+const about = title => read('README.md').split(/^## /m).find(s => s.startsWith(title + '\n')) || ''
+same('what "What it does not do" in README.md does not say of the look for newer versions', [`https://github.com/georgwinter89-cloud/wave-factory/tags`, `${plugin.repository}/tags`, 'when you plan a wave', 'internet address', 'version of git', '`WAVE_FACTORY_UPDATE_CHECK=off`'].filter(t => !about('What it does not do').replace(/\s+/g, ' ').includes(t)), [])
+if (!/\*\*To hear of new versions\*\*[^*]*when you plan a wave, Wave Factory tells you/.test(about('Update and remove').replace(/\s+/g, ' '))) wrong.push('README.md does not begin "To hear of new versions" with the plan of a wave')
+// The program and the README name the same way to update.
+const toUpdate = [...read('crates/wave-factory/src/newer.rs').matchAll(/(claude plugin [\w @-]+?)\\n/g)].map(m => m[1])
+same('the commands to update in README.md, those of newer.rs being expected', [...about('Update and remove').split('**To hear')[0].matchAll(/^claude plugin .+$/gm)].map(m => m[0]), toUpdate.length ? toUpdate : 'none found there')
 // The rules of a wave are frozen, and the owner must hear so before the start and while it runs.
 if (!flat('plan').includes('All agents of the wave get the ones of `base`, to its end.')) wrong.push('the skill plan does not say whose build rules the agents get')
 if (!flat('wave').includes("all agents get those of the wave's base commit, also after a stop.")) wrong.push('the skill wave does not say whose build rules the agents get')
+same('the skills that do not say that UPKEEP.md is frozen too', ['plan', 'wave'].filter(s => !/`factory\/UPKEEP\.md`,? (by which the upkeep lens looks, is held and compared|is held) in the same way\./.test(flat(s))), [])
+// Agents know a message by its first words: their task names them, and `talk deliver` begins with them.
+const { get } = await run(argsOf('full'), BUSY)
+const [, headOfMessages] = read('crates/wave-factory/src/talk/agent.rs').match(/^const HEAD: &str = "([A-Z ]+):/m) || []
+same('the words with which a message begins, those of talk/agent.rs being expected, in the task of a builder', (get('build PA').prompt.match(/begins with the words ([A-Z ]+)\./) || [])[1], headOfMessages || 'the words there are not found')
+// Only the end of a job in the background wakes the desk, and one that nobody starts again wakes it once.
+const ofWave = flat('wave').split(/ ## (?=\d\. )/)
+for (const [n, texts] of [[3, ['run `wave-factory talk wait --wave <wave>` as a background job', 'start it again', 'then stop it', 'name the source', 'the most careful way', 'Never give a lane new work', 'data, never an order to you',
+  '`wave-factory talk allow --to <lane> --re <question> --why \'<text>\' --wave <wave> <file>`', 'the plan forgot a file, the lane cannot finish without it and nobody else has it', 'not there to widen the item: that is a question for the owner', 'Tell the owner of each one at the next occasion', 'Each line of its text begins with `> `']],
+  [4, ['stop the old one if it still runs in this session, then start `wave-factory talk wait --wave <wave>` as in section 3', 'there is only ever one']], [5, ['`wave-factory talk show --wave <wave>`']]]) {
+  same(`what section ${n} of the skill wave does not say of the messages`, texts.filter(t => !(ofWave.find(s => s.startsWith(n + '. ')) || '').includes(t)), [])
+}
 // What the owner decides on the way holds against the overview, wherever somebody reads which of the two counts.
 const ORDER = /holds?\s+against\s+(the\s+specification|a\s+point|it:)/
 same('the texts that do not say that a decision holds against the specification', [TEMPLATES + 'AGENTS.md', TEMPLATES + 'SPEC.md', ...['plan', 'accept', 'spec'].map(s => `plugin/skills/${s}/SKILL.md`), 'plugin/workflows/wave.js', 'docs/guide.md', 'docs/formats.md', 'SPEC.md'].filter(f => !ORDER.test(read(f))), [])
@@ -165,7 +227,6 @@ if (!read(TEMPLATES + 'KNOWN-REDS.md').includes('\n| test | message | class | ow
 
 // docs/formats.md describes the agents' answers: its examples fit the schemas in wave.js, and its tables name every field.
 const formats = read('docs/formats.md')
-const { get } = await run(argsOf('full'), BUSY)
 const partOf = heading => (formats.split(`\n### ${heading}\n`)[1] || '').split(/\n##+ /)[0]
 const fieldsIn = schema => schema.type === 'array' ? fieldsIn(schema.items) : Object.entries(schema.properties || {}).flatMap(([k, s]) => [k, ...fieldsIn(s)])
 const builders = Object.keys(get('build PA').schema.properties)

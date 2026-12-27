@@ -3,7 +3,7 @@
 use super::super::words::LONGEST;
 use super::*;
 
-const LURES: [&str; 23] = [
+const LURES: [&str; 25] = [
     "## Later",
     "# x",
     "- x",
@@ -21,10 +21,12 @@ const LURES: [&str; 23] = [
     "``` x",
     "~~~ x",
     "Answer (2027-01-01): x",
+    "Answer: x",
     "Options: a | b",
     "How: x",
     "Says: x",
     "Was: rule 7",
+    "For agents: x",
     "**x** y",
     "_ _ _",
 ];
@@ -57,12 +59,31 @@ fn stays_inside(words: &str) {
         guarded(&new);
         assert_eq!(set_try(&new, line, &Tried::New, None).unwrap(), text);
     }
+    // Right below the words of the agents, which must stay theirs.
+    for text in shapes(
+        "## Waiting for the owner\n- Which?\n  For agents: src/a.rs\n- And this?\n\n## Later\n- x\n",
+    ) {
+        let line = line_of(&text, "- Which", 0);
+        let new = set_answer(&text, line, Some(&on("2027-03-04", words))).unwrap();
+        let read = open(&new);
+        assert_eq!((read.groups.len(), read.wrong.len()), (2, 0), "{new}");
+        let point = &read.groups[0].points[0];
+        assert_eq!(point.answer.as_ref().unwrap().text, want);
+        assert_eq!(point.for_agents.as_deref(), Some("src/a.rs"));
+        guarded(&new);
+        assert_eq!(set_answer(&new, line, None).unwrap(), text);
+    }
 }
 
 /// Markdown gives a meaning to the first word of a line, also of one that is set in: none of ours may have one.
 #[track_caller]
 fn guarded(text: &str) {
-    let own = ["Answer (2027-03-04):", "Says:", "And then?"];
+    let own = [
+        "Answer (2027-03-04):",
+        "Says:",
+        "And then?",
+        "For agents: src/a.rs",
+    ];
     for line in text.lines().filter(|line| line.starts_with("  ")) {
         let words = line.trim_start();
         if own.iter().any(|own| words.starts_with(own)) {

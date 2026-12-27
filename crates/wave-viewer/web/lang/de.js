@@ -59,6 +59,7 @@ WV.words.de = {
   'machine.web': 'Netz', 'machine.web.sub': 'Suche und Webseiten',
   'machine.files': 'Dateien', 'machine.files.sub': 'Lesen und Schreiben im Code',
   'machine.apps': 'Weitere Programme', 'machine.apps.sub': 'die mit den wenigsten Läufen; ein Klick nennt sie',
+  'machine.devices': 'Weitere Geräte', 'machine.devices.sub': 'die mit den wenigsten Läufen; ein Klick nennt sie',
   'machine.git': 'Git', 'machine.git.sub': 'Zweige · Commits · Arbeitsbäume',
   'machine.idle': 'ruht', 'machine.busy': '{n} im Einsatz: {who}',
   'machine.built': 'fertig {ok} · Fehler {bad}', 'machine.green': 'grün {n}', 'machine.red': 'rot {n}',
@@ -103,11 +104,11 @@ WV.words.de = {
   'state.none': 'noch nicht gestartet',
   'rack.lane': 'Spur {id}', 'rack.after': 'startet nach {id}', 'rack.count': '{active} aktiv · {done} fertig',
   'rack.waits': 'wartet, bis Spur {id} fertig ist', 'rack.soon': 'startet gleich', 'rack.never': 'hier hat niemand gearbeitet',
-  'slot.post': 'Nachprüfung: {role}', 'slot.second': '2. {lens}', 'slot.empty': 'nicht gebraucht',
+  'slot.post': 'Nachprüfung: {role}', 'slot.second': '2. {lens}', 'slot.last': 'Letzter Nachbesserer', 'slot.empty': 'nicht gebraucht',
 
   // What events are.
   'kind.build': 'Bauen', 'kind.test': 'Testen', 'kind.precheck': 'Vorprüfung', 'kind.device': 'Testgerät',
-  'kind.app': 'Programm', 'kind.git': 'Git', 'kind.web': 'Netz', 'kind.read': 'Lesen', 'kind.write': 'Schreiben', 'kind.msg': 'Auftrag, Bericht',
+  'kind.app': 'Programm', 'kind.git': 'Git', 'kind.web': 'Netz', 'kind.read': 'Lesen', 'kind.write': 'Schreiben', 'kind.msg': 'Auftrag, Nachricht',
   'kind.wait': 'Warten',
   'legend.title': 'Legende', 'legend.bad': 'Gescheitert', 'legend.light': 'Lämpchen: {state}',
   'legend.about': 'Jede Kugel ist ein echtes Ereignis: Ein Agent schickt einen Bau an den Compiler, liest eine Wissensdatei, macht einen Commit. Je größer die Kugel, desto mehr Daten. Leiterbahnen leuchten auf, sobald sie das erste Mal benutzt werden.',
@@ -176,8 +177,8 @@ WV.words.de = {
   'note.no_git': 'Git zeigt hier keine Commits: {error}',
   'note.live_broke': 'Die Live-Ansicht ist auf einen Fehler gestoßen und hat neu begonnen. Bleibt dieser Hinweis stehen oder kommt er wieder, bitte melden; Einzelheiten stehen im Terminal.',
   'note.no_such_run': 'Die Adresse nennt {id}, das ist keine Welle dieses Projekts.',
-  'note.skipped': '{n} Zeilen der Mitschriften ließen sich nicht lesen und wurden übersprungen.',
-  'note.skipped.one': '1 Zeile der Mitschriften ließ sich nicht lesen und wurde übersprungen.',
+  'note.skipped': '{n} Zeilen der Mitschriften und Aufzeichnungen ließen sich nicht lesen und wurden übersprungen.',
+  'note.skipped.one': '1 Zeile der Mitschriften und Aufzeichnungen ließ sich nicht lesen und wurde übersprungen.',
 
   // The settings’ button, and words that several parts share.
   'top.settings': 'Einstellungen', 'top.settings.tip': 'Speicher des Rechners, Projekte mit Schutz, Werte dieses Projekts',
@@ -207,6 +208,7 @@ WV.words.de = {
   'report.fix': 'Vorschlag: ', 'report.lanes': 'Dateien der Spuren', 'report.other': 'Antwort', 'report.none': 'Keine.',
   'severity.high': 'schwer', 'severity.medium': 'mittel', 'severity.low': 'klein', 'verdict.fixed': 'behoben',
   'verdict.rejected': 'abgelehnt', 'verdict.later': 'später', 'verdict.none': 'keine Antwort',
+  'report.unfinished': 'Der letzte Nachbesserer wurde nicht fertig oder nannte keinen Commit, darum zählt seine Antwort nicht.',
 
   // How full an agent's context is.
   'context.of': '{tokens} von etwa {full} Token', 'context.tokens': '{tokens} Token', 'context.times': '{n}× zusammengefasst',

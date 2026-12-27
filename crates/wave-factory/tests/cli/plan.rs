@@ -1,4 +1,4 @@
-use crate::harness::{PLAIN, World, lane, wave_file};
+use crate::harness::{PLAIN, World, commands_told, lane, wave_file};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -86,6 +86,70 @@ fn the_workflow_accepts_what_is_printed_and_starts_as_many_agents() {
         let least = format!("agents: at least {agents} ");
         assert!(ran.err.contains(&least), "{size}: {said}{}", ran.err);
     }
+}
+
+/// The checkers for upkeep get the file of the base, as every agent gets the build rules. The desk hears what differs from the
+/// one in its checkout, committed or not.
+#[test]
+fn the_upkeep_file_is_that_of_the_base() {
+    const FILE: &str = "factory/UPKEEP.md";
+    const POINTS: &str = "# Upkeep\n\nHow to look.\n\n1. **a.** x\n2. **b.** x\n3. **c.** x\n";
+    let w = World::new(PLAIN);
+    let planned = || {
+        let ran = w.plan("001-parser", "small", &[("PA", "src/")]);
+        let ran = ran.expect(0, &[]);
+        let args: Value = serde_json::from_str(&ran.out).unwrap();
+        (args["has_upkeep"].clone(), args["base"].clone(), ran.err)
+    };
+    let (has, _, err) = planned();
+    assert_eq!(has, false);
+    assert!(err.contains(&format!("the project has no {FILE}")), "{err}");
+    w.write(FILE, POINTS);
+    let (has, _, err) = planned();
+    assert_eq!(has, false);
+    assert!(err.contains(&format!("{FILE} is not in the base")), "{err}");
+
+    let base = w.commit("Agree on what to look for");
+    let (has, _, err) = planned();
+    assert_eq!(has, true);
+    assert!(!err.contains("UPKEEP"), "they are the same: {err}");
+    let here = |text: &str, what: &str| {
+        w.write(FILE, text);
+        let (has, at, err) = planned();
+        assert_eq!((has, at), (json!(true), json!(base)));
+        let note = format!(
+            "{FILE} here is not the one of the base {}, which holds for the whole wave: {what}. ",
+            &base[..12]
+        );
+        assert!(err.contains(&note), "{err}");
+    };
+    let other = POINTS
+        .replace("1. **a.** x\n", "")
+        .replace("c.** x", "c.** y");
+    here(
+        &format!("{other}5. **d.** x\n"),
+        "new: point 5; gone: point 1; changed: point 3",
+    );
+    here(
+        &POINTS.replace("How", "Where"),
+        "other words or groups around the same points",
+    );
+    // A later commit moves the wave only when `base` is named anew; here it is the newest commit of main.
+    w.commit("Look elsewhere");
+    let mut wave = wave_file("001-parser", "small", vec![lane("PA", "src/")]);
+    wave["base"] = json!(base);
+    let ran = w.plan_file(&wave).expect(0, &["the same points"]);
+    let args: Value = serde_json::from_str(&ran.out).unwrap();
+    let told = commands_told(&args.to_string());
+    let shows: BTreeSet<&String> = told.iter().filter(|c| c.contains("UPKEEP")).collect();
+    let [command] = shows.into_iter().collect::<Vec<_>>()[..] else {
+        panic!("one command: {told:?}");
+    };
+    let mut shell = Command::new("sh");
+    shell.args(["-c", command]).current_dir("/");
+    w.prepare(&mut shell);
+    let out = shell.output().unwrap();
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), POINTS, "{command}");
 }
 
 #[test]

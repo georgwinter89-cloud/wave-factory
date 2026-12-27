@@ -17,8 +17,10 @@ pub use missing::{command, note};
 use std::path::Path;
 
 /// What every agent and the desk do all day.
-const ALLOW: [&str; 23] = [
+const ALLOW: [&str; 25] = [
     "wave-factory doctor:*",
+    // It takes no options. The desk's alone: an agent is refused.
+    "wave-factory check-update",
     "wave-factory config:*",
     "wave-factory plan:*",
     "wave-factory worktree:*",
@@ -29,6 +31,9 @@ const ALLOW: [&str; 23] = [
     "wave-factory reds overdue:*",
     "wave-factory notes:*",
     "wave-factory device status:*",
+    // It writes into the state folder alone, and an agent that waits for a yes answers nobody. `allow`, which opens files to
+    // a lane, refuses every agent.
+    "wave-factory talk:*",
     // Without a star: `set`, `protect` and `unprotect` stay a question.
     "wave-factory machine",
     // It only shows; what adds is in `ASK`.

@@ -42,7 +42,7 @@ const applied = (p) => p.get('A.replay.next')
 test('index.html loads every script there is', async () => {
   const p = await open(demoServer)
   assert.deepEqual([...p.scripts].filter((s) => !s.includes('/')).sort(), [...scripts].sort())
-  assert.deepEqual(p.scripts.filter((s) => s.includes('/')), ['lang/en.js', 'lang/en-notes.js', 'lang/de.js', 'lang/de-notes.js'])
+  assert.deepEqual(p.scripts.filter((s) => s.includes('/')), ['lang/en.js', 'lang/en-notes.js', 'lang/en-messages.js', 'lang/de.js', 'lang/de-notes.js', 'lang/de-messages.js'])
 })
 
 test('no two scripts have a function of the same name: the later one would take the place of the other', () => {
@@ -161,7 +161,8 @@ test('live, the board follows every message of the server', async () => {
   s.say('reload', null)
   p.later()
   assert.deepEqual([p.streams.length, s.closed], [2, true])
-  p.$('mode-replay').onclick()
+  p.$('run-pick').value = 'wf_2'
+  p.$('run-pick').onchange()
   await settle()
   assert.ok(p.streams[1].closed)
   p.streams[1].say('events', events(5))

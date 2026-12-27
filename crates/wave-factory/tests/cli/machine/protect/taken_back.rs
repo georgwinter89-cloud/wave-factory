@@ -1,7 +1,7 @@
 //! Taking a protection back: every project at once, and an `env` that only our entry needed.
 
 use super::{KEY, SETTINGS, protect, settings_file, text, through, unprotect};
-use crate::harness::{PLAIN, Ran, World, write};
+use crate::harness::{PLAIN, Ran, World, write, write_program};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
@@ -327,8 +327,7 @@ fn a_script_of_an_earlier_version_goes_on_working() {
          exec bash -c -- \"$1\"\n",
         w.root.display()
     );
-    write(&script, &old);
-    std::fs::set_permissions(&script, PermissionsExt::from_mode(0o700)).unwrap();
+    write_program(&script, &old, "700");
     super::super::list(&w, "");
     w.write(
         SETTINGS,

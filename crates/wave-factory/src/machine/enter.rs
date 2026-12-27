@@ -7,7 +7,9 @@ use super::owner::{Owner, PROJECT};
 use super::runtime::{self, RUN_LINK, RUSTC_LINK, forget, note_once, say_left};
 use super::settings::Settings;
 use super::slice::Slice;
+use crate::clock;
 use crate::fail::{OrBroken, Res};
+use crate::testlog::COMMAND;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -17,11 +19,18 @@ type Variables = Vec<(String, OsString)>;
 
 /// Runs a line as Claude Code would, with this process's number, streams and folder; only an error comes back.
 pub fn shell(line: &OsStr) -> Res<u8> {
+    let started = clock::now_ms();
     let mut bash = Command::new("bash");
     // Behind the two dashes a line that begins with one is no option.
     bash.args(["-c", "--"]).arg(line);
+    // What is there already is of the command around this one.
+    bash.env_remove(COMMAND);
     if let Some(owner) = Owner::here() {
-        bash.envs(protect(&owner));
+        let variables = protect(&owner);
+        // Without any, no test program is sent to the queue, which would write the time down.
+        if !variables.is_empty() {
+            bash.env(COMMAND, started.to_string()).envs(variables);
+        }
     }
     Err(bash.exec()).or_broken(|| "cannot start bash".into())
 }

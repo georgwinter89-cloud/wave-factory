@@ -84,7 +84,7 @@ already answers. Ask with the question tool if you have it.
 
 1. **The project.** What matters most: correct, fast, small, pleasant to use? What it is and for whom, only when nothing in the
    project says it. How the program shall behave belongs to the walk, so do not ask it here.
-2. **The waves.** Which size as a rule: small (2 to 4 agents), lean (10 to 20 for three lanes) or full (28 to 93)? Say
+2. **The waves.** Which size as a rule: small (2 to 4 agents), lean (10 to 20 for three lanes) or full (28 to 96)? Say
    plainly that a full wave uses a large part of a subscription's limits. Start small when in doubt. Which language
    should you speak?
 3. **What is dangerous here.** Disks, services, accounts, production data, devices that agents must not touch? Test
@@ -106,6 +106,8 @@ not now, go on without it: `/wave-factory:spec` does it at any time, and every p
 - `factory/DECISIONS.md`: what the owner decided just now, in their words. Each entry is a line `## <title> (<yyyy-mm-dd>)`,
   nothing but the date in the brackets, and below it bullets `- <what was decided>`.
 - `factory/OPEN.md`: wishes and problems that came up, each one bullet `- <point>` below a line `## <group>`.
+  The owner reads first there: say in plain words and in their language what it is about. Files, names and causes stand below
+  that in a line `For agents: <files, names, causes>`, set in.
 
 Programs read these files, and no wave starts while an entry has another form. Run `wave-factory notes` until it is green, and
 `wave-factory doctor` again.

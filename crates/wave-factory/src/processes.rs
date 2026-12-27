@@ -16,7 +16,13 @@ use macos as system;
 
 #[cfg(target_os = "macos")]
 pub use system::{OpenFile, open_files};
-pub use system::{all, folder, is_paused, name, parent, program, variable, words};
+pub use system::{all, file, folder, is_paused, name, owner, parent, program, set, words};
+
+/// The value a process has for a variable of its environment, None when it is not set or empty, or when that cannot be read.
+pub fn variable(pid: u32, key: &str) -> Option<String> {
+    let value = set(pid, key).ok()??;
+    (!value.is_empty()).then(|| value.to_string_lossy().into_owned())
+}
 
 /// The group it belongs to, which `kill -- -<group>` stops as a whole; None when it has ended.
 pub fn group(pid: u32) -> Option<i32> {

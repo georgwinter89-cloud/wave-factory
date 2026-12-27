@@ -1,7 +1,9 @@
 //! What the page receives: runs, agents and events.
 
+use crate::messages::Message;
 use crate::say::Say;
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 /// The kind of an event decides its colour on the board.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,7 +36,7 @@ pub enum Dir {
 pub struct Event {
     /// Milliseconds since the epoch.
     pub t: i64,
-    /// The actor: an agent id, `desk`, `git` or `gate` (a record, whoever ran it).
+    /// The actor: an agent id, `desk`, `git`, `gate` (a record, whoever ran it) or `talk` (a message, whoever wrote it).
     pub who: String,
     pub kind: Kind,
     pub dir: Dir,
@@ -58,6 +60,18 @@ pub struct Event {
     /// A result: the background run that was started or awaited here is over.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub over: bool,
+    /// A wait: the call of the background run it is taken to be for. Out and back can differ: a run may end in between.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub awaits: Option<String>,
+    /// The end of a background run: the waits of its agent that go on, and the run that each is for from now on, by their calls.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub still_awaits: BTreeMap<String, String>,
+    /// What the lanes and the desk wrote to each other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub msg: Option<Box<Message>>,
+    /// A result: when its call began, which is after the one before it had ended. Only the counts need it.
+    #[serde(skip)]
+    pub began: i64,
 }
 
 impl Event {
@@ -77,6 +91,10 @@ impl Event {
             call: String::new(),
             bg: false,
             over: false,
+            awaits: None,
+            still_awaits: BTreeMap::new(),
+            msg: None,
+            began: t,
         }
     }
 }
@@ -103,6 +121,8 @@ pub struct Agent {
     pub lane: String,
     pub post: bool,
     pub retry: bool,
+    /// The last fixer of a lane, which answers the second looks. Its role is that of every fixer.
+    pub last_fixer: bool,
     /// scout, build, check, fix, integrate, post
     pub phase: String,
     pub model: String,

@@ -3,11 +3,12 @@
 
 use super::answer::place_mark;
 use super::changes::is_same;
+use super::taken;
 use super::wave::wave_mark;
-use super::{Change, Desk, Later, Note, State, Texts};
+use super::{Change, Desk, Later, Note, Now, State, Texts};
 use crate::secrets::HIDDEN;
 use crate::settings::{Refusal, Wrong};
-use wave_factory::notes::{self, Answer, GroupKind, OpenPoint, Target, Tried};
+use wave_factory::notes::{self, Answer, GroupKind, OpenPoint, Reply, Target, Tried};
 use wave_factory::today;
 use wave_factory::wavefile::{self, WaveFile};
 
@@ -28,11 +29,11 @@ pub struct Edits {
 }
 
 impl Edits {
-    fn one(note: Note, old: &str, new: String) -> Edits {
+    pub fn one(note: Note, old: &str, new: String) -> Edits {
         Edits::default().and(note, old, new)
     }
 
-    fn and(mut self, note: Note, old: &str, new: String) -> Edits {
+    pub fn and(mut self, note: Note, old: &str, new: String) -> Edits {
         if old != new {
             let old = old.into();
             self.edits.push(Edit { note, old, new });
@@ -41,20 +42,20 @@ impl Edits {
     }
 }
 
-type Done<T> = Result<T, Refusal>;
+pub type Done<T> = Result<T, Refusal>;
 
-fn wrong(key: &str, text: impl Into<String>) -> Refusal {
+pub fn wrong(key: &str, text: impl Into<String>) -> Refusal {
     let (key, text) = (key.into(), text.into());
     Refusal::Wrong(vec![Wrong { key, text }])
 }
 
-fn stale(text: impl Into<String>) -> Refusal {
+pub fn stale(text: impl Into<String>) -> Refusal {
     let (key, text) = (String::new(), text.into());
     Refusal::Stale(vec![Wrong { key, text }])
 }
 
 /// What the library refuses; `key` is the field that holds the owner's words.
-fn refused(key: &'static str) -> impl Fn(notes::Refusal) -> Refusal {
+pub fn refused(key: &'static str) -> impl Fn(notes::Refusal) -> Refusal {
     move |why| match why {
         notes::Refusal::Words(_) => wrong(key, why.to_string()),
         _ => wrong("", why.to_string()),
@@ -62,7 +63,7 @@ fn refused(key: &'static str) -> impl Fn(notes::Refusal) -> Refusal {
 }
 
 /// The entry with this mark.
-fn marked<T>(all: impl Iterator<Item = (String, T)>, mark: &str) -> Done<T> {
+pub fn marked<T>(all: impl Iterator<Item = (String, T)>, mark: &str) -> Done<T> {
     let mut its = all.filter(|(m, _)| m == mark).map(|(_, entry)| entry);
     let first = its.next();
     if its.next().is_some() {
@@ -73,18 +74,19 @@ fn marked<T>(all: impl Iterator<Item = (String, T)>, mark: &str) -> Done<T> {
     first.ok_or_else(|| stale("this entry was changed or is gone"))
 }
 
-fn there<'a>(text: Option<&'a String>, note: &Note) -> Done<&'a str> {
+pub fn there<'a>(text: Option<&'a String>, note: &Note) -> Done<&'a str> {
     let text = text.map(String::as_str);
     text.ok_or_else(|| stale(format!("{} is gone", note.path())))
 }
 
 /// The same for the file that a rule goes into: the page can show the rule without it.
-fn receiving<'a>(text: Option<&'a String>, note: &Note) -> Done<&'a str> {
+pub fn receiving<'a>(text: Option<&'a String>, note: &Note) -> Done<&'a str> {
     let text = text.map(String::as_str);
     text.ok_or_else(|| wrong("", format!("there is no {}: make it first", note.path())))
 }
 
-pub fn apply(desk: &Desk, now: &Texts, then: &Texts, change: &Change) -> Done<Edits> {
+pub fn apply(desk: &Desk, all: &Now, then: &Texts, change: &Change) -> Done<Edits> {
+    let now = &all.texts;
     match change {
         Change::Spec {
             mark,
@@ -106,6 +108,13 @@ pub fn apply(desk: &Desk, now: &Texts, then: &Texts, change: &Change) -> Done<Ed
             let new = wavefile::switch_size(text, *size).map_err(|e| wrong("size", e))?;
             Ok(Edits::one(note, text, new))
         }
+        Change::Take {
+            file,
+            mark,
+            lose,
+            program,
+        } => taken::take(desk, all, then, (*file, mark), *lose, *program),
+        Change::Back { file, mark } => taken::back(all, then, *file, mark),
     }
 }
 
@@ -143,18 +152,19 @@ fn words(desk: &Desk, key: &str, note: &Note, sent: &str, known: &[&str]) -> Don
 }
 
 /// An answer of today, unless the same one was given before: then it keeps its date, so that taking a change back leaves
-/// the file as it was. The later ones of `known` count less.
-fn dated(text: String, known: &[Option<&Answer>]) -> Answer {
-    let same = |a: &&Answer| is_same(Some(&a.text), Some(&text));
-    let same = known.iter().flatten().copied().find(same);
-    same.cloned().unwrap_or_else(|| Answer {
+/// the file as it was. The later ones of `given` count less.
+fn dated(text: String, given: &[Option<Reply>]) -> Answer {
+    let same = |a: &Answer| is_same(Some(&a.text), Some(&text));
+    let same = given.iter().flatten().filter_map(Reply::dated).find(same);
+    same.unwrap_or_else(|| Answer {
         date: today(),
         text,
     })
 }
 
-fn texts_of<'a>(answers: &[Option<&'a Answer>]) -> Vec<&'a str> {
-    answers.iter().flatten().map(|a| a.text.as_str()).collect()
+fn texts_of(given: &[Option<Reply>]) -> Vec<&str> {
+    let given = given.iter().flatten();
+    given.map(|reply| reply.text.as_str()).collect()
 }
 
 fn spec(
@@ -172,14 +182,16 @@ fn spec(
     let old = then.spec.as_deref().map(notes::spec);
     let old = old.iter().flat_map(|s| &s.points);
     let old = old.filter(|p| p.number == point.number);
-    let known = [
+    let given = [
         old.filter_map(|p| p.answer.as_ref()).next(),
         point.answer.as_ref(),
-    ];
+    ]
+    .map(|answer| answer.cloned().map(Reply::from));
+    let known = texts_of(&given);
     let answer = sent
         .map(|sent| {
-            let words = words(desk, "answer", &Note::Spec, sent, &texts_of(&known))?;
-            Ok(dated(words, &known))
+            let words = words(desk, "answer", &Note::Spec, sent, &known)?;
+            Ok(dated(words, &given))
         })
         .transpose()?;
     let new = notes::set_point(text, point.place.line, fixed, answer.as_ref());
@@ -191,7 +203,7 @@ fn spec(
 }
 
 /// The point of OPEN.md with this mark, and the kind of its group.
-fn open_point<'a>(
+pub fn open_point<'a>(
     text: &str,
     all: &'a notes::Open,
     mark: &str,
@@ -236,7 +248,7 @@ fn answer(desk: &Desk, now: &Texts, then: &Texts, mark: &str, sent: Option<&str>
     let all = notes::open(text);
     let (kind, point) = open_point(text, &all, mark)?;
     let old = committed(then, kind, &point.text).and_then(|p| p.answer);
-    let given = [old.as_ref(), point.answer.as_ref()];
+    let given = [old, point.answer.clone()];
     let mut known = texts_of(&given);
     known.extend(point.options.iter().map(String::as_str));
     let answer = sent

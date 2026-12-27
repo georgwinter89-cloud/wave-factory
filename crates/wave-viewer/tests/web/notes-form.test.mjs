@@ -20,8 +20,11 @@ function fields(value, at = '', out = new Map()) {
 test('the answers made by hand have the fields of the server\'s', () => {
   const [mine, its] = [fields(notes()), fields(fixture('notes.json'))]
   const both = [...its.keys()].filter((at) => mine.has(at)).sort()
-  assert.deepEqual(both, ['', '.building', '.building.lanes[]', '.open', '.open.groups[]', '.open.groups[].points[]', '.rules', '.rules.rules[]', '.spec', '.spec.points[]', '.spec.points[].answer', '.wave', '.wave.agents', '.wave.lanes[]'])
+  assert.deepEqual(both, ['', '.building', '.building.lanes[]', '.open', '.open.groups[]', '.open.groups[].points[]', '.open.groups[].points[].answer', '.rules', '.rules.rules[]', '.spec', '.spec.points[]', '.spec.points[].answer', '.wave', '.wave.agents', '.wave.lanes[]'])
   for (const at of both) assert.deepEqual(mine.get(at), its.get(at), at || 'the whole answer')
+  // One that somebody typed into OPEN.md: both have it, and without a date.
+  const typed = (v) => v.open.groups.flatMap((g) => g.points).filter((p) => p.answer && p.answer.date === null).length
+  assert.deepEqual([notes(), fixture('notes.json')].map(typed), [1, 1])
 })
 
 test('every document with switches opens with what the server says, and a click with its answer', async () => {
@@ -43,4 +46,18 @@ test('the specification is named as the file that is shown, also one without a p
   const at = async (over) => { const p = await opened('open', { state: notes(over) }); return p.at('spec').parent.textContent }
   assert.match(await at({ spec: { file: 'factory/SPEC.md', points: [] } }), /factory\/SPEC\.md$/)
   assert.match(await at({ spec: null }), /[^/]SPEC\.md$/)
+})
+
+test('an answer that somebody typed without its date counts, says so in both languages, and can be changed', async () => {
+  for (const [lang, words] of [['en', 'Which paper?Your answer, without a date: plain change take back'], ['de', 'Which paper?Deine Antwort, ohne Datum: plain ändern zurücknehmen']]) {
+    const p = await opened('open', { lang, post: () => notes() })
+    assert.ok(p.main().includes(words), p.main())
+    assert.equal(p.waits('open'), '2', 'it waits no longer')
+    assert.ok(!p.main().includes('null'))
+    await p.click(p.at('ask:1:Which paper?:change'))
+    await p.type(p.at('ask:1:Which paper?:text'), 'lined')
+    await p.click(p.at('ask:1:Which paper?:take'))
+    await p.click(p.at('ask:1:Which paper?:clear'))
+    assert.deepEqual(p.sent(), ['lined', null].map((text) => ({ do: 'answer', mark: 'm:Which paper?', text })))
+  }
 })

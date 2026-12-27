@@ -204,6 +204,42 @@ fn a_fixer_s_findings_have_the_numbers_it_was_given() {
     assert!(r["findings_for"].is_null(), "no checker's answer is there");
 }
 
+/// It answers the second looks, whatever the checkers had found before.
+#[test]
+fn the_last_fixer_s_findings_are_those_of_the_second_looks() {
+    let mut fix = work();
+    fix["verdicts"] = json!([]);
+    let find = |problem: &str| json!({ "findings": [found(problem)] });
+    let mut agents = vec![
+        said(1, "check PA safety", find("of a checker")),
+        said(2, "fix PA", fix.clone()),
+        said(3, "second PA tests", Value::Null),
+        said(4, "second PA own", find("three")),
+        said(5, "second PA safety", find("one")),
+        said(6, "second PA tests retry", find("two")),
+        said(7, "second FE safety", find("not this lane")),
+        said(8, "fix PA last", fix),
+    ];
+    let given = |agents: &[Agent], id: &str| {
+        let r = told(wave(), agents, id).unwrap();
+        let all = r["findings_for"].as_array().cloned();
+        all.map(|all| {
+            let one = |f: &Value| format!("{} {} {}", f["n"], f["lens"], f["problem"]);
+            all.iter().map(one).collect::<Vec<_>>().join(", ")
+        })
+    };
+    assert_eq!(
+        given(&agents, "a0000008").unwrap().replace('"', ""),
+        "1 safety one, 2 tests two, 3 own three"
+    );
+    assert_eq!(
+        given(&agents, "a0000002").unwrap().replace('"', ""),
+        "1 safety of a checker"
+    );
+    agents.drain(2..7);
+    assert_eq!(given(&agents, "a0000008"), None);
+}
+
 #[test]
 fn what_an_earlier_run_answered_is_told_too() {
     let mut with = wave();

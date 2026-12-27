@@ -1,6 +1,7 @@
 //! What can be wrong with a wave before it starts. All errors come at once: the desk repairs the file in one go.
 
 use super::INTEGRATOR;
+use super::args;
 use super::parse::{LaneEntry, WaveFile};
 use crate::config::{Config, Size};
 use crate::names::{inside, is_plain_name};
@@ -153,9 +154,7 @@ fn order(lanes: &[LaneEntry]) -> Vec<String> {
 /// Two lanes that own the same file would overwrite each other. Compared by path components, so that `crates/co`
 /// does not own `crates/core`.
 fn overlaps(lanes: &[LaneEntry]) -> Vec<String> {
-    let plain = |paths: &[String]| -> Vec<PathBuf> {
-        paths.iter().filter_map(|p| inside(p).ok()).collect()
-    };
+    let plain = |paths: &[String]| -> Vec<PathBuf> { args::plain(paths).collect() };
     let mut errors = Vec::new();
     for (i, one) in lanes.iter().enumerate() {
         for two in &lanes[i + 1..] {

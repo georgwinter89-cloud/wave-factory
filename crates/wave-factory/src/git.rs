@@ -9,6 +9,12 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+mod worktrees;
+
+pub use worktrees::{
+    Worktree, add_worktree, first_worktree, remove_worktree, worktrees, worktrees_now,
+};
+
 pub fn command(dir: &Path) -> Command {
     let mut git = Command::new("git");
     git.arg("-C").arg(dir).args(["-c", "core.quotePath=false"]);
@@ -31,10 +37,12 @@ pub fn command(dir: &Path) -> Command {
 
 /// What a git command printed, without the line end; its failure carries git's own words.
 pub fn read(dir: &Path, args: &[&str]) -> Res<String> {
-    let bytes = read_bytes(dir, args)?;
-    Ok(String::from_utf8_lossy(&bytes)
-        .trim_end_matches('\n')
-        .to_string())
+    Ok(text(&read_bytes(dir, args)?))
+}
+
+fn text(printed: &[u8]) -> String {
+    let text = String::from_utf8_lossy(printed);
+    text.trim_end_matches('\n').to_string()
 }
 
 pub fn read_bytes(dir: &Path, args: &[&str]) -> Res<Vec<u8>> {
@@ -158,6 +166,28 @@ pub fn paths(dir: &Path, args: &[&str]) -> Res<Vec<PathBuf>> {
     Ok(names.map(|n| OsStr::from_bytes(n).into()).collect())
 }
 
+/// The files in which `to` differs from the commit where it left `from`; of one that was moved both names.
+pub fn changed_since(dir: &Path, from: &str, to: &str) -> Res<Vec<PathBuf>> {
+    let range = format!("{from}...{to}");
+    paths(dir, &["diff", "--name-only", "-z", "--no-renames", &range])
+}
+
+/// The files with uncommitted changes, each new one by itself, also in a new folder.
+pub fn uncommitted(dir: &Path) -> Res<Vec<PathBuf>> {
+    let how = ["-z", "--no-renames", "--untracked-files=all"];
+    let entries = paths(dir, &[&["status", "--porcelain"], &how[..]].concat())?;
+    // Two letters and a space stand before each path.
+    let path =
+        |entry: &PathBuf| Some(OsStr::from_bytes(entry.as_os_str().as_bytes().get(3..)?).into());
+    let all: Option<Vec<PathBuf>> = entries.iter().map(path).collect();
+    all.ok_or_else(|| {
+        broken(format!(
+            "cannot read what git status says of {}",
+            dir.display()
+        ))
+    })
+}
+
 pub fn branch_exists(dir: &Path, branch: &str) -> Res<bool> {
     let name = format!("refs/heads/{branch}");
     asks(dir, &["show-ref", "--verify", "--quiet", &name])
@@ -249,63 +279,58 @@ pub fn common_dir(dir: &Path) -> Res<PathBuf> {
 
 /// Keeps files out of git in every worktree, without touching the project's own .gitignore. `line` is one of its lines.
 pub fn exclude(dir: &Path, line: &str) -> Res<()> {
-    let file = common_dir(dir)?.join("info/exclude");
+    exclude_noting(dir, line, &mut Excluded::default())
+}
+
+/// What [`exclude_noting`] has made and written: nothing when the line was there already.
+#[derive(Debug, Default)]
+pub struct Excluded {
+    /// The list's folder, when it was not there before.
+    pub folder: Option<PathBuf>,
+    /// The list, without links; None when it was not opened to write. And whether it was not there before.
+    pub file: Option<PathBuf>,
+    pub is_new: bool,
+    /// What was added at its end, and where in the file the line began. It has a line end in front when there was none.
+    pub text: String,
+    pub at: usize,
+}
+
+/// The same as [`exclude`]. `noted` says what was written also when it breaks off, on a full disk for example.
+pub fn exclude_noting(dir: &Path, line: &str, noted: &mut Excluded) -> Res<()> {
+    let folder = common_dir(dir)?.join("info");
+    let file = folder.join("exclude");
     let doing = || format!("cannot write {}", file.display());
-    let text = files::text(&file)?.unwrap_or_default();
-    if text.lines().any(|l| l.trim() == line) {
+    let there = files::text(&file)?;
+    let before = there.as_deref().unwrap_or_default();
+    if before.lines().any(|l| l.trim() == line) {
         return Ok(());
     }
-    std::fs::create_dir_all(file.parent().expect("a file in info/")).or_broken(doing)?;
-    let gap = if text.is_empty() || text.ends_with('\n') {
-        ""
-    } else {
-        "\n"
-    };
+    match std::fs::create_dir(&folder) {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        made => noted.folder = made.map(|()| Some(folder)).or_broken(doing)?,
+    }
     let mut open = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
         .open(&file)
         .or_broken(doing)?;
-    open.write_all(format!("{gap}{line}\n").as_bytes())
-        .or_broken(doing)
+    // Only now: a link may have led to no file yet.
+    noted.file = Some(files::real(&file));
+    noted.is_new = there.is_none();
+    let has_end = before.is_empty() || before.ends_with('\n');
+    let gap = if has_end { "" } else { "\n" };
+    noted.at = before.len() + gap.len();
+    let text = format!("{gap}{line}\n");
+    // A disk that is nearly full takes a part, and gives the error only for the rest.
+    let part = open.write(text.as_bytes()).or_broken(doing)?;
+    noted.text = String::from_utf8_lossy(&text.as_bytes()[..part]).into();
+    open.write_all(&text.as_bytes()[part..]).or_broken(doing)?;
+    noted.text = text;
+    Ok(())
 }
 
 pub fn top(dir: &Path) -> Res<PathBuf> {
     Ok(PathBuf::from(read(dir, &["rev-parse", "--show-toplevel"])?))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Worktree {
-    pub path: PathBuf,
-    pub head: String,
-    /// None when no branch is checked out.
-    pub branch: Option<String>,
-}
-
-/// Every worktree of the repository, the main checkout first.
-pub fn worktrees(dir: &Path) -> Res<Vec<Worktree>> {
-    let text = read(dir, &["worktree", "list", "--porcelain", "-z"])?;
-    Ok(parse_worktrees(&text))
-}
-
-fn parse_worktrees(text: &str) -> Vec<Worktree> {
-    let mut found: Vec<Worktree> = Vec::new();
-    for field in text.split('\0') {
-        if let Some(path) = field.strip_prefix("worktree ") {
-            found.push(Worktree {
-                path: path.into(),
-                head: String::new(),
-                branch: None,
-            });
-        } else if let Some(last) = found.last_mut() {
-            if let Some(head) = field.strip_prefix("HEAD ") {
-                last.head = head.into();
-            } else if let Some(branch) = field.strip_prefix("branch refs/heads/") {
-                last.branch = Some(branch.into());
-            }
-        }
-    }
-    found
 }
 
 /// The trailer that names the agent of a commit: a wave's agents end their messages with the line `Wave-Agent: <label>`.
@@ -336,6 +361,3 @@ fn waves_in(dir: &Path, which: &[&str]) -> Res<Vec<String>> {
     let lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     Ok(lines.map(str::to_string).collect())
 }
-
-#[cfg(test)]
-mod tests;

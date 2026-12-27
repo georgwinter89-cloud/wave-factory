@@ -112,6 +112,7 @@ Without this table, `wave-factory release` is an error.
 |---|---|---|
 | `version_file` | `"Cargo.toml"` | The file with the version: a `.toml` manifest with it in `[workspace.package]` or `[package]`, or a `.json` file with a text `version` at its top level. A path inside the project that git tracks and that is no link, like `notes`. |
 | `more_version_files` | `[]` | Further files with the same version, which a release raises in the same commit, in the same two forms, such as the `plugin.json` of a plugin for Claude Code. Paths like that of `version_file`, each file once. |
+| `version_texts` | `[]` | Texts with any ending that say how to install by the tag of the version, such as `README.md`. The release raises that tag in the same commit. Paths like that of `version_file`, each file once in all of these lists, and never the one of `notes`: its older sections name older versions rightly. |
 | `notes` | `"CHANGELOG.md"` | The text under `## <version>` becomes the release's text. A date may follow the version on that line. |
 | `build` | `""` | A line for `sh` that makes the files to attach. It runs after the version was set. |
 | `artifacts` | `[]` | The files to attach. `*` and `?` stand inside a name, `**` for any depth of folders. A pattern that matches nothing is an error. |
@@ -131,9 +132,24 @@ All version files must hold the same version before a release; one that has the 
 differ, the release names both and stops. Only the version changes in them, and the tracked
 `Cargo.lock` of the workspace that a raised manifest belongs to follows, also when that is a tool with a workspace of its own.
 
-A workspace of its own that only depends on a raised package, as `fuzz/` often does, keeps its lock file with the old version. Is
-there one that git tracks? Then set the version and all lock files yourself, commit that and run the gate: the release finds the
-version set and makes no commit.
+A workspace of its own that only depends on a raised package by its path, as `fuzz/` often does, has a `Cargo.lock` with that
+package's version, too. When git tracks it, it follows in the same commit, and `dry` names it. Only packages of the project may
+change in a lock file: when cargo would change another one, or needs the network, the release takes everything back and names the
+file. A lock file that nobody can read is named in a note and stays as it is. When the version was raised by hand before, no lock
+file follows: bring them in line yourself.
+
+In `version_texts` the release raises `v<version>` directly behind the option for the tag of `cargo install`, with a space or `=`
+between them, or as the whole value of a key `tag` in quotes, as in `parser = { git = "...", tag = "v0.1.0" }`. Nothing else changes
+there: a version in other words, a badge, a link, or a tag in quotes behind the option stays as it is. A tag that is new already
+is fine. A file without any tag in these two forms is refused, and so is one with the tag of a third version, which can also be
+that of another project: the message names file and line. No such file may be larger than 4 MB.
+
+Packages from crates.io can be withdrawn by their authors (yanked). They still build, but users see a warning when they install
+your program with `--locked`. `dry` and `publish` ask cargo about the packages in the `Cargo.lock` of the project's workspace and
+print a `note:` for each such package, with the command that takes another version. After that command run the gate again. The
+workspace is that of the first version file which is a `Cargo.toml`. When only JSON files hold the version, it is the project's one
+workspace, at the root or below it, and of several the one that the first version file lies in. The note never stops a release. When it cannot be found out, without a network for example, one note says so and why.
+Packages of another registry are not looked at, and a note says how many.
 
 The remote of the main branch, else `origin`, is where a release goes. It must push to one address of the form
 host/owner/name, because `gh` is told that repository.

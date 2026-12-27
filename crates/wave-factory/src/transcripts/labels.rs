@@ -9,6 +9,15 @@ pub const INTEGRATOR: &str = "IN";
 /// The checkers every full wave has.
 pub const LENSES: [&str; 4] = ["correctness", "safety", "tests", "upkeep"];
 
+/// The only checker of a lane in a lean or a small wave.
+pub const ALL: &str = "all";
+
+/// The last check of the whole in a lean wave.
+pub const POST: &str = "post";
+
+/// The last checks of the whole in a full wave.
+pub const WHOLE: [&str; 2] = ["wiring", "integration"];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Label {
     pub role: &'static str,
@@ -18,6 +27,8 @@ pub struct Label {
     pub id: String,
     pub branch: String,
     pub post: bool,
+    /// The last fixer of a lane, which answers what the second looks found.
+    pub last: bool,
     pub retry: bool,
 }
 
@@ -25,7 +36,7 @@ const ROLES: [&str; 7] = [
     "scout", "build", "check", "fix", "second", "scope", "branch",
 ];
 
-/// `check PA safety retry`, `fix IN post`, `branch int/001-parser`; nothing for any other text.
+/// `check PA safety retry`, `fix PA last`, `fix IN post`, `branch int/001-parser`; nothing for any other text.
 pub fn parse(label: &str) -> Option<Label> {
     let mut w: Vec<&str> = label.split_whitespace().collect();
     let retry = w.last() == Some(&"retry");
@@ -40,6 +51,7 @@ pub fn parse(label: &str) -> Option<Label> {
         id: String::new(),
         branch: String::new(),
         post: false,
+        last: false,
         retry,
     };
     if role == "branch" {
@@ -58,6 +70,10 @@ pub fn parse(label: &str) -> Option<Label> {
     }
     match rest {
         [] if !looks => Some(l),
+        ["last"] if role == "fix" && !l.post && name != INTEGRATOR => {
+            l.last = true;
+            Some(l)
+        }
         [lens] if looks && is_lens(lens) => {
             l.lens = lens.to_string();
             Some(l)
@@ -76,6 +92,11 @@ pub fn base(label: &str) -> &str {
 /// The label of the repeat.
 pub fn retry(base: &str) -> String {
     format!("{base}{RETRY}")
+}
+
+/// The label of a lane's last fixer.
+pub fn last_fixer(id: &str) -> String {
+    format!("fix {id} last")
 }
 
 /// Whether the role changes files. Only an agent that does not is started a second time in the same run.
@@ -176,7 +197,23 @@ mod tests {
                 (role, lens, id, branch, post, retry),
                 "{label}"
             );
+            assert!(!l.last, "{label}");
         }
+    }
+
+    /// Nobody may take it for the first fixer, nor a lens of that name for it.
+    #[test]
+    fn the_last_fixer_of_a_lane_is_one_of_its_own() {
+        let l = parse("fix PA last").unwrap();
+        assert_eq!(
+            (l.role, &*l.id, &*l.lens, l.last, l.post, l.retry),
+            ("fix", "PA", "", true, false, false)
+        );
+        assert!(is_writer(l.role));
+        let again = parse("fix PA last retry").unwrap();
+        assert!(again.last && again.retry);
+        let lens = parse("check PA last").unwrap();
+        assert_eq!((&*lens.lens, lens.last), ("last", false));
     }
 
     #[test]
@@ -197,6 +234,12 @@ mod tests {
             "branch a b",
             "retry",
             "check IN post",
+            "fix IN last",
+            "fix IN post last",
+            "fix PA last last",
+            "fix PA first",
+            "build PA last",
+            "scout PA last",
         ] {
             assert_eq!(parse(label), None, "{label}");
         }

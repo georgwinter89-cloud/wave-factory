@@ -14,7 +14,7 @@ WV.Balls = class {
     const len = WV.length(b.pts);
     const r = 2.4 + Math.min(8, Math.log10((b.size || 0) + 10) * 1.6);
     this.list.push({
-      pts: b.pts, color: b.bad ? WV.BAD : WV.kindColor(b.kind), r: b.bad ? r + 2 : r,
+      pts: b.pts, color: b.bad ? WV.BAD : b.color || WV.kindColor(b.kind), r: b.bad ? r + 2 : r,
       born: performance.now() + (delay || 0), dur: WV.clamp(len / 750, 0.35, 1.8) * 1000, trail: [],
     });
   }

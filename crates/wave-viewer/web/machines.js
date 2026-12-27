@@ -57,6 +57,21 @@ function terminal(ctx, x, y, w, h) {
   for (let i = 0; i < 3; i++) ctx.fillRect(x + 6 + i * 7, y + 4, 4, 3);
 }
 
+// The screen of a device.
+function screen(ctx, x, y, w, h) {
+  ctx.fillStyle = '#0d1311'; ctx.strokeStyle = '#56645e'; ctx.lineWidth = 1.5;
+  WV.rrect(ctx, x, y, w, h, 4); ctx.fill(); ctx.stroke();
+}
+
+function runsLine(ctx, box, m) {
+  WV.text(ctx, WV.t('program.counts', { n: m.uses, bad: m.bad }), 150, 47, 10.5, m.bad ? '#ffb0ba' : '#cfe8dc', { max: box.w - 160 });
+}
+
+// A card that several machines share shows two more of them behind the first one.
+function behind(draw) {
+  for (const i of [2, 1]) draw(i * 6, -i * 4);
+}
+
 WV.shortWho = function (board, who) {
   if (who === 'desk') return WV.t('part.desk');
   const a = board.agents.get(who);
@@ -125,8 +140,7 @@ WV.MACH = {
   },
   device(ctx, box, m, busy, now, dt, color, board) {
     const x = 18, y = 12, w = 90, h = box.h - 24;
-    ctx.fillStyle = '#0d1311'; ctx.strokeStyle = '#56645e'; ctx.lineWidth = 1.5;
-    WV.rrect(ctx, x, y, w, h, 4); ctx.fill(); ctx.stroke();
+    screen(ctx, x, y, w, h);
     ctx.fillStyle = '#26302c';
     for (let i = 0; i < 4; i++) ctx.fillRect(x + 8, y + 8 + i * 9, w - 40, 3);
     WV.led(ctx, x + w - 12, y + 11, 3.5, color, busy.length ? (Math.sin(now / 60) > 0 ? 1 : 0.3) : 0.15);
@@ -145,11 +159,17 @@ WV.MACH = {
     ctx.fillRect(x + 27, cy + 3, Math.max(10, wide), 3);
     ctx.fillStyle = '#26302c';
     ctx.fillRect(x + 12, cy + 14, 52, 3);
-    WV.text(ctx, WV.t('program.counts', { n: m.uses, bad: m.bad }), 150, 47, 10.5, m.bad ? '#ffb0ba' : '#cfe8dc', { max: box.w - 160 });
+    runsLine(ctx, box, m);
   },
-  apps(ctx, box, m, ...rest) {
-    for (const i of [2, 1]) terminal(ctx, 18 + i * 6, 10 - i * 4, 104, box.h - 20);
-    WV.MACH.program(ctx, box, m, ...rest);
+  apps(ctx, box, ...rest) {
+    behind((x, y) => terminal(ctx, 18 + x, 10 + y, 104, box.h - 20));
+    WV.MACH.program(ctx, box, ...rest);
+  },
+  // No padlock: each of them has its own, which stands among the locks.
+  devices(ctx, box, m, ...rest) {
+    behind((x, y) => screen(ctx, 18 + x, 12 + y, 90, box.h - 24));
+    WV.MACH.device(ctx, box, m, ...rest);
+    runsLine(ctx, box, m);
   },
   web(ctx, box, m, busy, now, dt, color) {
     const x = 60, y = box.h - 10;

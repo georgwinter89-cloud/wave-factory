@@ -83,12 +83,12 @@ test('nothing is asked for before a view is opened, and once while it stays open
   const p = await serve()
   p.frames(50)
   await settle()
-  const views = ['/api/changes', '/api/tests', '/api/document', '/api/settings', '/api/report']
-  assert.deepEqual(views.map(p.count), [0, 0, 0, 0, 0])
+  const views = ['/api/changes', '/api/tests', '/api/document', '/api/settings', '/api/report', '/api/messages']
+  assert.deepEqual(views.map(p.count), [0, 0, 0, 0, 0, 0])
   await p.show({ view: 'tests' })
   p.frames(50)
   await settle()
-  assert.deepEqual(views.map(p.count), [0, 1, 0, 0, 0])
+  assert.deepEqual(views.map(p.count), [0, 1, 0, 0, 0, 0])
 })
 
 test('live, an open view asks again when an agent’s state changes, and when asked to', async () => {
@@ -109,8 +109,9 @@ test('live, an open view asks again when an agent’s state changes, and when as
 test('without a wave the views say so, and the settings work', async () => {
   const p = await serve({ live: true, say: { '/api/runs': () => [] } })
   p.streams[0].say('snapshot', { run: null, agents: [], events: [], locks: [], skipped: 0, notes: [], machine: null })
-  for (const view of ['changes', 'tests', 'doc']) {
-    await p.show({ view, file: '', by: '', key: 'open' })
+  // Of the documents only the plan is one of a wave.
+  for (const view of ['changes', 'tests', 'doc', 'messages']) {
+    await p.show({ view, file: '', by: '', key: 'wave' })
     assert.match(p.text(), /There is no wave here yet/, view)
   }
   await p.show({ view: 'settings' })
@@ -123,7 +124,7 @@ test('every view is in words, in both languages', async () => {
     const keys = Object.keys(p.get('WV.words.en'))
     const views = [
       ...p.agents.map((a) => ({ view: 'report', agent: a.id })), { view: 'changes', file: '', by: '' }, { view: 'changes', file: '', by: 'a0' }, { view: 'tests' },
-      ...['agents', 'spec', 'wave', 'open', 'try', 'rules'].map((key) => ({ view: 'doc', key })), { view: 'settings' },
+      ...['agents', 'spec', 'wave', 'open', 'try', 'rules'].map((key) => ({ view: 'doc', key })), { view: 'messages' }, { view: 'messages', tab: 'files' }, { view: 'settings' },
     ]
     for (const o of views) {
       await p.show(o)

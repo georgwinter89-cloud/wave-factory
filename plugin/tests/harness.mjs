@@ -61,7 +61,8 @@ export const argsOf = size => {
 
 // Heads must look like commits: one letter and one number tell who made it.
 export const commit = n => n.toString(16).padStart(40, '0')
-export const HEAD = { 'build PA': commit(0xa1), 'fix PA': commit(0xa2), 'build FE': commit(0xb1), 'fix FE': commit(0xb2), 'build RE': commit(0xc1), 'fix RE': commit(0xc2),
+export const HEAD = { 'build PA': commit(0xa1), 'fix PA': commit(0xa2), 'fix PA last': commit(0xa3), 'build FE': commit(0xb1), 'fix FE': commit(0xb2), 'fix FE last': commit(0xb3),
+  'build RE': commit(0xc1), 'fix RE': commit(0xc2), 'fix RE last': commit(0xc3),
   'build IN': commit(0xd1), 'fix IN': commit(0xd2), 'fix IN post': commit(0xd3) }
 
 export const report = (label, more = {}) => ({ summary: 'summary of ' + label, files: ['file of ' + label], tests: [{ run: 'cargo test', result: 'ok' }], test_count: 'unchanged',
@@ -70,7 +71,7 @@ export const verdicts = (...vs) => vs.map(([n, verdict, reason = 'because']) => 
 export const finding = (problem = 'a problem') => ({ severity: 'low', file: 'src/lib.rs', problem, fix: 'a fix' })
 export const found = (...problems) => ({ findings: problems.map(finding) })
 export const branchAt = (at, more = {}) => ({ commit: at, files: [], error: '', ...more })
-// Findings, fixers and second looks everywhere, and readers that are lost once: a run with every kind of label.
+// Findings, fixers and second looks everywhere, a last fixer, and readers that are lost once: a run with every kind of label.
 export const BUSY = {
   'scout FE': null, 'check PA safety': found('one', 'two'), 'check PA tests': null, 'check PA tests retry': found('three'), 'check FE upkeep': found('four'),
   'fix PA': report('fix PA', { verdicts: verdicts([1, 'fixed'], [2, 'later', 'bigger'], [3, 'fixed']) }), 'second PA tests': found('a case was cut'),
@@ -94,7 +95,7 @@ const goodAnswer = (label, prompt, calls) => {
   if (kind === 'build') return report(label)
   if (kind === 'check' || kind === 'second') return { findings: [] }
   if (kind === 'fix') return report(label, { verdicts: Array.from({ length: 40 }, (_, i) => ({ n: i + 1, verdict: 'fixed', reason: 'done' })) })
-  if (kind === 'scope') return { lanes: Object.keys(OWNED_FILE).filter(l => prompt.includes(`- ${l}: \`git`)).map(l => ({ id: l, files: [OWNED_FILE[l]], error: '' })) }
+  if (kind === 'scope') return { lanes: Object.keys(OWNED_FILE).filter(l => prompt.includes(`- ${l}: \`git`)).map(l => ({ id: l, files: [OWNED_FILE[l]], error: '' })), allowed: [], allowed_error: '' }
   if (kind === 'branch') return branchAt(calls.some(c => c.label === 'fix IN') ? HEAD['fix IN'] : HEAD['build IN'])
 }
 

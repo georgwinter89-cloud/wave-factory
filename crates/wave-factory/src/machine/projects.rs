@@ -2,7 +2,7 @@
 
 mod unprotect;
 
-use super::claude::{self, Ours, Undo};
+use super::claude::{self, Undo};
 use super::owner::Owner;
 use super::settings::{Protected, Settings, changing};
 use super::slice::{ONLY_QUEUE, Slice};
@@ -224,51 +224,12 @@ fn put(
     Ok(added)
 }
 
-/// The gate refuses a checkout with a file that git does not know.
+/// Keeps the settings file out of git, on this computer alone: the gate refuses a checkout with a file that git does not know.
 fn keep_out_of_git(root: &Path, tracked: bool, undo: &mut Undo) -> Res<()> {
     if tracked || git::ignores(root, claude::SETTINGS)? {
         return Ok(());
     }
-    exclude(root, undo)
-}
-
-/// Keeps the settings file out of git, on this computer alone.
-fn exclude(root: &Path, undo: &mut Undo) -> Res<()> {
-    let line = format!("/{}", claude::SETTINGS);
-    let folder = git::common_dir(root)?.join("info");
-    let file = folder.join("exclude");
-    let before = files::text(&file)?;
-    let mut lines = before.iter().flat_map(|text| text.lines());
-    if lines.any(|there| there.trim() == line) {
-        // It is not ours to take out again.
-        return Ok(());
-    }
-    let is_new = !folder.exists();
-    let done = git::exclude(root, &line);
-    if is_new && folder.exists() {
-        undo.made(&folder);
-    }
-    // Also when it failed: the file may have been made by then.
-    let after = files::text(&file)?;
-    if let Some(after) = after.filter(|after| before.as_ref() != Some(after)) {
-        // Somebody else may have written between the two looks. Then the text from before is not what was there.
-        let is_ours_alone = is_ours_alone(before.as_deref().unwrap_or_default(), &after, &line);
-        // The owner's file may be a link, and is there by now. The link itself stays as it is.
-        let file = files::real(&file);
-        undo.changed(
-            &file,
-            before,
-            is_ours_alone.then_some(after),
-            Ours::Line(line),
-        );
-    }
-    done
-}
-
-/// Whether `after` is `before` with our line behind it, or the part of it that was written before an error, and nothing else.
-fn is_ours_alone(before: &str, after: &str, line: &str) -> bool {
-    let added = after.strip_prefix(before);
-    added.is_some_and(|added| line.starts_with(added.trim()))
+    git::exclude_noting(root, &format!("/{}", claude::SETTINGS), &mut undo.excluded)
 }
 
 /// The project's root, when `folder` is that and nothing else.
@@ -287,24 +248,4 @@ fn main_checkout(folder: &Path) -> Res<PathBuf> {
         )));
     }
     Ok(root)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_ours_alone;
-
-    /// When a protection fails, the text from before comes back only if nobody else has written meanwhile.
-    #[test]
-    fn a_line_of_somebody_else_is_noticed() {
-        let line = "/.claude/settings.local.json";
-        let alone = |before: &str, after: &str| is_ours_alone(before, after, line);
-        assert!(alone("", &format!("{line}\n")));
-        assert!(alone("*.log\n", &format!("*.log\n{line}\n")));
-        assert!(alone("*.log", &format!("*.log\n{line}\n")));
-        // The disk was full.
-        assert!(alone("*.log\n", "*.log\n/.claude/set"));
-        assert!(!alone("*.log\n", &format!("*.log\n*.tmp\n{line}\n")));
-        assert!(!alone("*.log\n", &format!("*.log\n{line}\n*.tmp\n")));
-        assert!(!alone("*.log\n", &format!("*.txt\n{line}\n")));
-    }
 }

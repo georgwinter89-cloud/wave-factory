@@ -12,7 +12,12 @@ to start. Speak the owner's language in plain words. A question is not an order.
 
 - `wave-factory doctor --plugin "${CLAUDE_PLUGIN_ROOT}"`: when it cannot run, or says that the versions differ or a tool is missing,
   go to the skill `wave-factory:setup` first, which installs it. Only a release needs `gh`: when nothing else is missing,
-  go on without the setup.
+  go on without the setup. When it shows a note `explanations`, tell the owner that the explanations in their notes may be from an
+  earlier version, and offer to bring them in line with what `wave-factory init` prints. Do it after a yes. The note never stops
+  the plan.
+- `wave-factory check-update`, once: it asks GitHub whether there is a newer version of Wave Factory. When it names one, tell the owner
+  in one sentence of their language, with the address it prints for what is new, and go on with the plan. Never update by yourself.
+  When there is none, when it could not look or when it is turned off, say nothing about it.
 - `factory/SPEC.md` first: how the finished program shall be. A point that is `fixed` is decided. One that is `open` has to be
   asked about before a wave builds it. Without the file `wave-factory init` writes it; offer the walk (skill `wave-factory:spec`).
 - `wave-factory.toml`, `AGENTS.md`, `factory/DECISIONS.md`, `factory/OPEN.md`, `factory/CONTRACTS.md`.
@@ -32,7 +37,12 @@ before you edit a file there yourself, because a commit takes the whole file. Th
 
 These lines are switches, and no others:
 
-- `SPEC.md`: the word `fixed` or `open` in a point's brackets, and its `Answer (<date>): ...`, which can be several lines;
+- `SPEC.md`: the word `fixed` or `open` in a point's brackets, and its `Answer (<date>): ...`, which can be several lines; the line
+  `Gone: S<n>, ...` with the empty lines around it;
+- `SPEC.md` and `OPEN.md`: a whole entry that is gone, with nothing else changed around it. In `SPEC.md` its number stands in the
+  line `Gone:` now; without that it was no click;
+- `OPEN.md`: a new point under `For the next wave` that begins `The program shall no longer do this, S<n>:` or `Das soll das Programm
+  nicht mehr tun, S<n>:`, while S<n> is gone from `SPEC.md` in the same diff: the owner wants the program to lose what it said;
 - `OPEN.md`: an `Answer (<date>): ...`; `[new]`, `[works <date>]` or `[fails <date>]` with its `Says: ...`; a point that moved
   between `For the next wave` and `Later`; the heading of a group that a point or a rule moved into and that was missing, with
   the empty lines around it;
@@ -46,18 +56,22 @@ files behind `--`: then git commits these alone, and what else is staged stays a
     git commit -m 'Take over what the owner switched' -- <the files that hold nothing but switches>
 
 Do so only when `git status` shows the main branch and no merge or rebase under way; otherwise ask first. Then name each switch
-with its new state, for example "S2 is fixed now, and the rule 'Search before you write' is in force", because the owner must be
+with its new state, for example "S2 is fixed now, S9 is taken out, and the rule 'Search before you write' is in force", because the owner must be
 able to object to one that they did not make. Anything else in the diff that you did not write in this session is not explained
 by a click: ask about it before you commit or remove it. A file that holds both waits for that answer.
 
 **What the owner did there is a part of this plan:**
 
-- An answer under `Waiting for the owner` goes into `factory/DECISIONS.md`, and the point leaves `factory/OPEN.md`. When it says how
+- An answer under `Waiting for the owner` goes into `factory/DECISIONS.md`, and the point leaves `factory/OPEN.md`. One that somebody
+  wrote by hand may be without a date, `Answer: <text>`: it counts too, once the owner has said that it is theirs. When it says how
   the program shall be, bring `factory/SPEC.md` in line as well, as section 2 says.
 - The points under `For the next wave` are your suggestion for this wave.
 - An answer to a setting that you proposed (skill `wave-factory:accept`, section 6) is carried out as that section says.
 - `[fails <date>]` under `To try by hand` is an open point like those, in the owner's words behind `Says:`. It stays there until a
   wave has repaired it. `[works <date>]` is done: take the entry out.
+
+Whenever you write a point into `factory/OPEN.md`, or put one in other words, the owner reads first, in plain words and in their
+language. Files, names and causes stand below that in a line `For agents: <files, names, causes>`, set in.
 
 ## 2. Ask what only the owner can decide
 
@@ -68,7 +82,7 @@ for one wave, say what would go into the next one and let them choose.
 **Every open point of `factory/SPEC.md` that the wave would build is asked about now,** before you cut the lanes. Write the answer
 into the file at once, because the check in section 4 reads it there: the point becomes `fixed`, a question with the owner's words
 in a line `Answer (<yyyy-mm-dd>): <text>`, a proposal in the wording they agreed to. A wish that is in no point becomes one, with
-the highest number plus one. An idea that they do not want built now stays `open`.
+the highest number of all points and of the line `Gone:` plus one. An idea that they do not want built now stays `open`.
 
 **A decision holds against the specification.** `factory/SPEC.md` is the overview; what the owner decides on the way, in
 `factory/DECISIONS.md` or as a wish now, is the newer word. So do not ask which one holds: write the wish into
@@ -82,7 +96,7 @@ Ask for the **size**, every time, with your suggestion:
 |---|---|---|
 | small | one piece of work | 2 to 4 |
 | lean | two or more pieces that do not touch | three lanes: 10 to 20 |
-| full | work where a mistake is expensive | three lanes: 28 to 93 |
+| full | work where a mistake is expensive | three lanes: 28 to 96 |
 
 The first number is a wave in which no check finds anything. The second needs every check to find something and every agent
 that only reads to be started twice; most waves end well below it. Step 4 prints both numbers for the plan, and the owner sees
@@ -121,7 +135,7 @@ form changes.
 
 It also compares the build rules of `base` with those in the checkout. All agents of the wave get the ones of `base`, to its end. When it
 notes that they differ, tell the owner which rules this wave works without or with. If they want the ones that lie there now, commit
-them and take that commit as `base`.
+them and take that commit as `base`. `factory/UPKEEP.md`, by which the upkeep lens looks, is held and compared in the same way.
 
 ## 5. Show and ask
 

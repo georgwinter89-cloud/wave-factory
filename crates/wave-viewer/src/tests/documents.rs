@@ -1,9 +1,10 @@
 //! The knowledge files: a fixed list from the project's own checkout.
 
+use super::server::{of_demo, of_project};
 use super::{Disk, RUN, agent};
-use crate::documents::{file_of, opened, read};
+use crate::documents::{BANKS, file_of, opened, read};
 use crate::secrets::HIDDEN;
-use crate::source::Files;
+use crate::source::{Files, Source};
 use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -13,7 +14,7 @@ fn ask(d: &Disk, key: &str) -> Value {
     let rd = ctx.runs().remove(0);
     let src = Files { ctx: &ctx, rd: &rd };
     let file = file_of(key, "002-search").unwrap();
-    serde_json::to_value(read(&ctx.rules.red, &src, file)).unwrap()
+    serde_json::to_value(read(&ctx.rules.red, &|file| src.document(file), file)).unwrap()
 }
 
 fn disk() -> Disk {
@@ -56,7 +57,8 @@ fn the_specification_is_the_one_with_points_where_there_is_one() {
     let file = || {
         let ctx = d.ctx();
         let rd = ctx.runs().remove(0);
-        opened(&Files { ctx: &ctx, rd: &rd }, "spec", "002-search").unwrap()
+        let src = Files { ctx: &ctx, rd: &rd };
+        opened(&|file| src.document(file), "spec", "002-search").unwrap()
     };
     assert_eq!(file(), "SPEC.md", "none is there");
     d.write(&d.root().join("SPEC.md"), "# Spec\n");
@@ -126,4 +128,72 @@ fn what_is_no_file_of_the_project_is_missing() {
         "rules\n",
         "a link inside the project is fine"
     );
+}
+
+/// A new project reads its own files before a wave has run, by the same list and with the same care.
+#[test]
+fn without_a_run_the_documents_come_from_the_checkout() {
+    let d = Disk::configured();
+    let s = of_project(&d);
+    let doc = |key: &str| s.json(&format!("/api/document?key={key}"));
+    assert_eq!(s.json("/api/runs"), json!([]));
+    let none = json!({ "file": "factory/DECISIONS.md", "text": "", "changed": null, "missing": true, "cut": false });
+    assert_eq!(doc("decisions"), none);
+    for (_, file) in BANKS.iter().filter(|(_, file)| file.ends_with(".md")) {
+        d.write(
+            &d.root().join(file),
+            &format!("# {file}\n\ninternal-4711\n"),
+        );
+    }
+    for (part, file) in BANKS.iter().filter(|(_, file)| file.ends_with(".md")) {
+        let v = doc(&part[2..]);
+        let shown = (&v["file"], &v["text"], &v["missing"]);
+        let text = json!(format!("# {file}\n\n{HIDDEN}\n"));
+        assert_eq!(shown, (&json!(file), &text, &json!(false)), "{part}");
+        assert!(v["changed"].as_i64().unwrap() > super::T0);
+    }
+    d.write(&d.root().join("AGENTS.md"), &"some words\n".repeat(200_000));
+    assert_eq!(doc("agents")["cut"], true);
+    let reds = d.root().join("factory/KNOWN-REDS.md");
+    fs::remove_file(&reds).unwrap();
+    d.write(&d.base().join("outside.md"), "not yours");
+    symlink(d.base().join("outside.md"), &reds).unwrap();
+    assert_eq!(doc("reds")["missing"], true, "a link that leads out");
+
+    // The plan is one of a wave, and no word outside the list names a file.
+    d.write(&d.root().join("factory/waves/002-search.json"), "{}");
+    for key in [
+        "wave",
+        "waves",
+        "",
+        "..%2Fx",
+        "AGENTS.md",
+        "%2Fetc%2Fpasswd",
+    ] {
+        let path = format!("/api/document?key={key}");
+        assert_eq!(s.get(&path).0, 404, "{key}");
+    }
+    assert_eq!(s.get("/api/document").0, 400);
+    for asked in ["changes", "tests", "report?id=a0000001", "picture?key=x"] {
+        assert_eq!(s.get(&format!("/api/{asked}")).0, 400, "{asked}");
+    }
+    let foreign = format!("{}Sec-Fetch-Site: cross-site\r\n", s.host());
+    assert_eq!(s.ask("/api/document?key=agents", &foreign).0, 403);
+}
+
+/// A wrong address must not look like a wave that has the project's documents.
+#[test]
+fn a_run_that_does_not_exist_is_never_the_answer_without_one() {
+    let d = disk();
+    d.write(&d.root().join("SPEC.md"), "# Spec\n");
+    let (own, demo) = (of_project(&d), of_demo());
+    for s in [&own, &demo] {
+        assert_eq!(s.json("/api/document?key=spec")["missing"], false);
+        for run in ["", "wf_99", "..%2Fx"] {
+            let path = format!("/api/document?run={run}&key=spec");
+            assert_eq!(s.get(&path).0, 404, "{run:?}");
+        }
+    }
+    let path = format!("/api/document?run={RUN}&key=spec");
+    assert_eq!(own.json(&path)["text"], "# Spec\n");
 }

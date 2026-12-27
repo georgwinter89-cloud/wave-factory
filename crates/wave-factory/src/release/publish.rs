@@ -5,6 +5,7 @@ use super::checks::{self, Plan};
 use super::lock_files;
 use super::undo::Work;
 use super::version_file;
+use super::withdrawn;
 use crate::fail::{Fail, OrBroken, Res, refused, stopped};
 use crate::git;
 use crate::locks::Lock;
@@ -54,11 +55,15 @@ struct Ready {
 
 /// Sets the version, builds, commits and tags. The build comes after the version, so that the files carry it.
 fn prepare(p: &Project, plan: &Plan, said: &str, lock: &Lock, work: &mut Work) -> Res<Ready> {
+    withdrawn::look(p, plan, lock)?;
     for file in plan.to_set() {
         work.write(p, file.shown(), || file.set(&plan.version))?;
     }
-    for name in &plan.lock_files {
-        work.write(p, name, || lock_files::update(&p.root, name))?;
+    for text in plan.version_texts.iter().filter(|t| t.places() > 0) {
+        work.write(p, text.shown(), || text.set())?;
+    }
+    for file in &plan.lock_files {
+        work.write(p, &file.name, || lock_files::update(&p.root, file))?;
     }
     signals::go_on()?;
     let artifacts = super::build(p, plan, lock)?;
@@ -123,34 +128,46 @@ fn is_ours(p: &Project, plan: &Plan, commit: &str) -> Res<bool> {
 /// holds the version.
 fn commit(p: &Project, plan: &Plan, said: &str, work: &mut Work) -> Res<String> {
     let commit = commit_changes(p, plan, said, work)?;
+    let committed = |name: &str| git::read(&p.root, &["show", &format!("{commit}:{name}")]);
     for file in &plan.version_files {
         let name = file.shown();
-        let text = git::read(&p.root, &["show", &format!("{commit}:{name}")])?;
-        if !version_file::of(name, &text)?.is(&plan.version) {
-            // git does not look at a file that is marked with --skip-worktree or --assume-unchanged.
-            return Err(refused(format!(
-                "git did not take the new version in {name} into the commit: `git ls-files -v {name}` says whether the \
-                 file is marked as one to pass over"
-            )));
-        }
+        let took = version_file::of(name, &committed(name)?)?.is(&plan.version);
+        taken(name, took)?;
+    }
+    for text in &plan.version_texts {
+        let name = text.shown();
+        taken(name, text.is_raised_in(&committed(name)?))?;
+    }
+    for name in plan.lock_files.iter().map(|file| &file.name) {
+        let here = lock_files::read(&p.root, name)?;
+        taken(name, lock_files::parse(name, &committed(name)?)? == here)?;
     }
     Ok(commit)
 }
 
+/// git does not look at a file that is marked with --skip-worktree or --assume-unchanged.
+fn taken(name: &str, is_new: bool) -> Res<()> {
+    if is_new {
+        return Ok(());
+    }
+    Err(refused(format!(
+        "git did not take the new version in {name} into the commit: `git ls-files -v {name}` says whether the file is \
+         marked as one to pass over"
+    )))
+}
+
 fn commit_changes(p: &Project, plan: &Plan, said: &str, work: &mut Work) -> Res<String> {
-    let status = [
-        "status",
-        "--porcelain",
-        "-z",
-        "--no-renames",
-        "--untracked-files=normal",
-    ];
-    let changed = git::read(&p.root, &status)?;
-    let changed: Vec<&str> = changed.split('\0').filter_map(|e| e.get(3..)).collect();
-    if let Some(other) = changed.iter().find(|path| !work.wrote(path)) {
-        return Err(refused(format!(
-            "the build changes {other}: what it makes belongs into .gitignore"
-        )));
+    let uncommitted = git::uncommitted(&p.root)?;
+    let mut changed = Vec::new();
+    for path in &uncommitted {
+        // The release itself writes no file whose name is no text.
+        let Some(own) = path.to_str().filter(|name| work.wrote(name)) else {
+            return Err(refused(format!(
+                "the build changes {}: what it makes belongs into .gitignore",
+                path.display()
+            )));
+        };
+        changed.push(own);
     }
     work.unchanged(p)?;
     if changed.is_empty() {
@@ -158,7 +175,7 @@ fn commit_changes(p: &Project, plan: &Plan, said: &str, work: &mut Work) -> Res<
     }
     let title = plan.title();
     let mut commit = vec!["commit", "--quiet", "-m", &title, "-m", said, "--"];
-    commit.extend(&changed);
+    commit.extend(changed);
     work.committing = true;
     git::read(&p.root, &commit)?;
     // A hook, or somebody in another terminal, can have added to it: what goes out is what was looked at.

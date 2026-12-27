@@ -223,14 +223,16 @@ fn each_run_has_a_script_of_its_own_that_a_later_one_leaves_alone() {
     assert_eq!(s.starts_of(NEXT), ["fix PA"]);
 }
 
-/// The build rules are those of the base, also after a stop, and a run that an earlier version started knew neither of them nor
-/// of programs.
+/// The build rules and the points of the checker for upkeep are those of the base, also after a stop, and a run that an earlier
+/// version started knew neither of them nor of programs.
 #[test]
 fn a_run_of_an_earlier_version_goes_on_from_its_base() {
     let s = Stopped::small();
     let mut old = s.args.clone();
     let all = old.as_object_mut().unwrap();
-    assert!(all.remove("programs").is_some() && all.remove("has_build_rules").is_some());
+    for new in ["programs", "has_build_rules", "has_upkeep"] {
+        assert!(all.remove(new).is_some(), "{new}");
+    }
     s.launched(RUN, json!({ "args": old }));
     s.journal(RUN, &[started("a1", "build PA"), answered("a1", built())]);
     s.w.write("factory/BUILD-RULES.md", "# Rules\n\n1. **New.** x\n");
@@ -242,6 +244,7 @@ fn a_run_of_an_earlier_version_goes_on_from_its_base() {
         (&written["programs"], &written["has_build_rules"]),
         (&json!([]), &json!(true))
     );
+    assert_eq!(written["has_upkeep"], true);
     assert!(s.starts().contains(&"check PA all".to_string()));
 }
 

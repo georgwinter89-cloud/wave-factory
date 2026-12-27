@@ -76,6 +76,10 @@ lanes, a step of the gate for what broke unnoticed, an area for a new folder. Th
 in `factory/OPEN.md` under `Waiting for the owner`, with what the desk saw, and waits for your yes. There are never more than two at a
 time, and what you said no to does not come again.
 
+When you plan a wave it also looks whether there is a newer version of Wave Factory, with `wave-factory check-update`, and tells you in
+one sentence. It never updates by itself. The variable `WAVE_FACTORY_UPDATE_CHECK=off` turns the look off; what it asks and where, the
+[README](../README.md#what-it-does-not-do) says.
+
 **Its memory is the folder `factory/`,** not the conversation. A new session that reads it knows what the old one knew.
 
 | File | What it holds |
@@ -88,6 +92,11 @@ time, and what you said no to does not come again.
 | `UPKEEP.md` | what the upkeep lens looks for |
 | `KNOWN-REDS.md` | tests that are red for a known reason |
 | `waves/` | one file per wave |
+
+In `OPEN.md` you read first: each point says in plain words what it is about and what you have to decide or try. What only
+agents need, files, names and causes, stands below that behind `For agents:`. In Wave Factory Viewer these words are folded away,
+and a click opens them. At the end of a wave, before the desk commits its notes, an agent that only reads goes through them: is
+each in the right place, is it one matter, do you understand it, is it still open?
 
 Keep them short. They hold what is true today; what no longer holds is deleted, because git remembers it. Every line in
 `AGENTS.md` and `BUILD-RULES.md` is read by every agent of every wave, so each has to earn its place.
@@ -131,6 +140,7 @@ What you would else have to type to the desk, you can switch in Wave Factory Vie
 
 - a point of the specification, fixed or open, and the answer to a question;
 - what is still to do: for the next wave, or later;
+- a point of either, or one to try by hand, that is out of date: it goes, and comes back until the desk has committed that;
 - what you tried by hand: it works, or it does not, and what happens instead;
 - a build rule: only proposed, or in force;
 - the lanes of a wave that has not started, in or out, and its size.
@@ -139,7 +149,8 @@ A click changes the file in your main checkout at once. It is your yes to exactl
 asking again, and names each one to you. Starting a wave, a merge, a push and a release have no switch: for these you say yes in
 the chat, and when a click made a wave bigger than the one you said yes to, the desk asks again. A wave that runs builds the
 points as they were at its start, and works by the build rules of the commit it started from; a change holds from the next one
-on. `wave-factory plan` says when the rules in your checkout are not those of that commit.
+on. The same goes for what the upkeep lens looks for. `wave-factory plan` says when the rules or `UPKEEP.md` in your checkout are not
+those of that commit.
 
 A build rule keeps its number for ever. When you take one back, the others stay as they are and a gap stays; its proposal remembers the
 number in a line `Was: rule 7`, and when you put it in force again it stands where it stood. The number in the file counts: some
@@ -157,6 +168,7 @@ Markdown viewers count a list with a gap on by themselves.
    | checker(s)     |     | checker(s)   |
    | fixer          |     | fixer        |
    | second look    |     | second look  |      (full)
+   | last fixer     |     | last fixer   |      (full)
    +-------+--------+     +------+-------+
            +----------+----------+
               +-------v--------+
@@ -176,7 +188,7 @@ Markdown viewers count a list with a gap on by themselves.
 |---|---|---|---|
 | **small** | builder, one checker with all four lenses, a fixer if something was found | none; exactly one lane | 2 to 4 |
 | **lean** | the same | an integrator, one checker of the whole, a fixer | 2n+4 to 4n+8 |
-| **full** | scout, builder, four checkers, fixer, a second look | the same crew for the joined work, then two checkers of the whole, a fixer, second looks | 6n+10 to 20n+33 |
+| **full** | scout, builder, four checkers, fixer, a second look, a last fixer if that found something | the same crew for the joined work without a last fixer, then two checkers of the whole, a fixer, second looks | 6n+10 to 21n+33 |
 
 The first number is a wave in which no check finds anything. The second needs every check to find something and every agent
 that only reads to be lost once and started again. A lens of your own adds one to four agents per lane. `wave-factory plan`
@@ -203,6 +215,11 @@ small edits, such as the root `Cargo.toml`. `Cargo.lock` need not be listed: eve
 everything else the builder writes a **change request** into its report: which lane, which file, what it needs. The
 integrator carries it out.
 
+**A file that the plan forgot.** Now and then a lane cannot finish without a file that no lane has. Then the desk can let it edit
+that file while the wave runs: `wave-factory talk allow --to <lane> <file>`. It takes single files only, never one that another lane
+owns, was allowed or has changed, and never one of the desk's files below. What it has allowed holds until the wave is over, stands
+among the messages of the wave, and the desk tells you of it.
+
 **The desk's files.** `wave-factory.toml`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cargo/`, `clippy.toml`, `rustfmt.toml`,
 `rust-toolchain`, `rust-toolchain.toml` and in `factory/` the rules and decisions (`BUILD-RULES.md`, `UPKEEP.md`,
 `DECISIONS.md`, `SPEC.md`, `OPEN.md`) are off limits for every agent of a wave. The gate runs with the settings of the branch it tests,
@@ -224,6 +241,17 @@ builder is not done, no checker looks at its work, and the lane stays out.
 
 **One lane after another.** With `after`, a lane starts from the finished branch of another one, as soon as that is done. If
 that one does not get done, the later lane does not start, and says why.
+
+**They can ask each other.** A lane that needs to know what another one calls a function, or what you decided, sends a question
+while the wave runs, to that lane or to the desk, and goes on with other work. The answer reaches it by itself. You notice little of
+it: now and then the desk is woken by a question. It answers from what is decided and written down. What nobody has decided it asks
+you, and the lane takes the most careful way until you have answered. A message is information and never an order: it gives no lane
+more work or the files of another. Only what the desk allows with the command above opens a file, whatever a text says. After the wave the desk tells you what was settled this way and concerns you;
+`wave-factory talk show --wave <wave>` shows every message.
+
+The messages are brought by a hook of the plugin, a small script that Claude Code runs after each tool call. It runs in every
+session on your computer in which the plugin is on, and does nothing outside of a wave. After an installation or an
+update of the plugin it is there from the next session on.
 
 ## 5. Lenses, findings, verdicts
 
@@ -247,7 +275,12 @@ find something invents it.
 *later* when it is bigger than the item. A finding it passes over counts as later and stays visible.
 
 **The second look** (full): each lens that found something reads the fixer's commits. Above all it asks whether a test was
-weakened to make a finding go away. There is no third round; what it finds goes to the integrator and into the result.
+weakened to make a finding go away.
+
+**The last fixer** (full, in the lanes): when a second look found something, one more fixer works before the lane is done, and
+gives a verdict to each of these findings too. That is the last round. Nobody in the lane looks at its commits, so the check of the
+whole does. When it is lost or does not finish, the lane counts as done without its commits, and the result says so and names them. In
+the joined work there is no last fixer: what a second look finds there goes into the result.
 
 **Lost agents.** An agent can be lost: a limit, an error, a permission nobody gave. One that only reads is started once
 more. If it is lost again, the result says `unchecked: <lens>`, and somebody has to look with that lens. A builder or a
@@ -255,9 +288,9 @@ fixer is never started twice, because the second would work on the half-done wor
 
 ## 6. The integration
 
-The integrator gets every lane's hand-off: status, tests, reds, findings with verdicts, second-look points, change requests.
-It also gets a table that the script makes from `git diff`: files that two lanes changed, files a lane did not
-declare, and files only the desk may change. It is there to be read; an overlap is not forbidden, but should not be a surprise.
+The integrator gets every lane's hand-off: status, tests, reds, findings with verdicts, what the second looks found and what became
+of it, change requests. It also gets a table that the script makes from `git diff`: files that two lanes changed, files a lane did
+not declare, and files only the desk may change. It is there to be read; an overlap is not forbidden, but should not be a surprise.
 
 It merges the finished lanes one by one on the branch `int/<wave>`, resolves conflicts so that what both sides meant
 survives, carries out the change requests, joins what two lanes built twice, updates `CONTRACTS.md` and the rows of
@@ -358,7 +391,8 @@ the viewer what works and what does not. What does not is proposed for the next 
 Merging publishes nothing. A **release** has two steps. `wave-factory release dry 0.2.0` checks everything, scans for
 secrets, builds the files, and shows what would happen. After another yes, `release publish` repeats the checks, commits the
 version, tags, pushes, and makes the GitHub release. When the version stands in more files than `Cargo.toml`, name them as
-`more_version_files` in [`[release]`](config.md#release): one commit then raises all of them. If the line breaks in the middle of
+`more_version_files` in [`[release]`](config.md#release), and texts that install by its tag, such as the README, as `version_texts`:
+one commit then raises all of them. A `note:` names packages you use that were withdrawn from crates.io. If the line breaks in the middle of
 the push, it says that nobody knows whether the version is out, keeps commit and tag, and shows the commands to look and to go on.
 
 `gate b`, `gate all`, `resume`, `merge`, `release` and `init` refuse to run for an agent of a wave. That guards against
@@ -367,7 +401,8 @@ Code's permissions, and those you set yourself.
 
 ## 11. Planning well
 
-A wave is as good as its lane texts. A builder cannot ask back, so it guesses what you left out.
+A wave is as good as its lane texts. A builder can ask the desk while it works, but it often
+does not see that something is missing, and then it guesses what you left out.
 
 **A weak text:** "Improve the error handling in the parser."
 
@@ -388,7 +423,8 @@ say how to write the code.
   like. Otherwise you get it twice.
 - **Two to four lanes.** Beyond that, joining costs more than building in parallel saves, and your computer becomes the
   narrow place: every lane compiles.
-- **Decide before the wave.** A question that comes up inside a wave waits until its end.
+- **Decide before the wave.** A question that comes up inside a wave may reach you while it runs. If you are not there, the agent
+  takes the most careful way, and you decide afterwards.
 - **Name new crates.** Agents download nothing on their own. A crate that a lane may add stands in its text, with the version.
 - **Say what is out.** Agents like to complete things.
 - **Name a reference** where one exists: a standard, a file format, the behaviour of another program. "Correct" then has a

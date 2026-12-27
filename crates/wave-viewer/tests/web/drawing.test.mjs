@@ -13,6 +13,7 @@ function drawAll(b, live, machine = computer()) {
     rack: (c, p) => WV.drawRack(c, p, b, now, live), station: (c, p) => WV.drawStation(c, p, b, now),
     person: (c, p) => WV.drawOwner(c, p, b, now), desk: (c, p) => WV.drawDesk(c, p, b, now),
     script: (c, p) => WV.drawScript(c, p, b, now), locks: (c, p) => WV.drawLocks(c, p, b), chip: (c, p) => WV.drawChip(c, p, 1, '#ffffff'),
+    talk: (c, p) => WV.drawTalk(c, p, b, now),
     computer: (c, p) => WV.drawComputer(c, p, machine, now),
   }
   b.count(live)

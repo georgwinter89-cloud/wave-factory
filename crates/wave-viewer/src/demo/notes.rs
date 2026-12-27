@@ -45,6 +45,7 @@ const OPEN: &str = "\
 ## For the next wave
 
 - A link in a heading loses its title.
+  For agents: `crates/inkwell-html/src/render.rs`, `heading` writes the text alone; found by the checker of lane HT
 - Two files of the same name overwrite each other's page.
 
 ## Later
@@ -56,8 +57,11 @@ const OPEN: &str = "\
 
 - Shall `--watch` look at pictures, too?
   Options: Yes | No
+  For agents: `crates/inkwell/src/watch.rs` looks at `.md` files alone
 - Which font do the pages get?
   Options: The system's | One with serifs | Leave it as it is
+- Which paper is the size of a printed page?
+  Answer: A4
 
 ## To try by hand
 
@@ -72,6 +76,13 @@ const OPEN: &str = "\
 
 - **An error is one line.** What the user can do about it stands behind the colon. *Why: three builders wrote three ways.*
 ";
+
+/// The points for later as the last commit has them, and with one that the desk wrote down since then: only what is
+/// committed can be taken out.
+pub const SINCE: [&str; 2] = [
+    "- A table may be wider than the text.\n",
+    "- A table may be wider than the text.\n- The first line of a page could be its title.\n",
+];
 
 const RULES: &str = "\
 # How code is written here
@@ -101,6 +112,7 @@ pub const LISTS: &str = r#"{
       "title": "HTML for nested lists",
       "areas": ["html"],
       "owned": ["crates/inkwell-html/"],
+      "shared": ["CHANGELOG.md"],
       "text": "Write the list of an item inside that item. Compare one page with what Pandoc makes of the same text.",
       "after": "PA",
       "spec": ["S8"]
@@ -110,6 +122,7 @@ pub const LISTS: &str = r#"{
       "title": "Watch mode for the command line",
       "areas": ["cli"],
       "owned": ["crates/inkwell/"],
+      "shared": ["CHANGELOG.md"],
       "text": "`inkwell --watch` stays and builds again when a file changes. Editors write a file twice when they save it: once is enough.",
       "spec": ["S4"]
     }

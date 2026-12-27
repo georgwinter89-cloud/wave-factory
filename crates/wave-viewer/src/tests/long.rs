@@ -1,5 +1,7 @@
 //! Reports, patches and documents: what holds for a line holds for each of theirs, and for what reaches over several.
 
+mod keys;
+
 use super::rules;
 use crate::long::{LONG, cut};
 use crate::secrets::HIDDEN;

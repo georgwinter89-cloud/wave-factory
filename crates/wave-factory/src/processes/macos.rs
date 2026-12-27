@@ -1,6 +1,8 @@
 //! What libproc and sysctl say about the processes.
 
 use std::ffi::{CStr, OsStr, OsString};
+use std::fs::File;
+use std::io::{Error, ErrorKind};
 use std::mem::{size_of, zeroed};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -10,6 +12,19 @@ const VNODE: u32 = 1;
 const VNODE_PATH_INFO: libc::c_int = 2;
 const HAS_LOCK: u32 = 0x4000;
 const STOPPED: u32 = 4;
+const SHORT_INFO: libc::c_int = 13;
+
+#[repr(C)]
+struct ShortInfo {
+    pid: u32,
+    parent: u32,
+    group: u32,
+    status: u32,
+    name: [u8; 16],
+    flags: u32,
+    user: u32,
+    rest: [u32; 6],
+}
 
 #[repr(C)]
 struct FileInfo {
@@ -67,14 +82,27 @@ pub fn words(pid: u32) -> Option<Vec<OsString>> {
     (!words.is_empty()).then_some(words)
 }
 
-pub fn variable(pid: u32, key: &str) -> Option<String> {
-    let (_, variables) = started_with(pid)?;
+pub fn set(pid: u32, key: &str) -> std::io::Result<Option<OsString>> {
+    let (_, variables) = started_with(pid).ok_or_else(Error::last_os_error)?;
+    if variables.is_empty() {
+        let why = "macOS does not show the environment of this program";
+        return Err(Error::new(ErrorKind::PermissionDenied, why));
+    }
     let value = variables.iter().find_map(|set| {
         set.as_bytes()
             .strip_prefix(key.as_bytes())?
             .strip_prefix(b"=")
-    })?;
-    (!value.is_empty()).then(|| String::from_utf8_lossy(value).into_owned())
+    });
+    Ok(value.map(|value| OsStr::from_bytes(value).into()))
+}
+
+pub fn owner(pid: u32) -> Option<u32> {
+    let found: ShortInfo = info(pid, SHORT_INFO)?;
+    Some(found.user)
+}
+
+pub fn file(pid: u32) -> std::io::Result<File> {
+    File::open(program(pid).ok_or_else(Error::last_os_error)?)
 }
 
 pub fn parent(pid: u32) -> Option<u32> {
@@ -249,6 +277,34 @@ mod tests {
         assert_eq!(words, ["a", "-b"]);
         assert_eq!(variables, ["K=v", "L=w x"]);
         assert_eq!(taken_apart(b"\x01"), None);
+    }
+
+    #[test]
+    fn a_variable_that_is_not_set_is_told_from_one_that_macos_hides() {
+        let own = std::process::id();
+        assert_eq!(set(own, "PATH").unwrap(), std::env::var_os("PATH"));
+        assert_eq!(set(own, "NEVER_SET_BY_ANYBODY").unwrap(), None);
+        let mut hidden = std::process::Command::new("/bin/sleep")
+            .arg("40")
+            .env("PROBE", "x")
+            .spawn()
+            .unwrap();
+        let found = set(hidden.id(), "PROBE");
+        hidden.kill().unwrap();
+        hidden.wait().unwrap();
+        found.unwrap_err();
+        set(hidden.id(), "PROBE").unwrap_err();
+    }
+
+    #[test]
+    fn the_owner_is_known_for_a_process_of_any_user_and_the_file_can_be_read() {
+        use std::os::unix::fs::MetadataExt;
+        let own = std::process::id();
+        assert_eq!(owner(own), Some(unsafe { libc::getuid() }));
+        assert_eq!(owner(1), Some(0));
+        assert_eq!(owner(u32::MAX >> 1), None);
+        let there = std::fs::metadata(std::env::current_exe().unwrap()).unwrap();
+        assert_eq!(file(own).unwrap().metadata().unwrap().ino(), there.ino());
     }
 
     #[test]

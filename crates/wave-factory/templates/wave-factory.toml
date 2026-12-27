@@ -61,6 +61,7 @@ run = "{{cargo}} test --workspace"
 # [release]
 # version_file = "Cargo.toml"     # .toml: version of [workspace.package] or [package]; .json: "version" at its top level
 # more_version_files = []         # others with the same version, in the same two forms
+# version_texts = []              # texts that say how to install by a tag, such as README.md: `--tag v<version>`
 # notes = "CHANGELOG.md"          # its section "## <version>" becomes the release's text
 # artifacts = []                  # files to attach, as globs; made by `build`
 # build = ""

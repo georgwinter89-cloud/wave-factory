@@ -40,6 +40,7 @@ fn a_point_goes_to_the_end_of_the_other_group_and_back() {
         "## For the next wave\n- b\n## Later\n- c\n",
         "## Later\n- c\n\n## For the next wave\n- a\n- b\n",
         "## Later\n- c\n<!-- of c -->\n\n## For the next wave\n- a\n- größer\n  über\n\n  ```\n## no heading\n  ```\n<!-- more -->\n",
+        "## For the next wave\n- a\n  For agents: x\n- b\n    For agents: src/b.rs,\n    - since  wave 3\n\n## Later\n\n- c\n",
         "## For the next wave\n- same\n- same\n\n## Later\n- same\n\nWrong here.\n\n## Other\n- x\nwrong\n",
     ] {
         for text in shapes(file) {
@@ -94,4 +95,14 @@ fn a_point_with_a_form_of_its_own_stays() {
     assert_eq!(move_point(text, 13, Target::Later).unwrap(), text);
     let new = move_point(text, 2, Target::Later).unwrap();
     assert_eq!(texts(&new, "Later"), ["z", "Plain"]);
+}
+
+/// In the other groups these words would be read as words for agents, which the viewer folds away.
+#[test]
+fn an_answer_of_another_form_does_not_move_behind_the_words_for_agents() {
+    let text = "## Waiting for the owner\n- Keep it?\n  For agents: a.rs\n  Answer yes\n";
+    for to in [Target::Next, Target::Later] {
+        let new = move_point(text, 2, to);
+        assert!(matches!(new, Err(Refusal::Unfit(_))), "{new:?}");
+    }
 }

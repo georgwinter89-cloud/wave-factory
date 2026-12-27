@@ -266,6 +266,33 @@ fn a_comment_below_the_words_stays_when_they_go() {
     assert_eq!(new, text.replace("  Says: a\n", ""));
 }
 
+/// The words for agents stand right above or below those of the owner, and may hold anything that an entry may.
+#[test]
+fn the_words_for_agents_stay_when_the_owner_s_change() {
+    let own = "  For agents: src/a.rs,\n    - since  wave 3\n";
+    for rest in ["- Next?\n", "\n## Later\n- x\n"] {
+        for (above, below) in [(own, ""), ("", own)] {
+            let waits = |answer: &str| {
+                format!("## Waiting for the owner\n- What?\n{above}{answer}{below}{rest}")
+            };
+            let old = waits("  Answer (2027-03-01): so,\n  and so\n");
+            let new = set_answer(&old, 2, Some(&on("2027-03-04", "no"))).unwrap();
+            assert_eq!(new, waits("  Answer (2027-03-04): no\n"));
+            assert_eq!(set_answer(&old, 2, None).unwrap(), waits(""));
+
+            let tried = |state: &str, says: &str| {
+                format!("## To try by hand\n- [{state}] It.\n{above}{says}{below}{rest}")
+            };
+            let old = tried("fails 2027-03-01", "  Says: it\n  hangs\n");
+            let fails = Tried::Fails("2027-03-04".into());
+            let new = set_try(&old, 2, &fails, Some("gone")).unwrap();
+            assert_eq!(new, tried("fails 2027-03-04", "  Says: gone\n"));
+            let new = set_try(&old, 2, &Tried::New, None).unwrap();
+            assert_eq!(new, tried("new", ""));
+        }
+    }
+}
+
 /// What stands between the words and is none of them would go with them, and no reader would miss it.
 #[test]
 fn words_with_something_else_between_them_are_not_replaced() {

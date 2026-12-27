@@ -3,7 +3,7 @@
 use crate::fail::{OrBroken, Res, broken};
 use crate::names::{file_name, inside, is_plain_name};
 use crate::secrets::Patterns;
-use crate::transcripts::labels::LENSES;
+use crate::transcripts::labels::{ALL, LENSES, POST, WHOLE};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -187,9 +187,6 @@ impl Part {
     }
 }
 
-/// What a lens key must not be, besides the lenses every full wave has: the workflow's other words in that place.
-const OTHER_LENSES: [&str; 4] = ["all", "wiring", "integration", "post"];
-
 fn default_main() -> String {
     "main".into()
 }
@@ -273,7 +270,8 @@ impl Config {
                 ));
             }
             let key = lens.key.as_str();
-            if LENSES.contains(&key) || OTHER_LENSES.contains(&key) {
+            // The workflow has all of these words in the place of a lens.
+            if LENSES.contains(&key) || WHOLE.contains(&key) || [ALL, POST].contains(&key) {
                 return Err(format!(
                     "[[lens]] key {:?} is one of the factory's own lenses: take another",
                     lens.key

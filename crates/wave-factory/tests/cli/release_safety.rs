@@ -4,7 +4,7 @@ use crate::harness::{finish, first_word, pid_in, send, until};
 use crate::release::{RELEASE, Site};
 
 pub const PUBLISH: [&str; 5] = ["release", "publish", "0.2.0", "--owner-said", "Yes"];
-const DRY: [&str; 3] = ["release", "dry", "0.2.0"];
+pub const DRY: [&str; 3] = ["release", "dry", "0.2.0"];
 
 fn with_build(line: &str) -> Site {
     Site::new(&format!("[release]\nbuild = '''{line}'''\n"))
@@ -62,6 +62,21 @@ fn a_tracked_file_the_build_changes_does_not_go_out() {
     s.w.run(&PUBLISH)
         .expect(1, &["the build changes src/lib.rs", "M src/lib.rs"]);
     assert_eq!(s.w.git(&s.remote, &["show-ref"]), before);
+}
+
+/// By its own name, not only by that of the folder it lies in, also when that name is no text.
+#[test]
+fn a_new_file_the_build_makes_does_not_go_out() {
+    for (made, shown) in [
+        ("a.txt", "made/a.txt"),
+        ("$(printf '\\377')", "made/\u{fffd}"),
+    ] {
+        let s = with_build(&format!("mkdir -p made && echo x > \"made/{made}\""));
+        let before = s.w.git(&s.remote, &["show-ref"]);
+        let said = format!("the build changes {shown}: what it makes belongs into .gitignore");
+        s.w.run(&PUBLISH).expect(1, &[&said]);
+        assert_eq!(s.w.git(&s.remote, &["show-ref"]), before);
+    }
 }
 
 #[test]
@@ -195,9 +210,11 @@ fn only_the_project_s_own_packages_move_in_the_lock_file() {
         &format!("echo \"$@\" >> '{}'; exec '{real}' \"$@\"", log.display()),
     );
     s.w.run(&PUBLISH).expect(0, &[]);
+    // Asked twice where the lock file lies: for what follows the version, and for the look at withdrawn packages.
+    let asks = "locate-project --workspace --message-format plain\n";
     assert_eq!(
         std::fs::read_to_string(log).unwrap(),
-        "locate-project --workspace --message-format plain\nupdate --workspace --offline\n"
+        format!("{asks}{asks}update --workspace --offline\n")
     );
 }
 

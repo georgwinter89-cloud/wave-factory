@@ -82,10 +82,15 @@ fn commands(file: &Path) -> Vec<Named> {
 fn in_script(text: &str) -> Vec<Named> {
     let filled = Regex::new(r"\$\{[A-Za-z][^{}()]*\}").unwrap();
     let text = filled.replace_all(text, "<given>");
-    let typed = Regex::new(r"(?:cmd\(['`]|`)(wave-factory [a-z][^`'\n]*)").unwrap();
+    let joined = Regex::new(r#"" \+ [a-z]+ \+ ""#).unwrap();
+    let text = joined.replace_all(&text, "<given>");
+    let typed = Regex::new(r"(?:cmd\((?:begin \+ )?['`]|`)(wave-factory [a-z][^`'\n]*)").unwrap();
+    // One that has a text in single quotes stands in double ones.
+    let quoted = Regex::new(r#"cmd\((?:begin \+ )?"(wave-factory [a-z][^"\n]*)""#).unwrap();
     let name = Regex::new(r"\b(wave-factory [a-z][^.,;:()`'\x22\n]*)").unwrap();
     let mut found: Vec<Named> = typed
         .captures_iter(&text)
+        .chain(quoted.captures_iter(&text))
         .map(|c| Named::new(&c[1], Meant::Typed))
         .collect();
     let names = name.captures_iter(&text);
@@ -249,6 +254,13 @@ fn a_command_that_cannot_run_is_found() {
             "`wave-factory device hold <name> --who me --minutes 5`",
             "needs <COMMAND>...",
         ),
+        ("    wave-factory talk answer 3", "needs <TEXT|--file>"),
+        (
+            "    wave-factory talk answer '<text>'",
+            "needs <TEXT|--file>",
+        ),
+        ("    wave-factory talk ask --to PA", "needs <TEXT|--file>"),
+        ("    wave-factory talk tell '<text>'", "needs --to"),
     ] {
         let found = wrong(text);
         assert!(found.iter().any(|w| w.contains(why)), "{text}: {found:?}");
@@ -266,6 +278,8 @@ fn a_command_that_cannot_run_is_found() {
         "    wave-factory gate <a|b|all> --wave=<wave>",
         "    wave-factory device hold pi --who <who> --minutes <n> -- ssh pi timeout 5m ./run",
         r"    wave-factory merge <wave> --owner-said '<the owner'\''s own words>'",
+        "    wave-factory talk answer <n> '<text>'",
+        "    wave-factory talk ask --to <lane> --file <folder>/text",
     ] {
         assert_eq!(wrong(text), [""; 0], "{text}");
     }

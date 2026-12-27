@@ -374,7 +374,6 @@ pub fn has_lock(pid: u32, path: &Path) -> bool {
         .any(|open| open.has_lock && is_there(open))
 }
 
-/// Whether that process has the file at `path` open, locked or not.
 #[cfg(target_os = "macos")]
 pub fn has_open(pid: u32, path: &Path) -> bool {
     let Ok(there) = std::fs::metadata(path) else {
@@ -383,6 +382,13 @@ pub fn has_open(pid: u32, path: &Path) -> bool {
     processes::open_files(pid)
         .iter()
         .any(|open| (u64::from(open.device), open.inode) == (there.dev(), there.ino()))
+}
+
+/// Whether that process has the file open. `real` is its path without links, so that whoever asks again and again finds that
+/// out only once.
+#[cfg(target_os = "linux")]
+pub fn has_open(pid: u32, real: &Path) -> bool {
+    open_files(pid).any(|(_, target)| target == real)
 }
 
 /// Whether that process has a file open that was at `path` and was removed since.

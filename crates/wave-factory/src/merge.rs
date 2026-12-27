@@ -9,7 +9,6 @@ use crate::locks::Lock;
 use crate::out;
 use crate::overwrite;
 use crate::project::Project;
-use crate::secrets::Writing;
 use crate::signals;
 use crate::steps::record::{self, Record};
 use crate::supervise;
@@ -140,17 +139,13 @@ fn may_merge(p: &Project, pair: &Pair) -> Res<String> {
 /// Whether main has got more since the wave began than the desk's notes and wave files, which no gate reads. The wave's
 /// own plan is such a commit, so that without this every merge would ask for another gate.
 fn has_moved_on(p: &Project, pair: &Pair) -> Res<bool> {
-    let range = format!("{}...{}", pair.head, pair.before);
-    let args = ["diff", "--name-only", "-z", "--no-renames", &range];
-    let changed = git::paths(&p.root, &args)?;
+    let changed = git::changed_since(&p.root, &pair.head, &pair.before)?;
     Ok(changed.iter().any(|path| !path.starts_with("factory")))
 }
 
 /// Names the files that steer the gate or later agents and that the branch changes, whatever main has got since.
 fn say_steering(p: &Project, pair: &Pair) -> Res<()> {
-    let range = format!("{}...{}", pair.before, pair.head);
-    let changed = ["diff", "--name-only", "-z", "--no-renames", &range];
-    let changed = git::paths(&p.root, &changed)?;
+    let changed = git::changed_since(&p.root, &pair.before, &pair.head)?;
     let steering: Vec<String> = changed
         .iter()
         .filter(|path| desk::is_desk_file(path))
@@ -215,16 +210,10 @@ pub fn words(p: &Project, owner_said: &str) -> Res<String> {
             "--owner-said is empty: nothing happens without the owner's yes, in the owner's own words",
         ));
     }
-    let patterns = p.config.patterns()?;
-    for line in said.lines().filter(|line| !patterns.is_allowed(line)) {
-        let mut hits = patterns.secrets(line, Writing::Text);
-        hits.extend(patterns.forbidden(line));
-        if let Some(hit) = hits.first() {
-            return Err(refused(format!(
-                "--owner-said has something that must not get into the history ({}): leave it out",
-                hit.name
-            )));
-        }
+    if let Some(name) = p.config.patterns()?.in_text(said) {
+        return Err(refused(format!(
+            "--owner-said has something that must not get into the history ({name}): leave it out"
+        )));
     }
     Ok(format!("The owner said: \"{said}\""))
 }

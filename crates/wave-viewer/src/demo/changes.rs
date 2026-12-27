@@ -234,6 +234,19 @@ pub const INDENT: &str = "\
          self.out.push_str(text);
 ";
 
+pub const ITEM_INDENT: &str = "\
+@@ -79,7 +79,7 @@ impl Page {
+         for item in items {
+-            self.line(level, &format!(\"  <li>{}\", self.inline(&item.text)));
++            self.line(level + 1, &format!(\"<li>{}\", self.inline(&item.text)));
+             if !item.children.is_empty() {
+                 self.list(&item.children, level + 1);
+             }
+-            self.line(level, \"  </li>\");
++            self.line(level + 1, \"</li>\");
+         }
+";
+
 pub const CARGO: &str = "\
 @@ -12,3 +12,3 @@
  [dependencies]

@@ -1,6 +1,6 @@
 // The page with a whole wave behind it, and a server whose answers a test can change.
 import { open, reply, settle } from './browser.mjs'
-import { change, files, noNotes, reports, runOf, settings, testOf } from './answers.mjs'
+import { change, files, noNotes, noTalk, reports, runOf, settings, testOf } from './answers.mjs'
 import { computer, project, wave } from './common.mjs'
 
 // `live` opens the live board, on a computer whose limit ended `killed` builds; everything else a replay of the same wave
@@ -19,6 +19,7 @@ export async function serve({ live = false, say = {}, over = {}, hash = '#replay
     '/api/report': (q) => reports[kindOf[agents.find((a) => a.id === q.get('id')).role]],
     '/api/changes': (q) => (q.get('file') || q.get('id') ? { changes: [change()], cut: false } : files),
     '/api/tests': () => ({ runs: [runOf()], tests: [testOf(1)] }),
+    '/api/messages': () => noTalk(),
     '/api/document': (q) => ({ file: 'factory/DECISIONS.md', text: '# Decisions\n', changed: 1767600540000, missing: false, key: q.get('key') }),
     '/api/settings': () => settings(),
     '/api/notes': () => noNotes(),

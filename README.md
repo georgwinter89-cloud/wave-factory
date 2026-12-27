@@ -13,6 +13,92 @@ It is a Claude Code plugin with two small programs: `wave-factory` does the chec
 *The live view, here with the invented wave that is built into it. In a wave of your own every ball of light is something that
 really happened, such as a build or a commit. [Try it](#look-first-without-a-wave) without a project.*
 
+## Features
+
+[Planning](#planning) · [Building](#building) · [Checking](#checking) · [You decide](#you-decide) ·
+[The live view](#the-live-view) · [Your computer](#your-computer) · [Releases](#releases) · [Setup and updates](#setup-and-updates)
+
+### Planning
+
+- **Say what you want in your own words.** Claude reads the code, asks what only you can decide, and cuts the work into parts, the lanes.
+- **A specification, point by point.** A walk through the finished program records what is decided and what is open. No wave builds
+  an open point.
+- **Three sizes.** From 2 agents for one small piece to a full crew for work where a mistake is expensive.
+- **The number of agents before you say yes.** You see from how many to how many a wave can take, and can take out a lane.
+- **A checked plan.** A program checks the lanes, their files and their points before a wave starts.
+- **A memory in plain files.** Decisions, open points, interfaces and rules lie in your project under git, so a new session knows
+  what the old one knew.
+
+### Building
+
+- **Several agents at once.** Each lane has its own folder, branch, build folder, files and ports.
+- **A scout first.** In full waves an agent reads the code and draws a map for the builder.
+- **Agents that talk to each other.** They ask another lane or the session you talk to, and the answer reaches them by itself.
+- **A forgotten file stops nobody.** The session you talk to can let a lane edit one file more while the wave runs.
+- **Lanes that build on each other.** One can start from the finished work of another.
+- **Somebody who joins it all.** An integrator merges the lanes, resolves conflicts and carries out what one lane asked of another.
+- **It can go on after a stop.** An interrupted wave takes up its work again and keeps what was finished.
+- **Every commit names its agent.** You can see later who made what.
+
+### Checking
+
+- **Checked by others.** Agents that did not write the code ask four questions: is it correct,
+  safe, tested, and easy to keep up?
+- **Checkers of your own.** Add a question that matters in your project, such as a standard to follow. They run in full waves.
+- **An answer to every finding.** Repaired, rejected with a reason, or kept for later. None is dropped in silence.
+- **A second look at the repairs.** In full waves the repairs are checked too, and a last fixer takes what that finds.
+- **A check of the whole.** Does the real program reach what was built, and did joining lose something?
+- **Quick checks for each lane, all tests for the result.** Slow tests can run apart, when nothing else is busy. A warning counts as red.
+- **Tests that a wave cannot loosen unseen.** When it changes or drops a test step of your main branch, the old step runs as well.
+- **Busy or broken?** A red test is run three times alone. Tests that are red for a known reason get a row with a date.
+
+### You decide
+
+- **A yes for each big step.** Starting a wave, merging it and publishing a version each wait for you.
+- **Only what was tested is merged.** The merge wants green tests for exactly that commit, and is refused without them.
+- **A list to try by hand.** It says what to type or click and what you should see. What does not work is proposed for the next wave.
+- **Rules that grow with the project.** New rules, checks and settings are proposed with the reason, and hold only after your yes.
+- **Notes you can read.** Plain words first, details for agents folded away, and a second agent reads them before they are kept.
+
+### The live view
+
+- **A wave as a circuit board.** Every ball of light is something that really happened: a build, a test, a message, a commit.
+- **Each agent from close by.** Its steps, its report, and how full its context is.
+- **All messages.** Who asked what, who still waits, and which files belong to which lane.
+- **All changes.** Each file with its diff and who changed it, and pictures before and after.
+- **All tests by name.** With their results and their code, in projects that share the memory limit below.
+- **Replay.** Any earlier wave, with a time slider and up to 1000 times as fast.
+- **Decide with a click.** Settle points, answer questions, put a rule in force, choose the lanes and the size of the next wave, or
+  take out what is out of date, with undo.
+- **A page for the settings.** Of the project and of your computer.
+- **Private.** Only your computer can open it, it loads nothing from the internet, and it hides what looks like a password or token.
+- **In English and German,** with an invented wave to try without a project.
+
+### Your computer
+
+- **One memory limit for all builds.** When memory runs out, a build is ended and not Claude Code. It needs systemd.
+- **One queue for compilers and tests.** Several projects can run waves at once without choking the computer.
+- **Test devices, one agent at a time.** A board, a phone or a server is lent out with a time limit.
+- **Your programs too.** Agents are told of tools such as Blender, and the live view shows them.
+- **A doctor.** `wave-factory doctor` names what is missing or wrong, and what to do.
+- **Careful cleaning.** Folders of a wave go only when their work is merged and nothing of their own lies in them.
+
+### Releases
+
+- **A dry run first.** It shows everything that would happen, and publishes nothing.
+- **A search for secrets.** In all files and in every commit since the last version, with patterns of your own if you like.
+- **The version everywhere at once.** In manifests, lock files and the install lines of your README.
+- **The GitHub release.** With your changelog as its text and the files you want to attach.
+- **A hint about withdrawn packages.** You hear when a crate you use was taken back from crates.io.
+
+### Setup and updates
+
+- **The setup installs what is missing,** after one yes, and writes the rules and settings of your project with you.
+- **You give the permissions.** One line shows what the agents need, another one adds it.
+- **You hear of new versions** when you plan a wave. Nothing is installed by itself, and the look can be turned off.
+
+The [changelog](CHANGELOG.md) says what came with which version.
+
 ## Is it for you?
 
 **Yes,** if you have a Rust project under git, work on Linux or macOS with Claude Code, and want larger pieces built while you decide
@@ -68,35 +154,13 @@ the setup shows.
 **Then start a new session** of Claude Code in this folder before the first wave. A running one does not surely take new permissions
 into a wave, and agents that lack one wait for an answer that nobody gives.
 
-### With Homebrew
-
-You can get the two programs from Homebrew instead. This repository is not called `homebrew-wave-factory`, so the tap
-needs its address:
-
-```sh
-brew tap georgwinter89-cloud/wave-factory https://github.com/georgwinter89-cloud/wave-factory
-brew install georgwinter89-cloud/wave-factory/wave-factory
-```
-
-The plugin comes separately with the four lines above, or from the copy that Homebrew keeps: `brew info wave-factory` shows the
-two lines for that.
-
-The released version 0.1.0 does not build on macOS yet. There a plain `brew install` stops at once and says that the formula needs
-Linux. Until a release holds the port to macOS, install the current state of `main`:
-
-```sh
-brew install --HEAD georgwinter89-cloud/wave-factory/wave-factory
-```
-
-It builds the programs with Rust from Homebrew, so it takes a few minutes.
-
 ### By hand
 
 If you want to see each step, install the programs yourself. It takes the tools that the setup looks for, git in version 2.38 or newer,
 and `~/.cargo/bin` in your `PATH`:
 
 ```sh
-cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v0.1.0 wave-factory wave-viewer
+cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v0.2.0 wave-factory wave-viewer
 ```
 
 The four lines above come after it. The setup then finds everything there.
@@ -107,7 +171,7 @@ The viewer has an invented wave built in. It needs Rust 1.94 or newer, a C linke
 no Claude Code:
 
 ```sh
-cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v0.1.0 wave-viewer
+cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v0.2.0 wave-viewer
 wave-viewer --demo
 ```
 
@@ -145,7 +209,7 @@ finding. In larger waves a **scout** reads the code before the builder does, and
 |---|---|---|
 | small | one lane: a builder, a checker, a fixer if needed | 2 to 4 |
 | lean | several lanes like that, an integrator, a check of the whole | 10 to 20 for three lanes |
-| full | per lane a scout, a builder, four checkers, a fixer and second looks at the repairs; the same again for the joined work | 28 to 93 for three lanes |
+| full | per lane a scout, a builder, four checkers, a fixer, second looks at the repairs, and a last fixer when these found something; for the joined work the same crew, without the last fixer | 28 to 96 for three lanes |
 
 The first number is a wave in which no check finds anything; the second one in which every check does and every agent that
 only reads had to start twice.
@@ -163,9 +227,9 @@ Click an agent, and its report stands beside the board: here what the checkers f
 
 ![The report of a fixer beside its lane: one finding is fixed, one is left for later with the reason](docs/images/report.png)
 
-The viewer also shows every changed file with who changed it, the tests with their results, and your project's rules and
-decisions. Points of the specification, the lanes of the next wave and some settings can be switched there with a click. Past waves
-can be replayed. The page speaks English and German. [docs/viewer.md](docs/viewer.md) has more pictures.
+The viewer also shows every changed file with who changed it, what the lanes and the desk write to each other, the tests with their
+results, and your project's rules and decisions. Points of the specification, the lanes of the next wave and some settings can be
+switched there with a click, and a point that is out of date can be taken out. Past waves can be replayed. The page speaks English and German. [docs/viewer.md](docs/viewer.md) has more pictures.
 
 ![The list of the files that a wave changed, each with the agents that changed it, and the change itself](docs/images/changes.png)
 
@@ -175,8 +239,13 @@ can be replayed. The page speaks English and German. [docs/viewer.md](docs/viewe
 - It is no sandbox. The rules that keep agents from merging or releasing guard against mistakes, not against intent.
   Claude Code's own permissions are the lock, and they do not hold back what a build script or a test does.
 - It does not decide for you, and no setting makes it merge or publish by itself.
-- Its two programs send nothing anywhere, with one exception: a release goes to GitHub after your yes. Claude Code talks to Anthropic
-  as always, and cargo fetches crates as always. The setup downloads what you said yes to.
+- Its two programs send nothing anywhere, with two exceptions. A release goes to GitHub after your yes. And when you plan a wave,
+  `wave-factory` asks GitHub which versions of Wave Factory there are. The exact place is
+  https://github.com/georgwinter89-cloud/wave-factory/tags, where you can read the same list. GitHub sees your internet address and the
+  version of git (newer ones add the word Linux), as with every `git fetch`. It sees nothing about you, your project or the
+  version you have, and nothing is installed. To turn this question off, set `WAVE_FACTORY_UPDATE_CHECK=off` in the environment, for example with
+  the line `export WAVE_FACTORY_UPDATE_CHECK=off` in `~/.bashrc`, and start Claude Code again from a new terminal.
+- Claude Code talks to Anthropic as always, and cargo fetches crates as always. The setup downloads what you said yes to.
 
 **Use it only in projects you trust.** The `run` and `build` lines in `wave-factory.toml` are commands, and they run with your rights.
 Read that file before you use Wave Factory in a project of somebody else. [SECURITY.md](SECURITY.md) says more.
@@ -186,11 +255,12 @@ Read that file before you use Wave Factory in a project of somebody else. [SECUR
 **Why only Rust?** Because the checks know Rust. The setup divides the work along crates, a warning of cargo makes the gate red, test
 results are read in the form that Rust's test programs print, and what the agents are told speaks of cargo, clippy and `unsafe`.
 
-**macOS?** Yes, with limits, and so far only from `main`: the released version 0.1.0 does not build there. It was tried on Apple Silicon
-only, not on an Intel Mac. The setup script works there. Protection and the queue work as on a Linux without systemd, but there is
-**no shared memory limit** on macOS, because that one rests on systemd and cgroups. `wave-factory machine protect` says so, and
-`memory_gb` has no effect. Nor can macOS be told to end builds first when the memory runs out. Several waves at once can fill the memory: start fewer, or watch it. Where the Linux commands in the plugin
-use `setsid` and `tail --pid`, macOS has `wave-factory detach` and `wave-factory await` instead.
+**macOS?** Yes, as experimental support, and so far only from `main`: the released version 0.2.0 does not build there. It was tried on
+Apple Silicon only, not on an Intel Mac. The setup script works there. Protection and the queue work as on a Linux without systemd, but
+there is **no shared memory limit**, because that one rests on systemd and cgroups. `wave-factory machine protect` says so, and
+`memory_gb` has no effect. Nor can macOS be told to end builds first when the memory runs out. Several waves at once can fill the
+memory: start fewer, or watch it. Where the Linux commands in the plugin use `setsid` and `tail --pid`, macOS has
+`wave-factory detach` and `wave-factory await` instead.
 
 **Windows?** No.
 
@@ -234,10 +304,18 @@ claude plugin marketplace update wave-factory
 claude plugin update wave-factory@wave-factory
 ```
 
-If you installed with Homebrew, update the programs with `brew upgrade wave-factory` (with `--fetch-HEAD` for a build from `main`)
-when no wave runs. Then start Claude Code again in your project and type `/wave-factory:setup`. It sees that the programs have another version than the
+Then start Claude Code again in your project and type `/wave-factory:setup`. It sees that the programs have another version than the
 plugin, and installs the fitting ones after your yes. As long as there is no new version, `claude plugin update` does nothing. The
 [changelog](CHANGELOG.md) says when a project needs a change.
+
+**To hear of new versions** you need to do nothing: when you plan a wave, Wave Factory tells you when there is a newer one, with the address
+that says what is new. It never updates by itself. [What it does not do](#what-it-does-not-do) names the place where it looks, and how
+to turn that off.
+
+If you want to hear of them sooner, turn on auto-update: in Claude Code open `/plugin`, go to **Marketplaces**, choose `wave-factory` and turn it on.
+It is off for marketplaces like this one until you do. Claude Code then fetches a new version of the plugin by itself, and uses it after
+`/reload-plugins` or the next start. The two programs do not come with it: type `/wave-factory:setup` afterwards, when no wave runs. Or choose
+*Watch*, *Custom*, *Releases* on GitHub, and it tells you of each version.
 
 **Remove** in this order, in a terminal. First:
 
@@ -254,9 +332,6 @@ claude plugin uninstall wave-factory@wave-factory
 claude plugin marketplace remove wave-factory
 cargo uninstall wave-factory wave-viewer
 ```
-
-If you installed the programs with Homebrew, use `brew uninstall wave-factory` in the place of `cargo uninstall`, and `brew untap
-georgwinter89-cloud/wave-factory` after it if you want the tap gone too.
 
 Then restart Claude Code. After that, and not before, you can delete `~/.config/wave-factory` and `~/.local/state/wave-factory`. The second
 one holds that script and the records of your waves.

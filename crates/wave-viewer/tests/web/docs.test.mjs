@@ -52,15 +52,42 @@ test('bold, code and links inside a line; what is not closed stays as it is', ()
 test('no HTML ever, and no text of any shape stops the page', () => {
   const [, text] = md('<script>alert(1)</script> <img src=x onerror=y>')[0]
   assert.equal(text, '<script>alert(1)</script> <img src=x onerror=y>')
-  const start = performance.now()
-  for (const s of ['`', '**', '[', '](', '[a](', '``` ', '> ', '- ', '|', '<!--', '|-', ' ', '\\', '- - ', '*']) {
-    md(s.repeat(200000))
-    md((s + '\n').repeat(20000))
+  // Each text once more with eight times the length: a way whose time grows with the square of it takes 64 times as long.
+  const EIGHT = 8, TOO_LONG = 24
+  const lines = (n) => Array.from({ length: n }, (_, i) => ' '.repeat(i) + '- x\n').join('')
+  const shapes = [
+    ...['`', '**', '[', '](', '[a](', '``` ', '> ', '- ', '|', '<!--', '|-', ' ', '\\', '- - ', '*'].flatMap((s) => [
+      [JSON.stringify(s), (times) => s.repeat(25000 * times)], [JSON.stringify(s + '\n'), (times) => (s + '\n').repeat(2500 * times)],
+    ]),
+    // The text grows with the square of its lines.
+    ['a list in a list', (times) => lines(Math.round(1060 * Math.sqrt(times)))],
+    ['blanks where a table has its dashes', (times) => 'a|\n' + ' '.repeat(10000 * times) + 'x|'],
+    ...['# ', '- ', '1. '].map((s) => [JSON.stringify(s) + ' and blanks', (times) => s + ' '.repeat(50000 * times) + '\r' + 'x\r'.repeat(125 * times)]),
+  ]
+  for (const [name, text] of shapes) {
+    const [short, long] = [text(1), text(EIGHT)]
+    // The time that this program computed, not the time that went by: others may have the processor in between. What is left of
+    // them, both lengths feel alike, one right after the other, and the best of each counts. Below a millisecond nothing can be told.
+    const measure = () => {
+      const times = Array.from({ length: 5 }, () => [cost(short), cost(long)])
+      return [0, 1].map((i) => Math.max(1, Math.min(...times.map((t) => t[i]))))
+    }
+    // On a busy computer a good way is above the limit now and then, and one that grows with the square is so every time.
+    const seen = []
+    do seen.push(measure()); while (seen.at(-1)[1] >= TOO_LONG * seen.at(-1)[0] && seen.length < 4)
+    const [few, many] = seen.at(-1)
+    const all = seen.map(([f, m]) => `${f} ms, and ${m} ms for eight times the length`).join('; again: ')
+    assert.ok(many < TOO_LONG * few, `${name}: ${all}`)
   }
-  for (let i = 0, s = ''; i < 3000; i++) { s += ' '.repeat(i) + '- x\n'; if (i === 2999) md(s) }
-  for (const s of ['# ', '- ', '1. ']) md(s + ' '.repeat(400000) + '\r' + 'x\r'.repeat(1000))
-  assert.ok(performance.now() - start < 20000, 'time grows with the length alone')
 })
+
+// How many milliseconds this program computes to draw a text.
+function cost(text) {
+  const before = process.cpuUsage()
+  md(text)
+  const { user, system } = process.cpuUsage(before)
+  return (user + system) / 1000
+}
 
 const DECISIONS = '# Decisions\n\nIn short.\n\n## Old one (2026-01-02)\n\n- a\n\n## New one (2026-02-03)\n\n- b\n\n## Later that day (2026-02-03)\n\n- c\n'
 const doc = (text, over = {}) => ({ '/api/document': (q) => ({ file: { decisions: 'factory/DECISIONS.md', open: 'factory/OPEN.md', wave: 'factory/waves/001-lists.json' }[q.get('key')] || 'x.md', text, changed: 1767600540000, missing: false, ...over }) })
