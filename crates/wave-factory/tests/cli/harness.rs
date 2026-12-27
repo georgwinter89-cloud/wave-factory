@@ -274,10 +274,20 @@ impl World {
         self.script(&self.root.join(".git/hooks").join(name), script);
     }
 
+    /// Writes a shell script that can be started at once. A process of its own writes it: a program that another test starts
+    /// at this moment would hold a file that this one has open, and a script that is open for writing does not start.
     pub fn script(&self, file: &Path, text: &str) {
-        use std::os::unix::fs::PermissionsExt;
-        write(file, &format!("#!/bin/sh\n{text}\n"));
-        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let mut writer = Command::new("/bin/sh")
+            .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+            .arg(file)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = writer.stdin.take().unwrap();
+        write!(input, "#!/bin/sh\n{text}\n").unwrap();
+        drop(input);
+        assert!(writer.wait().unwrap().success());
     }
 
     /// A script in front of git: the shell lines run before the real one, which `$GIT` starts.

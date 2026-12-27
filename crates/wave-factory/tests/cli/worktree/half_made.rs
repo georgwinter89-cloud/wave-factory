@@ -111,9 +111,13 @@ fn a_git_that_is_paused_is_named_as_such() {
     let mut said = BufReader::new(making.stdout.take().unwrap());
     said.read_line(&mut open).unwrap();
     send(making.id(), "STOP");
-    let mut child = w.start(&["worktree", "list"]);
-    let waits = first_word(&mut child);
+    let said = std::panic::catch_unwind(|| {
+        let mut child = w.start(&["worktree", "list"]);
+        (first_word(&mut child), child)
+    });
+    // Also when the test fails: nobody else would, and it would stay.
     send(making.id(), "CONT");
+    let (waits, child) = said.unwrap();
     let let_go = format!("`kill -CONT {}`", making.id());
     assert!(
         waits.contains("paused") && waits.contains(&let_go),
