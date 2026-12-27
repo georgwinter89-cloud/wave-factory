@@ -43,7 +43,7 @@ pub fn add(p: &Project, id: &str, wave: &str, from: &str, integrator: bool) -> R
             return Err(refused(why));
         }
         // Somebody deleted the folder; git would refuse the path as long as it has the entry.
-        forget(p, &path)?;
+        git::remove_worktree(&p.root, &path)?;
         out::say(format!("{folder} was deleted: cleared git's entry for it"));
     }
     let plan = Args::stored(&p.results(), wave)?;
@@ -63,15 +63,13 @@ pub fn add(p: &Project, id: &str, wave: &str, from: &str, integrator: bool) -> R
                 "the branch {branch} exists and does not come from {from}: look at it, then delete or rename it"
             )));
         }
-        git::read(&p.root, &["worktree", "add", &folder, &branch])?;
+        git::add_worktree(&p.root, &path, &branch)?;
         out::say(format!(
             "the branch {branch} was there already and is checked out again"
         ));
     } else {
-        git::read(
-            &p.root,
-            &["worktree", "add", &folder, "-b", &branch, &start],
-        )?;
+        git::read(&p.root, &["branch", &branch, &start])?;
+        git::add_worktree(&p.root, &path, &branch)?;
     }
     mark(p, &path, &lane)?;
     out::say(format!("{folder} on {branch}, from {}", &start[..12]));
@@ -149,15 +147,6 @@ fn known_at(p: &Project, path: &Path) -> Res<Option<Worktree>> {
     let path = real(path);
     let mut all = git::worktrees(&p.root)?.into_iter();
     Ok(all.find(|w| real(&w.path) == path))
-}
-
-/// Clears git's entry for a worktree whose folder is gone. Its branch stays.
-fn forget(p: &Project, path: &Path) -> Res<()> {
-    git::read(
-        &p.root,
-        &["worktree", "remove", &path.display().to_string()],
-    )
-    .map(|_| ())
 }
 
 fn mark(p: &Project, path: &Path, lane: &Lane) -> Res<()> {
@@ -316,11 +305,11 @@ pub fn remove(p: &Project, wave: &str) -> Res<u8> {
                 out::say(format!("left {path}: {why}"));
             }
             State::Done => {
-                git::read(&p.root, &["worktree", "remove", &path.to_string()])?;
+                git::remove_worktree(&p.root, &e.at.path)?;
                 out::say(format!("removed {path}"));
             }
             State::Gone => {
-                forget(p, &e.at.path)?;
+                git::remove_worktree(&p.root, &e.at.path)?;
                 out::say(format!(
                     "{path} was deleted already: cleared git's entry, {} stays",
                     git::phrase(e.at.branch.as_deref())

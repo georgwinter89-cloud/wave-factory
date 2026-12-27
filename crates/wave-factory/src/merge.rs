@@ -139,17 +139,13 @@ fn may_merge(p: &Project, pair: &Pair) -> Res<String> {
 /// Whether main has got more since the wave began than the desk's notes and wave files, which no gate reads. The wave's
 /// own plan is such a commit, so that without this every merge would ask for another gate.
 fn has_moved_on(p: &Project, pair: &Pair) -> Res<bool> {
-    let range = format!("{}...{}", pair.head, pair.before);
-    let args = ["diff", "--name-only", "-z", "--no-renames", &range];
-    let changed = git::paths(&p.root, &args)?;
+    let changed = git::changed_since(&p.root, &pair.head, &pair.before)?;
     Ok(changed.iter().any(|path| !path.starts_with("factory")))
 }
 
 /// Names the files that steer the gate or later agents and that the branch changes, whatever main has got since.
 fn say_steering(p: &Project, pair: &Pair) -> Res<()> {
-    let range = format!("{}...{}", pair.before, pair.head);
-    let changed = ["diff", "--name-only", "-z", "--no-renames", &range];
-    let changed = git::paths(&p.root, &changed)?;
+    let changed = git::changed_since(&p.root, &pair.before, &pair.head)?;
     let steering: Vec<String> = changed
         .iter()
         .filter(|path| desk::is_desk_file(path))

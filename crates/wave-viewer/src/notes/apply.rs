@@ -3,8 +3,9 @@
 
 use super::answer::place_mark;
 use super::changes::is_same;
+use super::taken;
 use super::wave::wave_mark;
-use super::{Change, Desk, Later, Note, State, Texts};
+use super::{Change, Desk, Later, Note, Now, State, Texts};
 use crate::secrets::HIDDEN;
 use crate::settings::{Refusal, Wrong};
 use wave_factory::notes::{self, Answer, GroupKind, OpenPoint, Reply, Target, Tried};
@@ -28,11 +29,11 @@ pub struct Edits {
 }
 
 impl Edits {
-    fn one(note: Note, old: &str, new: String) -> Edits {
+    pub fn one(note: Note, old: &str, new: String) -> Edits {
         Edits::default().and(note, old, new)
     }
 
-    fn and(mut self, note: Note, old: &str, new: String) -> Edits {
+    pub fn and(mut self, note: Note, old: &str, new: String) -> Edits {
         if old != new {
             let old = old.into();
             self.edits.push(Edit { note, old, new });
@@ -41,20 +42,20 @@ impl Edits {
     }
 }
 
-type Done<T> = Result<T, Refusal>;
+pub type Done<T> = Result<T, Refusal>;
 
-fn wrong(key: &str, text: impl Into<String>) -> Refusal {
+pub fn wrong(key: &str, text: impl Into<String>) -> Refusal {
     let (key, text) = (key.into(), text.into());
     Refusal::Wrong(vec![Wrong { key, text }])
 }
 
-fn stale(text: impl Into<String>) -> Refusal {
+pub fn stale(text: impl Into<String>) -> Refusal {
     let (key, text) = (String::new(), text.into());
     Refusal::Stale(vec![Wrong { key, text }])
 }
 
 /// What the library refuses; `key` is the field that holds the owner's words.
-fn refused(key: &'static str) -> impl Fn(notes::Refusal) -> Refusal {
+pub fn refused(key: &'static str) -> impl Fn(notes::Refusal) -> Refusal {
     move |why| match why {
         notes::Refusal::Words(_) => wrong(key, why.to_string()),
         _ => wrong("", why.to_string()),
@@ -62,7 +63,7 @@ fn refused(key: &'static str) -> impl Fn(notes::Refusal) -> Refusal {
 }
 
 /// The entry with this mark.
-fn marked<T>(all: impl Iterator<Item = (String, T)>, mark: &str) -> Done<T> {
+pub fn marked<T>(all: impl Iterator<Item = (String, T)>, mark: &str) -> Done<T> {
     let mut its = all.filter(|(m, _)| m == mark).map(|(_, entry)| entry);
     let first = its.next();
     if its.next().is_some() {
@@ -73,18 +74,19 @@ fn marked<T>(all: impl Iterator<Item = (String, T)>, mark: &str) -> Done<T> {
     first.ok_or_else(|| stale("this entry was changed or is gone"))
 }
 
-fn there<'a>(text: Option<&'a String>, note: &Note) -> Done<&'a str> {
+pub fn there<'a>(text: Option<&'a String>, note: &Note) -> Done<&'a str> {
     let text = text.map(String::as_str);
     text.ok_or_else(|| stale(format!("{} is gone", note.path())))
 }
 
 /// The same for the file that a rule goes into: the page can show the rule without it.
-fn receiving<'a>(text: Option<&'a String>, note: &Note) -> Done<&'a str> {
+pub fn receiving<'a>(text: Option<&'a String>, note: &Note) -> Done<&'a str> {
     let text = text.map(String::as_str);
     text.ok_or_else(|| wrong("", format!("there is no {}: make it first", note.path())))
 }
 
-pub fn apply(desk: &Desk, now: &Texts, then: &Texts, change: &Change) -> Done<Edits> {
+pub fn apply(desk: &Desk, all: &Now, then: &Texts, change: &Change) -> Done<Edits> {
+    let now = &all.texts;
     match change {
         Change::Spec {
             mark,
@@ -106,6 +108,13 @@ pub fn apply(desk: &Desk, now: &Texts, then: &Texts, change: &Change) -> Done<Ed
             let new = wavefile::switch_size(text, *size).map_err(|e| wrong("size", e))?;
             Ok(Edits::one(note, text, new))
         }
+        Change::Take {
+            file,
+            mark,
+            lose,
+            program,
+        } => taken::take(desk, all, then, (*file, mark), *lose, *program),
+        Change::Back { file, mark } => taken::back(all, then, *file, mark),
     }
 }
 
@@ -194,7 +203,7 @@ fn spec(
 }
 
 /// The point of OPEN.md with this mark, and the kind of its group.
-fn open_point<'a>(
+pub fn open_point<'a>(
     text: &str,
     all: &'a notes::Open,
     mark: &str,

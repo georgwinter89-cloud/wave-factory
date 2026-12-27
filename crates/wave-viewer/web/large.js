@@ -8,7 +8,7 @@ const VIEWS = {};
 const large = { view: '', columns: [], before: null };
 
 // What a part of the board opens in the large view, if anything.
-const viewOf = (p) => (p.type === 'bank' ? { view: 'doc', key: WV.docOf(p.key) } : { 'm:files': { view: 'changes' }, 'm:tests': { view: 'tests' } }[p.id]);
+const viewOf = (p) => (p.type === 'bank' ? { view: 'doc', key: WV.docOf(p.key) } : { 'm:files': { view: 'changes' }, 'm:tests': { view: 'tests' }, talk: { view: 'messages' } }[p.id]);
 
 function openLarge(o) {
   if (!A.open) large.before = document.activeElement;
@@ -84,11 +84,13 @@ function onlyCard(parts, at, key, card) {
   for (const p of parts) WV.fill(p, ['only', key], () => (p === at ? [card] : []));
 }
 
+const noWave = (parts, at) => onlyCard(parts, at, 'no wave', WV.el('div', { class: 'card' }, WV.t('large.no_wave')));
+
 // The answer a view stands on, or nothing: then the card says why.
 function answerFor(parts, at, place, url) {
   const run = A.board && A.board.run;
   if (!run) {
-    onlyCard(parts, at, 'no wave', WV.el('div', { class: 'card' }, WV.t('large.no_wave')));
+    noWave(parts, at);
     return null;
   }
   const a = want(place, ofRun(url, run.id), stampOfAll());

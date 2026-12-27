@@ -51,7 +51,10 @@ pub fn folders(repo: &Path, plan: &Plan, lanes: &[&str]) -> Vec<Folder> {
     if lanes.is_empty() {
         return Vec::new();
     }
-    let trees = wave_factory::git::worktrees(repo).unwrap_or_default();
+    // Without waiting for a git that is making a worktree: it may stand still, and all answers to the page share one place.
+    // The answers then lack what is not committed until that git is done, and after a git that was killed in between until
+    // somebody deletes the folder of its entry. The page does not say so.
+    let trees = wave_factory::git::worktrees_now(repo).unwrap_or_default();
     rails(repo, plan)
         .unwrap_or_default()
         .into_iter()

@@ -31,6 +31,7 @@ pub fn ask(
         to,
         re: None,
         text,
+        files: &[],
     })?;
     out::say(format!("question {n} to {}", show::named(to)));
     match patience {
@@ -55,6 +56,7 @@ pub fn answer(exchange: &Exchange, from: &Sender, number: u64, text: &str) -> Re
         to: &to,
         re: Some(number),
         text,
+        files: &[],
     })?;
     out::say(format!(
         "message {n}: the answer to question {number}, to {}",
@@ -71,6 +73,7 @@ pub fn tell(exchange: &Exchange, from: &Sender, to: &str, text: &str) -> Res<u8>
         to,
         re: None,
         text,
+        files: &[],
     })?;
     let whom = if to == ALL {
         "all".into()

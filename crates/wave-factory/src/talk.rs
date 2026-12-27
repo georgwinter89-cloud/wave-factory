@@ -1,13 +1,14 @@
 //! `talk`: the messages of a wave that runs. Agents of different lanes ask each other and the desk while they work, and the
-//! desk answers. SPEC.md 3.3 has the commands, docs/formats.md the record.
+//! desk answers. The desk can also let a lane edit a file (`allow`). SPEC.md 3.3 has the commands, docs/formats.md the record.
 //!
 //! The messages lie in the state folder and never in git (`record`). An agent does not have to look for them: the plugin's
 //! hook calls `talk deliver` after each of its tool calls (`deliver`), and `run` finds out there which wave the agent is of.
 //! Who sends is told by `WAVE_FACTORY_AGENT`; without it, it is the desk. A checker sends nothing, because it judges alone.
 
 mod agent;
+mod allow;
 mod deliver;
-mod record;
+pub mod record;
 mod run;
 mod send;
 mod show;
@@ -73,6 +74,17 @@ enum Commands {
         #[command(flatten)]
         words: Words,
     },
+    /// Let a lane edit files that the plan forgot; the desk's alone
+    ///
+    /// Only single files that no other lane owns, was allowed or has changed, and none of the desk's own. The lane gets it as a
+    /// message. It holds until the wave is over, and no command takes it back.
+    Allow(allow::Allow),
+    /// Print what the desk has allowed, on each line a lane, a tab and a file
+    Allowed {
+        /// Only for this lane
+        #[arg(long)]
+        to: Option<String>,
+    },
     /// Show the messages in order
     Show {
         /// Only questions without an answer
@@ -101,6 +113,9 @@ pub fn run(talk: Talk) -> Res<u8> {
     if let Commands::Wait { .. } = talk.command {
         desk::not_an_agent("wave-factory talk wait")?;
     }
+    if let Commands::Allow(_) = talk.command {
+        desk::not_an_agent("wave-factory talk allow")?;
+    }
     let p = Project::here()?;
     let args = stored(&p, talk.wave)?;
     let exchange = Exchange::of(&p.results(), &args.wave);
@@ -125,6 +140,11 @@ pub fn run(talk: Talk) -> Res<u8> {
             let from = Sender::here(&args)?;
             let to = receiver(&args, &to, true)?;
             send::tell(&exchange, &from, &to, &words.checked(&p)?)
+        }
+        Commands::Allow(allow) => allow.run(&p, &args, &exchange),
+        Commands::Allowed { to } => {
+            let to = to.map(|to| receiver(&args, &to, false)).transpose()?;
+            allow::allowed(&exchange, to.as_deref())
         }
         Commands::Show { open, to } => {
             let to = to.map(|to| receiver(&args, &to, false)).transpose()?;

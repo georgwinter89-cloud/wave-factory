@@ -15,7 +15,15 @@ WV.isNews = function (e) {
   return WV.failed(e) || (e.pass != null && !!e.call) || (e.kind === 'msg' && e.call === 'prompt');
 };
 
+// A message in one line: its first one.
+const TALK_LINES = { ask: 'line.asks', answer: 'line.answers', tell: 'line.tells', allow: 'line.allows' };
+const talkEvent = (m, ag) => WV.t(TALK_LINES[m.kind], {
+  who: ag ? WV.agentName(ag) : m.lane === 'desk' ? WV.talkName('desk') : m.from, whom: WV.talkName(m.to),
+  what: m.kind === 'allow' ? m.files.join(', ') : m.text.split('\n', 1)[0],
+});
+
 WV.eventLine = function (e, ag) {
+  if (e.msg) return talkEvent(e.msg, ag);
   const who = actorName(e, ag);
   const what = WV.say(e.say);
   if (e.call === 'prompt') {
@@ -30,7 +38,7 @@ WV.eventLine = function (e, ag) {
 WV.renderTicker = function (board) {
   const ol = document.getElementById('ticker');
   const items = board.ticker.slice(-16).reverse();
-  const lines = items.map(({ e, ag }) => [WV.clock(e.t), WV.eventLine(e, ag), WV.failed(e) ? WV.BAD : WV.kindColor(e.kind)]);
+  const lines = items.map(({ e, ag }) => [WV.clock(e.t), WV.eventLine(e, ag), WV.failed(e) ? WV.BAD : e.msg ? WV.talkColor(e.msg.kind) : WV.kindColor(e.kind)]);
   const key = lines.join('|');
   if (ol.dataset.key === key) return;
   ol.dataset.key = key;

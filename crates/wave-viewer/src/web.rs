@@ -64,6 +64,7 @@ pub fn router(stage: Stage, standing: Arc<Standing>, port: u16) -> Router {
         .route("/api/changes", get(wave::list))
         .route("/api/picture", get(wave::picture))
         .route("/api/tests", get(wave::tests))
+        .route("/api/messages", get(wave::messages))
         .route("/api/testfile", get(wave::testfile))
         .route("/api/document", get(wave::document))
         .route("/api/settings", get(settings::read).post(settings::save))

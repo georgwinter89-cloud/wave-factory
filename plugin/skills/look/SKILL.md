@@ -14,7 +14,8 @@ page: the live wave, any earlier run with a time slider, the languages English a
 
 - Under Settings: the limits of this computer, which projects are protected, and values of `wave-factory.toml`.
 - With the switches in the project's documents: points of `factory/SPEC.md` fixed or open, answers to open questions, points for the
-  next wave or later, what works when they try it, build rules proposed or in force, and the lanes and the size of a planned wave.
+  next wave or later, what works when they try it, build rules proposed or in force, and the lanes and the size of a planned wave. The bin beside a
+  point takes it out, and until you commit that the owner can bring it back there.
 
 No switch starts a wave, merges, releases or pushes: for that the owner tells you.
 

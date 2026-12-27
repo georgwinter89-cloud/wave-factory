@@ -14,6 +14,7 @@ mod version_file;
 mod version_text;
 mod withdrawn;
 
+pub use checks::link_in;
 pub use publish::publish;
 pub use scan::{listed, uncommitted as uncommitted_secrets};
 

@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::json;
 
 fn line(n: u64) -> String {
     let message = Message {
@@ -9,8 +10,24 @@ fn line(n: u64) -> String {
         to: "PB".into(),
         re: None,
         text: "It is called `parse`".into(),
+        files: Vec::new(),
     };
     serde_json::to_string(&message).unwrap()
+}
+
+/// A leave of the desk, as JSON.
+fn leave(n: u64) -> serde_json::Value {
+    let message = Message {
+        n,
+        at: 1,
+        kind: Kind::Allow,
+        from: DESK.into(),
+        to: "PA".into(),
+        re: None,
+        text: String::new(),
+        files: vec!["tests/common/mod.rs".into()],
+    };
+    serde_json::to_value(message).unwrap()
 }
 
 fn numbers(text: &str) -> (Vec<u64>, Vec<usize>) {
@@ -45,6 +62,44 @@ fn a_line_that_is_no_message_is_left_out_and_named() {
     assert_eq!(numbers(""), (vec![], vec![]));
 }
 
+/// A leave opens files, so nothing that only looks like one counts.
+#[test]
+fn only_a_whole_leave_of_the_desk_is_one() {
+    let read = |it: &serde_json::Value| numbers(&format!("{}\n{it}\n", line(1)));
+    assert_eq!(read(&leave(2)), (vec![1, 2], vec![]));
+    let long: Vec<String> = (0..100).map(|n| format!("docs/page-{n:03}.md")).collect();
+    for (key, value) in [
+        ("from", json!("build PB")),
+        ("to", json!("IN")),
+        ("to", json!("desk")),
+        ("to", json!("all")),
+        ("text", json!("a\u{1b}[2J")),
+        ("text", json!(" ")),
+        ("files", json!([])),
+        ("files", json!(["src/a.rs", "../a.rs"])),
+        ("files", json!(["/etc/passwd"])),
+        ("files", json!(["src/"])),
+        ("files", json!(["./src/a.rs"])),
+        ("files", json!(["a`b"])),
+        ("files", json!(["a\tb"])),
+        ("files", json!("src/a.rs")),
+        ("files", json!(long)),
+        ("kind", json!("tell")),
+    ] {
+        let mut broken = leave(2);
+        broken[key] = value;
+        assert_eq!(read(&broken), (vec![1], vec![2]), "{broken}");
+    }
+    let mut without = leave(2);
+    without.as_object_mut().unwrap().remove("files");
+    assert_eq!(read(&without), (vec![1], vec![2]));
+    let mut tell: serde_json::Value = serde_json::from_str(&line(2)).unwrap();
+    tell["text"] = json!("x");
+    assert_eq!(read(&tell).0, [1, 2]);
+    tell["files"] = json!(["src/a.rs"]);
+    assert_eq!(read(&tell), (vec![1], vec![2]), "no other kind has files");
+}
+
 /// Half a line of a writer that was killed is not glued to the next one, and its number is not given again.
 #[test]
 fn behind_half_a_line_the_next_one_is_whole() {
@@ -59,6 +114,7 @@ fn behind_half_a_line_the_next_one_is_whole() {
         to: "PA",
         re: None,
         text: "How?",
+        files: &[],
     });
     assert_eq!(n.unwrap(), 3);
     let text = std::fs::read_to_string(&file).unwrap();
@@ -83,6 +139,7 @@ fn a_file_without_an_end_is_read_so_far_and_takes_no_more() {
         to: "PA",
         re: None,
         text: "How?",
+        files: &[],
     };
     assert!(exchange.append(&draft).is_err());
 }
@@ -111,17 +168,11 @@ fn the_documented_record_is_this_one() {
     let (section, _) = from.split_once("\n## ").unwrap();
     let row = |line: &str| Some(line.strip_prefix("| `")?.split_once('`')?.0.to_string());
     let mut documented: Vec<String> = section.lines().filter_map(row).collect();
-    let mut own: Vec<String> = serde_json::from_str::<serde_json::Value>(&line(1))
-        .unwrap()
-        .as_object()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect();
+    let mut own: Vec<String> = leave(1).as_object().unwrap().keys().cloned().collect();
     documented.sort();
     own.sort();
     assert_eq!(documented, own);
     let (_, example) = section.split_once("```json\n").unwrap();
     let (example, _) = example.split_once("```").unwrap();
-    assert_eq!(numbers(example), (vec![1, 2], vec![]));
+    assert_eq!(numbers(example), (vec![1, 2, 3], vec![]));
 }

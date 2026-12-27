@@ -66,6 +66,45 @@ fn transcripts(home: &Path, root: &Path) {
     write(&run.join("agent-a1.jsonl"), &format!("{first}\n"));
 }
 
+/// A lane asks the desk with the real command, the desk answers and lets the lane edit a file that the plan gave to nobody:
+/// the open page gets each by itself, and the file stands at that lane.
+fn messages(home: &Path, root: &Path, board: &Running) {
+    let talk = |args: &[&str], agent: Option<&str>| {
+        let mut c = at_home(home, wave_factory(), args);
+        c.current_dir(root).env("WAVE_FACTORY_WAVE", "001-notes");
+        if let Some(agent) = agent {
+            c.env("WAVE_FACTORY_AGENT", agent);
+        }
+        assert!(c.status().unwrap().success(), "{args:?}");
+    };
+    let ask = ["talk", "ask", "--to", "desk", "Are empty notes found?"];
+    talk(&ask, Some("build PA"));
+    board.live("the question", |said| {
+        said.contains(r#""kind":"ask","from":"build PA","lane":"PA","to":"desk","re":null"#)
+            && said.contains("Are empty notes found?")
+    });
+    talk(&["talk", "answer", "1", "No, they are left out."], None);
+    board.live("the answer", |said| {
+        said.contains(r#""kind":"answer","from":"desk","lane":"desk","to":"PA","re":1"#)
+    });
+    let why = "No other lane needs it.";
+    let file = "docs/empty.md";
+    talk(&["talk", "allow", "--to", "PA", "--why", why, file], None);
+    board.live("the leave", |said| {
+        said.contains(r#""kind":"allow","from":"desk","lane":"desk","to":"PA","re":null"#)
+            && said.contains(why)
+            && said.contains(file)
+    });
+    let page = board.get("/api/messages?run=wf_01");
+    let allowed = format!(r#""allowed":[{{"path":"{file}","changed":false,"n":3}}]"#);
+    assert!(page.contains(&allowed), "{page}");
+    assert!(page.contains(r#""missing":false"#), "{page}");
+    assert!(
+        page.contains(r#""owned":[{"path":"src/","changed":false}]"#),
+        "{page}"
+    );
+}
+
 #[test]
 fn the_board_shows_what_wave_factory_writes_and_holds() {
     let home = tempfile::tempdir().unwrap();
@@ -98,6 +137,8 @@ fn the_board_shows_what_wave_factory_writes_and_holds() {
     board.live("the goal and two free locks", |said| {
         said.contains("Notes can be found") && free.iter().all(|l| said.contains(l))
     });
+
+    messages(&home, &root, &board);
 
     let waits = "until [ -e go ]; do sleep 0.02; done";
     let hold = [

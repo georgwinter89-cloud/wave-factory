@@ -180,3 +180,20 @@ pub fn words(s: &str) -> Vec<String> {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The looks are counted and not timed: each one behind the first finds the end of a whole command here, so it shows, and
+    /// is short.
+    #[test]
+    fn behind_a_bracket_without_an_end_no_other_one_is_looked_at() {
+        let text: Vec<char> = format!("$({}", "$(a)".repeat(1000)).chars().collect();
+        let mut inner = Inner::default();
+        assert_eq!(inner.end(&text, 0), None);
+        let behind = (2..text.len()).step_by(4);
+        let looks = behind.filter(|at| inner.end(&text, *at).is_some()).count();
+        assert_eq!(looks, 0);
+    }
+}

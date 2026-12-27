@@ -2,7 +2,7 @@
 //! only ever appended to, under a lock of the kernel, so that two writers at once give two lines with two numbers. A reader
 //! takes no lock: a line that is not whole yet is one that cannot be read, and the next look finds it.
 
-use super::text;
+use super::{allow, text};
 use crate::clock;
 use crate::fail::{OrBroken, Res, broken, refused};
 use crate::files;
@@ -22,9 +22,9 @@ pub const ALL: &str = "all";
 /// So many characters has a text at most.
 pub const MOST_TEXT: usize = 2000;
 /// So many messages has a wave at most.
-const MOST: usize = 500;
+pub const MOST: usize = 500;
 /// More than that many of the longest messages.
-const MOST_BYTES: u64 = 16 << 20;
+pub const MOST_BYTES: u64 = 16 << 20;
 /// No message of ours gets near this number; a line with a greater one would leave none for the next.
 const MOST_NUMBER: u64 = 1_000_000;
 
@@ -34,6 +34,8 @@ pub enum Kind {
     Ask,
     Answer,
     Tell,
+    /// The desk lets a lane edit files.
+    Allow,
 }
 
 /// A line of the record.
@@ -47,12 +49,22 @@ pub struct Message {
     pub from: String,
     /// A lane's id, `desk`, or `all` for what is told to everybody.
     pub to: String,
-    /// The question that an answer belongs to.
+    /// The question that an answer or a leave belongs to.
     pub re: Option<u64>,
+    /// Empty only at a leave without a reason.
     pub text: String,
+    /// What a leave lets the lane edit; no other kind has any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }
 
 impl Message {
+    /// The message in a line of the record. Nothing for what no writer would have put behind the message with the number `last`.
+    pub fn read(line: &[u8], last: u64) -> Option<Message> {
+        let m: Message = serde_json::from_slice(line).ok()?;
+        (m.n > last && m.n <= MOST_NUMBER && m.is_sound()).then_some(m)
+    }
+
     /// The lane that sent it, or `desk`.
     pub fn sender(&self) -> String {
         labels::parse(&self.from).map_or_else(|| DESK.into(), |label| label.id)
@@ -68,6 +80,13 @@ impl Message {
     }
 
     fn is_sound(&self) -> bool {
+        if self.kind == Kind::Allow {
+            return self.from == DESK
+                && lane_id(&self.to).is_ok()
+                && self.to != labels::INTEGRATOR
+                && allow::are_sound(&self.files)
+                && (self.text.is_empty() || text::check(&self.text).is_ok());
+        }
         let from_writer = || labels::parse(&self.from).is_some_and(|l| labels::is_writer(l.role));
         (self.from == DESK || from_writer())
             && (self.to == DESK
@@ -75,6 +94,7 @@ impl Message {
                 || (self.is_to_all() && self.kind == Kind::Tell))
             && self.re.is_some() == (self.kind == Kind::Answer)
             && text::check(&self.text).is_ok()
+            && self.files.is_empty()
     }
 }
 
@@ -102,12 +122,12 @@ impl Record {
         };
         for line in lines(bytes) {
             record.lines += 1;
-            match serde_json::from_slice::<Message>(line) {
-                Ok(m) if m.n > record.last && m.n <= MOST_NUMBER && m.is_sound() => {
+            match Message::read(line, record.last) {
+                Some(m) => {
                     record.last = m.n;
                     record.messages.push(m);
                 }
-                _ => record.broken.push(record.lines),
+                None => record.broken.push(record.lines),
             }
         }
         record
@@ -157,6 +177,7 @@ pub struct Draft<'a> {
     pub to: &'a str,
     pub re: Option<u64>,
     pub text: &'a str,
+    pub files: &'a [String],
 }
 
 /// That somebody has got a message without the hook: from a command that waited for it.
@@ -204,6 +225,11 @@ impl Exchange {
 
     /// Appends a message and gives its number.
     pub fn append(&self, draft: &Draft) -> Res<u64> {
+        self.append_if(draft, |_| Ok(()))
+    }
+
+    /// The same, unless `check` finds something against it in the record, to which nobody else can write meanwhile.
+    pub fn append_if(&self, draft: &Draft, check: impl FnOnce(&Record) -> Res<()>) -> Res<u64> {
         let doing = || format!("cannot write {}", self.record.display());
         let mut file = appended(&self.record).or_broken(doing)?;
         // Held for as long as it takes to read the record and to write a line.
@@ -217,6 +243,7 @@ impl Exchange {
                 "this wave has {MOST} messages, and there is no room for more: put it into your report"
             )));
         }
+        check(&record)?;
         // A line that cannot be read had a number, too: none is given twice.
         let n = record.last.max(record.lines as u64) + 1;
         let message = Message {
@@ -227,6 +254,7 @@ impl Exchange {
             to: draft.to.into(),
             re: draft.re,
             text: draft.text.into(),
+            files: draft.files.to_vec(),
         };
         // A writer that was killed may have left half a line.
         let end = if record.is_whole { "" } else { "\n" };

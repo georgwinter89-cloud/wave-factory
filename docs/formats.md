@@ -248,15 +248,17 @@ passed over.
 |---|---|
 | `n` | the message's number, from 1 on; none is there twice |
 | `at` | when it was sent, in unix milliseconds |
-| `kind` | `ask` for a question, `answer`, or `tell` for information that wants no answer |
-| `from` | the agent's label, such as `build PA`, or `desk` |
-| `to` | a lane's id, `IN` for the integrator, `desk`, or `all`, which only a `tell` has |
-| `re` | the number of the question that an `answer` belongs to, else `null` |
-| `text` | at most 2000 characters |
+| `kind` | `ask` for a question, `answer`, `tell` for information that wants no answer, or `allow` when the desk lets a lane edit files |
+| `from` | the agent's label, such as `build PA`, or `desk`; an `allow` is always from `desk` |
+| `to` | a lane's id, `IN` for the integrator, `desk`, or `all`, which only a `tell` has; an `allow` always goes to one lane |
+| `re` | the number of the question that an `answer` or an `allow` belongs to, else `null`. An `answer` always has one; with either the question is no longer open |
+| `text` | at most 2000 characters; that of an `allow` is the desk's reason, and it alone can be empty |
+| `files` | only at an `allow`: the files that the lane may edit from then on until the wave is over. At least one, each a path from the root of the repository with slashes, without a backtick or a control character. The whole list, each path in backticks and `, ` between them, has at most 1500 characters |
 
 ```json
 {"n":1,"at":1798012345678,"kind":"ask","from":"build PA","to":"RE","re":null,"text":"What is the state of an undefined label called?"}
 {"n":2,"at":1798012399012,"kind":"answer","from":"build RE","to":"PA","re":1,"text":"State::Undefined"}
+{"n":3,"at":1798012461907,"kind":"allow","from":"desk","to":"PA","re":null,"text":"No other lane has touched it.","files":["tests/common/mod.rs"]}
 ```
 
 A question can have several answers. The folder `talk/` beside the file is the program's own: who has got which message.
@@ -327,8 +329,12 @@ nothing here looks at it.
 - The brackets hold `fixed` or `open`, and `, built` may stand behind either. **fixed**: the owner decided it, and agents build
   exactly that. **open**: it is not decided, and `wave-factory plan` starts no wave that would build it. **built**: a merged wave
   built it; the desk sets this by hand.
-- A number is there once, without a zero in front. Their order does not matter. A new point gets the highest number plus one, and
-  the number of a point that is gone is not used again; no program can check the last one.
+- A number is there once, without a zero in front. Their order does not matter. The number of a point that is gone is never given
+  again: a new point gets the highest number of all points and of the line `Gone:` plus one.
+- **`Gone: S9, S12`** holds the numbers of the points that are gone. It stands in front of the first `## `, one line with an empty
+  line above and below it, the numbers going up. The viewer writes it when it takes a point out; whoever takes one out by hand
+  writes its number there too. A file without the line is right. `wave-factory notes` refuses a second such line, one of another
+  form or below a heading, and a point whose number stands in it.
 - A point whose text ends with `?` is a question, and an open point that is none is a proposal. A question is fixed when it has a
   line `Answer (<yyyy-mm-dd>): <text>`, and only then: an open question with an answer, a fixed one without, and an answer below
   a proposal are entries of another form. The lines behind the answer belong to it.
@@ -399,6 +405,20 @@ every other byte stays, line ends included.
 - A point goes behind the last one of its new group. A group that is missing is made, `For the next wave` before `Later` and the
   others at the end, and stays when its last point goes.
 - A point that has options or an answer, one to try by hand and a proposed rule are not moved to another wave's group.
+- **Taking a point out** is possible for every point of `SPEC.md`, and for those of `OPEN.md` in `For the next wave`, `Later`,
+  `Waiting for the owner` and `To try by hand`. It goes with all its lines, and its group or area stays. It is refused when a line
+  of its own inside of it is a comment, or stands at the margin and belongs to nobody. A comment inside a line of text goes along.
+  In `SPEC.md` its number goes into the line `Gone:`.
+- Until the desk commits it, it can be brought back, with the bytes and at the place that the last commit has. So a point that no
+  commit has yet is not taken out here, nor one whose text is there twice. The viewer asks first at one that was
+  changed or moved since the commit, because that would be lost.
+- A point of `SPEC.md` that is `built` leaves an open point under `For the next wave` if the owner wants the program to lose it as
+  well. It begins `The program shall no longer do this, S6:`, or `Das soll das Programm nicht mehr tun, S6:` where `[project]
+  language` is `de`, has the whole point below, its answer too, and ends with `For agents: it was point S6 of factory/SPEC.md`.
+  When S6 is brought back, that point goes again, unless somebody has changed or committed it. It is known by the words that S6
+  has in the last commit: while S6 has others, its answer included, only the point alone can go. A point with a line
+  `For agents:` of its own is refused here: there would be two.
+- A point that a wave builds which has begun and is not merged is not taken out.
 - A rule that is taken back becomes the last proposal, with a line `Was:`. The other rules keep their numbers. It is refused when one
   of its further lines is set in by too little to be moved, or when the numbers in the file do not go up.
 - A comment below an answer or the owner's words stays. When one stands between their lines, they are not replaced, and the message
@@ -414,6 +434,11 @@ every other byte stays, line ends included.
   - the line end behind an entry in a file with two kinds of them: it is that of the line above;
   - a proposed rule that never held before: taken up and taken back it has a line `Was:`, or its number would be given away;
   - a comment or other words between two rules: a rule that comes back stands right behind the one before it, above them;
-  - a rule that stood above all groups, when no other one is left there: it comes back in the group of the rule behind it.
+  - a rule that stood above all groups, when no other one is left there: it comes back in the group of the rule behind it;
+  - the place of a point that was taken out, when somebody wrote or moved something between its neighbours meanwhile: it comes back
+    behind the one that stood above it, else before the one below it;
+  - a group of `OPEN.md` that somebody took out meanwhile, which is made anew; a missing area of `SPEC.md` is refused;
+  - the empty lines around the line `Gone:`, when somebody changed the words above the first area meanwhile;
+  - the group `For the next wave`, when it was made for the open point of a built one: it stays.
 - The words `fixed`, `open`, `new`, `works`, `Answer` and the others stay English in the files, whatever language the owner
   speaks.

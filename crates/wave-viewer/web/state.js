@@ -30,6 +30,7 @@ WV.Board = class {
     // What the desk did: its steps, the last event of any kind, and the last thing it began.
     this.desk = { steps: 0, log: [], last: null, now: null };
     this.deskP = NEVER;
+    this.talk = new WV.Talk();
   }
 
   station(id) {
@@ -41,6 +42,7 @@ WV.Board = class {
   apply(e, animate) {
     this.t = Math.max(this.t, e.t);
     if (e.who === 'git') return this.applyGit(e, animate);
+    if (e.who === 'talk') return this.applyTalk(e, animate);
     const P = animate ? performance.now() : NEVER;
     const ag = this.agents.get(e.who);
     const actor = e.who === 'desk' ? 'desk' : this.L.slotOf.get(e.who);
@@ -205,6 +207,22 @@ WV.Board = class {
     this.machines.git.commits++;
     this.note(e, null);
     return animate && pts ? [{ pts, kind: 'git', size: e.size, bad: false }] : [];
+  }
+
+  // A message runs from its sender over the card to its receiver, one to everybody to each lane.
+  applyTalk(e, animate) {
+    const { msg: m } = e, P = animate ? performance.now() : NEVER, color = WV.talkColor(m.kind);
+    this.talk.add(m);
+    this.talk.lit = P;
+    const part = (id) => (id === 'desk' ? id : 'rack:' + id), balls = [];
+    for (const to of m.to === 'all' ? this.L.lanes : [m.to]) {
+      const pts = WV.talkRoute(this.L, part(m.lane), part(to));
+      if (!pts) continue;
+      this.used.set(`talk:${m.lane}>${to}`, { pts, kind: e.kind, color, p: P });
+      if (animate) balls.push({ pts, kind: e.kind, color, size: e.size, bad: false });
+    }
+    this.note(e, [...this.agents.values()].filter((a) => a.label === m.from).pop());
+    return balls;
   }
 
   // Where a finished agent's report goes: the next step that exists, else out of the rack.

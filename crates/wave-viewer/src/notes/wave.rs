@@ -1,8 +1,10 @@
 //! The wave that has not started, and the one that is being built.
 
-use super::{Desk, Note, Now, Texts, mark};
+use super::{Desk, Note, Now, Texts, WAVES, mark};
+use crate::computer::Computer;
 use crate::redact::Redactor;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use wave_factory::config::Size;
 use wave_factory::wavefile::{self, LaneEntry, WaveFile};
 
@@ -104,13 +106,36 @@ pub fn wave(desk: &Desk, texts: &Texts, wrong: &mut Vec<String>) -> Option<(Wave
     Some((wave, looked.own))
 }
 
-pub fn building(desk: &Desk, now: &Now, wrong: &mut Vec<String>) -> Option<Building> {
-    let note = Note::Wave(now.building.clone()?);
-    let text = desk.computer.note(&note);
-    let wave = text.and_then(|text| WaveFile::parse(&text.unwrap_or_default()));
-    let wave = wave
-        .map_err(|e| wrong.push(format!("{}: {e}", note.path())))
-        .ok()?;
+/// The file of a wave that has begun, or what is wrong with it.
+pub fn begun(c: &dyn Computer, name: &str) -> Result<WaveFile, String> {
+    let note = Note::Wave(name.into());
+    let wave = c.note(&note);
+    let wave = wave.and_then(|text| WaveFile::parse(&text.unwrap_or_default()));
+    wave.map_err(|e| format!("{}: {e}", note.path()))
+}
+
+/// The points that waves are building which run or wait for their merge, each with the name of its wave. Not only the newest
+/// one counts: an earlier one can still be merged. Else why nobody can tell, because a point that is built is not taken out.
+pub fn in_work(now: &Now) -> Result<BTreeMap<String, String>, String> {
+    let waves = now.begun.as_ref();
+    let waves =
+        waves.ok_or_else(|| format!("how far the waves in {WAVES} have come is not known"))?;
+    let mut points = BTreeMap::new();
+    for (_, wave) in waves {
+        let wave = wave.as_ref().map_err(String::clone)?;
+        for point in wave.going().flat_map(|lane| &lane.spec) {
+            points.entry(point.clone()).or_insert(wave.wave.clone());
+        }
+    }
+    Ok(points)
+}
+
+/// The newest of these waves.
+pub fn building(desk: &Desk, now: &Now) -> Option<Building> {
+    let (name, wave) = now.begun.as_ref()?.first()?;
+    // What is wrong with its file is said already.
+    let wave = wave.as_ref().ok()?;
+    let note = Note::Wave(name.clone());
     let mut points: Vec<String> = Vec::new();
     for point in wave.going().flat_map(|lane| &lane.spec) {
         let shown = desk.red.redact(point);
@@ -122,7 +147,7 @@ pub fn building(desk: &Desk, now: &Now, wrong: &mut Vec<String>) -> Option<Build
         wave: desk.red.redact(&wave.wave),
         file: desk.red.redact(&note.path()),
         goal: desk.red.text(&wave.goal),
-        size: desk.computer.look(&wave).size,
+        size: desk.computer.look(wave).size,
         points,
         lanes: wave.lanes.iter().map(|l| Lane::of(desk.red, l)).collect(),
     })

@@ -34,7 +34,12 @@ before you edit a file there yourself, because a commit takes the whole file. Th
 
 These lines are switches, and no others:
 
-- `SPEC.md`: the word `fixed` or `open` in a point's brackets, and its `Answer (<date>): ...`, which can be several lines;
+- `SPEC.md`: the word `fixed` or `open` in a point's brackets, and its `Answer (<date>): ...`, which can be several lines; the line
+  `Gone: S<n>, ...` with the empty lines around it;
+- `SPEC.md` and `OPEN.md`: a whole entry that is gone, with nothing else changed around it. In `SPEC.md` its number stands in the
+  line `Gone:` now; without that it was no click;
+- `OPEN.md`: a new point under `For the next wave` that begins `The program shall no longer do this, S<n>:` or `Das soll das Programm
+  nicht mehr tun, S<n>:`, while S<n> is gone from `SPEC.md` in the same diff: the owner wants the program to lose what it said;
 - `OPEN.md`: an `Answer (<date>): ...`; `[new]`, `[works <date>]` or `[fails <date>]` with its `Says: ...`; a point that moved
   between `For the next wave` and `Later`; the heading of a group that a point or a rule moved into and that was missing, with
   the empty lines around it;
@@ -48,7 +53,7 @@ files behind `--`: then git commits these alone, and what else is staged stays a
     git commit -m 'Take over what the owner switched' -- <the files that hold nothing but switches>
 
 Do so only when `git status` shows the main branch and no merge or rebase under way; otherwise ask first. Then name each switch
-with its new state, for example "S2 is fixed now, and the rule 'Search before you write' is in force", because the owner must be
+with its new state, for example "S2 is fixed now, S9 is taken out, and the rule 'Search before you write' is in force", because the owner must be
 able to object to one that they did not make. Anything else in the diff that you did not write in this session is not explained
 by a click: ask about it before you commit or remove it. A file that holds both waits for that answer.
 
@@ -74,7 +79,7 @@ for one wave, say what would go into the next one and let them choose.
 **Every open point of `factory/SPEC.md` that the wave would build is asked about now,** before you cut the lanes. Write the answer
 into the file at once, because the check in section 4 reads it there: the point becomes `fixed`, a question with the owner's words
 in a line `Answer (<yyyy-mm-dd>): <text>`, a proposal in the wording they agreed to. A wish that is in no point becomes one, with
-the highest number plus one. An idea that they do not want built now stays `open`.
+the highest number of all points and of the line `Gone:` plus one. An idea that they do not want built now stays `open`.
 
 **A decision holds against the specification.** `factory/SPEC.md` is the overview; what the owner decides on the way, in
 `factory/DECISIONS.md` or as a wish now, is the newer word. So do not ask which one holds: write the wish into

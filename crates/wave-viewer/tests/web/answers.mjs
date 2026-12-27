@@ -87,21 +87,24 @@ export const settings = ({ machine = {}, project = {}, ...over } = {}) => ({
 
 // What the notes say. Every entry has a mark, as the server makes one of the entry's text; here it only tells them apart.
 export const noNotes = (over) => ({ spec: null, open: null, rules: null, wave: null, building: null, changes: [], wrong: [], writable: true, why_not: null, ...over })
-const point = (id, area, text, over) => ({ id, area, text, fixed: false, built: false, question: text.endsWith('?'), answer: null, mark: 'm' + id, ...over })
-const entry = (text, over) => ({ text, mark: 'm:' + text, options: [], answer: null, state: null, date: null, how: null, says: null, for_agents: null, core: null, was: null, ...over })
+const point = (id, area, text, over) => ({ id, area, text, fixed: false, built: false, question: text.endsWith('?'), answer: null, bin: 'free', wave: null, more: false, mark: 'm' + id, ...over })
+const entry = (text, over) => ({ text, mark: 'm:' + text, options: [], answer: null, state: null, date: null, how: null, says: null, for_agents: null, core: null, was: null, bin: 'free', more: false, ...over })
+// Points that were taken out since the last commit.
+export const gonePoint = (id, area, text, at, over) => ({ id, area, text, fixed: false, built: false, mark: 'g' + id, at, ...over })
+export const goneEntry = (kind, text, at) => ({ kind, text, mark: 'g:' + text, at })
 export const notes = (over = {}) => noNotes({
   spec: {
-    file: 'factory/SPEC.md',
+    file: 'factory/SPEC.md', gone: [],
     points: [
       point('S1', 'Goal', 'The program writes one page for each file.', { fixed: true, built: true }),
-      point('S2', 'Goal', 'A thousand pages take `two seconds`.', { fixed: true }),
+      point('S2', 'Goal', 'A thousand pages take `two seconds`.', { fixed: true, bin: 'building', wave: '003-lists' }),
       point('S3', 'Pages', 'Pictures stand beside the text.'),
       point('S4', 'Pages', 'What happens when the folder has files?'),
       point('S5', 'Pages', 'May a page hold a script?', { fixed: true, answer: { date: '2027-03-04', text: 'never' } }),
     ],
   },
   open: {
-    file: 'factory/OPEN.md',
+    file: 'factory/OPEN.md', gone: [],
     groups: [
       { name: 'For the next wave', kind: 'next', points: [entry('Titles get lost.'), entry('Two files of one name.')] },
       { name: 'Later', kind: 'later', points: [entry('A search over all pages.')] },
@@ -110,8 +113,8 @@ export const notes = (over = {}) => noNotes({
         entry('Make a site of your notes.', { state: 'new', how: '`inkwell ~/notes`' }), entry('Change a file.', { state: 'works', date: '2027-03-02' }),
         entry('Read it on a phone.', { state: 'fails', date: '2027-03-03', says: 'the table is cut off' }),
       ] },
-      { name: 'Proposed build rules', kind: 'rules', points: [entry('**Every error names its line.** Also a warning. *Why: nobody wants to search.*', { core: 'Every error names its line' })] },
-      { name: 'Ideas', kind: 'other', points: [entry('A dark page.')] },
+      { name: 'Proposed build rules', kind: 'rules', points: [entry('**Every error names its line.** Also a warning. *Why: nobody wants to search.*', { core: 'Every error names its line', bin: null })] },
+      { name: 'Ideas', kind: 'other', points: [entry('A dark page.', { bin: null })] },
     ],
   },
   rules: {
@@ -140,3 +143,6 @@ export const notes = (over = {}) => noNotes({
   },
   ...over,
 })
+
+// What the server says of a wave without messages, whose lanes nobody gave a file.
+export const noTalk = (over = {}) => ({ missing: true, unreadable: false, skipped: 0, more: false, lanes: [], foreign: null, cut: false, ...over })

@@ -25,8 +25,10 @@ Programs read the file, so each point has exactly this form, below a line `## <a
 - An open point is a proposal, or a question when its text ends with `?`. A question gets fixed only with the owner's answer in
   the line `Answer (<yyyy-mm-dd>): <text>`; an open one has no such line, and a proposal never has one.
 - One point says one thing that somebody can look at in the finished program and say whether it is so.
-- A new point gets the highest number plus one. The number of a point that is gone is not used again, and no program notices when
-  it is: `git log -p -- factory/SPEC.md` shows the numbers there ever were.
+- The number of a point that is gone is never given again. They stand in one line in front of the first `## `, going up, with an
+  empty line above and below it: `Gone: S9, S12`. A new point gets the highest number of all points and of that line plus one. When
+  you take a point out by hand, write its number there. A file without the line may have lost points before there was one:
+  `git log -p -- factory/SPEC.md` shows the numbers there ever were; add those that are gone.
 - The words in the brackets and `Answer` stay English, whatever language the points are in.
 
 ## 2. Read before you ask
@@ -92,7 +94,7 @@ Run this until it is green; it names file and line of what has another form:
 ## 5. Show and commit
 
 Tell the owner in a few sentences what the program will be, how many points are fixed and how many open, and which open ones
-matter first. They can switch each point in Wave Factory Viewer (skill `wave-factory:look`), or say it here.
+matter first. They can switch each point in Wave Factory Viewer (skill `wave-factory:look`), take it out there, or say it here.
 
 Ask whether to commit it, and commit after a yes. When the setup called this skill, its own commit takes the file along.
 

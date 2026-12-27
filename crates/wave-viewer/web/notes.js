@@ -14,10 +14,11 @@ const NOTES_WAIT = 30000;
 // a change is worth nothing. `typed`: what stands in the fields for text, by the key of the field: { text, own }, `own` when
 // the owner wrote it and not the page put it back; it stays until it is saved or thrown away. `lost`: what was typed for
 // entries that are gone: { doc, what, text }. `news`: what became of the last clicks: { look, lines, seen }. `kept`: points
-// that stay in the list although the filter no longer lets them through, so that nothing vanishes under the finger.
+// that stay in the list although the filter no longer lets them through, so that nothing vanishes under the finger. `asked`:
+// the mark of the point whose bin has a question open.
 const N = {
   data: null, json: '', status: null, version: 0, queue: [], asking: false, turn: 0, polled: null,
-  typed: new Map(), lost: [], news: null, filter: 'all', kept: new Set(), rev: 0,
+  typed: new Map(), lost: [], news: null, filter: 'all', kept: new Set(), asked: null, rev: 0,
 };
 
 // Every change of what the page shows goes through here: it is drawn anew only when `rev` says so.
@@ -55,15 +56,28 @@ function nameEntries(kind, list, words) {
   }
 }
 
+// The points that were taken out since the last commit, each with `at`, the place it had among those that are there.
+const goneSpec = (data) => items(data.spec && data.spec.gone);
+const goneOpen = (data, kind) => items(data.open && data.open.gone).filter((p) => p.kind === kind);
+// They keep the key that they had, so that the keyboard finds the way from the bin to `Undo` and back.
+function nameGone(kind, list, words) {
+  for (const p of list) Object.assign(p, { gone: true, key: `${kind}:1:${words(p)}` });
+}
+
+// What the keys of the points in OPEN.md begin with, and the groups of each. A point keeps its key when it is moved.
+const KINDS_OF = { point: ['next', 'later'], ask: ['waiting'], try: ['try'] };
+
 // Takes over a new state. One of another form than the interface's throws here, before it is taken over.
 function takeNotes(data) {
   const json = JSON.stringify(data), old = N.data;
   if (json !== N.json) {
     if (data.spec) nameEntries('spec', data.spec.points, (p) => p.id);
-    nameEntries('point', [...pointsIn(data, 'next'), ...pointsIn(data, 'later')], (p) => p.text);
-    nameEntries('ask', pointsIn(data, 'waiting'), (p) => p.text);
-    nameEntries('try', pointsIn(data, 'try'), (p) => p.text);
     nameEntries('rule', allRules(data), (r) => r.core || r.text);
+    nameGone('spec', goneSpec(data), (p) => p.id);
+    for (const [name, kinds] of Object.entries(KINDS_OF)) {
+      nameEntries(name, kinds.flatMap((kind) => pointsIn(data, kind)), (p) => p.text);
+      nameGone(name, kinds.flatMap((kind) => goneOpen(data, kind)), (p) => p.text);
+    }
     if (old) {
       N.version++;
       keepTyped(withField(old), withField(data));
@@ -145,6 +159,7 @@ function pollNotes(now) {
 // A document was opened. What went wrong before is said until it was seen.
 function openNotes() {
   N.kept.clear();
+  N.asked = null;
   if (N.news && N.news.seen) N.news = null;
   N.polled = null;
   N.rev++;

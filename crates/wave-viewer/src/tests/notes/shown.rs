@@ -17,12 +17,12 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
     assert_eq!(
         shown(&p[0]),
         json!({ "id": "S1", "area": "Goal", "text": "It keeps notes.", "fixed": true, "built": true, "question": false,
-                "answer": null })
+                "answer": null, "bin": "free", "wave": null, "more": false })
     );
     assert_eq!(
         shown(&p[3]),
         json!({ "id": "S4", "area": "Looks", "text": "May it blink?", "fixed": true, "built": false, "question": true,
-                "answer": { "date": "2026-01-02", "text": "never" } })
+                "answer": { "date": "2026-01-02", "text": "never" }, "bin": "free", "wave": null, "more": false })
     );
     assert_eq!(p[4]["text"], "Runs on •••.");
     let groups = v["open"]["groups"].as_array().unwrap();
@@ -31,7 +31,7 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
     let point = |group: usize, n: usize| shown(&groups[group]["points"][n]);
     let entry = |text: &str, with: Value| {
         let mut all = json!({ "text": text, "options": [], "answer": null, "state": null, "date": null, "how": null,
-                              "says": null, "for_agents": null, "core": null, "was": null });
+                              "says": null, "for_agents": null, "core": null, "was": null, "bin": "free", "more": false });
         for (key, value) in with.as_object().unwrap() {
             all[key] = value.clone();
         }
@@ -61,6 +61,15 @@ fn the_page_gets_every_entry_with_what_it_can_switch() {
     );
     assert_eq!(point(5, 0)["core"], "Every error names its line.");
     assert_eq!(point(5, 0)["was"], Value::Null);
+    // Build rules and a group of the project's own have none.
+    assert_eq!(
+        [4, 5].map(|group| point(group, 0)["bin"].clone()),
+        [json!(null), json!(null)]
+    );
+    assert_eq!(
+        [&v["spec"]["gone"], &v["open"]["gone"]],
+        [&json!([]), &json!([])]
+    );
     let held = OPEN.to_string() + "- **Old.** x\n  Was: rule 7\n";
     let held = Page::new(Trouble::default(), &[("factory/OPEN.md", &held)]).state();
     assert_eq!(held["open"]["groups"][5]["points"][1]["was"], 7);

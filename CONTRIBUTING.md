@@ -12,8 +12,13 @@ wave nor the plugin to contribute.
   400 lines. Comments say why.
 - What an agent reads (`plugin/workflows/wave.js`, the skills, `crates/wave-factory/templates/`) speaks of Rust and of the
   project it works on, never of another project. Examples are invented.
-- The pictures in `docs/images/` show the invented wave of `wave-viewer --demo`, never a real project. `icon.svg` there is the source
-  of the plugin's icon: `rsvg-convert -w 1024 -h 1024 docs/images/icon.svg -o plugin/.claude-plugin/icon.png` makes it.
+- The pictures in `docs/images/` show the invented wave of `wave-viewer --demo`, never a real project. After a change of the page
+  `node docs/pictures.mjs` takes them all anew, or only those that you name; look at each before you commit it. It needs a browser of
+  the Chromium family that is installed (`--browser <path>` when it does not find yours) and uses none of your profile. Two runs on
+  one computer give the same files; other fonts or another version of the browser give others. A new picture gets its entry in
+  the list at the head of that script.
+- `docs/images/icon.svg` is the source of the plugin's icon:
+  `rsvg-convert -w 1024 -h 1024 docs/images/icon.svg -o plugin/.claude-plugin/icon.png` makes it.
 - Every new part has a test that fails without it. No test is skipped or weakened. Zero warnings.
 
 Before a pull request:
@@ -24,7 +29,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 cargo test --workspace --locked          # needs Node 20 or newer: a plan is run through the workflow
 node plugin/tests/wave-mock.mjs          # the workflow against fake agents
-node plugin/tests/files.mjs              # versions, links, skills and templates fit together
+node plugin/tests/files.mjs              # versions, links, pictures, skills and templates fit together
 node plugin/tests/tools.mjs              # the setup's script against stand-ins for the tools
 claude plugin validate --strict .        # if you changed the plugin; also for ./plugin
 ```

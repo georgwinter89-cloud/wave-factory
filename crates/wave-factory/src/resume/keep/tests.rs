@@ -234,7 +234,7 @@ fn a_last_fixer_starts_for_a_finding_and_is_open_while_a_second_look_is() {
         }
         let mut kept = sorted(&lines);
         kept.lost.extend(lost.iter().map(|l| l.to_string()));
-        kept.last_fixer(&plan(), "PA")
+        kept.starts(&plan(), "fix PA last")
     };
     // Two checkers found something, so both look again; the third did not.
     let checks = [

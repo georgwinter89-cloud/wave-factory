@@ -42,6 +42,8 @@ pub struct Lane<'a> {
     /// The branch it starts from.
     pub from: &'a str,
     pub worktree: &'a str,
+    /// What it changes together with others.
+    pub shared: &'static [&'static str],
     /// How many tests its crate has once the lane is built.
     pub tests: u32,
     /// What its checkers find.

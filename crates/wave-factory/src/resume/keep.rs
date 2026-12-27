@@ -2,11 +2,14 @@
 //! a check of a commit that was replaced since says nothing about the new one.
 
 use super::journal::{Answer, Work, Works};
-use crate::config::Size;
 use crate::transcripts::labels::{self, INTEGRATOR, Label};
 use crate::wavefile::args::Args;
-use serde_json::Value;
+use starts::has_findings;
 use std::collections::BTreeMap;
+
+mod starts;
+
+pub use starts::Starts;
 
 #[derive(Default)]
 pub struct Kept {
@@ -16,51 +19,6 @@ pub struct Kept {
     pub lost: Vec<String>,
     /// Agents that start once more, with the reason.
     pub again: Vec<(String, String)>,
-}
-
-/// Whether a lane's last fixer starts in the next run, if it has not answered yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Starts {
-    Yes,
-    /// The second looks are still to come.
-    Perhaps,
-    No,
-}
-
-impl Kept {
-    pub fn last_fixer(&self, plan: &Args, id: &str) -> Starts {
-        if plan.size != Size::Full || self.lost.contains(&labels::last_fixer(id)) {
-            return Starts::No;
-        }
-        let of = |role: &str| -> Vec<(String, &Answer)> {
-            let its = self.have.iter().filter_map(|(label, a)| {
-                let l = labels::parse(label)?;
-                (l.role == role && l.id == id && !l.post).then_some((l.lens, a))
-            });
-            its.collect()
-        };
-        let looks = of("second");
-        if looks.iter().any(|(_, a)| has_findings(a)) {
-            return Starts::Yes;
-        }
-        let is_over = |lens: &String| {
-            looks.iter().any(|(l, _)| l == lens)
-                || self.lost.contains(&format!("second {id} {lens}"))
-        };
-        // Each checker that found something looks a second time, once the fixer has answered.
-        let checks = of("check");
-        let mut found = checks.iter().filter(|(_, a)| has_findings(a));
-        if self.have.contains_key(&format!("fix {id}")) && found.all(|(lens, _)| is_over(lens)) {
-            Starts::No
-        } else {
-            Starts::Perhaps
-        }
-    }
-}
-
-fn has_findings(answer: &Answer) -> bool {
-    let findings = answer.value.get("findings").and_then(Value::as_array);
-    findings.is_some_and(|all| !all.is_empty())
 }
 
 /// One piece of work: a label and its repeat.

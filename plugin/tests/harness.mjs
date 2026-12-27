@@ -95,7 +95,7 @@ const goodAnswer = (label, prompt, calls) => {
   if (kind === 'build') return report(label)
   if (kind === 'check' || kind === 'second') return { findings: [] }
   if (kind === 'fix') return report(label, { verdicts: Array.from({ length: 40 }, (_, i) => ({ n: i + 1, verdict: 'fixed', reason: 'done' })) })
-  if (kind === 'scope') return { lanes: Object.keys(OWNED_FILE).filter(l => prompt.includes(`- ${l}: \`git`)).map(l => ({ id: l, files: [OWNED_FILE[l]], error: '' })) }
+  if (kind === 'scope') return { lanes: Object.keys(OWNED_FILE).filter(l => prompt.includes(`- ${l}: \`git`)).map(l => ({ id: l, files: [OWNED_FILE[l]], error: '' })), allowed: [], allowed_error: '' }
   if (kind === 'branch') return branchAt(calls.some(c => c.label === 'fix IN') ? HEAD['fix IN'] : HEAD['build IN'])
 }
 

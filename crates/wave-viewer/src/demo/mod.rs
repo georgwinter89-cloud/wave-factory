@@ -8,6 +8,7 @@ mod commits;
 mod computer;
 mod documents;
 mod lanes;
+mod messages;
 mod notes;
 mod pictures;
 mod reports;
@@ -23,6 +24,7 @@ use crate::documents::Text;
 use crate::gitlog::BranchLog;
 use crate::launch::Launch;
 use crate::lines::line_time;
+use crate::messages::Talk;
 use crate::notes::Note;
 use crate::plan::Plan;
 use crate::project::Project;
@@ -90,17 +92,21 @@ fn in_state(file: &str) -> String {
 /// The invented project with its computer. Its folders are nowhere: what it needs comes from [`Demo`].
 pub fn ctx() -> Ctx {
     let (p, rules) = project();
-    let computer = Arc::new(
-        Invented::new(&p.root, CONFIG)
-            .with_notes(&notes::NOTES)
-            .building(story::WAVE),
-    );
+    let computer = Invented::new(&p.root, CONFIG)
+        .with_notes(&notes::NOTES)
+        .building(story::WAVE);
+    let open = computer.note(&Note::Open).ok().flatten();
+    let open = open.expect("the demo's notes are fixed text");
+    let [committed, now] = notes::SINCE;
+    computer
+        .write_note(&Note::Open, &open, &open.replace(committed, now))
+        .expect("nobody else has the demo's computer yet");
     Ctx::new(
         p,
         rules,
         Path::new(HOME).join(".claude"),
         HOME.into(),
-        computer,
+        Arc::new(computer),
     )
 }
 
@@ -122,6 +128,8 @@ pub struct Demo {
     desk: Actor,
     plan: Value,
     commits: Vec<Made>,
+    /// What was written, with the time in minutes.
+    talk: Vec<messages::Sent>,
     gates: Vec<(String, Value)>,
     start: i64,
     end: i64,
@@ -200,6 +208,11 @@ impl Source for Demo {
             None => documents::text(file)?.to_string(),
         };
         Some((text.into_bytes(), self.start))
+    }
+
+    fn talk(&self, _: &str) -> Talk {
+        let red = project().1.red;
+        Talk::parse(&red, "", messages::lines(&self.talk).as_bytes())
     }
 
     fn tests(&self, _: &str) -> Arc<Log> {

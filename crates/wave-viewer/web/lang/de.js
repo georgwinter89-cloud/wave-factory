@@ -108,7 +108,7 @@ WV.words.de = {
 
   // What events are.
   'kind.build': 'Bauen', 'kind.test': 'Testen', 'kind.precheck': 'Vorprüfung', 'kind.device': 'Testgerät',
-  'kind.app': 'Programm', 'kind.git': 'Git', 'kind.web': 'Netz', 'kind.read': 'Lesen', 'kind.write': 'Schreiben', 'kind.msg': 'Auftrag, Bericht',
+  'kind.app': 'Programm', 'kind.git': 'Git', 'kind.web': 'Netz', 'kind.read': 'Lesen', 'kind.write': 'Schreiben', 'kind.msg': 'Auftrag, Nachricht',
   'kind.wait': 'Warten',
   'legend.title': 'Legende', 'legend.bad': 'Gescheitert', 'legend.light': 'Lämpchen: {state}',
   'legend.about': 'Jede Kugel ist ein echtes Ereignis: Ein Agent schickt einen Bau an den Compiler, liest eine Wissensdatei, macht einen Commit. Je größer die Kugel, desto mehr Daten. Leiterbahnen leuchten auf, sobald sie das erste Mal benutzt werden.',
@@ -177,8 +177,8 @@ WV.words.de = {
   'note.no_git': 'Git zeigt hier keine Commits: {error}',
   'note.live_broke': 'Die Live-Ansicht ist auf einen Fehler gestoßen und hat neu begonnen. Bleibt dieser Hinweis stehen oder kommt er wieder, bitte melden; Einzelheiten stehen im Terminal.',
   'note.no_such_run': 'Die Adresse nennt {id}, das ist keine Welle dieses Projekts.',
-  'note.skipped': '{n} Zeilen der Mitschriften ließen sich nicht lesen und wurden übersprungen.',
-  'note.skipped.one': '1 Zeile der Mitschriften ließ sich nicht lesen und wurde übersprungen.',
+  'note.skipped': '{n} Zeilen der Mitschriften und Aufzeichnungen ließen sich nicht lesen und wurden übersprungen.',
+  'note.skipped.one': '1 Zeile der Mitschriften und Aufzeichnungen ließ sich nicht lesen und wurde übersprungen.',
 
   // The settings’ button, and words that several parts share.
   'top.settings': 'Einstellungen', 'top.settings.tip': 'Speicher des Rechners, Projekte mit Schutz, Werte dieses Projekts',

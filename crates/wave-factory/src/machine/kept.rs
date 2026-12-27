@@ -47,19 +47,55 @@ pub fn host_targets() -> [String; 2] {
     ["gnu", "musl"].map(|libc| format!("{arch}-unknown-linux-{libc}"))
 }
 
-/// The wrapper to put before rustc. Set and empty means none, as for cargo.
+/// The wrapper to put before rustc. Set and empty means none, as for cargo. A path in a variable begins at cargo's folder, and
+/// this program runs in the one that cargo gave rustc.
 pub fn wrapper() -> Res<Option<OsString>> {
-    let key = "rustc-wrapper";
     let found = match std::env::var_os(name(RUSTC_WRAPPER)) {
+        // Only for such a path is cargo looked for: what is not understood about it must not stop anybody else's build.
+        Some(set) if Path::new(&set).is_relative() && is_path(&set) => {
+            let cargos = with_outer(given::cargo()?);
+            Some(program(&folder(cargos[0])?, &set))
+        }
         Some(set) => Some(set),
         None => {
-            let configs = Configs::of_cargo(given::cargo()?)?;
-            build_program(&configs.given, key)
-                .or_else(|| std::env::var_os("CARGO_BUILD_RUSTC_WRAPPER"))
-                .or_else(|| build_program(&configs.files, key))
+            let mut found = None;
+            for cargo in with_outer(given::cargo()?) {
+                found = configured_wrapper(cargo, &Configs::of_cargo(cargo)?)?;
+                if found.is_some() {
+                    break;
+                }
+            }
+            found
         }
     };
     Ok(found.filter(|w| !w.is_empty() && !runtime::is_own(w)))
+}
+
+/// This cargo behind those whose build scripts started it, the outermost first. cargo gives a build script the wrapper that it
+/// uses, with the whole path, and there it counts before everything that is set, also when it is set to none. With the queue
+/// the script gets this program instead, so whoever is above is asked.
+fn with_outer(cargo: Option<u32>) -> Vec<Option<u32>> {
+    let mut all = vec![cargo];
+    while let Some(outer) = all[0].and_then(given::outer) {
+        all.insert(0, Some(outer));
+    }
+    all
+}
+
+fn configured_wrapper(cargo: Option<u32>, configs: &Configs) -> Res<Option<OsString>> {
+    let key = "rustc-wrapper";
+    if let Some(given) = build_program(&configs.given, key) {
+        return Ok(Some(given));
+    }
+    let variable = "CARGO_BUILD_RUSTC_WRAPPER";
+    let set = match cargo {
+        // Its own: a build script may have set another one for the cargo that it starts.
+        Some(cargo) => processes::set(cargo, variable)
+            .or_broken(|| format!("cannot read what is set for cargo (pid {cargo})"))?,
+        None => std::env::var_os(variable),
+    };
+    let set = set.map(|set| program(&configs.folder, &set));
+    Ok(set.or_else(|| build_program(&configs.files, key)))
 }
 
 /// The words to put before the program that cargo would run. An error when nobody can say which: a runner may be there to
@@ -169,10 +205,24 @@ fn words(folder: &Path, runner: &Value) -> Option<Vec<OsString>> {
 /// A program that is set for cargo: a bare name is looked up on PATH, a path begins at this folder. For a config file that is
 /// the one that holds `.cargo`.
 fn program(folder: &Path, value: &OsStr) -> OsString {
-    if value.as_bytes().contains(&b'/') {
+    if is_path(value) {
         folder.join(value).into()
     } else {
         value.into()
+    }
+}
+
+fn is_path(value: &OsStr) -> bool {
+    value.as_bytes().contains(&b'/')
+}
+
+/// The folder that cargo runs in. It gives rustc and the tests folders of their own, so its own is asked for. Without a cargo
+/// the current one counts: for `cargo run` it is this process that was cargo.
+fn folder(cargo: Option<u32>) -> Res<PathBuf> {
+    match cargo {
+        Some(cargo) => processes::folder(cargo)
+            .ok_or_else(|| broken(format!("cannot read the folder of cargo (pid {cargo})"))),
+        None => std::env::current_dir().or_broken(|| "cannot read the current folder".into()),
     }
 }
 
@@ -191,16 +241,8 @@ struct Configs {
 }
 
 impl Configs {
-    /// Without a cargo the current folder counts: for `cargo run` it is this process that was cargo.
     fn of_cargo(cargo: Option<u32>) -> Res<Configs> {
-        // cargo gives rustc and the tests folders of their own, so its own is asked for.
-        let folder = match cargo {
-            Some(cargo) => processes::folder(cargo)
-                .ok_or_else(|| broken(format!("cannot read the folder of cargo (pid {cargo})")))?,
-            None => {
-                std::env::current_dir().or_broken(|| "cannot read the current folder".into())?
-            }
-        };
+        let folder = folder(cargo)?;
         let files = files(&folder);
         let given = match cargo {
             Some(cargo) => given::configs(cargo, &folder, &files)?,
@@ -280,105 +322,4 @@ fn included(entry: &Value) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn runner_in(files: &[&str]) -> Option<Vec<String>> {
-        let configs: Vec<_> = files
-            .iter()
-            .map(|text| (PathBuf::from("/home/alice/parser"), text.parse().unwrap()))
-            .collect();
-        let configs = Configs {
-            files: configs,
-            ..Configs::default()
-        };
-        let facts = || Ok(["unix", "target_os=\"linux\""].map(String::from).into());
-        let words = configured_runner("x86_64-unknown-linux-gnu", &configs, facts).unwrap()?;
-        Some(
-            words
-                .into_iter()
-                .map(|w| w.into_string().unwrap())
-                .collect(),
-        )
-    }
-
-    #[test]
-    fn a_runner_is_found_as_cargo_finds_it() {
-        let text = "[target.x86_64-unknown-linux-gnu]\nrunner = \"tools/run  -v\"\n";
-        let list = "[target.'cfg(unix)']\nrunner = [\"sudo-less\", \"a b\"]\n";
-        let other = "[target.thumbv7em-none-eabihf]\nrunner = \"probe\"\n\
-                     [target.'cfg(target_os = \"none\")']\nrunner = \"probe\"\n";
-        let plain = Some(vec!["/home/alice/parser/tools/run".into(), "-v".into()]);
-        assert_eq!(runner_in(&[text]), plain);
-        assert_eq!(
-            runner_in(&[list, text]),
-            plain,
-            "the exact name counts first"
-        );
-        let cfg = Some(vec!["sudo-less".into(), "a b".into()]);
-        assert_eq!(runner_in(&[other, list]), cfg);
-        assert_eq!(runner_in(&[other, "[target.x]\nlinker = \"cc\"\n"]), None);
-    }
-
-    /// To find the target the compiler may be asked, and when that fails no test starts.
-    #[test]
-    fn the_target_is_looked_for_only_when_there_is_a_runner() {
-        let [gnu, _] = host_targets();
-        let configs = |text: &str| vec![(PathBuf::from("/"), text.parse().unwrap())];
-        let mine = format!("[target.{gnu}]\nrunner = \"r\"\n");
-        let never = || -> Res<String> { panic!("looked for without need") };
-        let none = |_: &str| None;
-        for text in ["", "[target.'cfg(unix)']\nlinker = \"cc\"\n"] {
-            let files = Configs {
-                files: configs(text),
-                ..Configs::default()
-            };
-            assert_eq!(runner_for(&files, none, never).unwrap(), [""; 0], "{text}");
-        }
-        let files = Configs {
-            files: configs(&mine),
-            ..Configs::default()
-        };
-        assert_eq!(runner_for(&files, none, || Ok(gnu.clone())).unwrap(), ["r"]);
-        let kept = |target: &str| (target == gnu).then(|| "k -v".into());
-        let of = runner_for(&files, kept, || Ok(gnu.clone())).unwrap();
-        assert_eq!(of, ["k", "-v"], "what the variable kept counts first");
-        // Here cargo calls the runner itself, but whether another one is meant hangs on the target.
-        let given = Configs {
-            given: configs(&mine),
-            ..Configs::default()
-        };
-        for (configs, kept) in [
-            (&given, &none as &dyn Fn(&str) -> Option<OsString>),
-            (&Configs::default(), &kept),
-        ] {
-            runner_for(configs, kept, || Err(broken("no rustc"))).unwrap_err();
-        }
-    }
-
-    #[test]
-    fn the_compiler_is_asked_only_when_it_matters_and_no_answer_is_an_error() {
-        let ask = |text: &str| {
-            let configs = Configs {
-                files: vec![(PathBuf::from("/"), text.parse().unwrap())],
-                ..Configs::default()
-            };
-            configured_runner("x86_64-unknown-linux-gnu", &configs, || {
-                Err(crate::fail::broken("no rustc"))
-            })
-        };
-        for fine in [
-            "",
-            "[target.'cfg(unix)']\nlinker = \"cc\"\n",
-            "[target.x86_64-unknown-linux-gnu]\nrunner = \"r\"\n[target.'cfg(unix)']\nrunner = \"r\"\n",
-        ] {
-            ask(fine).unwrap();
-        }
-        let why = ask("[target.'cfg(unix)']\nrunner = \"r\"\n").unwrap_err();
-        let why = why.to_string();
-        assert!(
-            why.contains("cfg(unix)") && why.contains("no rustc"),
-            "{why}"
-        );
-    }
-}
+mod tests;

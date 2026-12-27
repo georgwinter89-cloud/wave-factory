@@ -58,7 +58,7 @@ fn save_checked(desk: &Desk, body: &[u8]) -> Result<Saved, Refusal> {
             .as_ref()
             .map_err(|e| Refusal::Wrong(one(format!("this is no change of the notes: {e}"))))?;
         let then = Texts::committed(desk.computer, &now.texts);
-        let edits = apply(desk, &now.texts, &then, change)?;
+        let edits = apply(desk, &now, &then, change)?;
         if write(desk, &edits.edits).map_err(|e| Refusal::Failed(one(e)))? {
             return Ok(Saved {
                 now: desk.answer(),

@@ -7,21 +7,29 @@
 
 mod body;
 mod change;
+mod dropped;
+mod gone;
 pub(crate) mod lines;
 mod moving;
 mod placing;
 mod read;
 mod rules;
+mod taking;
 #[cfg(test)]
 mod tests;
 mod was;
 mod words;
 
 pub use change::{set_answer, set_point, set_try};
+pub use dropped::{Dropped, drop_from_program, dropped};
 pub use lines::Wrong;
 pub use moving::{Exchanged, Target, move_point, put_back, take_up};
 pub use read::{open, spec};
 pub use rules::rules;
+pub use taking::{
+    bring_back_open, bring_back_point, gone_open, gone_points, is_same_entry, take_out_open,
+    take_out_point,
+};
 
 pub(crate) use read::number;
 
@@ -76,8 +84,10 @@ impl From<Answer> for Reply {
 pub struct Spec {
     /// Only those that have their form.
     pub points: Vec<Point>,
-    /// The numbers of points that are there in another form, or twice.
+    /// The numbers of points that are there in another form, or twice, or although they are gone.
     pub unread: Vec<u32>,
+    /// The numbers of points that were taken out, going up. None of them is given again.
+    pub gone: Vec<u32>,
     pub wrong: Vec<Wrong>,
 }
 
@@ -158,6 +168,15 @@ impl GroupKind {
     fn of(name: &str) -> GroupKind {
         let found = GroupKind::NAMES.iter().find(|(_, its)| *its == name);
         found.map_or(GroupKind::Other, |(kind, _)| *kind)
+    }
+
+    /// Whether the owner can take its points out. The numbers of build rules have rules of their own, and a group of the
+    /// project's own means nothing here.
+    pub fn has_a_bin(self) -> bool {
+        match self {
+            GroupKind::Next | GroupKind::Later | GroupKind::Waiting | GroupKind::Try => true,
+            GroupKind::Rules | GroupKind::Other => false,
+        }
     }
 
     /// None for a group of the project's own.

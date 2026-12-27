@@ -83,6 +83,9 @@ WV.layout = function (agents, run, info, computer) {
     L.racks.push(rack);
     WV.fillFlat(L, add, rack, agents.filter((a) => a.lane === WV.INTEGRATOR), run);
   }
+  // In the gap below the lanes, which it makes no larger: their branches pass behind it. Without an integrator the gap is
+  // narrow, and the one branch runs to the left.
+  add({ id: 'talk', type: 'talk', word: 'part.talk', x: L.integrator ? 800 : 1240, y: L.y.racksEnd + (L.integrator ? 44 : 20), w: 400, h: 66 });
   WV.skeleton(L);
   return L;
 };
