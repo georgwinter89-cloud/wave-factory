@@ -9,6 +9,15 @@ pub const INTEGRATOR: &str = "IN";
 /// The checkers every full wave has.
 pub const LENSES: [&str; 4] = ["correctness", "safety", "tests", "upkeep"];
 
+/// The only checker of a lane in a lean or a small wave.
+pub const ALL: &str = "all";
+
+/// The last check of the whole in a lean wave.
+pub const POST: &str = "post";
+
+/// The last checks of the whole in a full wave.
+pub const WHOLE: [&str; 2] = ["wiring", "integration"];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Label {
     pub role: &'static str,

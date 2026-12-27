@@ -140,9 +140,9 @@ holds for the computer and not for one project stands in `machine.toml` (3.5).
 ### 3.2 State (never committed)
 
 `${XDG_STATE_HOME:-~/.local/state}/wave-factory/<project name>-<8 hex of FNV-1a 64 of the canonical main checkout path>/`,
-the same for every worktree of the project, and open to its owner alone (mode 0700). The main checkout is the first
-entry of `git worktree list`, the name is the one in the main checkout's config, and the 8 hex are the first 8 of the
-hash written with 16 digits.
+the same for every worktree of the project, and open to its owner alone (mode 0700). The main checkout is the folder
+that `git worktree list` names first; it is asked in a way that reads no other worktree's entry. The name is the one in the
+main checkout's config, and the 8 hex are the first 8 of the hash written with 16 digits.
 
 - `locks/gate.lock`, `locks/device-<name>.lock`, `locks/release.lock` (releases and merges): taken with flock; the
   holder writes the lines `pid=<n>`, `who=<text>`, `since=<unix seconds>`. Whether a lock is held is decided by the
@@ -226,6 +226,14 @@ run is, or that it is none, so that `talk deliver` works that out once.
 `resume`, `merge`, `release`, `init` and `permissions --add` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
 wave's result, which is the integrator's, or in a small wave the only lane's. There its agent may run `gate a`. Every other
 worktree refuses the gate. This guards against mistakes; it is no sandbox, and the documents say so.
+
+**worktree** beside another git: while one makes a worktree, git fails for a moment at whatever reads the entries of all of them,
+because a file of the new entry, `.git/worktrees/<name>/commondir`, is there before its line is. Where `wave-factory` lists, adds or
+removes worktrees it knows this failure by the file that git names. It waits as long as a program has that file open, says after a
+second for which process, also when that one is paused and does not go on by itself, and then asks git again. A worktree that git
+has made although a hook of the project failed is not asked for again: the hook's words are the error. When nobody has the file open and it is still empty, a git was killed in
+between: that is an error, which names the entry's folder to delete. Any other failure comes through at once. A plain git
+command, such as a checker's own `git worktree add`, can still meet that moment; repeating it helps.
 
 **init** never changes an existing file; it says what to add there by hand. It derives the areas from the Cargo workspace
 and adds `.lane`, `/target/` and `.claude/settings.local.json` to `.git/info/exclude`. `target/` at a worktree's root is
@@ -538,6 +546,9 @@ signals are passed on, and it ends as the program did, also by a signal. Of a te
 - A wrapper or a runner that was set, in the environment, in cargo's `config.toml` and what that includes, or with
   `cargo --config`, gets its call inside the slot. For a runner under `cfg(...)` the compiler is asked what holds, with the
   flags that cargo gives it; when it does not answer, the program does not start, because the runner may be there to lock it in.
+  A wrapper that a variable names by a path begins at the folder cargo was started in; a bare name is looked for in `PATH`.
+  A cargo that a build script starts has the wrapper of the cargo above that script, wherever that was set; only when nothing was
+  set for that one do its own settings count.
 - What `--config` said is read from the command line of the nearest cargo above, with its aliases, and counts as it does for
   cargo: before the files and the variables, but for `RUSTC_WRAPPER`. When that line cannot be read or a value is not
   understood, the program does not start either; nor does it with a config from a pipe, which only cargo could read. A cargo
@@ -801,11 +812,13 @@ as in section 7), or from the one `--run` names:
   with nobody to start again, and a worktree on another branch.
 - What a builder, fixer or integrator without an answer left uncommitted in its worktree becomes one commit, `WIP: <label> of
   wave <wave> was cut off` with the label as its `Wave-Agent`, without hooks and signature; its successor's note names it:
-  read it first, an edit may be half done, do not start over. When the work went on without that agent, or no writer comes after
-  it, nobody takes over: the commit is named instead. A last fixer counts as the successor only where one starts, so in a full wave
-  whose second looks have a finding; while these are still to come it gets the note, and the commit is named as well. Of no other
-  successor is it asked whether it will start: a lane's first fixer and `fix IN post` get the note also when no checker has found
-  anything. A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of nobody known is named
+  read it first, an edit may be half done, do not start over. Its successor is the first writer in that worktree that starts in
+  the next run. A builder starts when its answer is missing or does not count any more. A fixer, whichever it is, starts for
+  sure when a checker whose findings it answers has one, not at all when all of them are over without one or when the work before
+  them failed, and perhaps while one is to come; `fix IN` and `fix <ID> last` exist only in a full wave. One that perhaps starts
+  gets the note, and the desk is told as well, with folder and commit. When nobody starts, or the work went on without that
+  agent, nobody takes over, and the desk is told that with folder and commit.
+  A merge or rebase that is half done stays as it is, and the note says so. Uncommitted work of nobody known is named
   and left alone. What would be committed goes through the secret scan (3.3) first: a hit refuses the
   whole command before anything is changed.
 - The script is `factory/waves/<wave>.<run>.resume.js`, named after the run it goes on from and readable by its owner alone.

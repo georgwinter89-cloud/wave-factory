@@ -2,6 +2,7 @@
 
 mod given;
 mod which;
+mod wrapper;
 
 use super::{
     PROGRAM, cargo, holds, link, list, most, notes, package, protected, protected_in, ran,

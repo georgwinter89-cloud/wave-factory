@@ -120,33 +120,26 @@ pub fn save(all: &[Left], plan: &Args, run: &str, kept: &Kept) -> Res<BTreeMap<S
             continue;
         };
         let found = secure(left, writer, &plan.wave, run)?;
-        // Whoever writes there next: the same label, or a later one when an earlier answer of this one counts. When the
-        // work went on without it, nobody waits for what it left.
-        let id = left.place.id;
-        let last = labels::last_fixer(id);
-        let labels = writers(id).into_iter();
+        // Whoever writes there next: the same label, an earlier one whose answer does not count any more, or a later one when
+        // an earlier answer of this one does. When the work went on without it, nobody waits for what it left.
+        let labels = writers(left.place.id).into_iter();
         let next = labels
-            .skip_while(|l| l != writer)
-            .take_while(|_| !kept.lost.contains(writer))
-            .find(|l| !kept.have.contains_key(l))
-            .map(|l| {
-                let starts = if l == last {
-                    kept.last_fixer(plan, id)
-                } else {
-                    Starts::Yes
-                };
-                (l, starts)
-            })
-            .filter(|(_, starts)| *starts != Starts::No);
-        if let Some((label, Starts::Perhaps)) = &next {
+            .map(|l| (kept.starts(plan, &l), l))
+            .find(|(starts, _)| *starts != Starts::No);
+        if let Some((Starts::Perhaps, label)) = &next {
+            let who = if labels::parse(label).is_some_and(|l| l.last) {
+                "a second look"
+            } else {
+                "a checker"
+            };
             out::say(format!(
-                "{label} takes over what {writer} left in {folder}{}, but starts only when a second look finds \
-                 something: else look at it yourself",
+                "{label} takes over what {writer} left in {folder}{}, but starts only when {who} finds something: else \
+                 look at it yourself",
                 found.place()
             ));
         }
         match next {
-            Some((label, _)) => {
+            Some((_, label)) => {
                 let cut = format!("{writer} was at work in {folder} and was cut off.");
                 notes.insert(label, format!("{cut} {} Do not start over.", found.task()));
             }

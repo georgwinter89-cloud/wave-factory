@@ -32,13 +32,18 @@ pub fn parent(pid: u32) -> Option<u32> {
     fields(&stat)?.get(1)?.parse().ok()
 }
 
-/// The value a process has for a variable of its environment, None when it is not set or empty.
+/// The value a process has for a variable of its environment, None when it is not set or empty, or when that cannot be read.
 pub fn variable(pid: u32, key: &str) -> Option<String> {
-    let all = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
-    let value = all
-        .split(|b| *b == 0)
-        .find_map(|set| set.strip_prefix(key.as_bytes())?.strip_prefix(b"="))?;
-    (!value.is_empty()).then(|| String::from_utf8_lossy(value).into_owned())
+    let value = set(pid, key).ok()??;
+    (!value.is_empty()).then(|| value.to_string_lossy().into_owned())
+}
+
+/// What a process was started with for a variable of its environment, also when it is set to nothing. None when it is not set.
+pub fn set(pid: u32, key: &str) -> std::io::Result<Option<OsString>> {
+    let all = std::fs::read(format!("/proc/{pid}/environ"))?;
+    let mut all = all.split(|b| *b == 0);
+    let value = all.find_map(|set| set.strip_prefix(key.as_bytes())?.strip_prefix(b"="));
+    Ok(value.map(|value| OsStr::from_bytes(value).into()))
 }
 
 /// The group it belongs to, which `kill -- -<group>` stops as a whole; None when it has ended.
@@ -142,6 +147,33 @@ mod tests {
             "812 (a) b (c) S 7 812 812 0 -1 4194560 1 2 3 4 10 20 300 4000 20 0 1 0 99 5 6\n";
         assert_eq!(times_in(stat), Some((7, 4330)));
         assert_eq!(times_in("812 (a"), None);
+    }
+
+    #[test]
+    fn a_variable_that_is_set_and_empty_is_told_from_one_that_is_not_set() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("sh")
+            .args(["-c", "echo up; read end"])
+            .env_clear()
+            .envs([("PROBE_LONG", "other"), ("PROBE", "a=b"), ("EMPTY", "")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut said = BufReader::new(child.stdout.take().unwrap());
+        said.read_line(&mut String::new()).unwrap();
+        let pid = child.id();
+        let found = ["PROBE", "EMPTY", "PROB"].map(|key| (set(pid, key), variable(pid, key)));
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        let [full, empty, none] = found.map(|(set, variable)| (set.unwrap(), variable));
+        assert_eq!(full, (Some("a=b".into()), Some("a=b".into())));
+        assert_eq!(empty, (Some("".into()), None));
+        assert_eq!(none, (None, None));
+        // It has ended.
+        set(pid, "PROBE").unwrap_err();
+        assert_eq!(variable(pid, "PROBE"), None);
     }
 
     #[test]

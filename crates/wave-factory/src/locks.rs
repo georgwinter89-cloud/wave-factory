@@ -344,6 +344,12 @@ pub fn has_lock(pid: u32, path: &Path) -> bool {
     })
 }
 
+/// Whether that process has the file open. `real` is its path without links, so that whoever asks again and again finds that
+/// out only once.
+pub fn has_open(pid: u32, real: &Path) -> bool {
+    open_files(pid).any(|(_, target)| target == real)
+}
+
 /// Whether that process has a file open that was at `path` and was removed since.
 pub fn has_removed(pid: u32, path: &Path) -> bool {
     // The kernel puts a word behind the name of such a file.
