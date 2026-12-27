@@ -77,6 +77,13 @@ const OPEN: &str = "\
 - **An error is one line.** What the user can do about it stands behind the colon. *Why: three builders wrote three ways.*
 ";
 
+/// The points for later as the last commit has them, and with one that the desk wrote down since then: only what is
+/// committed can be taken out.
+pub const SINCE: [&str; 2] = [
+    "- A table may be wider than the text.\n",
+    "- A table may be wider than the text.\n- The first line of a page could be its title.\n",
+];
+
 const RULES: &str = "\
 # How code is written here
 

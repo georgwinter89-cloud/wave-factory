@@ -4,10 +4,12 @@
 
 mod answer;
 mod apply;
+mod bins;
 mod changes;
 pub mod disk;
 mod kept;
 mod save;
+mod taken;
 mod wave;
 
 pub use answer::Answer;
@@ -18,8 +20,9 @@ use crate::project::Project;
 use crate::redact::Redactor;
 use serde::{Deserialize, Serialize};
 use std::hash::Hash;
+use taken::Which;
 use wave_factory::config::{Config, Size};
-use wave_factory::wavefile::Look;
+use wave_factory::wavefile::{Look, WaveFile};
 
 /// The most characters of a sentence for the page.
 const LINE: usize = 300;
@@ -109,11 +112,16 @@ struct Texts {
     wave: Option<(String, String)>,
 }
 
+type Begun = (String, Result<WaveFile, String>);
+
 /// The texts as they are now, and what could not be read, as `<file>: <what>`.
 struct Now {
     texts: Texts,
-    /// The file of the wave that runs or waits for its merge.
-    building: Option<String>,
+    /// The waves that run or wait for their merge, the newest first: the names of their files, and what those say. None when
+    /// nobody can tell which these are.
+    begun: Option<Vec<Begun>>,
+    /// The notes that are there and cannot be read, each with its line in `wrong`.
+    unread: Vec<(Note, String)>,
     wrong: Vec<String>,
 }
 
@@ -155,6 +163,21 @@ pub enum Change {
         mark: String,
         /// Null takes it out of the file, and the project's own holds.
         size: Option<Size>,
+    },
+    /// Takes a point out.
+    Take {
+        file: Which,
+        mark: String,
+        /// Whether the owner knows that what is not committed of it cannot come back.
+        lose: bool,
+        /// Of a built point, and only of such a one: whether the program shall lose it as well.
+        program: Option<bool>,
+    },
+    /// Brings one back as the last commit has it.
+    Back {
+        file: Which,
+        /// Of the entry in the last commit.
+        mark: String,
     },
 }
 
@@ -210,11 +233,14 @@ impl Texts {
 
 impl Now {
     fn read(c: &dyn Computer) -> Now {
-        let mut wrong = Vec::new();
-        let mut text = |note: Note| {
-            c.note(&note)
-                .map_err(|e| wrong.push(format!("{}: {e}", note.path())))
-                .unwrap_or_default()
+        let mut unread = Vec::new();
+        let mut text = |note: Note| match c.note(&note) {
+            Ok(text) => text,
+            Err(e) => {
+                let line = format!("{}: {e}", note.path());
+                unread.push((note, line));
+                None
+            }
         };
         let mut texts = Texts {
             spec: text(Note::Spec),
@@ -224,20 +250,35 @@ impl Now {
         };
         // Whether a wave has started has to be known for sure: the file of one that runs is not changed.
         let waves = c.waves();
-        let newest = |stage: Stage| {
-            let mut all = waves.iter().flatten();
-            all.find(|(_, s)| *s == stage).map(|(name, _)| name.clone())
+        let all = |stage: Stage| {
+            let all = waves.iter().flatten().filter(move |(_, s)| *s == stage);
+            all.map(|(name, _)| name.clone())
         };
-        if let Some(name) = newest(Stage::New) {
+        if let Some(name) = all(Stage::New).next() {
             texts.wave = text(Note::Wave(name.clone())).map(|text| (name, text));
         }
-        let building = newest(Stage::Begun);
+        let read = |name: String| {
+            let wave = wave::begun(c, &name);
+            (name, wave)
+        };
+        let begun: Option<Vec<Begun>> =
+            waves.is_ok().then(|| all(Stage::Begun).map(read).collect());
+        let mut wrong: Vec<String> = unread.iter().map(|(_, line)| line.clone()).collect();
+        let of_waves = begun.iter().flatten().filter_map(|(_, w)| w.as_ref().err());
+        wrong.extend(of_waves.cloned());
         wrong.extend(waves.err().map(|e| format!("{WAVES}: {e}")));
         Now {
             texts,
-            building,
+            begun,
+            unread,
             wrong,
         }
+    }
+
+    /// Why a note is not among the texts although it is there.
+    fn unread(&self, note: &Note) -> Option<&String> {
+        let mut its = self.unread.iter().filter(|(other, _)| other == note);
+        its.next().map(|(_, line)| line)
     }
 }
 

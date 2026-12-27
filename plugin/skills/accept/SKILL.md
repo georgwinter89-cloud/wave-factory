@@ -94,6 +94,7 @@ Then the notes. Look for new switches first, in the same way. Programs read thes
 
 - `factory/SPEC.md`: a point this wave has built gets `, built` behind the word that stands there: `[fixed]` becomes
   `[fixed, built]`, and `[open]`, when the owner opened it again meanwhile, `[open, built]`. Never change `fixed` or `open` here.
+  One whose number stands in the line `Gone:` was taken out by the owner: leave it out.
   The points stand in `spec` of the lanes in `factory/waves/<wave>.json`. One counts as built when
   - every lane of that file that names it has `done` true in the result: a lane that is not done or `off` leaves its part missing;
   - no line in `open` names it (compare whole numbers: S1 is not S12), and no question in `for_owner` is about it;
@@ -115,7 +116,8 @@ Then the notes. Look for new switches first, in the same way. Programs read thes
   of it is for agents.
 - The owner's answers go into `factory/DECISIONS.md`: a line `## <title> (<yyyy-mm-dd>)`, nothing but the date in the
   brackets, and below it bullets `- <what was decided>`. One that says how the program shall be goes into `factory/SPEC.md`
-  as well, as a `fixed` point or as the `Answer` of an open question. A decision holds against the specification: where a point
+  as well, as a `fixed` point with the highest number of all points and of the line `Gone:` plus one, or as the `Answer` of an open
+  question. A decision holds against the specification: where a point
   says something else, or a report names such a contradiction, bring the point in line, without `, built` when the new words are
   not built yet, and tell the owner which point says what now.
 - A rule that a report proposes, in `later`, `for_owner` or a summary, or that would have prevented what went wrong in this wave,

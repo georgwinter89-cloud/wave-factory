@@ -33,7 +33,7 @@ function noteCards(doc, switches) {
 }
 
 // ---- the owner's changes ----
-const TWO = { fixed: ['notes.fixed', 'notes.open'], in: ['notes.lane.in', 'notes.lane.out'], holds: ['notes.rule.holds', 'notes.rule.proposed'] };
+const TWO = { fixed: ['notes.fixed', 'notes.open'], in: ['notes.lane.in', 'notes.lane.out'], holds: ['notes.rule.holds', 'notes.rule.proposed'], out: ['notes.taken_out', 'notes.there'] };
 const IN_WORDS = { group: 'notes.group.', state: 'notes.state.', size: 'size.' };
 const OWN = { answer: 'notes.answer.given', says: 'notes.instead.given' };
 

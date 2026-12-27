@@ -132,6 +132,14 @@ fn clicks(v: &Value) -> Vec<(Value, &'static str)> {
             waves,
         ),
         (wave(json!({ "do": "size", "size": "full" })), waves),
+        (
+            json!({ "do": "take", "file": "spec", "mark": mark(&points[1]), "lose": false, "program": null }),
+            "factory/SPEC.md",
+        ),
+        (
+            json!({ "do": "take", "file": "open", "mark": mark(&groups[0]["points"][0]), "lose": false, "program": null }),
+            "factory/OPEN.md",
+        ),
     ]
 }
 
@@ -168,6 +176,34 @@ fn a_click_changes_its_file_and_no_other_one() {
     }
 }
 
+/// Two windows that click on the same bin: one of them hears that the point is gone, and it is gone once.
+#[test]
+fn of_two_clicks_at_the_same_moment_one_takes_the_point_out() {
+    let project = Project::usual();
+    let v = notes(&project.p);
+    let mark = |n: usize| v["spec"]["points"][n]["mark"].clone();
+    let take = |n: usize| json!({ "do": "take", "file": "spec", "mark": mark(n), "lose": false, "program": null });
+    let both = |changes: [Value; 2]| {
+        let project = &project;
+        std::thread::scope(|s| {
+            let sent = changes.map(|change| s.spawn(move || project.click(&change).0));
+            let mut statuses = sent.map(|thread| thread.join().unwrap());
+            statuses.sort();
+            statuses
+        })
+    };
+    assert_eq!(both([take(0), take(0)]), [200, 409]);
+    let v = notes(&project.p);
+    assert_eq!(v["spec"]["gone"].as_array().unwrap().len(), 1);
+    let before = project.files();
+    assert!(before[Path::new("factory/SPEC.md")].contains("\n\nGone: S1\n\n"));
+    // Two neighbours: both count.
+    let undo = &v["changes"][0]["undo"];
+    assert_eq!(both([undo.clone(), take(1)]), [200, 200]);
+    let gone = notes(&project.p)["spec"]["gone"].clone();
+    assert_eq!((&gone[0]["id"], &gone[1]), (&json!("S2"), &json!(null)));
+}
+
 #[test]
 fn a_wave_that_has_started_meanwhile_is_left_alone() {
     let project = Project::usual();
@@ -181,8 +217,16 @@ fn a_wave_that_has_started_meanwhile_is_left_alone() {
         let (status, answer) = project.click(&change);
         assert_eq!(status, 409, "{answer}");
     }
+    // Nor does a point go that it builds, also from a page that was read before.
+    let point = &v["spec"]["points"][0];
+    let take = json!({ "do": "take", "file": "spec", "mark": point["mark"], "lose": false, "program": null });
+    let (status, answer) = project.click(&take);
+    assert_eq!((point["bin"].as_str(), status), (Some("free"), 422));
+    let why = answer["errors"][0]["text"].as_str().unwrap();
+    assert!(why.contains("wave 001-search builds this point"), "{why}");
     assert_eq!(project.files(), before);
     let v = notes(&project.p);
+    assert_eq!(v["spec"]["points"][0]["bin"], "building");
     assert_eq!(
         v["building"],
         json!({ "wave": "001-search", "file": "factory/waves/001-search.json", "goal": "g", "size": "lean",
@@ -192,6 +236,56 @@ fn a_wave_that_has_started_meanwhile_is_left_alone() {
             ] })
     );
     assert_eq!(v["wave"], json!(null));
+}
+
+/// A wave runs, and its settings cannot be read: it could build any of the points.
+#[test]
+fn no_point_goes_while_nobody_can_tell_which_waves_have_begun() {
+    let project = Project::usual();
+    let v = notes(&project.p);
+    git(&project.root, &["branch", "lane/SE-001-search"]);
+    write(&project.root.join("wave-factory.toml"), "[broken");
+    let before = project.files();
+    for point in v["spec"]["points"].as_array().unwrap() {
+        let take = json!({ "do": "take", "file": "spec", "mark": point["mark"], "lose": true, "program": null });
+        let (status, answer) = project.click(&take);
+        let why = answer["errors"][0]["text"].as_str().unwrap();
+        assert!(
+            status == 422 && why.contains("have come is not known"),
+            "{status} {why}"
+        );
+    }
+    assert_eq!(project.files(), before);
+}
+
+/// It may hold the open point by which the program loses what comes back.
+#[test]
+fn a_point_does_not_come_back_past_open_points_that_cannot_be_read() {
+    let project = Project::usual();
+    let [spec, open] = ["factory/SPEC.md", "factory/OPEN.md"].map(|file| project.root.join(file));
+    let text = FILES[1].1.replace("S1 [open]", "S1 [open, built]");
+    write(&spec, &text);
+    git(&project.root, &["commit", "-q", "-a", "-m", "Built"]);
+    let mark = &notes(&project.p)["spec"]["points"][0]["mark"];
+    let take =
+        json!({ "do": "take", "file": "spec", "mark": mark, "lose": false, "program": true });
+    let (status, v) = project.click(&take);
+    assert_eq!(status, 200, "{v}");
+    let undo = &v["changes"][0]["undo"];
+    let whole = fs::read(&open).unwrap();
+    fs::write(&open, [&whole[..], b"\xff"].concat()).unwrap();
+    let before = fs::read(&spec).unwrap();
+    let (status, answer) = project.click(undo);
+    let why = answer["errors"][0]["text"].as_str().unwrap();
+    assert!(
+        status == 422 && why.contains("shall lose S1: factory/OPEN.md: "),
+        "{status} {why}"
+    );
+    assert_eq!(fs::read(&spec).unwrap(), before);
+    fs::write(&open, whole).unwrap();
+    assert_eq!(project.click(undo).0, 200);
+    assert_eq!(fs::read_to_string(&spec).unwrap(), text);
+    assert_eq!(fs::read_to_string(&open).unwrap(), FILES[2].1);
 }
 
 #[test]

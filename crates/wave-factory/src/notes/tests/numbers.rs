@@ -129,7 +129,7 @@ fn several_rules_go_and_come_back_in_any_order() {
 }
 
 /// Every order of these.
-fn orders<T: Copy>(all: &[T]) -> Vec<Vec<T>> {
+pub fn orders<T: Copy>(all: &[T]) -> Vec<Vec<T>> {
     if all.is_empty() {
         return vec![Vec::new()];
     }

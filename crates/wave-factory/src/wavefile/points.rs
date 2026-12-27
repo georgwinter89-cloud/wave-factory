@@ -69,9 +69,12 @@ pub fn find(wave: &WaveFile, spec: Option<&Spec>) -> Found {
             let Some(point) = spec.points.iter().find(|p| p.number == number) else {
                 // The check of the form names one that is there in another form.
                 if !spec.unread.contains(&number) {
-                    found.problems.push(format!(
-                        "lane {id} builds {name}, which {SPEC} does not have"
-                    ));
+                    let why = match spec.gone.contains(&number) {
+                        true => format!("was taken out of {SPEC}"),
+                        false => format!("{SPEC} does not have"),
+                    };
+                    let problem = format!("lane {id} builds {name}, which {why}");
+                    found.problems.push(problem);
                 }
                 continue;
             };
@@ -104,7 +107,7 @@ mod tests {
     #[test]
     fn an_open_point_is_told_apart_from_what_is_wrong() {
         let spec = notes::spec(
-            "## A\n- S1 [open] Größe?\n  Now?\n- S2 [fixed, built] Two.\n- S3 [odd] Three.\n",
+            "Gone: S8\n\n## A\n- S1 [open] Größe?\n  Now?\n- S2 [fixed, built] Two.\n- S3 [odd] Three.\n",
         );
         let lane = |id: &str, off: bool, spec: &str| {
             format!(
@@ -114,7 +117,7 @@ mod tests {
         let lanes = [
             lane("PA", false, r#"["S1","S2"]"#),
             lane("PB", false, r#"["S1"]"#),
-            lane("PC", true, r#"["S1","S9"]"#),
+            lane("PC", true, r#"["S1","S9","S8"]"#),
             lane("PD", false, r#"["S3","s2","S2","S2"]"#),
         ];
         let text = format!(
@@ -138,6 +141,7 @@ mod tests {
             found.problems,
             [
                 "lane PC builds S9, which factory/SPEC.md does not have",
+                "lane PC builds S8, which was taken out of factory/SPEC.md",
                 "lane PD builds the point \"s2\": want S and a number, like S7",
                 "lane PD names the point S2 twice",
             ]

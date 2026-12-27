@@ -20,7 +20,7 @@ pub fn here(d: &Disk) -> Here {
 }
 
 /// A project with all the notes, committed.
-fn disk() -> Disk {
+pub fn disk() -> Disk {
     let d = Disk::configured();
     for (file, text) in ALL {
         d.write(&d.root().join(file), text);
@@ -199,7 +199,7 @@ fn a_project_inside_the_checkout_has_its_own_notes() {
     assert_eq!(fs::read_to_string(spec(&d)).unwrap(), "# Another\n");
 }
 
-fn named(d: &Disk, name: &str) {
+pub fn named(d: &Disk, name: &str) {
     let text = WAVE.replace("002-looks", name);
     d.write(&d.root().join(format!("factory/waves/{name}.json")), &text);
 }

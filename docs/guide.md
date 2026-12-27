@@ -136,6 +136,7 @@ What you would else have to type to the desk, you can switch in Wave Factory Vie
 
 - a point of the specification, fixed or open, and the answer to a question;
 - what is still to do: for the next wave, or later;
+- a point of either, or one to try by hand, that is out of date: it goes, and comes back until the desk has committed that;
 - what you tried by hand: it works, or it does not, and what happens instead;
 - a build rule: only proposed, or in force;
 - the lanes of a wave that has not started, in or out, and its size.

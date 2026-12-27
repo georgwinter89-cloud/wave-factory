@@ -92,17 +92,21 @@ fn in_state(file: &str) -> String {
 /// The invented project with its computer. Its folders are nowhere: what it needs comes from [`Demo`].
 pub fn ctx() -> Ctx {
     let (p, rules) = project();
-    let computer = Arc::new(
-        Invented::new(&p.root, CONFIG)
-            .with_notes(&notes::NOTES)
-            .building(story::WAVE),
-    );
+    let computer = Invented::new(&p.root, CONFIG)
+        .with_notes(&notes::NOTES)
+        .building(story::WAVE);
+    let open = computer.note(&Note::Open).ok().flatten();
+    let open = open.expect("the demo's notes are fixed text");
+    let [committed, now] = notes::SINCE;
+    computer
+        .write_note(&Note::Open, &open, &open.replace(committed, now))
+        .expect("nobody else has the demo's computer yet");
     Ctx::new(
         p,
         rules,
         Path::new(HOME).join(".claude"),
         HOME.into(),
-        computer,
+        Arc::new(computer),
     )
 }
 
