@@ -13,6 +13,92 @@ It is a Claude Code plugin with two small programs: `wave-factory` does the chec
 *The live view, here with the invented wave that is built into it. In a wave of your own every ball of light is something that
 really happened, such as a build or a commit. [Try it](#look-first-without-a-wave) without a project.*
 
+## Features
+
+[Planning](#planning) · [Building](#building) · [Checking](#checking) · [You decide](#you-decide) ·
+[The live view](#the-live-view) · [Your computer](#your-computer) · [Releases](#releases) · [Setup and updates](#setup-and-updates)
+
+### Planning
+
+- **Say what you want in your own words.** Claude reads the code, asks what only you can decide, and cuts the work into parts, the lanes.
+- **A specification, point by point.** A walk through the finished program records what is decided and what is open. No wave builds
+  an open point.
+- **Three sizes.** From 2 agents for one small piece to a full crew for work where a mistake is expensive.
+- **The number of agents before you say yes.** You see from how many to how many a wave can take, and can take out a lane.
+- **A checked plan.** A program checks the lanes, their files and their points before a wave starts.
+- **A memory in plain files.** Decisions, open points, interfaces and rules lie in your project under git, so a new session knows
+  what the old one knew.
+
+### Building
+
+- **Several agents at once.** Each lane has its own folder, branch, build folder, files and ports.
+- **A scout first.** In full waves an agent reads the code and draws a map for the builder.
+- **Agents that talk to each other.** They ask another lane or the session you talk to, and the answer reaches them by itself.
+- **A forgotten file stops nobody.** The session you talk to can let a lane edit one file more while the wave runs.
+- **Lanes that build on each other.** One can start from the finished work of another.
+- **Somebody who joins it all.** An integrator merges the lanes, resolves conflicts and carries out what one lane asked of another.
+- **It can go on after a stop.** An interrupted wave takes up its work again and keeps what was finished.
+- **Every commit names its agent.** You can see later who made what.
+
+### Checking
+
+- **Checked by others.** Agents that did not write the code ask four questions: is it correct,
+  safe, tested, and easy to keep up?
+- **Checkers of your own.** Add a question that matters in your project, such as a standard to follow. They run in full waves.
+- **An answer to every finding.** Repaired, rejected with a reason, or kept for later. None is dropped in silence.
+- **A second look at the repairs.** In full waves the repairs are checked too, and a last fixer takes what that finds.
+- **A check of the whole.** Does the real program reach what was built, and did joining lose something?
+- **Quick checks for each lane, all tests for the result.** Slow tests can run apart, when nothing else is busy. A warning counts as red.
+- **Tests that a wave cannot loosen unseen.** When it changes or drops a test step of your main branch, the old step runs as well.
+- **Busy or broken?** A red test is run three times alone. Tests that are red for a known reason get a row with a date.
+
+### You decide
+
+- **A yes for each big step.** Starting a wave, merging it and publishing a version each wait for you.
+- **Only what was tested is merged.** The merge wants green tests for exactly that commit, and is refused without them.
+- **A list to try by hand.** It says what to type or click and what you should see. What does not work is proposed for the next wave.
+- **Rules that grow with the project.** New rules, checks and settings are proposed with the reason, and hold only after your yes.
+- **Notes you can read.** Plain words first, details for agents folded away, and a second agent reads them before they are kept.
+
+### The live view
+
+- **A wave as a circuit board.** Every ball of light is something that really happened: a build, a test, a message, a commit.
+- **Each agent from close by.** Its steps, its report, and how full its context is.
+- **All messages.** Who asked what, who still waits, and which files belong to which lane.
+- **All changes.** Each file with its diff and who changed it, and pictures before and after.
+- **All tests by name.** With their results and their code, in projects that share the memory limit below.
+- **Replay.** Any earlier wave, with a time slider and up to 1000 times as fast.
+- **Decide with a click.** Settle points, answer questions, put a rule in force, choose the lanes and the size of the next wave, or
+  take out what is out of date, with undo.
+- **A page for the settings.** Of the project and of your computer.
+- **Private.** Only your computer can open it, it loads nothing from the internet, and it hides what looks like a password or token.
+- **In English and German,** with an invented wave to try without a project.
+
+### Your computer
+
+- **One memory limit for all builds.** When memory runs out, a build is ended and not Claude Code. It needs systemd.
+- **One queue for compilers and tests.** Several projects can run waves at once without choking the computer.
+- **Test devices, one agent at a time.** A board, a phone or a server is lent out with a time limit.
+- **Your programs too.** Agents are told of tools such as Blender, and the live view shows them.
+- **A doctor.** `wave-factory doctor` names what is missing or wrong, and what to do.
+- **Careful cleaning.** Folders of a wave go only when their work is merged and nothing of their own lies in them.
+
+### Releases
+
+- **A dry run first.** It shows everything that would happen, and publishes nothing.
+- **A search for secrets.** In all files and in every commit since the last version, with patterns of your own if you like.
+- **The version everywhere at once.** In manifests, lock files and the install lines of your README.
+- **The GitHub release.** With your changelog as its text and the files you want to attach.
+- **A hint about withdrawn packages.** You hear when a crate you use was taken back from crates.io.
+
+### Setup and updates
+
+- **The setup installs what is missing,** after one yes, and writes the rules and settings of your project with you.
+- **You give the permissions.** One line shows what the agents need, another one adds it.
+- **You hear of new versions** when you plan a wave. Nothing is installed by itself, and the look can be turned off.
+
+The [changelog](CHANGELOG.md) says what came with which version.
+
 ## Is it for you?
 
 **Yes,** if you have a Rust project under git, work on Linux with Claude Code, and want larger pieces built while you decide what
