@@ -51,7 +51,9 @@ pub fn folders(repo: &Path, plan: &Plan, lanes: &[&str]) -> Vec<Folder> {
     if lanes.is_empty() {
         return Vec::new();
     }
-    let trees = wave_factory::git::worktrees(repo).unwrap_or_default();
+    // Without waiting for a git that is making a worktree: it may stand still, and all answers to the page share one place.
+    // This one then lacks what is not committed, and the next one has it again.
+    let trees = wave_factory::git::worktrees_now(repo).unwrap_or_default();
     rails(repo, plan)
         .unwrap_or_default()
         .into_iter()

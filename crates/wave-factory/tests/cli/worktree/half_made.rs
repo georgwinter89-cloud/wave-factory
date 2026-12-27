@@ -161,7 +161,8 @@ fn an_entry_that_stays_half_made_is_named() {
         &["worktree", "list"][..],
         &["worktree", "add", "PA", WAVE, "main"],
     ] {
-        w.run(args).expect(2, &words);
+        // With a limit: what is guarded here is that nobody waits for ever.
+        finish(w.start(args)).expect(2, &words);
     }
     w.run(&["config", "--json"]).expect(0, &["\"root\""]);
     std::fs::remove_dir_all(entry).unwrap();

@@ -11,7 +11,9 @@ use std::process::{Command, Output, Stdio};
 
 mod worktrees;
 
-pub use worktrees::{Worktree, add_worktree, first_worktree, remove_worktree, worktrees};
+pub use worktrees::{
+    Worktree, add_worktree, first_worktree, remove_worktree, worktrees, worktrees_now,
+};
 
 pub fn command(dir: &Path) -> Command {
     let mut git = Command::new("git");

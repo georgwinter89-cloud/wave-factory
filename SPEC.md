@@ -235,7 +235,8 @@ removes worktrees it knows this failure by the file that git names. It waits as 
 second for which process, also when that one is paused and does not go on by itself, and then asks git again. A worktree that git
 has made although a hook of the project failed is not asked for again: the hook's words are the error. When nobody has the file open and it is still empty, a git was killed in
 between: that is an error, which names the entry's folder to delete. Any other failure comes through at once. A plain git
-command, such as a checker's own `git worktree add`, can still meet that moment; repeating it helps.
+command, such as a checker's own `git worktree add`, can still meet that moment; repeating it helps. The viewer never waits: its
+answer then lacks what is not committed yet, and the next one has it again.
 
 **init** never changes an existing file; it says what to add there by hand. It derives the areas from the Cargo workspace
 and adds `.lane`, `/target/` and `.claude/settings.local.json` to `.git/info/exclude`. `target/` at a worktree's root is
@@ -991,12 +992,12 @@ or a relative `XDG_STATE_HOME`.
   to an address of the list, for up to 4,000 of them, and answers one of these without reading the wave again. When more come,
   the earlier ones are forgotten and looked up again.
 - Messages come from `results/<wave>/talk.jsonl` (3.2), the first 16 MiB and 500 messages of it. A line that is broken or of an
-  unknown kind is skipped and counted, also in the note above the board, where a record that cannot be read at all counts as one
-  line; one that is still being written is read at the next look. Each is an event of the board (`who` is `talk`), live and in a
-  replay, so a replay shows what had been said by then. A card below the lanes says how many there are and, while the wave runs,
-  who waits for an answer, from whom and since when; of several, how many and the one that waits longest. It is there in every
-  wave and takes no place from the lanes. A ball runs from the sender's rack over the card to the receiver's, for `all` to each
-  other lane; the desk is the part `desk`.
+  unknown kind, or that `wave-factory` would not count as a message, is skipped and counted, also in the note above the board,
+  where a record that cannot be read at all counts as one line; one that is still being written is read at the next look. Each
+  is an event of the board (`who` is `talk`), live and in a replay, so a replay shows what had been said by then. A card below
+  the lanes says how many there are and, while the wave runs, who waits for an answer, from whom and since when; of several,
+  how many and the one that waits longest. It is there in every wave and takes no place from the lanes. A ball runs from the
+  sender's rack over the card to the receiver's, for `all` to each other lane; the desk is the part `desk`.
 - The page of messages has two tabs. The first has the waiting questions on top, then the course, the newest first, each answer
   below its question; one whose question is missing stands alone and says so. The second has for each lane the files that the
   stored plan gives it (`owned`, `shared`), those a leave (`allow`) names, and which of them the lane's commits changed; below

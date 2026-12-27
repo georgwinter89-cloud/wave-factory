@@ -342,7 +342,7 @@ test('a ball runs from the sender over the card to the receiver, in the colour o
   assert.deepEqual([...answer.pts].map(String), [...ask.pts].map(String).reverse())
   const all = run(sent(3, 3, 'tell', 'build HT', 'all'))
   assert.equal(all.length, 4, 'one to each other lane')
-  const [leave] = run(sent(4, 4, 'allow', 'desk', 'PA', { files: ['a'] }))
+  const [leave] = run(sent(4, 4, 'allow', 'desk', 'PA', { files: ['build.rs', 'a.md'] }))
   assert.ok(near(leave.pts[0], desk) && near(leave.pts.at(-1), pa) && leave.color === '#ffd84a')
   const [joined] = run(sent(5, 5, 'tell', 'build IN', 'desk'))
   assert.ok(near(joined.pts[0], integ) && near(joined.pts.at(-1), desk))
@@ -350,6 +350,9 @@ test('a ball runs from the sender over the card to the receiver, in the colour o
   assert.equal(b.apply(sent(7, 7, 'tell', 'build HT', 'all'), false).length, 0)
   WV.lang = 'en'
   assert.equal(WV.eventLine(b.ticker[0].e, b.ticker[0].ag), 'build PA asks Lane CL: Text 1.')
+  const line = b.ticker.find(({ e }) => e.msg.kind === 'allow')
+  const said = WV.eventLine(line.e, line.ag)
+  assert.ok(said.includes('build.rs, a.md') && !said.includes('Text 4.'), said)
 })
 
 test('the card says who waits for whom, of several the first, and is quiet without a message', () => {

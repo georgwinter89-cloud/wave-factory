@@ -8,6 +8,8 @@ use super::{Disk, RUN, T0, agent, append, args, call, result, rules};
 use crate::messages::{Kind, Talk};
 use crate::secrets::HIDDEN;
 use serde_json::{Value, json};
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 /// Matches the project's own `forbid`.
@@ -60,7 +62,7 @@ fn each_kind_of_line_is_read() {
     let all = [
         line(1, 1, "ask", "build PA", "CL", None),
         line(2, 2, "answer", "fix CL retry", "PA", Some(1)),
-        line(3, 3, "tell", "check IN post wiring", "all", None),
+        line(3, 3, "tell", "fix IN post", "all", None),
         allow(5, 4, "PA", Some(1), &["src/a.rs", "tests/mod.rs"]),
     ];
     let talk = read(&super::lines(&all));
@@ -98,10 +100,16 @@ fn what_cannot_be_read_is_counted_and_the_rest_is_shown() {
     high["n"] = json!(1_000_001);
     let mut lane = allow(4, 1, "PA", None, &["src/a.rs"]);
     lane["from"] = json!("build CL");
+    let mut control = line(4, 1, "tell", "build PA", "CL", None);
+    control["text"] = json!("\u{1b}[2J");
+    // `wave-factory` would let nobody edit these, so the page may show no such leave.
+    let pages: Vec<String> = (0..100).map(|n| format!("docs/page-{n:03}.md")).collect();
+    let pages: Vec<&str> = pages.iter().map(String::as_str).collect();
     let wrong = [
         line(4, 1, "shout", "build PA", "CL", None),
         line(4, 1, "ask", "build PA", "all", None),
         line(4, 1, "ask", "somebody", "CL", None),
+        line(4, 1, "ask", "check PA safety", "CL", None),
         line(4, 1, "ask", "branch int/002-search", "CL", None),
         line(4, 1, "answer", "build PA", "CL", None),
         line(4, 1, "tell", "build PA", "../x", None),
@@ -111,6 +119,10 @@ fn what_cannot_be_read_is_counted_and_the_rest_is_shown() {
         allow(4, 1, "PA", None, &[]),
         allow(4, 1, "PA", None, &["../a.rs"]),
         allow(4, 1, "PA", None, &["/etc/a"]),
+        allow(4, 1, "PA", None, &["a`b"]),
+        allow(4, 1, "PA", None, &[".git/config"]),
+        allow(4, 1, "PA", None, &pages),
+        control,
         lane,
         long,
         empty,
@@ -252,6 +264,15 @@ fn the_board_is_told_what_of_the_record_cannot_be_read() {
     );
     p.look(1);
     assert_eq!(told(&p), (0, vec![1]), "it can be read again");
+
+    // Putting its rights right changes neither its size nor its time.
+    let may = |mode| std::fs::set_permissions(record(&d), Permissions::from_mode(mode)).unwrap();
+    may(0o000);
+    let mut p = fresh(&d);
+    assert_eq!(told(&p), (1, vec![]));
+    may(0o600);
+    p.look(1);
+    assert_eq!(told(&p), (0, vec![1]), "it is tried again");
 }
 
 #[test]

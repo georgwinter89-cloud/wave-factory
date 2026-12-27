@@ -22,9 +22,9 @@ pub const ALL: &str = "all";
 /// So many characters has a text at most.
 pub const MOST_TEXT: usize = 2000;
 /// So many messages has a wave at most.
-const MOST: usize = 500;
+pub const MOST: usize = 500;
 /// More than that many of the longest messages.
-const MOST_BYTES: u64 = 16 << 20;
+pub const MOST_BYTES: u64 = 16 << 20;
 /// No message of ours gets near this number; a line with a greater one would leave none for the next.
 const MOST_NUMBER: u64 = 1_000_000;
 
@@ -59,6 +59,12 @@ pub struct Message {
 }
 
 impl Message {
+    /// The message in a line of the record. Nothing for what no writer would have put behind the message with the number `last`.
+    pub fn read(line: &[u8], last: u64) -> Option<Message> {
+        let m: Message = serde_json::from_slice(line).ok()?;
+        (m.n > last && m.n <= MOST_NUMBER && m.is_sound()).then_some(m)
+    }
+
     /// The lane that sent it, or `desk`.
     pub fn sender(&self) -> String {
         labels::parse(&self.from).map_or_else(|| DESK.into(), |label| label.id)
@@ -116,12 +122,12 @@ impl Record {
         };
         for line in lines(bytes) {
             record.lines += 1;
-            match serde_json::from_slice::<Message>(line) {
-                Ok(m) if m.n > record.last && m.n <= MOST_NUMBER && m.is_sound() => {
+            match Message::read(line, record.last) {
+                Some(m) => {
                     record.last = m.n;
                     record.messages.push(m);
                 }
-                _ => record.broken.push(record.lines),
+                None => record.broken.push(record.lines),
             }
         }
         record

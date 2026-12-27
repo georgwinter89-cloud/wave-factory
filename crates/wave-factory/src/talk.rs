@@ -8,7 +8,7 @@
 mod agent;
 mod allow;
 mod deliver;
-mod record;
+pub mod record;
 mod run;
 mod send;
 mod show;

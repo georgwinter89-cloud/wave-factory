@@ -4,54 +4,21 @@
 mod files;
 
 pub use files::{LaneFiles, lane_files};
+pub use wave_factory::record::Kind;
 
 use crate::changes::shown;
-use crate::labels;
 use crate::model::{Dir, Event};
 use crate::redact::Redactor;
 use crate::say::{Key, Say};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use wave_factory::record::{self, MOST, MOST_BYTES};
 
-/// The writer stops at these numbers, too. What lies behind them is not read, and the page says so.
-const BYTES: u64 = 16 << 20;
-const MESSAGES: usize = 500;
-const TEXT: usize = 2000;
-const HIGHEST: u64 = 1_000_000;
-/// The most files of one leave.
-const PATHS: usize = 500;
 /// The end of the year 9999 (ms): a page cannot show every number as a time.
 const LATEST: i64 = 253_402_300_799_999;
-
-/// The desk as a sender and a receiver, and the receiver of what goes to everybody.
-const DESK: &str = "desk";
-const ALL: &str = "all";
-
-#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Ask,
-    Answer,
-    Tell,
-    /// The desk lets a lane edit files that the plan did not give it.
-    Allow,
-}
-
-#[derive(Deserialize)]
-struct Line {
-    n: u64,
-    at: i64,
-    kind: Kind,
-    from: String,
-    to: String,
-    re: Option<u64>,
-    text: String,
-    #[serde(default)]
-    files: Vec<String>,
-}
 
 /// A message as the page gets it.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -92,48 +59,11 @@ pub struct Talk {
     pub missing: bool,
 }
 
-impl Line {
-    /// The sender's lane, or `desk`; nothing for a line that `wave-factory` would not have written.
-    fn sender(&self) -> Option<String> {
-        let lane = if self.from == DESK {
-            DESK.into()
-        } else {
-            Some(labels::parse(&self.from)?.id).filter(|id| !id.is_empty())?
-        };
-        let is_lane = |id: &str| labels::parse(&format!("build {id}")).is_some_and(|l| l.id == id);
-        let to_one = self.to == DESK || is_lane(&self.to);
-        let is_whole = match self.kind {
-            Kind::Ask => to_one && self.re.is_none() && !self.text.is_empty(),
-            Kind::Answer => to_one && self.re.is_some() && !self.text.is_empty(),
-            Kind::Tell => (to_one || self.to == ALL) && self.re.is_none() && !self.text.is_empty(),
-            Kind::Allow => {
-                lane == DESK
-                    && is_lane(&self.to)
-                    && self.to != labels::INTEGRATOR
-                    && (1..=PATHS).contains(&self.files.len())
-                    && self.files.iter().all(|f| is_plain(Path::new(f)))
-            }
-        };
-        let is_sound = is_whole
-            && (self.kind == Kind::Allow || self.files.is_empty())
-            && (1..=HIGHEST).contains(&self.n)
-            && (0..=LATEST).contains(&self.at)
-            && self.text.chars().count() <= TEXT;
-        is_sound.then_some(lane)
-    }
-}
-
-/// Whether a path leads from a folder on into it, and nowhere else.
-fn is_plain(path: &Path) -> bool {
-    path.components().next().is_some()
-        && path.components().all(|c| matches!(c, Component::Normal(_)))
-}
-
 impl Talk {
     /// `inside` is the project's folder in the checkout, as [`crate::changes::inside`] gives it.
     pub fn parse(red: &Redactor, inside: &str, bytes: &[u8]) -> Talk {
         let mut talk = Talk {
-            more: bytes.len() as u64 > BYTES,
+            more: bytes.len() as u64 > MOST_BYTES,
             ..Talk::default()
         };
         let mut last = 0;
@@ -141,29 +71,30 @@ impl Talk {
             if line.trim_ascii().is_empty() {
                 continue;
             }
-            let read = serde_json::from_slice::<Line>(line).ok();
-            let sound = read.and_then(|l| l.sender().map(|lane| (l, lane)));
-            let Some((l, lane)) = sound.filter(|(l, _)| l.n > last) else {
+            // What `wave-factory` reads as a message is one here, too, so that the page shows no leave that opens nothing.
+            let read = record::Message::read(line, last);
+            let time = |m: &record::Message| i64::try_from(m.at).ok().filter(|at| *at <= LATEST);
+            let Some((m, at)) = read.and_then(|m| time(&m).map(|at| (m, at))) else {
                 // The writer may not be done with the last one; the next look finds it whole.
                 talk.skipped += u32::from(line.ends_with(b"\n"));
                 continue;
             };
-            if talk.messages.len() >= MESSAGES {
+            if talk.messages.len() >= MOST {
                 talk.more = true;
                 break;
             }
-            last = l.n;
+            last = m.n;
             talk.messages.push(Message {
-                n: l.n,
-                at: l.at,
-                kind: l.kind,
-                from: red.line(&l.from, 80),
-                lane,
-                to: l.to,
-                re: l.re,
-                text: red.text(&red.short_path(&l.text)),
-                files: l.files.iter().map(|f| shown(red, inside, f)).collect(),
-                paths: l.files.into_iter().map(PathBuf::from).collect(),
+                n: m.n,
+                at,
+                kind: m.kind,
+                from: red.line(&m.from, 80),
+                lane: m.sender(),
+                to: m.to,
+                re: m.re,
+                text: red.text(&red.short_path(&m.text)),
+                files: m.files.iter().map(|f| shown(red, inside, f)).collect(),
+                paths: m.files.into_iter().map(PathBuf::from).collect(),
             });
         }
         talk
@@ -225,6 +156,8 @@ fn load(path: &Path) -> io::Result<Option<Vec<u8>>> {
         Err(e) => return Err(e),
     }
     let mut bytes = Vec::new();
-    File::open(path)?.take(BYTES + 1).read_to_end(&mut bytes)?;
+    File::open(path)?
+        .take(MOST_BYTES + 1)
+        .read_to_end(&mut bytes)?;
     Ok(Some(bytes))
 }

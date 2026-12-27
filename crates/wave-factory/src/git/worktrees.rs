@@ -4,7 +4,7 @@
 //! moment, so this happens. A lock of ours cannot help: checkers call git themselves, and the hooks of a project run inside of
 //! `git worktree add`.
 
-use super::{common_dir, failed, run, text};
+use super::{common_dir, failed, read, run, text};
 use crate::fail::{Fail, OrBroken, Res, broken};
 use crate::{files, locks, out, processes};
 use std::collections::BTreeSet;
@@ -29,10 +29,16 @@ pub struct Worktree {
     pub branch: Option<String>,
 }
 
+const LIST: [&str; 4] = ["worktree", "list", "--porcelain", "-z"];
+
 /// Every worktree of the repository, the main checkout first.
 pub fn worktrees(dir: &Path) -> Res<Vec<Worktree>> {
-    let text = read_among(dir, &["worktree", "list", "--porcelain", "-z"], || true)?;
-    Ok(parse_worktrees(&text))
+    Ok(parse_worktrees(&read_among(dir, &LIST, || true)?))
+}
+
+/// The same for whoever must not wait: it fails while another git is making a worktree.
+pub fn worktrees_now(dir: &Path) -> Res<Vec<Worktree>> {
+    Ok(parse_worktrees(&read(dir, &LIST)?))
 }
 
 /// The path of the first of [`worktrees`], by git's own rule. This reads no entry, so none that is broken is in the way.

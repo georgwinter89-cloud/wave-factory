@@ -187,7 +187,8 @@ fn each_list_ends_at_its_bound_and_the_answer_says_so() {
         };
         let leaves = many("free", n(2));
         let talk: Vec<Value> = leaves
-            .chunks(500)
+            // More have no room in one leave.
+            .chunks(90)
             .zip(1..)
             .map(|(files, i)| {
                 let files: Vec<&str> = files.iter().map(String::as_str).collect();

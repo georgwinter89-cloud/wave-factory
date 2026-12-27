@@ -1,6 +1,6 @@
 //! The parts of `wave-factory`. The program is a thin shell around [`cli::main`]; the public modules are what
 //! the viewer shares with it: asking git, finding the project and its state, its locks, work with files, the secret patterns,
-//! Claude Code's transcripts, the entries of the notes in `factory/`, the check of a wave file, the lines in which libtest
+//! Claude Code's transcripts, the entries of the notes in `factory/`, the check of a wave file, the record of a wave's messages, the lines in which libtest
 //! sums up, and what all projects on this computer share: memory, slots and settings.
 
 pub mod cli;
@@ -49,4 +49,5 @@ pub use clock::today;
 pub use desk::agent;
 pub use processes::user;
 pub use space::GB;
+pub use talk::record;
 pub use testlog::libtest;
