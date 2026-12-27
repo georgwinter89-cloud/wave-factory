@@ -14,12 +14,13 @@ Agents that build side by side now talk to each other, and to the session you ta
 - **A bin for points that are out of date.** Take points out of the specification and the open points with a click, and undo it.
 - **One more round of repairs in full waves.** What the second look finds in a lane goes to one more fixer, who repairs it or says why not.
 - **Notes you can read.** Plain words come first; files and names are folded away for the agents.
+- **You hear of new versions.** When you plan a wave, Wave Factory tells you when there is a newer version of itself.
 - **Releases with less handwork.** The tag in the install lines of your README and further lock files are raised along.
 
 **When you update**
 
 - First update the plugin and both programs together, while no wave runs. An older `wave-factory` does not know the messages, and then none arrive. The README says how, under "Update and remove".
-- After that, run `wave-factory permissions --add` once more in the main folder of each project, and start a new session. The messages need one new permission, which the older program does not know yet; without it Claude Code asks you about each one.
+- After that, run `wave-factory permissions --add` once more in the main folder of each project, and start a new session. Two things need a new permission, which the older program does not know yet: the messages, and the look for a newer version when you plan. Without it Claude Code asks you each time.
 - `wave-factory doctor` may then show a note `explanations`: the texts at the head of your notes are from the older version. `/wave-factory:plan` offers to bring them in line.
 - Use the new setting `version_texts` only after the update: an older `wave-factory` or `wave-viewer` refuses your `wave-factory.toml` because of it.
 - A wave that was interrupted under 0.1.0 can go on after the update, with `wave-factory resume`.
@@ -58,6 +59,13 @@ Agents that build side by side now talk to each other, and to the session you ta
 - What a reviewer looks for in `factory/UPKEEP.md` stays the same for a wave that runs. A change counts from the next one on, and `wave-factory plan` says so.
 - The number of a point that is gone is kept in `factory/SPEC.md` and never given again.
 
+**New versions**
+
+- When you plan a wave, `wave-factory` asks GitHub once which versions there are. When there is a newer one, you hear it in one sentence, with the address that says what is new. Nothing is installed, and the plan goes on.
+- GitHub sees your internet address and the version of git, as with every `git fetch`, and nothing about you or your project. The README names the exact place, under "What it does not do".
+- `WAVE_FACTORY_UPDATE_CHECK=off` in the environment turns it off.
+- `wave-factory check-update` asks at any time. Without a network, or without an answer within a few seconds, it says so and is no error.
+
 **Releases**
 
 - Does your README say how to install by a tag, with `--tag v1.2.3` or `tag = "v1.2.3"`? Name it as `version_texts` in `[release]`, and a release raises that tag. Other forms of the version stay as they are, and a file without such a tag is refused.
@@ -66,6 +74,7 @@ Agents that build side by side now talk to each other, and to the session you ta
 
 **Repaired**
 
+- The list of waves at the top of the live view kept the name of an earlier wave when a new one began, or when you came back from a replay. Now it names the wave that you see.
 - After an interrupted wave, half-finished work of an agent could be left lying without a word. `wave-factory resume` now names it with its folder and commit when it is not sure that a fixer takes it over. In rare cases it can still be missed: when a lane waits for another one that failed, or when no lane was finished.
 - Lanes that started at the same moment could disturb each other, and one then failed with `failed to read ... commondir`. `wave-factory` now waits until the other one is ready. A git command that an agent types itself can still meet that moment; doing it again helps.
 - `wave-factory doctor`, typed in a terminal, finds out when the script that a protected project needs is gone, and names the two commands that repair it.

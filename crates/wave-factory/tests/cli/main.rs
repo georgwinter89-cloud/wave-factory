@@ -1,5 +1,6 @@
 //! Runs the real program in temporary projects. Its state always lies inside the temporary folder.
 
+mod check_update;
 mod config;
 mod device;
 mod doctor;

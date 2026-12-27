@@ -76,6 +76,10 @@ lanes, a step of the gate for what broke unnoticed, an area for a new folder. Th
 in `factory/OPEN.md` under `Waiting for the owner`, with what the desk saw, and waits for your yes. There are never more than two at a
 time, and what you said no to does not come again.
 
+When you plan a wave it also looks whether there is a newer version of Wave Factory, with `wave-factory check-update`, and tells you in
+one sentence. It never updates by itself. The variable `WAVE_FACTORY_UPDATE_CHECK=off` turns the look off; what it asks and where, the
+[README](../README.md#what-it-does-not-do) says.
+
 **Its memory is the folder `factory/`,** not the conversation. A new session that reads it knows what the old one knew.
 
 | File | What it holds |

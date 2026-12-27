@@ -153,8 +153,13 @@ switched there with a click, and a point that is out of date can be taken out. P
 - It is no sandbox. The rules that keep agents from merging or releasing guard against mistakes, not against intent.
   Claude Code's own permissions are the lock, and they do not hold back what a build script or a test does.
 - It does not decide for you, and no setting makes it merge or publish by itself.
-- Its two programs send nothing anywhere, with one exception: a release goes to GitHub after your yes. Claude Code talks to Anthropic
-  as always, and cargo fetches crates as always. The setup downloads what you said yes to.
+- Its two programs send nothing anywhere, with two exceptions. A release goes to GitHub after your yes. And when you plan a wave,
+  `wave-factory` asks GitHub which versions of Wave Factory there are. The exact place is
+  https://github.com/georgwinter89-cloud/wave-factory/tags, where you can read the same list. GitHub sees your internet address and the
+  version of git (newer ones add the word Linux), as with every `git fetch`. It sees nothing about you, your project or the
+  version you have, and nothing is installed. To turn this question off, set `WAVE_FACTORY_UPDATE_CHECK=off` in the environment, for example with
+  the line `export WAVE_FACTORY_UPDATE_CHECK=off` in `~/.bashrc`, and start Claude Code again from a new terminal.
+- Claude Code talks to Anthropic as always, and cargo fetches crates as always. The setup downloads what you said yes to.
 
 **Use it only in projects you trust.** The `run` and `build` lines in `wave-factory.toml` are commands, and they run with your rights.
 Read that file before you use Wave Factory in a project of somebody else. [SECURITY.md](SECURITY.md) says more.
@@ -210,7 +215,11 @@ Then start Claude Code again in your project and type `/wave-factory:setup`. It 
 plugin, and installs the fitting ones after your yes. As long as there is no new version, `claude plugin update` does nothing. The
 [changelog](CHANGELOG.md) says when a project needs a change.
 
-**To hear of new versions,** turn on auto-update: in Claude Code open `/plugin`, go to **Marketplaces**, choose `wave-factory` and turn it on.
+**To hear of new versions** you need to do nothing: when you plan a wave, Wave Factory tells you when there is a newer one, with the address
+that says what is new. It never updates by itself. [What it does not do](#what-it-does-not-do) names the place where it looks, and how
+to turn that off.
+
+If you want to hear of them sooner, turn on auto-update: in Claude Code open `/plugin`, go to **Marketplaces**, choose `wave-factory` and turn it on.
 It is off for marketplaces like this one until you do. Claude Code then fetches a new version of the plugin by itself, and uses it after
 `/reload-plugins` or the next start. The two programs do not come with it: type `/wave-factory:setup` afterwards, when no wave runs. Or choose
 *Watch*, *Custom*, *Releases* on GitHub, and it tells you of each version.

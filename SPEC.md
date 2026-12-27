@@ -72,7 +72,7 @@ Every command finds the project by walking up to `wave-factory.toml`, but not ou
 needs an `init` of its own. Exit codes: 0 good, 1 red or refused by a check,
 2 wrong use or a broken setup. Exceptions: a run stopped by Ctrl-C, Ctrl-\, TERM or a closed terminal ends with 128
 and the signal's number, and `device hold`, `shell` and `slot` pass on the end of their command. `machine`, `shell` and `slot`
-(3.5) need no project around them. Messages say what is wrong and what to
+(3.5) and `check-update` need no project around them. Messages say what is wrong and what to
 do next. Prefix of its messages: `factory: `, further lines of the same message are set in by two spaces. The last line of
 `precheck`, `gate`, `reds check` and `release dry` starts with `GREEN: ` or `RED: ` instead, also when the check was
 refused or stopped in a step. Without such a line it came to no verdict, and the exit code says why: 2, or a stop while it
@@ -192,6 +192,7 @@ run is, or that it is none, so that `talk deliver` works that out once.
 |---|---|
 | `init [--name N]` | sets up a git project, existing or new: writes the files of section 6, makes the folder of the worktrees, names the two forms of `permissions`, offers the protection of 3.5 |
 | `doctor [--plugin DIR]` | checks git (2.38 or newer) and whether it knows who makes the commits, cargo, clippy, rustfmt, with `--plugin` whether the plugin in that folder has the program's version, the config, the state folder, the worktrees' folder, the permissions, whether builds stay out of git's way, free space, the shared memory and the slots (3.5), `/tmp` when it is memory and more than 2 GB lie in it, `wave-viewer`, `gh` when a release is configured, the form of the entries in `factory/` (docs/formats.md; at most ten are named, with file and line), whether there is a specification, and whether the explanations in `factory/OPEN.md` and `factory/waves/README.md` are those of this version; one line each, ok or missing, with what to do. 1 when something is missing (only a note: a `wave-viewer` that is missing or of another version, permissions that are missing, decided otherwise or cannot be read, a missing worktrees' folder or `Cargo.toml`, a project that is not protected, a full `/tmp`, no `factory/SPEC.md`, an entry of another form, other explanations, and builds when there are several workspaces), 2 when the config or `machine.toml` is broken |
+| `check-update` | asks the public repository once which versions there are, and says whether one is newer than this program, what is new there and how to update. It installs nothing. 0 also when it could not look |
 | `permissions [--add] [--unattended]` | shows as JSON what of the permission proposal is missing in the project's `.claude/settings.local.json`; `--add` adds it there |
 | `config` | checks `wave-factory.toml`, the expressions of `[release]` too, and says in one line that it is good |
 | `config --json` | the whole config with defaults filled in and absolute paths, plus `root` (the main checkout) and `state` (3.2) |
@@ -223,7 +224,7 @@ run is, or that it is none, so that `talk deliver` works that out once.
 | `machine unprotect --all` | takes every protected project out; 1 when one is left, or when the list of known projects could not be read |
 | `shell <line>`, `slot <program> <args...>` | not typed by anybody: Claude Code calls the one, cargo the other (3.5) |
 
-**The desk's alone:** `gate b`, `gate all`, `talk wait`, `talk allow`, `resume`, `merge`, `release`, `init`, `permissions --add`, `machine set`,
+**The desk's alone:** `gate b`, `gate all`, `talk wait`, `talk allow`, `resume`, `merge`, `release`, `init`, `check-update`, `permissions --add`, `machine set`,
 `machine protect` and `machine unprotect` refuse when `WAVE_FACTORY_AGENT` is set.
 `resume`, `merge`, `release`, `init` and `permissions --add` run only in the main checkout, and so does the gate, with one exception: the worktree that holds the
 wave's result, which is the integrator's, or in a small wave the only lane's. There its agent may run `gate a`. Every other
@@ -261,6 +262,20 @@ from one that is missing, with the first line of its own complaint; clippy and r
 line. The line `explanations` compares the same two files in the same way as `init`. It names those that differ, because they are
 from an earlier version or because somebody changed them, and names `init`. A file that is missing is no matter of this line, and
 one that cannot be read is named in it, too.
+
+**check-update** runs `git ls-remote --tags --refs <repository> 'refs/tags/v*'` for the `repository` of Cargo.toml. No other command
+looks for newer versions, and only the skill `plan` calls it.
+
+- Nothing of the user goes along, and nothing waits for them. git runs outside of every repository and reads no settings, no
+  `.netrc` and no variable `GIT_*` from outside but `GIT_EXEC_PATH`, `GIT_SSL_CAINFO` and `GIT_SSL_CAPATH`; it may use https alone, and never
+  asks for a login. A proxy counts when it stands in the environment. The other side sees the internet address and git's version,
+  to which newer ones add the system's name.
+- It ends within ten seconds, and stops git with everything git has started. Of the answer it keeps at most 1 MB and
+  then reads no further. A tag counts when it is `v` and a version without a pre-release part; no other one is printed.
+- A newer version, none, or no answer, with the reason: each is said on standard output and ends with 0, so that no plan stops
+  for it. Only Ctrl-C and the like end it otherwise.
+- `WAVE_FACTORY_UPDATE_CHECK=off` turns it off: it asks nobody and says so. Empty counts as not set, any other value is a wrong use (2).
+- It writes no file and does not remember when it last looked.
 
 **notes**
 
@@ -876,7 +891,7 @@ Scouts and the two helpers hear nothing of messages; `scope` only runs `talk all
 |---|---|
 | `setup` | first run in a project, and again after an update: `tools.sh check`, one question for everything that is missing, which also asks whether a wave runs in any project when something is `old`, because no other version of Rust or the programs is installed under a running wave; after the yes `tools.sh install`; what needs root the user types; `init`, `wave-factory doctor`, asks the owner at most four short rounds of questions (what matters most, how big the waves, what is dangerous on this machine, what is tested by hand), offers the walk of `spec` and goes on without it when it is not wanted now, fills in AGENTS.md, areas, the devices and programs the project needs, first decisions; shows what `permissions` prints and has the owner type `permissions --add`; offers `machine protect` and runs it after a yes |
 | `spec` | records with the owner how the finished program shall be, in `factory/SPEC.md`: a draft from what is there (decided is fixed, everything else open), then a walk through the program in the order a user meets it, about twelve questions, each of which may be skipped. Makes no point fixed that the owner did not decide |
-| `plan` | turns wishes and open items into a wave: begins with `wave-factory doctor --plugin <folder>`, and with `setup` when a tool other than `gh` is missing or the versions differ; reads `factory/SPEC.md` and the code first, takes in what the owner switched in the viewer, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
+| `plan` | turns wishes and open items into a wave: begins with `wave-factory doctor --plugin <folder>`, and with `setup` when a tool other than `gh` is missing or the versions differ; runs `wave-factory check-update` once and tells the owner in one sentence of a newer version, else nothing; reads `factory/SPEC.md` and the code first, takes in what the owner switched in the viewer, asks the owner what only they can decide and every open point the wave would build, cuts lanes that do not touch and names their points, writes the wave file, runs `wave-factory plan`, shows lanes, size and number of agents, asks for the go; enters the programs that the last wave used and proposes at most two settings, like `accept`; reads the file and runs `plan` again after the go, says what differs, and asks again when the wave got bigger; runs `plan` a last time after the commit, and only those args start the wave. Never starts it |
 | `wave` | after the owner's go: looks with `wave-factory machine` whether other projects are building and says so, starts the workflow and right after it `wave-factory talk wait` as a background job, whose end wakes the desk: it reads, answers and starts it again until the wave ends; offers the viewer, stays reachable. It answers agents only from what is decided or can be read, and names the source; what nobody decided it asks the owner, and tells the agent at once to take the most careful way; it answers in the place of a lane that is finished, and gives no lane new work or another's files. With `talk allow` it lets a lane edit a file that the plan forgot, when the lane cannot finish without it and nobody else has it, and tells the owner of each. Reads the result in full, with `wave-factory talk show`; after a stop looks for jobs that still run, then goes on with `wave-factory resume`, stops the old waiting job if it still runs, and starts a new one |
 | `accept` | begins with `doctor` like `plan`; what the branch changes in the desk's files (4.5), shown and asked about by itself; the gate (part B when there is one), the reds as a table, what is left open, what the owner should try by hand; asks for the merge; `wave-factory merge` with the owner's words; sets `built` in SPEC, updates OPEN (with what to try by hand and proposed rules; what the owner reads first, files, names and causes behind `For agents:`), DECISIONS, KNOWN-REDS; after `wave-factory notes` is green and before the commit, starts one agent that only reads and looks at each new or changed entry and at all of OPEN: right place, one matter, words the owner understands, still open, no contradiction to a decision; puts right what is wording or place, asks the owner about whatever changes or removes an entry, never touches an `Answer` or `Says`, and runs `notes` again (when no agent can be started, the desk goes through the same questions and says so); enters in `wave-factory.toml` the programs of the project that `wave-viewer --programs` names, without a yes of its own, and tells the owner which; proposes in OPEN, at most two at a time, a lens, a step or an area that something seen in this project asks for, and makes the change only after a yes |
 | `release` | commits the owner's switches first; dry, shows it, asks, publish |
@@ -970,7 +985,8 @@ or a relative `XDG_STATE_HOME`.
 - Live over Server-Sent Events: the newest wave, which stays on the board for 12 hours after its last change. Replay of any
   past run with a time slider, 1x to 1000x; `#replay=wf_ID&at=<seconds into the wave>` in the address opens one, and the page
   says when it names no wave. No film export. A look that breaks off begins again, and the page says so until the view has
-  worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew.
+  worked for five minutes. When the server starts again, an open page connects to it by itself and gets everything anew. The list
+  of runs in the head names the live wave as long as the page is live, and in a replay the one that is replayed.
 - An agent's report is its answer as the workflow's schema has it. One of an earlier run stands in the arguments (`have`); a
   fixer's findings are the answers of its lane's checkers, those of a lane's last fixer the answers of its second looks. When a
   last fixer is not done or names no commit, its verdicts do not count, and what a second look found is shown as left for later.

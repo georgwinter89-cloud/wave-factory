@@ -11,13 +11,23 @@ async function loadRuns() {
 
 const runName = (r) => `${r.wave || r.id} · ${WV.day(r.start || r.end)} · ${WV.word('status', r.status)}`;
 
-// The list of runs; built again when the language changes.
+// The runs to choose from. The one on the board is among them, also when the list was read before it began.
+function runsToPick() {
+  const shown = A.mode === 'live' ? A.live.run : A.replay.data && A.replay.data.run;
+  return !shown || A.runs.some((r) => r.id === shown.id) ? A.runs : [shown, ...A.runs];
+}
+
+// The list of runs; built again when the language changes. Live it names the wave on the board, in a replay the one chosen.
 function listRuns() {
-  const pick = $('run-pick'), chosen = pick.value;
-  pick.replaceChildren(...A.runs.map((r) => WV.el('option', { value: r.id }, runName(r))));
-  if (A.runs.some((r) => r.id === chosen)) pick.value = chosen;
-  pick.disabled = !A.runs.length;
-  $('mode-replay').disabled = !A.runs.length;
+  const pick = $('run-pick'), runs = runsToPick();
+  // The browser can have a choice that it tells the page of only next: that one is not put back.
+  const choosing = pick.value !== A.picked;
+  const id = A.mode === 'live' && A.live.run && !choosing ? A.live.run.id : pick.value;
+  pick.replaceChildren(...runs.map((r) => WV.el('option', { value: r.id }, runName(r))));
+  if (runs.some((r) => r.id === id)) pick.value = id;
+  if (!choosing) A.picked = pick.value;
+  pick.disabled = !runs.length;
+  $('mode-replay').disabled = !runs.length;
 }
 
 // Loads a run; `at` is a moment in seconds after the wave's start to stop at.

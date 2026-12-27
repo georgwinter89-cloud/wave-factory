@@ -2,7 +2,8 @@
 'use strict';
 
 const A = {
-  mode: 'live', board: null, balls: new WV.Balls(), info: null, runs: [], stream: null, connected: false,
+  // `picked` is what the list of runs says by the page's own hand; another value there is a choice somebody just made.
+  mode: 'live', board: null, balls: new WV.Balls(), info: null, runs: [], picked: '', stream: null, connected: false,
   skipped: 0, notes: [], missing: '', loading: 0,
   live: { run: null, agents: [], events: [], locks: [], noticed: [] },
   replay: { data: null, next: 0, t: 0, playing: false, speed: 60, at: null },

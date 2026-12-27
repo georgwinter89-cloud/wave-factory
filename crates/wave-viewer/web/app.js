@@ -79,6 +79,8 @@ function frame(now) {
 function setMode(mode, at, wanted) {
   closeLarge();
   A.mode = mode;
+  // From here on a choice in the list has been taken.
+  A.picked = $('run-pick').value;
   $('mode-live').classList.toggle('on', mode === 'live');
   $('mode-replay').classList.toggle('on', mode === 'replay');
   $('replay').classList.toggle('hidden', mode !== 'replay');
