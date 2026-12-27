@@ -116,6 +116,17 @@ test('nothing starts any more once the end has begun', async () => {
   assert.deepEqual([started.children, fs.existsSync(started.folder)], [[], false])
 })
 
+// Its helper holds the error output open, and the other one is only silent: neither may keep the run waiting.
+test('why a program ended is told soon, also when its output stays open or it does not end', async () => {
+  const started = new Started()
+  try {
+    started.start('dead', '/bin/sh', ['-c', 'sleep 30 & echo words >&2; exit 5'], { stays: true })
+    await assert.rejects(within(10000, 'the reason', started.broken), /^Error: dead ended with 5\nwords$/)
+    const silent = started.start('silent', '/bin/sh', ['-c', 'exec sleep 30'])
+    assert.equal(await within(10000, 'the answer', silent.why('it is silent')), 'it is silent')
+  } finally { await started.end() }
+})
+
 // Takes a picture of the stand-in page, without a browser. Each look at the clock is a second later than the one before, so
 // that a wait for what never comes is over at once, and one without an end is noticed.
 const takeOne = (t, picture) => {
