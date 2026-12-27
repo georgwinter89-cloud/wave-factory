@@ -1,9 +1,10 @@
-//! Which of the processes above a test counts as its cargo.
+//! Which of the processes above a test counts as its cargo. macOS ends a copy of its own shell at once, so what needs one is
+//! for Linux alone.
 
 use super::given::{copy_program, real_cargo, shell_named_cargo};
 use super::{PROGRAM, cargo, count, link, notes, package, protected, ran, shell};
-use crate::harness::{World, finish, spawn};
-use std::path::{Path, PathBuf};
+use crate::harness::{finish, spawn};
+use std::path::Path;
 use std::process::Command;
 
 /// The outer cargo is known by its name, the one that works for the test only by what it is.
@@ -49,6 +50,7 @@ fn a_cargo_of_another_name_counts_before_the_one_above_it() {
 
 /// Its file does not say that it is a cargo, so only the variable can.
 #[test]
+#[cfg(target_os = "linux")]
 fn the_program_that_the_variable_names_is_a_cargo() {
     let w = protected("slots = 1\nreserve_gb = 0");
     ran(&mut shell(&w, "true")).expect(0, &[]);
@@ -96,6 +98,7 @@ fn a_subcommand_that_starts_the_tests_is_no_cargo() {
 
 /// Its `--config` may name a runner that locks the program in, so it is not passed over. Without one nothing is lost.
 #[test]
+#[cfg(target_os = "linux")]
 fn a_config_of_a_program_that_cannot_be_read_stops_the_program() {
     let w = protected("slots = 1\nreserve_gb = 0");
     ran(&mut shell(&w, "true")).expect(0, &[]);
@@ -114,6 +117,7 @@ fn a_config_of_a_program_that_cannot_be_read_stops_the_program() {
 
 /// Only a wrapper with a relative path needs cargo's folder. Any other one is no reason to stop a build.
 #[test]
+#[cfg(target_os = "linux")]
 fn a_program_that_cannot_be_read_stops_no_build_with_another_wrapper() {
     let w = protected("slots = 1\nreserve_gb = 0");
     ran(&mut shell(&w, "true")).expect(0, &[]);
@@ -133,7 +137,8 @@ fn a_program_that_cannot_be_read_stops_no_build_with_another_wrapper() {
 }
 
 /// A program that can be started and not read.
-fn hidden_shell(w: &World) -> PathBuf {
+#[cfg(target_os = "linux")]
+fn hidden_shell(w: &crate::harness::World) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let hidden = w.dir.path().join("cargo-1.99");
     copy_program(Path::new("/bin/sh"), &hidden);

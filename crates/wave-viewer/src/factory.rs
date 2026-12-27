@@ -54,6 +54,7 @@ pub fn call(rules: &Rules, w: &[String], desk: bool) -> (u8, Call) {
         ("plan", _) => (80, Call::new(Kind::Msg, "x:next", Key::Plan)),
         ("reds", "rerun") => (85, Call::new(Kind::Test, "g:reds", Key::RedsRerun)),
         ("reds", _) => (40, Call::new(Kind::Read, "b:reds", Key::RedsList)),
+        ("await", _) => (50, Call::new(Kind::Wait, "", Key::Waits)),
         (sub, _) => (
             30,
             Call::new(Kind::Other, "", say(Key::Factory, "sub", sub)),

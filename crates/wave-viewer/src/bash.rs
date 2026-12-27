@@ -191,6 +191,11 @@ fn peel_words(w: Vec<String>, bg: bool, out: &mut Vec<Simple>, depth: u8) {
             return; // it only asks whether there is such a program
         } else if let Some((_, valued)) = WRAPPERS.iter().find(|(name, _)| *name == x) {
             i = behind_options(&w, i + 1, valued);
+        } else if x.rsplit('/').next() == Some("wave-factory")
+            && w.get(i + 1).is_some_and(|x| x == "detach")
+            && let Some(split) = w[i..].iter().position(|x| x == "--")
+        {
+            i += split + 1; // on macOS it stands where `setsid` stands on Linux
         } else if x == "flatpak"
             && let Some(app) = flatpak_app(&w, i)
         {

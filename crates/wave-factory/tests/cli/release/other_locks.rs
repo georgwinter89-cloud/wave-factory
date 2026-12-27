@@ -234,7 +234,10 @@ fn a_leftover_and_a_member_with_its_own_version_bring_no_lock_file_along() {
 fn a_change_of_another_package_takes_everything_back() {
     for (change, named) in [
         ("s/1\\.0\\.0/1.0.1/", "demo 1.0.0, demo 1.0.1"),
-        ("$ a dependencies = [\"x\"]", ": demo 1.0.0. The file"),
+        (
+            "$_ .= qq(dependencies = [\"x\"]\\n) if eof",
+            ": demo 1.0.0. The file",
+        ),
     ] {
         changed_by_cargo(change, named);
     }
@@ -253,7 +256,7 @@ fn changed_by_cargo(change: &str, named: &str) {
     s.w.fake(
         "cargo",
         &format!(
-            "case \"$1 $PWD\" in update*/fuzz) exec sed -i -e '{change}' -e 's/0\\.1\\.0/0.2.0/' Cargo.lock ;; esac\n\
+            "case \"$1 $PWD\" in update*/fuzz) exec perl -pi -e '{change}; s/0\\.1\\.0/0.2.0/' Cargo.lock ;; esac\n\
              exec '{real}' \"$@\""
         ),
     );

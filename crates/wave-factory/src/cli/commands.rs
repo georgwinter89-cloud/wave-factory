@@ -43,7 +43,7 @@ pub enum Commands {
         #[arg(long)]
         add: bool,
         /// Also what a wave needs while nobody is there and your permission mode asks about every command without a rule:
-        /// setsid, kill, reds rerun and device hold. Know that they run any command: this allows everything, git push too
+        /// setsid (on macOS wave-factory detach), kill, reds rerun and device hold. Know that they run any command: this allows everything, git push too
         #[arg(long)]
         unattended: bool,
     },
