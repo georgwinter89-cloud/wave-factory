@@ -270,8 +270,8 @@ looks for newer versions, and only the skill `plan` calls it.
   `.netrc` and no variable `GIT_*` from outside but `GIT_EXEC_PATH`, `GIT_SSL_CAINFO` and `GIT_SSL_CAPATH`; it may use https alone, and never
   asks for a login. A proxy counts when it stands in the environment. The other side sees the internet address and git's version,
   to which newer ones add the system's name.
-- It ends within ten seconds, and stops git with everything git has started. Of the answer it reads at most 1 MB. A tag counts when it is
-  `v` and a version without a pre-release part; no other one is printed.
+- It ends within ten seconds, and stops git with everything git has started. Of the answer it keeps at most 1 MB and
+  then reads no further. A tag counts when it is `v` and a version without a pre-release part; no other one is printed.
 - A newer version, none, or no answer, with the reason: each is said on standard output and ends with 0, so that no plan stops
   for it. Only Ctrl-C and the like end it otherwise.
 - `WAVE_FACTORY_UPDATE_CHECK=off` turns it off: it asks nobody and says so. Empty counts as not set, any other value is a wrong use (2).

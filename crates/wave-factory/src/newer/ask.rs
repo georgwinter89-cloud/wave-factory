@@ -58,17 +58,13 @@ pub fn newest(git: Command, limit: Duration) -> Res<Version> {
     signals::watch();
     let mut words = Vec::new();
     // One byte more shows that it was too much.
-    let mut keep = |bytes: &[u8]| {
-        let room = MOST + 1 - words.len();
-        words.extend_from_slice(&bytes[..bytes.len().min(room)]);
+    let output = Output::Kept(&mut words, MOST + 1);
+    let ended = match supervise::run_with_grace(git, None, Some(limit), GRACE, output) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return Err(broken("git is missing, which asks for it"));
+        }
+        ended => ended.or_broken(|| "cannot run git".into())?,
     };
-    let ended =
-        match supervise::run_with_grace(git, None, Some(limit), GRACE, Output::To(&mut keep)) {
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                return Err(broken("git is missing, which asks for it"));
-            }
-            ended => ended.or_broken(|| "cannot run git".into())?,
-        };
     if let Some(Stop::Signal(signal)) = ended.stopped {
         return Err(stopped(signal));
     }
@@ -124,6 +120,9 @@ mod tests {
     use crate::processes;
     use std::time::Instant;
 
+    /// What SPEC.md, 3.3 says of the whole command.
+    const PROMISED: Duration = Duration::from_secs(10);
+
     fn sh(line: &str) -> Command {
         let mut sh = Command::new("sh");
         sh.args(["-c", line]);
@@ -143,12 +142,11 @@ mod tests {
             "trap '' TERM; sh -c 'while :; do sleep 1; done' & echo $$ $! > '{}'; while :; do sleep 1; done",
             pids.display()
         );
+        let limit = Duration::from_secs(1);
         let started = Instant::now();
-        assert_eq!(
-            why(&line, Duration::from_secs(1)),
-            "there was no answer within 1 second"
-        );
-        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(why(&line, limit), "there was no answer within 1 second");
+        // With LIMIT in the place of this limit it stays within what is promised.
+        assert!(started.elapsed() < limit + (PROMISED - LIMIT));
         let pids = std::fs::read_to_string(pids).unwrap();
         let pids: Vec<u32> = pids
             .split_whitespace()
@@ -160,12 +158,22 @@ mod tests {
         }
     }
 
+    /// The longest case: git ends just before the limit and leaves something behind that only the hard signal ends.
     #[test]
-    fn an_answer_without_an_end_fills_no_memory() {
+    fn the_times_add_up_to_no_more_than_what_is_promised() {
+        assert!(LIMIT + supervise::LINGER + 2 * GRACE <= PROMISED);
+    }
+
+    /// How much of it is kept, supervise.rs tests.
+    #[test]
+    fn an_answer_without_an_end_is_not_read_until_the_limit() {
+        let limit = Duration::from_secs(60);
+        let started = Instant::now();
         assert_eq!(
-            why("exec cat /dev/zero", Duration::from_secs(1)),
+            why("exec cat /dev/zero", limit),
             "the answer is far longer than a list of versions can be"
         );
+        assert!(started.elapsed() < limit);
     }
 
     #[test]
