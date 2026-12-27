@@ -102,5 +102,13 @@ that is no build rule. Others may stand beside them.
   How: `wave-viewer` here, the card `Messages` (German: `Nachrichten`) below the lanes, then the tab `Files` (`Dateien`)
 - [new] The bin: does a point go when you press it, does it come back with `Undo` (`Rückgängig`), and are you asked at a point that is built?
   How: `wave-viewer --demo`, a click on `Open points` (`Offene Punkte`) and on `Specification` (`Spezifikation`) on the left
+- [new] Asking for a newer version: does Wave Factory say in one line that there is no newer one?
+  How: `wave-factory check-update` in a terminal
+- [new] The README about new versions: does it say clearly where Wave Factory asks for them, and how to turn that off?
+  How: `README.md`, the part "What it does not do"
+- [new] The list of waves at the top of the live view: does it name the wave that you see, after you come back from an earlier wave, and when
+  a new wave begins while the page is open?
+  How: `wave-viewer` here, choose an earlier wave in the list, then click on `Live`: the list names the newest wave again. Leave the page
+  open when the next wave starts: the list changes to that one
 
 ## Proposed build rules
