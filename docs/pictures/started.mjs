@@ -1,0 +1,88 @@
+// What this run has started and made: programs and one folder. `end` leaves none of it behind.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+
+// In ms: how long a program may take to end by itself, and then to be gone.
+const TO_END = 3000, TO_BE_GONE = 5000
+// How much of what a program says is kept for the error, in characters.
+const SAID = 2000
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+
+// `work` or, after `ms`, an error that names what was waited for.
+export function within(ms, what, work) {
+  let timer
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what}: nothing after ${ms / 1000} s`)), ms) })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
+export class Started {
+  constructor() {
+    this.children = []
+    this.ending = false
+    // Fails as soon as a program that must stay is gone.
+    this.broken = new Promise((_, reject) => { this.break = reject })
+    this.broken.catch(() => {})
+    this.folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wave-factory-pictures-'))
+  }
+
+  // A home of its own for the viewer and the browser: they find nothing of the user's, neither a profile nor flags nor a way
+  // to the desktop.
+  home() {
+    const env = { ...process.env, HOME: this.folder, TMPDIR: this.folder }
+    for (const name of ['CONFIG', 'CACHE', 'DATA', 'STATE']) env[`XDG_${name}_HOME`] = path.join(this.folder, name.toLowerCase())
+    for (const name of ['DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'DISPLAY', 'WAYLAND_DISPLAY']) delete env[name]
+    return env
+  }
+
+  // Starts a program in a process group of its own, so that its helpers end with it, and Ctrl+C reaches only this script,
+  // which ends all in order. `stays`: it may not end before the pictures are taken. `child.said()` is the end of what it wrote
+  // to its error output, `child.over` what came of it.
+  start(name, command, args, { stays = false, stderr = 'pipe', ...options } = {}) {
+    const child = spawn(command, args, { detached: true, ...options, stdio: ['ignore', 'pipe', stderr, ...(options.stdio || [])] })
+    let said = ''
+    if (child.stderr) child.stderr.setEncoding('utf8').on('data', (text) => { said = (said + text).slice(-SAID) })
+    child.said = () => (said.trim() ? `\n${said.trim()}` : '')
+    child.over = new Promise((done) => {
+      child.on('error', (e) => done(`${name} does not start: ${e.message}`))
+      // `close` comes when its output is read to the end, but not while a helper of it still holds the output open.
+      child.on('exit', (code, signal) => { setImmediate(() => done(code === 0 ? null : `${name} ended with ${signal || code}`)) })
+    })
+    if (stays) child.over.then((why) => { if (!this.ending) this.break(new Error((why || `${name} ended by itself`) + child.said())) })
+    if (child.pid) this.children.push(child)
+    return child
+  }
+
+  async end() {
+    this.ending = true
+    const left = (await Promise.all(this.children.map(endGroup))).filter((pid) => pid)
+    // The browser writes into its profile until its end.
+    fs.rmSync(this.folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    if (left.length) throw new Error(`these processes did not end: ${left.join(', ')}`)
+  }
+}
+
+// Sends a signal to a program and its helpers; whether one of them was still there.
+function signal(child, name) {
+  try {
+    process.kill(-child.pid, name)
+    return true
+  } catch (e) {
+    if (e.code === 'ESRCH') return false
+    throw e
+  }
+}
+
+async function gone(child, ms) {
+  for (const until = Date.now() + ms; Date.now() < until; await pause(20)) if (!signal(child, 0)) return true
+  return !signal(child, 0)
+}
+
+// Ends a program with its helpers. The number of one that did not go, else nothing.
+async function endGroup(child) {
+  if (!signal(child, 'SIGTERM') || await gone(child, TO_END)) return null
+  signal(child, 'SIGKILL')
+  return await gone(child, TO_BE_GONE) ? null : child.pid
+}
