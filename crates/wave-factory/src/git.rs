@@ -35,10 +35,12 @@ pub fn command(dir: &Path) -> Command {
 
 /// What a git command printed, without the line end; its failure carries git's own words.
 pub fn read(dir: &Path, args: &[&str]) -> Res<String> {
-    let bytes = read_bytes(dir, args)?;
-    Ok(String::from_utf8_lossy(&bytes)
-        .trim_end_matches('\n')
-        .to_string())
+    Ok(text(&read_bytes(dir, args)?))
+}
+
+fn text(printed: &[u8]) -> String {
+    let text = String::from_utf8_lossy(printed);
+    text.trim_end_matches('\n').to_string()
 }
 
 pub fn read_bytes(dir: &Path, args: &[&str]) -> Res<Vec<u8>> {

@@ -1,9 +1,10 @@
 //! `worktree` beside a git that is making another worktree, or that was killed while it did.
 
 use super::WAVE;
-use crate::harness::{PLAIN, World, finish, first_word, until, write};
-use std::io::Write;
+use crate::harness::{PLAIN, World, finish, first_word, send, until, write};
+use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 
 /// An entry as `git worktree add` has it for a moment: `commondir` is there and its line is not. Gives its folder.
 fn half_made(w: &World) -> PathBuf {
@@ -45,16 +46,14 @@ fn a_lane_waits_for_a_worktree_that_another_git_is_making() {
     }
 }
 
-/// `git worktree add` itself meets it, when it had already made the branch for `-b`.
-#[test]
-fn a_worktree_that_begins_while_git_adds_one_is_waited_for() {
-    let w = World::new(PLAIN);
+/// Puts a git in front of the real one that begins a worktree right before the first call with these words, and writes its line
+/// when `ready` is there.
+fn another_git_begins_before(w: &World, call: &str) -> PathBuf {
     let entry = w.dir.path().join("half").display().to_string();
     let ready = w.dir.path().join("ready").display().to_string();
     let into = w.root.join(".git/worktrees");
-    // The other git: it is there before the real one begins, and writes the line when the test says so.
     w.fake_git(&format!(
-        "case \"$*\" in *'worktree add'*) if mkdir '{entry}' 2>/dev/null; then\n\
+        "case \"$*\" in *'{call}'*) if mkdir '{entry}' 2>/dev/null; then\n\
            echo initializing > '{entry}/locked'; echo /nowhere/.git > '{entry}/gitdir'\n\
            mkdir -p '{into}' && mv '{entry}' '{into}/half' && mkdir '{entry}'\n\
            ( exec 3> '{into}/half/commondir'; {}; echo ../.. >&3 ) > /dev/null 2>&1 &\n\
@@ -63,13 +62,85 @@ fn a_worktree_that_begins_while_git_adds_one_is_waited_for() {
         until(&ready),
         into = into.display(),
     ));
+    ready.into()
+}
+
+/// `git worktree add` itself meets it, when it had already made the branch for `-b`.
+#[test]
+fn a_worktree_that_begins_while_git_adds_one_is_waited_for() {
+    let w = World::new(PLAIN);
+    let ready = another_git_begins_before(&w, "worktree add");
     let mut child = w.start(&["worktree", "add", "PA", WAVE, "main"]);
     let said = first_word(&mut child);
     assert!(said.contains("waiting for git"), "{said}");
-    write(ready.as_ref(), "");
+    write(&ready, "");
     let ran = finish(child).expect(0, &["lane/PA-001-parser, from"]);
     assert!(!ran.out.contains("there already"), "{}", ran.out);
     assert!(w.worktree(WAVE, "PA").join("src/lib.rs").exists());
+}
+
+#[test]
+fn a_worktree_that_begins_while_git_removes_one_is_waited_for() {
+    let w = World::new(PLAIN);
+    let lane = super::merged_lane(&w);
+    let ready = another_git_begins_before(&w, "worktree remove");
+    let mut child = w.start(&["worktree", "remove", WAVE]);
+    let said = first_word(&mut child);
+    assert!(said.contains("waiting for git"), "{said}");
+    write(&ready, "");
+    finish(child).expect(0, &["removed"]);
+    assert!(!lane.exists());
+}
+
+/// Whoever waits for a git that stands still has to know it, and how to let it go on.
+#[test]
+fn a_git_that_is_paused_is_named_as_such() {
+    let w = World::new(PLAIN);
+    let file = half_made(&w).join("commondir");
+    let line = format!(
+        "exec 3> '{}'; echo open; read go; echo ../.. >&3",
+        file.display()
+    );
+    let mut making = Command::new("sh")
+        .args(["-c", &line])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut open = String::new();
+    let mut said = BufReader::new(making.stdout.take().unwrap());
+    said.read_line(&mut open).unwrap();
+    send(making.id(), "STOP");
+    let mut child = w.start(&["worktree", "list"]);
+    let waits = first_word(&mut child);
+    send(making.id(), "CONT");
+    let let_go = format!("`kill -CONT {}`", making.id());
+    assert!(
+        waits.contains("paused") && waits.contains(&let_go),
+        "{waits}"
+    );
+    making.stdin.take().unwrap().write_all(b"go\n").unwrap();
+    assert!(making.wait().unwrap().success());
+    finish(child).expect(0, &[]);
+}
+
+/// The worktree is made before git runs the hook, so a second call would only say that the folder exists.
+#[test]
+fn a_hook_that_met_a_worktree_in_the_making_fails_with_its_own_words() {
+    let w = World::new(PLAIN);
+    let calls = w.dir.path().join("calls");
+    w.fake_git(&format!(
+        "case \"$*\" in *'worktree add'*) echo x >> '{}';; esac",
+        calls.display()
+    ));
+    let words = "fatal: failed to read .git/worktrees/x/commondir: Success";
+    let hook = w.root.join(".git/hooks/post-checkout");
+    w.script(&hook, &format!("echo '{words}' >&2; exit 1"));
+    let ran = w
+        .run(&["worktree", "add", "PA", WAVE, "main"])
+        .expect(2, &[words]);
+    assert!(!ran.err.contains("already exists"), "{}", ran.err);
+    assert_eq!(std::fs::read_to_string(calls).unwrap().lines().count(), 1);
 }
 
 /// git was killed at that point. Nothing repairs the entry by itself, and only what reads the entries needs it.

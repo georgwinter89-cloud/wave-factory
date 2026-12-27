@@ -4,14 +4,22 @@
 //! moment, so this happens. A lock of ours cannot help: checkers call git themselves, and the hooks of a project run inside of
 //! `git worktree add`.
 
-use super::{common_dir, failed, run};
+use super::{common_dir, failed, run, text};
 use crate::fail::{Fail, OrBroken, Res, broken};
-use crate::{locks, out, processes};
+use crate::{files, locks, out, processes};
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::{Duration, Instant};
+
+/// So long nothing is said about waiting: a worktree is normally made long before.
+const SILENT: Duration = Duration::from_secs(1);
+
+/// The first pause between two looks at a file whose line is missing; git writes it at once. Each further one is twice as long,
+/// up to `LONGEST`: a git that has not written it by then may stand still, and looking costs time.
+const PAUSE: Duration = Duration::from_millis(5);
+const LONGEST: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
@@ -23,7 +31,7 @@ pub struct Worktree {
 
 /// Every worktree of the repository, the main checkout first.
 pub fn worktrees(dir: &Path) -> Res<Vec<Worktree>> {
-    let text = read_among(dir, &["worktree", "list", "--porcelain", "-z"])?;
+    let text = read_among(dir, &["worktree", "list", "--porcelain", "-z"], || true)?;
     Ok(parse_worktrees(&text))
 }
 
@@ -37,16 +45,18 @@ pub fn first_worktree(dir: &Path) -> Res<PathBuf> {
 }
 
 /// Checks the branch, which must be there, out in a new folder. One call that also makes the branch could not be repeated: it
-/// leaves the branch behind when it fails.
+/// leaves the branch behind when it fails. The folder must not be there. When it is a checkout after a failure, the worktree is
+/// made and a hook of the project failed: a second call would only say that the folder exists.
 pub fn add_worktree(dir: &Path, folder: &Path, branch: &str) -> Res<()> {
-    let folder = folder.display().to_string();
-    read_among(dir, &["worktree", "add", &folder, branch]).map(|_| ())
+    let path = folder.display().to_string();
+    let is_to_do = || !folder.join(".git").exists();
+    read_among(dir, &["worktree", "add", &path, branch], is_to_do).map(|_| ())
 }
 
 /// Removes a worktree without changes, or the entry of one whose folder is gone. Its branch stays.
 pub fn remove_worktree(dir: &Path, folder: &Path) -> Res<()> {
     let folder = folder.display().to_string();
-    read_among(dir, &["worktree", "remove", &folder]).map(|_| ())
+    read_among(dir, &["worktree", "remove", &folder], || true).map(|_| ())
 }
 
 fn parse_worktrees(text: &str) -> Vec<Worktree> {
@@ -70,19 +80,21 @@ fn parse_worktrees(text: &str) -> Vec<Worktree> {
 }
 
 /// The same as [`super::read`] for a call that reads the entries of all worktrees: when it met one in the making, it runs again as
-/// soon as that one is made.
-fn read_among(dir: &Path, args: &[&str]) -> Res<String> {
+/// soon as that one is made, unless `is_to_do` says that the failed call has done its work all the same.
+fn read_among(dir: &Path, args: &[&str], is_to_do: impl Fn() -> bool) -> Res<String> {
     let mut met = BTreeSet::new();
     loop {
         let out = run(dir, args)?;
         if out.status.success() {
-            let text = String::from_utf8_lossy(&out.stdout);
-            return Ok(text.trim_end_matches('\n').to_string());
+            return Ok(text(&out.stdout));
         }
         let why = failed(dir, args, &out);
         let Some(file) = unread(dir, &out)? else {
             return Err(why);
         };
+        if !is_to_do() {
+            return Err(why);
+        }
         if file.ends_with(COMMON) {
             until_written(&file)?;
         }
@@ -116,24 +128,43 @@ fn unread(dir: &Path, out: &Output) -> Res<Option<PathBuf>> {
 /// written, so an empty one that nobody has open stays empty: its git was killed in between.
 fn until_written(file: &Path) -> Res<()> {
     let began = Instant::now();
-    let mut told = false;
+    let file = &files::real(file);
+    let mut pause = PAUSE;
+    let mut told = BTreeSet::new();
+    let mut maker = None;
     while is_empty(file)? {
-        match processes::all().find(|pid| locks::has_open(*pid, file)) {
-            Some(pid) if !told && began.elapsed() > Duration::from_secs(1) => {
-                out::note(format!(
-                    "waiting for git, which is making another worktree (pid {pid}, {})",
-                    file.display()
-                ));
-                told = true;
+        // To ask everybody means to read the open files of every process, so it is done only for a new one.
+        maker = maker
+            .filter(|pid| locks::has_open(*pid, file))
+            .or_else(|| processes::all().find(|pid| locks::has_open(*pid, file)));
+        match maker {
+            Some(pid) if began.elapsed() > SILENT => {
+                let is_paused = processes::is_paused(pid);
+                if told.insert(is_paused) {
+                    out::note(waiting(pid, file, is_paused));
+                }
             }
             Some(_) => {}
             // It may have been written since.
             None if !is_empty(file)? => {}
             None => return Err(half_made(file)),
         }
-        std::thread::sleep(Duration::from_millis(5));
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(LONGEST);
     }
     Ok(())
+}
+
+fn waiting(pid: u32, file: &Path, is_paused: bool) -> String {
+    let paused = if is_paused {
+        format!(". It is paused and does not go on by itself: `kill -CONT {pid}` lets it go on")
+    } else {
+        String::new()
+    };
+    format!(
+        "waiting for git, which is making another worktree (pid {pid}, {}){paused}",
+        file.display()
+    )
 }
 
 fn half_made(file: &Path) -> Fail {
