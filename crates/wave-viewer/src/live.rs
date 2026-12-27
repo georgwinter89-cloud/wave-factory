@@ -3,7 +3,9 @@
 
 mod choose;
 mod config;
+mod talk;
 
+use self::talk::Heard;
 use crate::changes::Writer;
 use crate::ctx::Ctx;
 use crate::discover::{self, RunDir};
@@ -139,6 +141,7 @@ pub struct Watch {
     tick: u64,
     /// The watch before this one broke.
     broke: bool,
+    talk: Heard,
     /// The wave's test runs, and what of them is in the events already sent.
     tests: Arc<Log>,
     bench: Bench,
@@ -163,6 +166,7 @@ impl Watch {
             seen: HashSet::new(),
             tick: 0,
             broke: false,
+            talk: Heard::default(),
             tests: Arc::default(),
             bench: Bench::default(),
             writers: Vec::new(),
@@ -212,6 +216,7 @@ impl Watch {
             self.gates(&mut new);
             self.machine(shared, tx);
         }
+        self.talk(&mut new);
         if self.tick % 20 == 2 {
             self.commits(now, &mut new);
         }
@@ -238,7 +243,8 @@ impl Watch {
         let devices: Vec<String> = project.devices.iter().map(|d| d.name.clone()).collect();
         let locks = locks::read(&self.ctx.rules.red, &project.locks(), &devices);
         let parsers = self.tails.values().chain(&self.desk);
-        let skipped = self.tests.broken() + parsers.map(|(_, p)| p.skipped).sum::<u32>();
+        let records = self.tests.broken() + self.talk.broken;
+        let skipped = records + parsers.map(|(_, p)| p.skipped).sum::<u32>();
         let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
         if s.locks != locks {
             send(tx, "locks", &locks);

@@ -6,6 +6,7 @@ use crate::ctx::Ctx;
 use crate::discover::valid_agent;
 use crate::documents;
 use crate::live::now_ms;
+use crate::messages::{LaneFiles, Talk};
 use crate::report as reports;
 use crate::runs;
 use crate::source::Source;
@@ -13,7 +14,7 @@ use crate::testfile;
 use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub async fn report(State(app): S, Query(q): Query<AgentQ>) -> Response {
     if !valid_agent(&q.id) {
@@ -102,6 +103,26 @@ pub async fn tests(State(app): S, Query(q): Query<RunQ>) -> Response {
         // The list of protected projects names their main checkouts.
         let protected = settings.map(|s| s.protects(&ctx.project.checkout));
         json(&log.answer(protected, &writers(src, &found.agents, found.run.live)))
+    })
+    .await
+}
+
+/// What the events do not say of a wave's messages: how the record is, and the files of the lanes.
+#[derive(Serialize)]
+struct Messages {
+    #[serde(flatten)]
+    talk: Talk,
+    #[serde(flatten)]
+    files: LaneFiles,
+}
+
+pub async fn messages(State(app): S, Query(q): Query<RunQ>) -> Response {
+    on_run(app, q.run, |ctx, src| {
+        let red = &ctx.rules.red;
+        let found = runs::describe(red, src, now_ms());
+        let talk = src.talk(&found.plan.wave);
+        let files = Wave::read(&ctx.project, src, &found).lane_files(red, &found.plan, &talk);
+        json(&Messages { talk, files })
     })
     .await
 }

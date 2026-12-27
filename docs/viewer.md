@@ -46,7 +46,8 @@ Leave it running: the next wave appears by itself, and a change of `wave-factory
 
 **Every ball is something that really happened.** An agent starts a build, and a ball runs to the compiler; the answer
 runs back. Its colour is the kind of work (the legend on the right lists them), its size the amount of data. A trace
-lights up when it is first used.
+lights up when it is first used. A message runs from the rack of its sender over the card "Messages" to that of its receiver: a
+question in orange, a leave in yellow, everything else in white.
 
 | Part | What it shows |
 |---|---|
@@ -55,6 +56,7 @@ lights up when it is first used.
 | Locks | the gate and every test device: free, held, by whom and since when, or unknown when the system does not tell. In a replay this is worked out from the wave's runs, because nobody writes it down, and a lock that no run shows is unknown; a click lists from when to when each was held |
 | Wave script | the phases of the wave, and which one it is in |
 | Lanes, middle | one rack per lane, one slot per agent: its light, what it does now, its last commands |
+| Messages, below the lanes | what the lanes and the desk write to each other: how many messages there are and, in orange, who waits for an answer, from whom and since when |
 | Joining | the integrator and the checks of the joined work; a small wave has none |
 | Gate, and below | the gate's parts, your yes, main, the release, and the way back to the next wave |
 | This computer | the memory all protected projects share, how much of it each of them uses, and who holds a place for a compiler or a test program or waits for one |
@@ -92,6 +94,18 @@ name, changed lines, time or who changed them; the arrow turns the order around.
 
 ![The changes of a wave, file by file](images/changes.png)
 
+**Messages** open with a click on the card "Messages", or with the button in the panel on the right. The tab "Messages" has the
+questions that wait on top, each with how long it has waited, and below them the course, the newest first. An answer stands below
+its question, with the time it took. On the left you choose what to see and from or to whom. When the desk lets a lane change a
+file that is not its own, this is a leave, and it names the files. In a replay you see what had been said by that moment. You cannot
+write or answer a message here: that is for the agents, and the desk asks you when it needs you.
+
+The tab "Files" shows for each lane the files that the plan gave it, those it shares and with whom, and those the desk allowed on
+the way, with a link to the message; a file that its commits changed is marked. Below stands what a lane changed although it is
+neither its own nor shared nor allowed. `Cargo.lock` belongs to everybody and is never named there. This tab shows the commits
+as they are now, in a replay too; only the leaves follow the slider. A wave without a stored plan says that nothing is known.
+When a part of the record of the messages cannot be read, a warning stands on top: a file that is named below may have been allowed.
+
 **Tests** open with a click on the machine "Test bench": every test by name, with its latest result and how often it was red; a click
 on the head of a column sorts by it. **Only a protected project writes its tests down;** in another one the list stays empty.
 Protected means that its builds share the memory limit of this computer, after `wave-factory machine protect <folder>`;
@@ -125,7 +139,7 @@ release happen. The page's address
 names the run; add `&at=600` to it to open the replay ten minutes into the wave.
 
 **Links.** The address also says which large view is open, so you can keep it as a bookmark: `#open=changes`, `#open=tests`,
-`#open=settings`, or `#open=doc&key=spec` for the specification.
+`#open=messages`, `#open=messages&tab=files`, `#open=settings`, or `#open=doc&key=spec` for the specification.
 
 **A wave that went on after a stop** is two runs of the same wave. In the second one, agents that finished in the first are done
 from the beginning and say "in an earlier run"; their steps and times are in the replay of that run.
@@ -197,7 +211,7 @@ not at all when an agent started the viewer.
 | a note that the address names no wave | the run in the page's address does not exist here; the live board is shown instead |
 | a note that the live view hit an error | it has started again by itself. The note goes away once the view has worked for five minutes. If it comes back, please report it, with what the terminal shows |
 | a lock that is "unknown" | `/proc/locks` or the lock's file cannot be read, so nobody can say whether it is held. In a replay: no run of the wave shows this lock, or the run that held it was killed |
-| a note about skipped lines | some lines of the transcripts were broken or of a shape the viewer does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
+| a note about skipped lines | some lines of the transcripts, or of the records of tests and messages, were broken or of a shape the viewer does not know; the rest is shown. Claude Code does not promise this format, so an update of it can cause many |
 | settings that cannot be saved | an agent started this viewer, or one of the two files cannot be written or read, or Wave Factory's list of known projects (`projects.json` in its state folder) is broken. Start it yourself in a terminal, or repair the file |
 | switches that cannot be used | an agent started this viewer, or one of the files in `factory/` cannot be written |
 | "Somebody changed this entry" at a switch | the desk changed the same entry, or two entries say exactly the same: then change one of them in the file. The program's own reason stands behind it |
@@ -210,7 +224,7 @@ not at all when an agent started the viewer.
 ## What it reads, and what it never does
 
 It reads the transcripts Claude Code writes on your computer (`~/.claude/projects/`), the project's `wave-factory.toml`,
-the records of gates, waves and tests in Wave Factory's state folder, the locks from `/proc/locks`, the shared memory and its
+the records of gates, waves, tests and messages in Wave Factory's state folder, the locks from `/proc/locks`, the shared memory and its
 queue, the project's knowledge files and wave files, and from Git the wave's commits, the files of its tests, the last commit of
 the notes, and what its agents have not committed yet.
 

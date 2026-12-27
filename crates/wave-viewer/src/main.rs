@@ -21,6 +21,7 @@ mod live;
 mod locks;
 mod long;
 mod machine;
+mod messages;
 mod model;
 mod notes;
 mod page;

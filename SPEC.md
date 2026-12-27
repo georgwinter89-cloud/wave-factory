@@ -968,6 +968,20 @@ or a relative `XDG_STATE_HOME`.
   Of a file that Git LFS keeps elsewhere only the size is told; nothing is fetched. The server remembers which picture belongs
   to an address of the list, for up to 4,000 of them, and answers one of these without reading the wave again. When more come,
   the earlier ones are forgotten and looked up again.
+- Messages come from `results/<wave>/talk.jsonl` (3.2), the first 16 MiB and 500 messages of it. A line that is broken or of an
+  unknown kind is skipped and counted, also in the note above the board, where a record that cannot be read at all counts as one
+  line; one that is still being written is read at the next look. Each is an event of the board (`who` is `talk`), live and in a
+  replay, so a replay shows what had been said by then. A card below the lanes says how many there are and, while the wave runs,
+  who waits for an answer, from whom and since when; of several, how many and the one that waits longest. It is there in every
+  wave and takes no place from the lanes. A ball runs from the sender's rack over the card to the receiver's, for `all` to each
+  other lane; the desk is the part `desk`.
+- The page of messages has two tabs. The first has the waiting questions on top, then the course, the newest first, each answer
+  below its question; one whose question is missing stands alone and says so. The second has for each lane the files that the
+  stored plan gives it (`owned`, `shared`), those a leave (`allow`) names, and which of them the lane's commits changed; below
+  them what a lane changed that is none of these, without `Cargo.lock`. Without a plan, or when the record cannot be read, it
+  says that this is not known; when only a part of the record is missing, that a leave may be among it. `GET /api/messages`
+  answers with the second and with what the record lacks (`missing`, `unreadable`, `skipped`, `more`), at most 500 entries in a
+  list. A message's text goes into the page as text, words in backticks as code; no link in it becomes one. The page only reads.
 - Tests come from the records in `results/<wave>/tests/` (3.2), each test once with its latest outcome. A test program
   has a row of its own when its tests are only counted, or when it ended early once: it is red then, whatever its exit code,
   because an announced test has no result. The first later run that got through makes up for it, also one with red tests, which
@@ -1030,8 +1044,8 @@ or a relative `XDG_STATE_HOME`.
   the config and one that the wave calls again and again, a device that one of its agents holds for a while, and a test program that
   crashed. It reads no project and no transcripts; what is saved or switched there changes the demo only, in memory.
 - Language: `--lang`, else the page's switch (kept in localStorage), else the browser's, else English. The server sends
-  events with a key and values; every visible word is in `web/lang/`, for each language in two files (`en.js` and
-  `en-notes.js`, the switches' words, and the same for `de`); a test holds both languages to the same keys.
+  events with a key and values; every visible word is in `web/lang/`, for each language in three files (`en.js`,
+  `en-notes.js`, the switches' words, and `en-messages.js`, and the same for `de`); a test holds both languages to the same keys.
 - Redaction of secrets and of what `forbid` matches before anything leaves the program: everything the secret scan (3.3)
   finds and more shapes, because a command line writes a secret in more ways than a file (values never shown); above an END
   line and below a BEGIN line, of whatever block, every line that may be one of a key goes, however short; of a file or

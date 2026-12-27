@@ -208,16 +208,40 @@ test('every trace is drawn at right angles and stays on the board', () => {
   each((L, agents, run, what) => {
     const targets = [...L.parts.values()].filter((p) => !['slot', 'locks', 'computer'].includes(p.type)).map((p) => p.id)
     const actors = ['desk', ...new Set(L.slotOf.values())]
+    const writers = ['desk', ...L.racks.map((r) => r.id)]
     const routes = [
       ...actors.flatMap((a) => targets.filter((t) => t !== a).map((t) => [`${a} to ${t}`, WV.route(L, a, t)])),
       ...L.lanes.flatMap((id) => [['rail ' + id, WV.route(L, 'rail:' + id, '')], ['join ' + id, WV.route(L, `join:${id}>IN`, '')]]),
       ...L.skeleton.map((s) => [s.kind, s.pts]),
+      ...writers.flatMap((a) => writers.filter((b) => b !== a).map((b) => [`message ${a} to ${b}`, WV.talkRoute(L, a, b)])),
     ]
     for (const [name, pts] of routes) {
       assert.ok(pts && pts.length > 1, `${what}: no trace for ${name}`)
       pts.forEach(([x, y], i) => {
         assert.ok(x >= 0 && x <= WV.W && y >= 0 && y <= L.H, `${what}: ${name} leaves the board at ${x}, ${y}`)
         if (i) assert.ok(Math.abs(x - pts[i - 1][0]) < 5 || Math.abs(y - pts[i - 1][1]) < 5, `${what}: ${name} is crooked`)
+      })
+    }
+  })
+})
+
+test('the card of the messages lies below the lanes, on every board, and takes no place from them', () => {
+  each((L, agents, run, what) => {
+    const card = L.parts.get('talk'), lanes = L.racks.filter((r) => !r.integ)
+    assert.ok(lanes.every((r) => r.y + r.h < card.y), `${what}: the card at ${card.y}`)
+    // The lanes fill their band as before: 530 high, or 400 where one stands alone.
+    const room = L.lanes.length > 1 || L.integrator ? 530 : 400
+    assert.equal(Math.round(Math.max(...lanes.map((r) => r.y + r.h)) - Math.min(...lanes.map((r) => r.y))), room, what)
+    for (const r of WV.regions(L)) assert.ok(apart(card, r), `${what}: the card reaches into ${r.word}`)
+    // A message runs over the card, and none runs through a lane's rack.
+    for (const a of ['desk', ...L.racks.map((r) => r.id)]) {
+      const pts = WV.route(L, a, 'talk')
+      pts.slice(0, -1).forEach(([x, y], i) => {
+        const [x2, y2] = pts[i + 1]
+        for (const r of lanes) {
+          const crosses = Math.max(x, x2) > r.x + 0.01 && Math.min(x, x2) < r.x + r.w - 0.01 && Math.max(y, y2) > r.y + 0.01 && Math.min(y, y2) < r.y + r.h - 0.01
+          assert.ok(!crosses, `${what}: a message of ${a} runs through ${r.id}`)
+        }
       })
     }
   })

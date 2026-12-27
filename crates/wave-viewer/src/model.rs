@@ -1,5 +1,6 @@
 //! What the page receives: runs, agents and events.
 
+use crate::messages::Message;
 use crate::say::Say;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -35,7 +36,7 @@ pub enum Dir {
 pub struct Event {
     /// Milliseconds since the epoch.
     pub t: i64,
-    /// The actor: an agent id, `desk`, `git` or `gate` (a record, whoever ran it).
+    /// The actor: an agent id, `desk`, `git`, `gate` (a record, whoever ran it) or `talk` (a message, whoever wrote it).
     pub who: String,
     pub kind: Kind,
     pub dir: Dir,
@@ -65,6 +66,9 @@ pub struct Event {
     /// The end of a background run: the waits of its agent that go on, and the run that each is for from now on, by their calls.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub still_awaits: BTreeMap<String, String>,
+    /// What the lanes and the desk wrote to each other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub msg: Option<Box<Message>>,
     /// A result: when its call began, which is after the one before it had ended. Only the counts need it.
     #[serde(skip)]
     pub began: i64,
@@ -89,6 +93,7 @@ impl Event {
             over: false,
             awaits: None,
             still_awaits: BTreeMap::new(),
+            msg: None,
             began: t,
         }
     }

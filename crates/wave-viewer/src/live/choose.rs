@@ -1,5 +1,6 @@
 //! Which run and which session of the desk the live board follows.
 
+use super::talk::Heard;
 use super::{Msg, Shared, Watch, send};
 use crate::discover::{self, RunDir};
 use crate::programs::Calls;
@@ -65,6 +66,7 @@ impl Watch {
         self.writers.clear();
         self.tails.clear();
         self.seen.clear();
+        self.talk = Heard::default();
         self.calls = Calls::default();
         let rules = self.ctx.rules.clone();
         self.desk = session.map(|p| {
