@@ -5,10 +5,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { IMAGES, PICTURES, readArgs } from './pictures.mjs'
-import { BROWSERS, Pipe, findBrowser } from './pictures/browser.mjs'
-import { pngSize } from './pictures/page.mjs'
+import { BROWSERS, Pipe, checkFolder, findBrowser } from './pictures/browser.mjs'
+import { pngSize, take } from './pictures/page.mjs'
+import { playedBrowser } from './pictures/playedpage.mjs'
 import { Computer } from './pictures/standins.mjs'
-import { within } from './pictures/started.mjs'
+import { Started, within } from './pictures/started.mjs'
 import { addressOf, builtProgram, firstLine } from './pictures/viewer.mjs'
 
 // Runs `act` with a computer that is gone afterwards.
@@ -22,10 +23,6 @@ const texts = (computer) => Object.fromEntries(Object.entries(files(computer)).m
 const roles = (computer) => [...new Set(computer.started.map((s) => s.role))].sort()
 
 test('the list has each picture once, with the size its file has', () => {
-  assert.deepEqual(Object.fromEntries(PICTURES.map((p) => [p.name, p.size.join('x')])), {
-    viewer: '2400x1500', report: '2400x1350', changes: '2010x1149', tests: '2010x1089', spec: '2010x1149', plan: '2010x1149',
-    settings: '2010x1299', messages: '2010x1149',
-  })
   assert.equal(new Set(PICTURES.map((p) => p.name)).size, PICTURES.length)
   for (const { name, size } of PICTURES) {
     const file = path.join(IMAGES, name + '.png')
@@ -102,6 +99,52 @@ test('a wait ends, and names what it waited for', async () => {
   assert.equal(await within(1000, 'the sun', Promise.resolve('up')), 'up')
 })
 
+test('a folder whose path is too long for the socket of the browser is refused before the build, with what to do', on({}, async (computer) => {
+  checkFolder('/' + 'x'.repeat(61))
+  assert.throws(() => checkFolder('/' + 'x'.repeat(62)), /too long for the browser \(1 more than fits\)/)
+  computer.tmp = computer.env.TMPDIR = path.join(computer.tmp, 'x'.repeat(60))
+  fs.mkdirSync(computer.tmp)
+  const { err, code } = await computer.run([])
+  assert.match(err, /too long for the browser.*Name a shorter one: TMPDIR=\/tmp node docs\/pictures.mjs/)
+  assert.deepEqual([code, computer.started, computer.left], [1, [], []])
+}))
+
+test('nothing starts any more once the end has begun', async () => {
+  const started = new Started(), end = started.end()
+  assert.throws(() => started.start('late', process.execPath, ['--version']), /late is not started: all is being ended/)
+  await end
+  assert.deepEqual([started.children, fs.existsSync(started.folder)], [[], false])
+})
+
+// Takes a picture of the stand-in page, without a browser. Each look at the clock is a second later than the one before, so
+// that a wait for what never comes is over at once, and one without an end is noticed.
+const takeOne = (t, picture) => {
+  let now = 0
+  t.mock.method(Date, 'now', () => {
+    now += 1000
+    if (now > 100 * 1000) throw new Error('it waits without an end')
+    return now
+  })
+  const pipe = { send: playedBrowser({}, () => {}) }
+  return take(pipe, 'http://127.0.0.1:1', { window: [100, 60], size: [200, 120], lang: 'en', at: 0, there: () => true, ...picture }, 2)
+}
+// Each of these would otherwise be a picture of something else, or a wait without an end.
+for (const [what, picture, says] of [
+  ['what it shows never comes', { there: () => false }, /what the picture shows did not come within 20 s: \(\) => false/],
+  ['its sign fails', { there: () => $('nowhere').textContent }, /what the picture shows did not come within 20 s: .*TypeError/],
+  ['a step leads to nothing', { steps: [{ act: () => {}, there: () => false }] }, /what a step in the page leads to did not come within 20 s/],
+  ['the replay never shows the time', { play: { to: '99:99:99', there: () => true } }, /the replay never shows 99:99:99, but ends at 05\/01 /],
+  ['the replay shows something else at its time', { play: { to: '09:10:00', there: () => false } }, /at 09:10:00 the replay does not show what the picture is about/],
+  ['the page tells of an error', { steps: [{ act: () => { $('notes').textContent = 'gone' }, there: () => true }] }, /the page says: gone/],
+  ['its moment lies before the end', { open: { open: 'doc' }, steps: [{ act: () => { $('large-info').textContent = 'so far, large.at_end' }, there: () => true }] }, /its moment lies before the end of the invented wave/],
+  ['a card of the page is broken', { steps: [{ act: () => { document.querySelectorAll = () => [{ textContent: 'large.broken: no answer' }] }, there: () => true }] }, /the page says: large.broken: no answer/],
+]) test(`no picture is taken when ${what}`, (t) => assert.rejects(takeOne(t, picture), says))
+
+test('a picture is taken when all signs are there, of a replay that has played', async (t) => {
+  const png = await takeOne(t, { steps: [{ act: () => { A.done = true }, there: () => A.done }], play: { to: '09:10:00', there: () => A.balls.list.length > 0 } })
+  assert.deepEqual(pngSize(png), [200, 120])
+})
+
 test('messages of the browser come in pieces and several at once', async () => {
   const to = new PassThrough(), from = new PassThrough(), pipe = new Pipe(to, from), heard = []
   let sent = ''
@@ -148,8 +191,9 @@ for (const [what, play, names, says] of [
   ['cargo fails', { cargo: 'fails' }, ['viewer'], /it does not compile[^]*cargo ended with 101/],
   ['cargo names no program', { cargo: 'silent' }, ['viewer'], /did not say where the program wave-viewer is/],
   ['the viewer says something else', { viewer: ['cannot listen\n'] }, ['viewer'], /did not say its address, but: "cannot listen"/],
-  ['the viewer ends before it speaks', { viewer: ['wave'], ends: true }, ['viewer'], /wave-viewer ended with 3|ended before its first line was complete/],
-  ['the browser dies', { browser: 'dies' }, ['viewer', 'report'], /the browser ended with 5|the browser closed its pipe|the pipe to the browser broke/],
+  ['the viewer ends before it speaks', { viewer: ['wave'], ends: true }, ['viewer'], /wave-viewer ended with 3/],
+  ['the browser does not start', { browser: 'does not start' }, ['viewer'], /the browser ended with 127\nerror while loading shared libraries: libnss3.so/],
+  ['the browser dies', { browser: 'dies' }, ['viewer', 'report'], /the browser ended with 5/],
   ['the browser refuses', { browser: 'refuses' }, ['viewer', 'report'], /the picture report: the browser refuses Page.navigate: no such page/],
   ['the page has a mistake', { browser: 'broken' }, ['viewer', 'report'], /the picture report: the page reports an error: Error: a mistake in the page/],
   ['the picture has another size', { small: true }, ['viewer'], /the picture viewer: it has 2400x7 pixels, expected 2400x1500/],
@@ -166,15 +210,47 @@ for (const [what, play, names, says] of [
   }))
 }
 
+test('nothing is replaced and nothing is left when the viewer is gone while pictures are taken', on({ play: { browser: 'hangs' } }, async (computer) => {
+  old(computer, 'viewer', 'report')
+  let killed = false
+  const { err, code } = await computer.run(['--to', computer.images, 'viewer', 'report'], (child, out) => {
+    if (killed || !out.includes('took viewer')) return
+    killed = true
+    process.kill(computer.started.find((s) => s.role === 'wave-viewer').pid, 'SIGKILL')
+  })
+  assert.deepEqual([err.trim(), code], ['pictures: wave-viewer ended with SIGKILL', 1])
+  assert.deepEqual(texts(computer), { 'report.png': 'old report', 'viewer.png': 'old viewer' })
+  assert.deepEqual(computer.left, [])
+}))
+
 for (const [signal, ends] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
-  test(`${signal} while the browser hangs ends all of it, also when it comes twice`, on({ play: { browser: 'hangs' } }, async (computer) => {
+  test(`${signal} while the browser hangs ends all of it`, on({ play: { browser: 'hangs' } }, async (computer) => {
     old(computer, 'viewer', 'report')
-    let sent = 0
+    let sent = false
     const { err, code } = await computer.run(['--to', computer.images, 'viewer', 'report'], (child, out) => {
-      if (out.includes('took viewer')) while (sent < 2) { child.kill(signal); sent++ }
+      if (!sent && out.includes('took viewer')) sent = child.kill(signal)
     })
-    assert.deepEqual([sent, err.trim(), code], [2, `pictures: stopped by ${signal}`, ends])
+    assert.deepEqual([sent, err.trim(), code], [true, `pictures: stopped by ${signal}`, ends])
     assert.deepEqual(texts(computer), { 'report.png': 'old report', 'viewer.png': 'old viewer' })
+    assert.deepEqual(computer.left, [])
+  }))
+}
+
+// The browser that does not listen gives the time: it notes the request to end, and only seconds later it is ended by force.
+for (const [what, play, names, first] of [
+  ['a second Ctrl+C, while all is being ended, leaves nothing behind', { browser: 'hangs', deaf: true }, ['viewer', 'report'], true],
+  ['Ctrl+C after the last picture, while all is being ended, replaces nothing', { deaf: true }, ['viewer'], false],
+]) {
+  test(what, on({ play }, async (computer) => {
+    old(computer, ...names)
+    let during = null
+    const { err, code } = await computer.run(['--to', computer.images, ...names], (child, out) => {
+      if (during || !out.includes('took viewer')) return
+      if (first) child.kill('SIGINT')
+      during = computer.noted('asked to end').then(() => child.kill('SIGINT'))
+    })
+    assert.deepEqual([await during, err.trim(), code], [true, 'pictures: stopped by SIGINT', 130])
+    assert.deepEqual(texts(computer), Object.fromEntries(names.map((n) => [n + '.png', 'old ' + n])))
     assert.deepEqual(computer.left, [])
   }))
 }

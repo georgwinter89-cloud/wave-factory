@@ -29,7 +29,9 @@ export function builtProgram(out) {
 // Starts it and gives its address, without a slash at the end.
 export async function serve(started, program) {
   const child = started.start('wave-viewer', program, ['--demo', '--port', '0'], { stays: true, env: started.home() })
-  return addressOf(await within(TO_SPEAK, 'the address of wave-viewer', firstLine(child.stdout)))
+  // One that ends has said why in another place.
+  const line = firstLine(child.stdout).catch(async (e) => { throw new Error(await child.why(e.message)) })
+  return addressOf(await within(TO_SPEAK, 'the address of wave-viewer', line))
 }
 
 export function addressOf(line) {

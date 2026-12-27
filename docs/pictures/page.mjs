@@ -11,7 +11,8 @@ const STILL = 1e9, STEP = 100, PLAY_STEP = 50
 const TO_REST = 61
 // How many steps a replay may play, which is two hours of a wave at the page's 60 times.
 const TO_PLAY = 2400
-// The zone in which the pictures were taken from the start: one hour before UTC, without the name of a place.
+// The zone in which the pictures were taken from the start: UTC+1, without the name of a place. The names Etc/GMT count the
+// other way round, so the minus is right.
 const ZONE = 'Etc/GMT-1'
 
 // Runs in the page before its own scripts.

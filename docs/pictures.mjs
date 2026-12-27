@@ -9,7 +9,7 @@ import { constants } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Started } from './pictures/started.mjs'
 import { build, serve } from './pictures/viewer.mjs'
-import { findBrowser, openBrowser } from './pictures/browser.mjs'
+import { checkFolder, findBrowser, openBrowser } from './pictures/browser.mjs'
 import { take } from './pictures/page.mjs'
 
 // `window`: its size in the page's pixels; the file has `FACTOR` times as many. `part`: what is cut out of it, else the whole.
@@ -34,12 +34,13 @@ export const PICTURES = [
   {
     name: 'report', window: [1600, 900], size: [2400, 1350], lang: 'en', at: ENDED, there: () => A.board.t >= A.board.run.end,
     steps: [{
-      // The whole lane beside the report of its fixer: nearer than the board, and not as near as a click on the agent goes.
+      // The report of the fixer, seen from as far as a click on its lane goes, not as near as one on the agent.
       act: () => {
         $('legend-box').open = false
+        setFocus({ type: 'rack', id: 'rack:PA' })
+        const lane = WV.view.to
         setFocus({ type: 'agent', id: [...A.board.agents.values()].find((a) => a.label === 'fix PA').id })
-        const rack = A.board.L.parts.get('rack:PA')
-        zoomTo(fitRect(rack.x, rack.y, rack.w, rack.h, 24, 2.4), true)
+        zoomTo(lane, true)
       },
       there: () => $('panel').textContent.includes('Findings and what became of them') && !$('legend-box').open,
     }],
@@ -125,6 +126,7 @@ async function takeAll(args, started) {
   const chosen = PICTURES.filter((p) => !args.names.length || args.names.includes(p.name))
   // Before the build, which takes its time.
   const browser = findBrowser(args.browser)
+  checkFolder(started.folder)
   const program = await build(started, ROOT)
   const address = await serve(started, program)
   const pipe = await openBrowser(started, browser, FACTOR)
@@ -143,8 +145,8 @@ async function takeAll(args, started) {
 async function main() {
   const args = readArgs(process.argv.slice(2))
   if (args.list) return console.log(PICTURES.map((p) => p.name).join('\n'))
-  let stop
-  const stopped = new Promise((_, reject) => { stop = reject })
+  let stop, why = null
+  const stopped = new Promise((_, reject) => { stop = (e) => { why ||= e; reject(e) } })
   // They stay while everything is ended: a second Ctrl+C must not leave the browser behind.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => stop(Object.assign(new Error(`stopped by ${signal}`), { code: 128 + constants.signals[signal] })))
@@ -158,6 +160,10 @@ async function main() {
   } finally {
     await started.end()
   }
+  // Whoever stops it while all is being ended still wants no picture replaced. A signal that came during the last step is
+  // heard in the next turn.
+  await new Promise((done) => setImmediate(done))
+  if (why) throw why
   putAll(args.to, taken)
   console.log(`${taken.length} written to ${args.to}`)
 }

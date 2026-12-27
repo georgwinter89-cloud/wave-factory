@@ -31,6 +31,14 @@ export function findBrowser(wanted, folders = (process.env.PATH || '').split(pat
   return found
 }
 
+// The browser puts a socket into its temporary folder, and the path of a socket may have 107 bytes. It dies of a longer one.
+const SOCKET = '/org.chromium.Chromium.XXXXXX/SingletonSocket', LONGEST_SOCKET = 107
+
+export function checkFolder(folder) {
+  const long = Buffer.byteLength(folder + SOCKET) - LONGEST_SOCKET
+  if (long > 0) throw new Error(`the path of the temporary folder ${folder} is too long for the browser (${long} more than fits). Name a shorter one: TMPDIR=/tmp node docs/pictures.mjs`)
+}
+
 // An empty profile, nothing from the net, and drawing by the processor alone. Two of them make a picture the same in each run:
 // the factor from the start, or the lines of text stand a pixel higher in some runs; and no drawing of parts, or the edge of
 // what changed last keeps a shade of what was there before.
@@ -48,19 +56,20 @@ export async function openBrowser(started, program, factor) {
   const child = started.start('the browser', program, flags(started.folder, factor), { stays: true, env: started.home(), stdio: ['pipe', 'pipe'] })
   // Nobody reads what it says, but it must be able to say it.
   child.stdout.resume()
-  const pipe = new Pipe(child.stdio[3], child.stdio[4])
+  const pipe = new Pipe(child.stdio[3], child.stdio[4], child.why)
   await within(TO_START, 'the start of the browser', pipe.send('Browser.getVersion'))
   return pipe
 }
 
 // JSON messages, each ended by a zero byte. `to` and `from` are streams; `hear` gets what the browser says of itself.
+// `why` turns the news that a stream ended into its reason: the pipe breaks before one hears that the browser is gone.
 export class Pipe {
-  constructor(to, from) {
+  constructor(to, from, why = (silent) => silent) {
     Object.assign(this, { to, last: 0, asked: new Map(), hear: () => {}, pieces: [], bytes: 0, closed: null })
     from.on('data', (piece) => this.take(piece))
     for (const stream of [to, from]) {
-      stream.on('error', (e) => this.close(`the pipe to the browser broke: ${e.message}`))
-      stream.on('close', () => this.close('the browser closed its pipe'))
+      stream.on('error', async (e) => this.close(await why(`the pipe to the browser broke: ${e.message}`)))
+      stream.on('close', async () => this.close(await why('the browser closed its pipe')))
     }
   }
 

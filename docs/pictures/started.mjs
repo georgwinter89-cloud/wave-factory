@@ -6,10 +6,12 @@ import { spawn } from 'node:child_process'
 
 // In ms: how long a program may take to end by itself, and then to be gone.
 const TO_END = 3000, TO_BE_GONE = 5000
+// In ms: how long the last words of a program that ended may take, and its end when one has only heard that it is silent.
+const TO_READ = 500, TO_HEAR = 2000
 // How much of what a program says is kept for the error, in characters.
 const SAID = 2000
 
-const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+const pause = (ms, value) => new Promise((done) => setTimeout(done, ms, value))
 
 // `work` or, after `ms`, an error that names what was waited for.
 export function within(ms, what, work) {
@@ -25,7 +27,8 @@ export class Started {
     // Fails as soon as a program that must stay is gone.
     this.broken = new Promise((_, reject) => { this.break = reject })
     this.broken.catch(() => {})
-    this.folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wave-factory-pictures-'))
+    // A short name: see checkFolder in browser.mjs.
+    this.folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-pic-'))
   }
 
   // A home of its own for the viewer and the browser: they find nothing of the user's, neither a profile nor flags nor a way
@@ -38,19 +41,27 @@ export class Started {
   }
 
   // Starts a program in a process group of its own, so that its helpers end with it, and Ctrl+C reaches only this script,
-  // which ends all in order. `stays`: it may not end before the pictures are taken. `child.said()` is the end of what it wrote
-  // to its error output, `child.over` what came of it.
+  // which ends all in order. `stays`: it may not end before the pictures are taken. `child.over` is what came of
+  // it. `child.why(silent)`: why it ended, with the end of what it wrote to its error output, for whoever only notices that it
+  // is silent; if it does not end soon, `silent` itself.
   start(name, command, args, { stays = false, stderr = 'pipe', ...options } = {}) {
+    // After a signal the work goes on for a moment beside `end`, which would not see what is started now.
+    if (this.ending) throw new Error(`${name} is not started: all is being ended`)
     const child = spawn(command, args, { detached: true, ...options, stdio: ['ignore', 'pipe', stderr, ...(options.stdio || [])] })
     let said = ''
     if (child.stderr) child.stderr.setEncoding('utf8').on('data', (text) => { said = (said + text).slice(-SAID) })
-    child.said = () => (said.trim() ? `\n${said.trim()}` : '')
     child.over = new Promise((done) => {
       child.on('error', (e) => done(`${name} does not start: ${e.message}`))
       // `close` comes when its output is read to the end, but not while a helper of it still holds the output open.
-      child.on('exit', (code, signal) => { setImmediate(() => done(code === 0 ? null : `${name} ended with ${signal || code}`)) })
+      const read = new Promise((closed) => { child.on('close', closed) })
+      child.on('exit', async (code, signal) => {
+        await Promise.race([read, pause(TO_READ)])
+        done(code === 0 ? null : `${name} ended with ${signal || code}`)
+      })
     })
-    if (stays) child.over.then((why) => { if (!this.ending) this.break(new Error((why || `${name} ended by itself`) + child.said())) })
+    const reason = child.over.then((why) => (why || `${name} ended by itself`) + (said.trim() ? `\n${said.trim()}` : ''))
+    child.why = (silent) => Promise.race([reason, pause(TO_HEAR, silent)])
+    if (stays) reason.then((why) => { if (!this.ending) this.break(new Error(why)) })
     if (child.pid) this.children.push(child)
     return child
   }
