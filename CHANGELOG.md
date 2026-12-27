@@ -2,6 +2,10 @@
 
 Newest first. A version that needs something from you in your projects says so under **When you update**.
 
+## Unreleased
+
+- A formula for Homebrew installs both programs, from a tap in this repository. For now on Linux only, like the programs.
+
 ## 0.2.0
 
 Agents that build side by side now talk to each other, and to the session you talk to. You can watch them do it, take out points that are out of date, and more is repaired before a wave ends.

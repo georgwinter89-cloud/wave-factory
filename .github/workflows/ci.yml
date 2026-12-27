@@ -49,6 +49,7 @@ jobs:
       - run: node plugin/tests/wave-mock.mjs
       - run: node plugin/tests/files.mjs
       - run: node plugin/tests/tools.mjs
+      - run: ruby -c Formula/wave-factory.rb
 
   # The oldest Rust that Cargo.toml promises. Its lints are not asked, but the tests of `doctor` and of the queue run a
   # `cargo clippy` and a `cargo fmt` of their own.

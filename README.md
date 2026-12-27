@@ -165,6 +165,19 @@ cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory
 
 The four lines above come after it. The setup then finds everything there.
 
+### With Homebrew
+
+You can get the two programs from Homebrew instead. This repository is not called `homebrew-wave-factory`, so the tap needs its address:
+
+```sh
+brew tap georgwinter89-cloud/wave-factory https://github.com/georgwinter89-cloud/wave-factory
+brew install georgwinter89-cloud/wave-factory/wave-factory
+```
+
+It builds them with Rust from Homebrew, so it takes a few minutes. The plugin comes separately with the four lines above, or from the copy
+that Homebrew keeps: `brew info wave-factory` shows the two lines for that. On macOS the formula stops at once and says that version 0.2.0
+needs Linux.
+
 ## Look first, without a wave
 
 The viewer has an invented wave built in. It needs Rust 1.94 or newer, a C linker, and `~/.cargo/bin` in your `PATH`, but no project and
@@ -297,6 +310,8 @@ claude plugin marketplace update wave-factory
 claude plugin update wave-factory@wave-factory
 ```
 
+If you installed with Homebrew, run `brew upgrade wave-factory` as well.
+
 Then start Claude Code again in your project and type `/wave-factory:setup`. It sees that the programs have another version than the
 plugin, and installs the fitting ones after your yes. As long as there is no new version, `claude plugin update` does nothing. The
 [changelog](CHANGELOG.md) says when a project needs a change.
@@ -325,6 +340,9 @@ claude plugin uninstall wave-factory@wave-factory
 claude plugin marketplace remove wave-factory
 cargo uninstall wave-factory wave-viewer
 ```
+
+If you installed the programs with Homebrew, use `brew uninstall wave-factory` in the place of `cargo uninstall`, and `brew untap
+georgwinter89-cloud/wave-factory` after it if you want the tap gone too.
 
 Then restart Claude Code. After that, and not before, you can delete `~/.config/wave-factory` and `~/.local/state/wave-factory`. The second
 one holds that script and the records of your waves.
