@@ -31,7 +31,7 @@ function header() {
 // The times and counts grow while a wave runs. The head only ever gives up more for them, or it would jump to and fro; it
 // begins anew when the window, the wave or the words change.
 function fitHead() {
-  const top = $('top'), pick = $('run-pick'), run = A.runs.find((r) => r.id === pick.value);
+  const top = $('top'), pick = $('run-pick'), run = runsToPick().find((r) => r.id === pick.value);
   const names = [A.info.project, $('st-name').textContent, $('st-phase').textContent, run ? runName(run) : ''];
   ['project', 'st-name', 'st-phase', 'run-pick'].forEach((id, i) => { if (names[i]) $(id).setAttribute('title', names[i]); });
   // That the connection is lost is never given up.

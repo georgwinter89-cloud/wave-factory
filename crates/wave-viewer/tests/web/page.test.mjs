@@ -161,7 +161,8 @@ test('live, the board follows every message of the server', async () => {
   s.say('reload', null)
   p.later()
   assert.deepEqual([p.streams.length, s.closed], [2, true])
-  p.$('mode-replay').onclick()
+  p.$('run-pick').value = 'wf_2'
+  p.$('run-pick').onchange()
   await settle()
   assert.ok(p.streams[1].closed)
   p.streams[1].say('events', events(5))
