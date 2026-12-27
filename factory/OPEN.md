@@ -82,6 +82,7 @@ that is no build rule. Others may stand beside them.
   from you, 2026-12-27.
   For agents: `doctor` never uses the network (SPEC.md 3.3); the README, "What it does not do".
   Options: yes | later | no, auto-update is enough
+  Answer (2026-12-27): Yes and note it in the Readme with the exact place it checks for updates
 
 ## To try by hand
 
