@@ -157,7 +157,7 @@ switched there with a click, and a point that is out of date can be taken out. P
   `wave-factory` asks GitHub which versions of Wave Factory there are. The exact place is
   https://github.com/georgwinter89-cloud/wave-factory/tags, where you can read the same list. GitHub sees your internet address and the
   version of git (newer ones add the word Linux), as with every `git fetch`. It sees nothing about you, your project or the
-  version you have, and nothing is installed. To turn that off, set `WAVE_FACTORY_UPDATE_CHECK=off` in the environment, for example with
+  version you have, and nothing is installed. To turn this question off, set `WAVE_FACTORY_UPDATE_CHECK=off` in the environment, for example with
   the line `export WAVE_FACTORY_UPDATE_CHECK=off` in `~/.bashrc`, and start Claude Code again from a new terminal.
 - Claude Code talks to Anthropic as always, and cargo fetches crates as always. The setup downloads what you said yes to.
 
@@ -216,7 +216,8 @@ plugin, and installs the fitting ones after your yes. As long as there is no new
 [changelog](CHANGELOG.md) says when a project needs a change.
 
 **To hear of new versions** you need to do nothing: when you plan a wave, Wave Factory tells you when there is a newer one, with the address
-that says what is new. It never updates by itself. [Above](#what-it-does-not-do) stands where it looks, and how to turn that off.
+that says what is new. It never updates by itself. [What it does not do](#what-it-does-not-do) names the place where it looks, and how
+to turn that off.
 
 If you want to hear of them sooner, turn on auto-update: in Claude Code open `/plugin`, go to **Marketplaces**, choose `wave-factory` and turn it on.
 It is off for marketplaces like this one until you do. Claude Code then fetches a new version of the plugin by itself, and uses it after
