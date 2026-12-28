@@ -30,6 +30,31 @@ that is no build rule. Others may stand beside them.
   For agents: `talk` in crates/wave-viewer/web/layout.js, the frame of the desk in parts.js, `toTalk` and `WV.talkRoute` in routes.js,
   `WV.drawTalk` in messages.js; docs/viewer.md, SPEC.md, the tests of the page and the pictures. The desk has the draft as a patch and gives it
   to the lane.
+- The gate says GREEN for a wave that it has not tested, when it is started in the main folder while the result of the wave still lies in its
+  own folder: it has tested `main`, and the last line does not say so. Nothing broken gets into `main` by it, because the merge asks for a
+  green gate of exactly the result. Reported by spdrman, seen again by the desk, 2026-12-28.
+  For agents: `allowed` in crates/wave-factory/src/gate.rs. In the main checkout, refuse while the result branch of the stored plan
+  (`Args::result_branch`) is there and not yet in main, and name its worktree, for `a`, `b` and `all`. After the merge and before a release
+  the run there is right and stays. The record goes to results/<wave>/ and so counts for the wave in the live view too
+  (crates/wave-viewer/src/gates.rs does not look at its branch). SPEC.md, and a test for each of the three cases.
+- When a wave that was cut off goes on, half-finished work of an agent can in rare cases still be left without a word to anybody: when its
+  lane waits for another lane and that one failed, or when no lane was finished, 2026-12-27.
+  For agents: `resume` takes for granted that a builder without an answer starts again, and so does the integrator
+  (`Kept::starts`, crates/wave-factory/src/resume/keep/starts.rs, decides it for the fixers alone).
+- When git is killed while it makes the folder of a lane, the live view no longer shows the changes that are not committed yet, for any
+  lane, and does not say so. It stays so until somebody deletes the half-made entry, 2026-12-27.
+  For agents: pass the error of `worktrees_now` on in `folders()` (crates/wave-viewer/src/changes/folder.rs) in place of
+  `unwrap_or_default()`.
+- One test of the queue for builds was red once. Probably a program that is paused at the wrong moment holds up all others until it goes
+  on, 2026-12-27.
+  For agents: `one_that_is_paused_holds_nobody_up`, the row in KNOWN-REDS.md. A lead, read only: a waiting program gets the queue's lock
+  after the stop signal was sent and stops before it signs; then nobody counts it as paused (`Board::look` and `Turn::wait` in
+  crates/wave-factory/src/machine/queue/turn.rs). That a holder without a signature counts as not paused is on purpose, so the repair is a
+  question of design.
+- In a project that is under the shared memory limit, tests do not start when their helper program is named by a path that begins in the
+  project. With cargo alone they do, 2026-12-27.
+  For agents: `CARGO_TARGET_<host>_RUNNER` with a relative path, `runner_for` in crates/wave-factory/src/machine/kept.rs; the wrapper before
+  the compiler was repaired for the same reason in wave 008.
 
 ## Later
 
@@ -47,28 +72,10 @@ that is no build rule. Others may stand beside them.
 - The tests of the setup's script were red once in wave 007, and nobody knows why. More than sixty runs after it were green, 2026-12-26.
   For agents: plugin/tests/tools.mjs, "tools: 6 failed", at a load of about 50; the names of the checks were not kept. When it comes
   again, keep the whole output.
-- One test of the queue for builds was red once. Probably a program that is paused at the wrong moment holds up all others until it goes
-  on, 2026-12-27.
-  For agents: `one_that_is_paused_holds_nobody_up`, the row in KNOWN-REDS.md. A lead, read only: a waiting program gets the queue's lock
-  after the stop signal was sent and stops before it signs; then nobody counts it as paused (`Board::look` and `Turn::wait` in
-  crates/wave-factory/src/machine/queue/turn.rs). That a holder without a signature counts as not paused is on purpose, so the repair is a
-  question of design.
-- When git is killed while it makes the folder of a lane, the live view no longer shows the changes that are not committed yet, for any
-  lane, and does not say so. It stays so until somebody deletes the half-made entry, 2026-12-27.
-  For agents: pass the error of `worktrees_now` on in `folders()` (crates/wave-viewer/src/changes/folder.rs) in place of
-  `unwrap_or_default()`.
 - The live view sometimes hides a harmless word as if it were a password: the word that follows "secret" and a colon in a normal
   sentence. Seen on the page of messages of wave 008, 2026-12-27.
   For agents: crates/wave-viewer/src/secrets.rs takes the word behind the name and its colon for a value. What is a real one has to stay
   hidden.
-- When a wave that was cut off goes on, half-finished work of an agent can in rare cases still be left without a word to anybody: when its
-  lane waits for another lane and that one failed, or when no lane was finished, 2026-12-27.
-  For agents: `resume` takes for granted that a builder without an answer starts again, and so does the integrator
-  (`Kept::starts`, crates/wave-factory/src/resume/keep/starts.rs, decides it for the fixers alone).
-- In a project that is under the shared memory limit, tests do not start when their helper program is named by a path that begins in the
-  project. With cargo alone they do, 2026-12-27.
-  For agents: `CARGO_TARGET_<host>_RUNNER` with a relative path, `runner_for` in crates/wave-factory/src/machine/kept.rs; the wrapper before
-  the compiler was repaired for the same reason in wave 008.
 - Under the shared memory limit, a build that starts another build with a home folder of its own may miss a setting of the outer one. Only
   read in the code, not tried, 2026-12-27.
   For agents: `files` in crates/wave-factory/src/machine/kept.rs and `alias` in machine/kept/given.rs look with the inner cargo's CARGO_HOME,
