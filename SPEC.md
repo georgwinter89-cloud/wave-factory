@@ -28,7 +28,7 @@ path, a flag or a format changes this file in the same commit.
 .claude-plugin/marketplace.json     the marketplace "wave-factory" with the one plugin ./plugin
 plugin/.claude-plugin/plugin.json   name "wave-factory", version = the workspace version
 plugin/skills/<name>/SKILL.md       section 5
-plugin/workflows/wave.js            section 4, meta.name "wave"; one file, because a workflow script cannot import
+plugin/workflows/wave.js            section 4, meta.name "run-wave"; one file, because a workflow script cannot import
 plugin/hooks/hooks.json             the hook that brings an agent its messages (4.7); Claude Code finds the file by itself
 plugin/scripts/deliver.sh           what the hook runs: it calls `talk deliver` (3.3), without harm when that is missing or old
 plugin/scripts/tools.sh             looks for the tools and installs what is missing (section 5, `setup`), in bash, because it runs
@@ -629,11 +629,13 @@ For tests: every place follows the XDG variables, and `WAVE_FACTORY_SLICE` gives
 other systems than Linux, a daemon, cargo's jobserver (a killed process would lose its token), limits for each project, and
 limits for network and disk.
 
-## 4. The workflow `wave`
+## 4. The workflow `run-wave`
 
-Started by the desk with the Workflow tool, name `wave-factory:wave`, or, when the name is not found, by `scriptPath`
-`${CLAUDE_PLUGIN_ROOT}/workflows/wave.js` (the skill's text has the real path). One script does the whole wave; it calls
-no other workflow. Workflow scripts have no file access, no clock and no randomness: everything comes in `args`.
+Started by the desk with the Workflow tool, name `wave-factory:run-wave`, or, when the name is not found, by `scriptPath`
+`${CLAUDE_PLUGIN_ROOT}/workflows/wave.js` (the skill's text has the real path). It is not called like the skill `wave`: of
+a skill and a workflow of one name Claude Code loads only the workflow. Runs up to version 0.2.0 carry the name `wave`;
+nothing goes by it. One script does the whole wave; it calls no other workflow. Workflow scripts have no file access, no
+clock and no randomness: everything comes in `args`.
 
 ### 4.1 Arguments (`wave-factory plan` makes them from a wave file with the fields marked *)
 

@@ -1,6 +1,7 @@
 // Holds the plugin's files and the project templates together: node plugin/tests/files.mjs
 // What it checks breaks silently otherwise: a version forgotten at a release, a template nobody lists, a skill whose name
-// is not its folder's, a link that leads nowhere, a picture that no command takes, an example that no longer fits SPEC.md.
+// is not its folder's or is a workflow's too, a link that leads nowhere, a picture that no command takes, an example that no
+// longer fits SPEC.md.
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -95,6 +96,11 @@ for (const s of SKILLS) {
   const head = text.match(/^---\nname: (.+)\ndescription: (.+)\n---\n/)
   same(`the name in the skill ${s}`, head && head[1], s)
 }
+// Claude Code keeps skills and workflows under the same names. Of two that are the same it loads the workflow, and says nothing.
+const WORKFLOWS = fs.readdirSync(new URL('plugin/workflows/', root)).map(f => (read(`plugin/workflows/${f}`).match(/^export const meta = \{\n  name: '([^']+)'/m) || [])[1])
+same('the workflows', WORKFLOWS, ['run-wave'])
+same('the workflows that are called like a skill', WORKFLOWS.filter(w => SKILLS.includes(w)), [])
+same('the workflow that the skill wave starts', [...read('plugin/skills/wave/SKILL.md').matchAll(/Workflow\(\{ name: "([^"]+)"/g)].map(m => m[1]), WORKFLOWS.map(w => `${plugin.name}:${w}`))
 // Between double quotes the shell would run what stands in backticks in the owner's words.
 for (const file of ['SPEC.md', 'README.md', 'docs/guide.md', ...SKILLS.map(s => `plugin/skills/${s}/SKILL.md`)]) if (read(file).includes('--owner-said "')) wrong.push(`${file}: the owner's words stand between double quotes`)
 

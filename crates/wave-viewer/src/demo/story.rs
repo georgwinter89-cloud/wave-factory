@@ -351,7 +351,7 @@ fn desk(wave_end: f64) -> Desk {
     d.tool(
         0.05,
         "Workflow",
-        &json!({ "name": "wave-factory:wave", "args": plan() }),
+        &json!({ "name": "wave-factory:run-wave", "args": plan() }),
         "started",
     );
     d.t = wave_end + 0.1;

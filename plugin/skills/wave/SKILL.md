@@ -25,7 +25,7 @@ description: Start a planned Wave Factory wave after the owner's go, stay reacha
 Call the Workflow tool with the plugin's workflow by its name. `args` is the JSON object that `wave-factory plan` printed,
 exactly as printed, as an object and not as a text. Do not shorten the texts in it, they are all a builder knows:
 
-    Workflow({ name: "wave-factory:wave", args: { ...the object... } })
+    Workflow({ name: "wave-factory:run-wave", args: { ...the object... } })
 
 If the tool does not know that name, use the file:
 

@@ -460,7 +460,7 @@ On Pro, turn on the row *Dynamic workflows* in `/config`. They can also be switc
 by the variable `CLAUDE_CODE_DISABLE_WORKFLOWS`, or by your organization. An old Claude Code does not have them: run
 `claude update`. Wave Factory was built and used with version 2.1.337 and later.
 
-**The name `wave-factory:wave` is not found.** Run `/reload-plugins` after installing the plugin, or restart Claude Code.
+**The name `wave-factory:run-wave` is not found.** Run `/reload-plugins` after installing the plugin, or restart Claude Code.
 The skill also knows the script's path and uses that instead.
 
 **It stops at once with `wave: args.…`.** The message names the field. Correct the wave file and run `wave-factory plan` again;

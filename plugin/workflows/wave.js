@@ -1,5 +1,5 @@
 export const meta = {
-  name: 'wave',
+  name: 'run-wave',
   description: 'One wave of a Rust project: lanes that build, check and fix in parallel, an integrator that joins them, and a last check of the whole',
   whenToUse: 'Started by the desk through the skill wave-factory:wave, after the owner said go, with the args that "wave-factory plan" printed, or as the script that "wave-factory resume" wrote. Without either do not start it.',
   phases: [

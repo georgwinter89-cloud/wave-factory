@@ -8,7 +8,7 @@ import { argsOf, check, equal, misfits, newContext, run, sample, source } from '
   const bare = literal.replace(/'(?:[^'\\\n]|\\.)*'/g, '').replace(/[a-zA-Z]+(?=:)/g, '')
   equal('meta is a pure literal: keys and quoted texts, nothing to calculate', bare.replace(/[{}[\]:,\s]/g, ''), '')
   const meta = new Function('return ' + literal)()
-  equal('meta names the wave', meta.name, 'wave')
+  equal('meta names the workflow, and not like the skill', meta.name, 'run-wave')
   equal('meta lists the six phases', meta.phases.map(p => p.title), ['Scout', 'Build', 'Check', 'Fix', 'Integrate', 'Post'])
   const banned = source.match(/Date\.now|Math\.random|new Date\b|\brequire\(|^\s*import[\s(]|\bfetch\(/m)
   check('no clock, randomness or imports', !banned, banned)
