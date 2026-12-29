@@ -9,6 +9,7 @@ gets judged first.
 | tests::documents::without_a_run_the_documents_come_from_the_checkout | WouldBlock | load | wave-viewer | 2026-12-26 | 2026-12-26 | 2027-01-31 | open |
 | tests::testfile::state::a_test_file_is_redacted_and_cut | WouldBlock | load | wave-viewer | 2026-12-26 | 2026-12-26 | 2027-01-31 | open |
 | machine::queue::one_that_is_paused_holds_nobody_up | the process id did not come | race | wave-factory | 2026-12-27 | 2026-12-27 | 2027-01-31 | open |
+| machine::queue::paused::after_pauses_at_any_moment_everybody_is_served | place 38 did not come | load | wave-factory | 2026-12-29 | 2026-12-29 | 2027-01-31 | open |
 
 - **test**: its full name. **message**: the part of its message that tells this red from others.
 - **class**: load (green three times alone with `wave-factory reds rerun`), race, bug, or environment.
