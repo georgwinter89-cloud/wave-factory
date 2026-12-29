@@ -160,7 +160,7 @@ If you want to see each step, install the programs yourself. It takes the tools 
 and `~/.cargo/bin` in your `PATH`:
 
 ```sh
-cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v0.2.0 wave-factory wave-viewer
+cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v0.2.1 wave-factory wave-viewer
 ```
 
 The four lines above come after it. The setup then finds everything there.
@@ -171,7 +171,7 @@ The viewer has an invented wave built in. It needs Rust 1.94 or newer, a C linke
 no Claude Code:
 
 ```sh
-cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v0.2.0 wave-viewer
+cargo install --locked --git https://github.com/georgwinter89-cloud/wave-factory --tag v0.2.1 wave-viewer
 wave-viewer --demo
 ```
 
