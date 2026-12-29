@@ -2,6 +2,21 @@
 
 Newest first. A version that needs something from you in your projects says so under **When you update**.
 
+## 0.2.1
+
+One repair, and it matters for every wave: the desk, the session you talk to, gets its instructions for running a wave again.
+
+**When you update**
+
+- Update as the README says under "Update and remove". Then start a new session in your project, or type `/reload-plugins` in one that is open. Do it while no wave runs.
+- `/wave-factory:setup` then brings the two programs that fit. There is no new permission and no new setting.
+
+**Repaired**
+
+- The skill `wave-factory:wave` never loaded. The plugin's workflow had the same name, and of the two Claude Code loads only the workflow, without a word. So the desk ran waves without its instructions. It could miss questions that agents asked it, for example, and they went on without an answer after nine minutes at most. The waves themselves were built and checked as they should be.
+- The workflow is now called `run-wave`. You start a wave as before. In the list of commands you see `wave-factory:run-wave` as well: that is the workflow itself, and you do not need to call it.
+- Waves from before the update can still be looked at, and one that was interrupted can go on with `wave-factory resume`.
+
 ## 0.2.0
 
 Agents that build side by side now talk to each other, and to the session you talk to. You can watch them do it, take out points that are out of date, and more is repaired before a wave ends.
